@@ -42,7 +42,7 @@ Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or Direc
 ## Is it safe? Virus check and source code
 
 - **Read the code yourself.** The full game code of v0.3.3 is in [`source/`](source/): all GDScript, scenes, shaders and tests, plus the C# source of the installer in [`source/tools/installer/`](source/tools/installer/). Nothing in the game talks to the internet.
-- **VirusTotal scan** of the exact installer: [VirusTotal report](https://www.virustotal.com/gui/file/97363c8513f01564ae9eb10a037a13c1772a847decaa1fb11c36dabaacbcff1c)
+- **VirusTotal scan** of the exact installer: **62 of 63 engines report it clean.** The single hit (SecureAge) is a common false positive for unsigned game installers. [Full VirusTotal report](https://www.virustotal.com/gui/file/97363c8513f01564ae9eb10a037a13c1772a847decaa1fb11c36dabaacbcff1c?nocache=1)
 - **SHA-256** of `OneMoreShift-Setup.exe` v0.3.3:
   `97363c8513f01564ae9eb10a037a13c1772a847decaa1fb11c36dabaacbcff1c`
 
@@ -51,6 +51,8 @@ Check your download in PowerShell; the output must match the hash above:
 ```powershell
 (Get-FileHash .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
 ```
+
+![VirusTotal result for OneMoreShift-Setup.exe v0.3.3: 1 of 63 engines](images/virustotal.png)
 
 ## About the source
 
