@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/sw_split.gd" id="1"]
+
+[node name="SplitStairs" type="Node3D"]
+script = ExtResource("1")

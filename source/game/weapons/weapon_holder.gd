@@ -1,0 +1,502 @@
+class_name WeaponHolder
+extends Node3D
+const _ML := preload("res://game/core/mouse_lock.gd")
+## Current weapon owner: input -> WeaponState, hitscan, recoil/flash feedback.
+## Interrupt rules: reload continues while moving/ADS/sprinting; a weapon swap or a fire press (with a round available) cancels it and keeps the rounds already loaded.
+
+const Attachments := preload("res://game/weapons/attachment_catalog.gd")
+const Progress := preload("res://game/progress/attachment_progress.gd")
+const Volley := preload("res://game/weapons/pellet_volley.gd")
+const WeaponDrop := preload("res://game/combat/weapon_drop.gd")
+const DIFFICULTY := preload("res://game/settings/difficulty.gd")
+const IMPACT_MAX := 48
+const FIRE_BUFFER := 0.3   ## s a trigger press is remembered while on cooldown/reloading
+const BURST_RESET := 0.25  ## s after the last shot (beyond fire_interval) until the consecutive-shot counter resets
+const SPRINT_RESUME := 0.35  ## s after the last shot until the sprint pose may come back
+
+@export var defs: Array[WeaponDef] = []
+@export var player: CharacterBody3D
+@export var rig: CameraRig
+
+var states: Array[WeaponState] = []
+var current := 0
+var _pickup: WeaponDrop
+var view: RevolverView          ## viewmodel of the current slot
+var views: Array[RevolverView] = []
+var last_shot := {}              ## diagnostics/tests: origin, dir (first pellet), hit (ray result), def
+var _fire_buffer := 0.0
+var shots_fired := 0          ## diagnostics/tests
+var dry_fires := 0
+var burst := 0                 ## consecutive shots in the current burst (recoil pattern index)
+var bloom := 0.0               ## current spread bloom, degrees
+var last_spread := 0.0         ## diagnostics: total spread (deg) of the last shot
+var _since_shot := 99.0
+var _dry_latched := false
+var _mag_was_empty := false
+var _rl_times: Array[float] = []   ## reload sound schedule (seconds into the reload)
+var _rl_names: Array[StringName] = []
+var _reward_carry: Array[float] = []   ## fractional ammo owed per weapon (skillshot reward)
+var _impacts: Array[MeshInstance3D] = []
+var _impact_mesh: CylinderMesh
+var _impact_mat: StandardMaterial3D
+
+func _ready() -> void:
+	Events.player_died.connect(func() -> void:
+		_rl_times.clear()
+		_rl_names.clear())
+	# Fit once at spawn. Holstering or changing a bench preset cannot stack bonuses.
+	var selected := defs.is_empty()
+	var source := Loadout.defs() if selected else defs
+	if selected and source.size() < 2:
+		source = [load("res://game/data/weapons/revolver.tres"), load("res://game/data/weapons/pump.tres")]
+	var daily := not DailySeed.active(get_tree()).is_empty()
+	defs = []
+	for template in source:
+		var ids: Array[String] = []
+		if not daily:
+			ids = Progress.equipped(template.id) if selected else Attachments.ids_of(template)
+		var d := Attachments.apply(template, ids)
+		defs.append(d)
+		states.append(WeaponState.new(d))
+		_reward_carry.append(0.0)
+		views.append(_make_view(d, states.size() == 1))
+	view = views[0]
+	var loco := player.get_node_or_null("Locomotion") if player != null else null
+	if loco != null:
+		loco.landed.connect(_on_landed)
+		loco.roll_started.connect(_on_roll_started)
+	_impact_mesh = CylinderMesh.new()
+	_impact_mesh.top_radius = 0.035
+	_impact_mesh.bottom_radius = 0.035
+	_impact_mesh.height = 0.004
+	_impact_mat = StandardMaterial3D.new()
+	_impact_mat.albedo_color = Color(0.05, 0.05, 0.05)
+	_publish_ammo()
+	_announce()
+	_announce.call_deferred()   # HUD built after us still gets the starting weapon
+
+func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
+	var v := RevolverView.new()
+	v.style = d.view_style
+	v.fire_interval = d.fire_interval
+	v.kick_scale = d.view_kick
+	v.snap.feel = d.feel
+	v.optic = d.optic
+	v.attachment_ids = Attachments.ids_of(d)
+	v.reload_time = d.reload_time
+	v.visible = shown
+	add_child(v)
+	return v
+
+## Resolve the equipped slot synchronously. A later swap cannot redirect a refill.
+func _on_roll_started() -> void:
+	var s := state()
+	s.set_mods(_mods(get_tree()))
+	var moved := s.roll_reload()
+	_rl_times.clear()
+	_rl_names.clear()
+	_mag_was_empty = s.mag == 0
+	if moved > 0:
+		_dry_latched = false
+		_play_snd("equip", s.def, 0.02, -5.0)
+		_publish_ammo()
+
+func _on_landed(speed: float) -> void:
+	var t := (player as Player).locomotion.tuning
+	var s := pow(clampf((speed - t.landing_min_speed) / (t.landing_full_speed - t.landing_min_speed), 0.0, 1.0), t.landing_curve)
+	for v in views:
+		v.land(s * t.landing_hand_dip)
+
+func _announce() -> void:
+	Events.weapon_changed.emit(defs[current])
+	Events.loadout_changed.emit(defs[current], defs[(current + 1) % defs.size()])
+
+func state() -> WeaponState:
+	return states[current]
+
+func current_def() -> WeaponDef:
+	return defs[current]
+
+## True while ADS is fully in with a scope optic (view/HUD hides the gun and shows the scope overlay).
+func scoped() -> bool:
+	return rig != null and rig.ads and defs[current].is_scoped() and rig.camera.fov <= \
+			float(GameSettings.get_value(&"fov")) * defs[current].scope_fov_scale * 1.25
+
+func _play_snd(suffix: String, def: WeaponDef, pitch := 0.04, db := 0.0) -> void:
+	var b := StringName("%s_%s" % [def.sound, suffix])
+	var fb := StringName("revolver_" + ("dry_fire" if suffix == "dry" else suffix))
+	Sfx.play_or(b, fb, pitch, db)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not ToggleState.input_live():
+		return
+	if event.is_action_pressed("fire"):
+		_fire_buffer = FIRE_BUFFER
+		_try_fire()   # shoot at input time: the ray uses the camera exactly as the crosshair shows it right now
+	elif event.is_action_pressed("weapon_next"):
+		_swap((current + 1) % states.size())
+	elif event.is_action_pressed("weapon_prev"):
+		_swap((current - 1 + states.size()) % states.size())
+	elif event.is_action_pressed("reload"):
+		_start_reload()
+	elif event.is_action_pressed("weapon_1"):
+		_swap(0)
+	elif event.is_action_pressed("weapon_2"):
+		_swap(1)
+
+func _swap(i: int) -> void:
+	if i == current or i >= states.size():
+		return
+	state().cancel_reload()
+	_select(i)
+
+func _select(i: int) -> void:
+	_rl_times.clear()
+	_rl_names.clear()
+	current = i
+	view.visible = false
+	view = views[i]
+	view.visible = true
+	view.start_draw()
+	_fire_buffer = 0.0
+	_dry_latched = false
+	burst = 0
+	bloom = 0.0
+	_play_snd("equip", state().def, 0.02)
+	_publish_ammo()
+	_announce()
+
+## Arena modifiers (neutral outside the arena); the script is loaded by path so this file compiles without the class cache.
+const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
+func _mods(tree: SceneTree) -> RefCounted:
+	return RUN_MODS.of(tree)
+
+func _damage_mult(zone: int) -> float:
+	var m = _mods(get_tree())
+	return m.damage_mult * (m.headshot_mult if zone == WeaponDef.Zone.HEAD else 1.0)
+
+func _publish_ammo() -> void:
+	Events.ammo_changed.emit(state().mag, state().reserve)
+
+func pickup_candidate() -> WeaponDef:
+	return _pickup.weapon if is_instance_valid(_pickup) and not _pickup.is_queued_for_deletion() else null
+
+func _check_pickup() -> void:
+	_pickup = null
+	if not ToggleState.input_live() or defs.size() != 2:
+		return
+	var best := -1.0
+	for node in get_tree().get_nodes_in_group(WeaponDrop.GROUP):
+		var drop := node as WeaponDrop
+		if drop == null or drop.weapon == null or drop.weapon.id == defs[0].id or drop.weapon.id == defs[1].id:
+			continue
+		var score := drop.alignment(rig.camera)
+		if score > best:
+			best = score
+			_pickup = drop
+	if _pickup == null or not Input.is_action_just_pressed(&"weapon_pickup"):
+		return
+	# One loaded magazine only. Loose ammunition is still collected separately.
+	# Keep the dropped weapon's own parts, never the player's saved selection.
+	var d := _pickup.weapon
+	if not DailySeed.active(get_tree()).is_empty():
+		d = Attachments.apply(d, [])
+	var replacement := _make_view(d, false)
+	_pickup.take()
+	_pickup = null
+	view.queue_free()
+	defs[current] = d
+	states[current] = WeaponState.new(d, 0)
+	views[current] = replacement
+	_reward_carry[current] = 0.0
+	_select(current)
+
+func _physics_process(dt: float) -> void:
+	_check_pickup()
+	var s := state()
+	var mods := _mods(get_tree())
+	for st in states:
+		st.set_mods(mods)
+		if st != s:
+			st.tick(dt)
+	var was_reloading := s.reloading
+	# Automatic intervals seldom divide a physics frame. Carry only the fraction that
+	# elapsed while the trigger stayed down. Never backdate a new press or a reload.
+	var carry := 0.0
+	if s.def.auto and not was_reloading and s.cooldown > 0.0 and _fire_buffer <= 0.0:
+		carry = maxf(0.0, dt - s.cooldown)
+	if s.tick(dt):
+		_rl_times.clear()
+		_rl_names.clear()
+		_publish_ammo()
+	elif was_reloading:
+		_play_reload_sounds(s)
+	_since_shot += dt
+	bloom = maxf(0.0, bloom - s.def.bloom_recovery * dt)
+	if _since_shot > s.def.fire_interval + BURST_RESET:
+		burst = 0
+	var before := shots_fired
+	_hold_fire(s)
+	_try_fire()
+	if carry > 0.0 and shots_fired > before:
+		s.cooldown = maxf(0.0, s.cooldown - carry)
+	_fire_buffer = maxf(0.0, _fire_buffer - dt)
+	var ads := ToggleState.active(&"ads") and ToggleState.input_live()
+	rig.set_ads(ads, s.def.ads_fov())
+	rig.scope_sens = s.def.scope_sens_scale if s.def.is_scoped() else 1.0
+
+## Only explicit presses may queue a shot across a cooldown after trigger release.
+func _hold_fire(s: WeaponState) -> void:
+	if not (ToggleState.input_live() and Input.is_action_pressed("fire")):
+		_dry_latched = false
+		return
+	if s.def.auto and s.can_fire():
+		_fire_buffer = FIRE_BUFFER
+
+## Shoots if a trigger press is buffered and the weapon is ready (called at input time, every physics tick and every frame).
+func _try_fire() -> void:
+	if _fire_buffer <= 0.0:
+		return
+	var s := state()
+	if s.reloading and s.cooldown <= _fire_buffer and s.mag + s.cancel_gain() > 0:
+		s.cancel_reload()   # trigger cancels the reload: per-round weapons keep every inserted round
+		_rl_times.clear()
+		_rl_names.clear()
+		_publish_ammo()
+	if s.try_fire():
+		_fire_buffer = 0.0
+		_mag_was_empty = s.mag == 0
+		_shoot(s.def)
+		_publish_ammo()
+	elif s.mag == 0 and not s.reloading:
+		_fire_buffer = 0.0     # empty trigger pull: click, then auto reload if there is reserve
+		if s.def.auto and _dry_latched:
+			return
+		_dry_latched = true
+		dry_fires += 1
+		_play_snd("dry", s.def, 0.02)
+		_start_reload()
+
+func _process(dt: float) -> void:
+	_update_crosshair_fade(dt)
+	_try_fire()
+	var v := Vector3(player.velocity.x, 0.0, player.velocity.z)
+	var s := state()
+	var cock := 1.0 - s.cooldown * view.anim.action_rate / s.def.fire_interval
+	view.update_view(dt, v.length(), player.is_on_floor(), rig.ads, s.reload_progress(), s.reloading, cock)
+
+func _shoot(def: WeaponDef) -> void:
+	var cam := rig.camera
+	var origin := cam.global_position
+	var basis := cam.global_basis
+	var dir := -basis.z
+	last_shot = {"origin": origin, "dir": dir, "hit": {}, "def": def}
+	var ads := rig.ads
+	var rc := def.recoil_for(burst, ads)
+	var ryaw := def.feel.shot_noise(burst, 6) * def.recoil_yaw * (def.recoil_ads_mult if ads else 1.0)
+	# Preserve the weapon's ballistic recoil. The optional short camera impulse follows comfort settings.
+	var motion := float(GameSettings.get_value(&"motion_scale"))
+	rig.punch(def.feel, burst, (def.recoil_ads_mult if ads else 1.0) * motion)
+	rig.kick(rc.x, rc.y + ryaw, def.recoil_recovery)   # after the ray is read: the shot is never pushed by its own kick
+	if def.shake_trauma > 0.0:
+		rig.add_shake(def.shake_trauma)
+	view.on_fire(state().fire_rate_mult)
+	view.raise_from_sprint(def.sprint_raise_time, SPRINT_RESUME)   # the gun snaps up out of the sprint pose; sprint pose returns after a short pause
+	if def.fov_punch > 0.0:
+		var strength := motion * float(GameSettings.get_value(&"fov_kick_scale"))
+		rig.camera.fov += def.fov_punch * (def.feel.cam_fov_ads if ads else 1.0) * strength
+	shots_fired += 1
+	var sound := StringName(def.sound + "_shot")
+	Sfx.play_or(sound, &"revolver_shot", 0.04, def.shot_db)
+	Events.shot_fired.emit(def)   # AudioDirector chooses one tail for the current room.
+	var hs := Vector2(player.velocity.x, player.velocity.z).length() if player != null else 0.0
+	var spread := def.spread_for(ads, hs, bloom, burst)
+	last_spread = spread
+	bloom = minf(def.spread_bloom_max, bloom + def.spread_bloom)
+	burst += 1
+	_since_shot = 0.0
+	var phase := randf() * TAU if def.core_radius > 0.0 else 0.0
+	var struck := {}   # target -> pellet hits this shot
+	var volley := Volley.new() if def.pellets > 1 else null
+	for i in def.pellets:
+		var d := dir
+		if spread > 0.0:
+			var polar := def.pellet_polar(i, phase)
+			var ang := polar.x
+			var r := deg_to_rad(spread) * polar.y
+			d = (basis * Vector3(sin(r) * cos(ang), sin(r) * sin(ang), -cos(r))).normalized()
+		var hit := _cast(origin, d, def, struck, volley)
+		if i == 0:
+			last_shot["hit"] = hit
+	if volley != null:
+		volley.resolve()
+	_knock_back(def, origin, dir, struck)
+
+## Close-range knockback (pump): a living target hit by enough pellets of one shot is launched along the shot.
+func _knock_back(def: WeaponDef, origin: Vector3, dir: Vector3, struck: Dictionary) -> void:
+	if def.knock_speed <= 0.0:
+		return
+	for t in struck:
+		var tgt := t as Node3D
+		if tgt == null or not is_instance_valid(tgt) or int(struck[t]) < def.knock_pellets:
+			continue
+		if tgt.has_method("is_dead") and bool(tgt.call("is_dead")):
+			continue
+		if origin.distance_to(tgt.global_position) > def.knock_range:
+			continue
+		var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+		Launch.launch(tgt, flat * def.knock_speed + Vector3.UP * def.knock_speed * 0.3, {"source": "shotgun", "dir": dir, "tags": []})
+
+func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: Volley = null) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * def.range_m, 0b11)
+	q.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return hit
+	var col: Object = hit["collider"]
+	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
+		var zone: int = col.zone if col is Hitbox else WeaponDef.Zone.BODY
+		var tags: Array = Launch.player_tags(player)
+		if zone == WeaponDef.Zone.HEAD:
+			tags.append("headshot")
+		var tgt: Node = (col.damageable.get_parent() if col.damageable != null else null) if col is Hitbox else col
+		if tgt != null and def.knock_speed > 0.0:
+			struck[tgt] = int(struck.get(tgt, 0)) + 1
+		if tgt != null and Launch.is_launched(tgt):
+			tags.append("target_airborne")
+		var distance := origin.distance_to(hit["position"])
+		var amount := def.damage_at(zone, distance) * _damage_mult(zone)
+		var info := {"weapon": def, "point": hit["position"], "normal": hit["normal"],
+				"player_shot": true, "dir": dir, "impulse": def.hit_impulse, "tags": tags,
+				"distance": distance, "last_bullet": state().mag == 0}
+		if volley != null and tgt != null:
+			volley.add(tgt, col, zone, amount, info)
+		else:
+			col.apply_hit(amount, info)
+	else:
+		_add_impact(hit["position"], hit["normal"])
+		EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
+	return hit
+
+func _add_impact(pos: Vector3, normal: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _impact_mesh
+	mi.material_override = _impact_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(mi)
+	var up := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var b := Basis.looking_at(normal, up) * Basis(Vector3.RIGHT, PI * 0.5)  # cylinder axis (Y) -> normal
+	mi.global_transform = Transform3D(b, pos + normal * 0.003)
+	_impacts.append(mi)
+	if _impacts.size() > IMPACT_MAX:
+		_impacts.pop_front().queue_free()
+
+## Sound/animation times (s into the reload): open, one insert per round, close.
+static func reload_plan(reload_time: float, n: int) -> Array[float]:
+	return WeaponState.reload_plan(reload_time, n)
+## Starts a reload and schedules its sounds (per reload_kind).
+func _start_reload() -> bool:
+	var s := state()
+	var was_empty := s.mag == 0
+	if not s.start_reload():
+		return false
+	var n := s.reload_rounds
+	_rl_times.clear()
+	_rl_names.clear()
+	var plan: Array[float] = []
+	var events: Array[StringName] = []
+	var total := s.reload_total
+	if s.def.reload_kind == &"mag":
+		plan = [0.15 * s.def.reload_time, WeaponState.MAG_IN_FRAC * s.def.reload_time]
+		events = [&"mag_out", &"mag_in"]
+		if was_empty and s.def.reload_empty_extra > 0.0:
+			plan.append(total - 0.25)
+			events.append(&"charge")
+	else:
+		plan = reload_plan(total, n)
+		var sniper := s.def.sound == &"sniper"
+		for k in plan.size():
+			if k == 0:
+				events.append(&"bolt_open" if sniper else &"open")
+			elif k == plan.size() - 1:
+				events.append(&"bolt_close" if sniper else &"close")
+			else:
+				events.append(&"insert_round" if sniper else &"insert")
+	for k in plan.size():
+		_rl_times.append(plan[k] + (PumpAnim.BACK_START if s.def.sound == &"pump" and events[k] == &"close" else 0.0))
+		_rl_names.append(WeaponState.reload_sound(s.def.sound, events[k]))
+	if "reload_events" in view:
+		view.set("reload_events", events)
+	view.reload_time = total
+	view.begin_reload(n, s.mag, plan)
+	_play_reload_sounds(s)
+	_publish_ammo()
+	return true
+
+func _play_reload_sounds(s: WeaponState) -> void:
+	var elapsed := s.reload_total - s.reload_left if s.reloading else 1e9
+	while not _rl_times.is_empty() and _rl_times[0] <= elapsed:
+		_rl_times.remove_at(0)
+		var nm: StringName = _rl_names.pop_front()
+		if nm != &"":
+			Sfx.play(nm, 0.028 if String(nm).contains("insert") else 0.012)
+
+func _ammo_scale() -> float:
+	return _mods(get_tree()).ammo_drop_mult * DIFFICULTY.scale(get_tree(), &"ammo")
+
+## Only fixed Resupply upgrades bypass the drop and reward multipliers.
+func add_ammo(mags: float, scale_drop := true) -> bool:
+	if AmmoDrop.give(states, mags * _ammo_scale() if scale_drop else mags):
+		_publish_ammo()
+		return true
+	return false
+
+## Skillshot reward: `points` become ammo for every weapon (carry keeps the fractions). Returns rounds actually added.
+func reward_points(points: float) -> int:
+	var n := AmmoReward.give(states, _reward_carry, points * _ammo_scale())
+	if n > 0:
+		_publish_ammo()
+	return n
+
+func total_ammo() -> int:
+	var n := 0
+	for s in states:
+		n += s.mag + s.reserve
+	return n
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_fire_buffer = 0.0
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree() and not get_tree().paused:
+		_ML.capture()   # alt-tab back into the game: look/shoot input live again
+
+const CROSSHAIR_FADE_RATE := 12.0   ## 1/s: ~0.08 s fade of the crosshair when aiming
+
+## Crosshair fades out while aiming down sights (sight picture), back in for hipfire. The HUD crosshair control is redrawn while it changes.
+func _update_crosshair_fade(dt: float) -> void:
+	var want := 1.0 if rig != null and rig.ads else 0.0
+	var cur := CrosshairPainter.ads_fade
+	if is_equal_approx(cur, want):
+		return
+	CrosshairPainter.ads_fade = move_toward(cur, want, CROSSHAIR_FADE_RATE * dt)
+	var cross := _hud_cross()
+	if cross != null:
+		cross.queue_redraw()
+
+func _exit_tree() -> void:
+	CrosshairPainter.ads_fade = 0.0
+
+var _cross_ctl: Control
+
+func _hud_cross() -> Control:
+	if is_instance_valid(_cross_ctl):
+		return _cross_ctl
+	var scene := get_tree().current_scene if is_inside_tree() else null
+	if scene == null:
+		return null
+	for n in scene.find_children("*", "CanvasLayer", true, false):
+		if n is Hud and n.get("_cross") is Control:
+			_cross_ctl = n.get("_cross")
+			return _cross_ctl
+	return null

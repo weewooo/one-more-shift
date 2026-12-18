@@ -1,0 +1,43 @@
+class_name SkillshotEvaluator
+extends Node
+## Listens to Events.killed (created by the Player), scores each enemy kill with SkillshotScorer, converts the points into
+## ammo for the player's weapons (AmmoReward) and announces every award on Events.skillshot for the HUD feed.
+## Props (barrels, crates) and the player itself never score.
+
+var scorer: SkillshotScorer
+var holder: WeaponHolder
+var total := 0           ## all points this session (pause menu only)
+var awards := 0
+var _clock := 0.0
+var _hp_frac := 1.0
+
+func chain_state() -> Vector2:
+	return scorer.chain_state(_clock)
+
+func _physics_process(dt: float) -> void:
+	_clock += dt
+
+func _ready() -> void:
+	scorer = SkillshotScorer.new()
+	Events.killed.connect(_on_killed)
+	Events.health_changed.connect(func(c: float, m: float) -> void: _hp_frac = c / maxf(m, 1.0))
+
+static func scores(target: Node) -> bool:
+	return is_instance_valid(target) and (target is TargetDummy or target.is_in_group(&"enemy"))
+
+func _on_killed(target: Node, info: Dictionary) -> void:
+	if not scores(target) or info.get("source") == "enemy":
+		return
+	handle_kill(SkillshotScorer.with_context(info, target, _hp_frac), _clock)
+
+## Scores a kill and pays out. Returns the award dictionaries (id, name, points, ammo).
+func handle_kill(info: Dictionary, now: float) -> Array[Dictionary]:
+	var res := scorer.score(info, now)
+	for a in res:
+		var ammo := holder.reward_points(float(a["points"])) if holder != null else 0
+		a["ammo"] = ammo
+		total += int(a["points"])
+		awards += 1
+		a["total"] = total
+		Events.skillshot.emit(a)
+	return res

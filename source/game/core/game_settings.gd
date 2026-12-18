@@ -1,0 +1,381 @@
+extends Node
+## Autoload "GameSettings": typed settings store, persistence (user://settings.cfg), apply-on-boot, keybind save/restore.
+## API kept from the stub: get_value(key) + changed(key). Test instances may be created with .new() (not in tree)
+## and pointed at another path via `path`.
+
+signal changed(key: StringName)
+
+const SETTINGS_PATH := "user://settings.cfg"
+## v1 = original file (default 1280x720 windowed). v2 = native resolution + borderless default.
+## v3 = separate camera-effect sliders, graphics presets, crosshair editor, HUD/accessibility, per-group volumes, hints.
+## The removed `dive` action is dropped from saved bindings (Keybinds ignores actions that no longer exist).
+## v4 = master volume default 0.8 -> 0.35 (old default far too loud); a saved 0.8 is rescaled once. Pad options added.
+## v5 = selectable stick response, radial deadzone and a controller ADS multiplier independent of the mouse.
+const SETTINGS_VERSION := 5
+const DEFAULTS := {
+	&"difficulty_density": 1.0,
+	&"difficulty_accuracy": 1.0,
+	&"difficulty_speed": 1.0,
+	&"difficulty_aggression": 1.0,
+	&"difficulty_damage": 1.0,
+	&"difficulty_regen": 1.0,
+	&"difficulty_ammo": 1.0,
+	# mouse / camera
+	&"sensitivity": 0.7,        ## multiplier on RAD_PER_PIXEL
+	&"ads_sensitivity": 0.8,    ## mouse ADS multiplier
+	&"invert_y": false,
+	&"fov": 90.0,               ## horizontal degrees
+	&"viewmodel_fov": 70.0,     ## weapon model FOV
+	&"motion_scale": 1.0,       ## master multiplier for all camera/viewmodel motion below
+	&"bob_scale": 1.0,          ## head bob + viewmodel bob (x motion_scale)
+	&"tilt_scale": 1.0,         ## slide / wallrun / strafe camera roll (x motion_scale)
+	&"shake_scale": 1.0,        ## screen shake from impacts and explosions (x motion_scale)
+	&"fov_kick_scale": 1.0,     ## FOV kick while sprinting / speeding (x motion_scale)
+	&"speed_fov": true,         ## FOV kick with speed on/off
+	&"aim_assist": false,       ## gameplay: gentle pull toward targets near the crosshair (off by default)
+	&"aim_assist_strength": 0.35,  ## 0..1
+	&"pad_curve_mode": 0,       ## 0 Standard (exponential with edge boost), 1 Linear (direct)
+	&"pad_sensitivity": 1.0,    ## gamepad look speed multiplier
+	&"pad_ads_sensitivity": 0.8,
+	&"pad_deadzone": 0.14,      ## right stick, radial
+	&"aim_assist_pad": true,    ## aim assist applies to gamepad input (mouse aim assist stays off by default)
+	# input modes: toggle = press to latch, off = hold
+	&"sprint_toggle": true,
+	&"ads_toggle": false,
+	&"crouch_toggle": true,
+	&"auto_sprint": false,      ## sprint whenever moving forward without holding the key
+	# crosshair editor
+	&"crosshair_style": 0,      ## 0 cross, 1 dot, 2 circle, 3 T, 4 cross + dot
+	&"crosshair_size": 8.0,
+	&"crosshair_gap": 4.0,
+	&"crosshair_thickness": 2.0,
+	&"crosshair_opacity": 1.0,
+	&"crosshair_outline": true,
+	&"crosshair_color": Color(1, 1, 1, 0.9),
+	# hitmarker
+	&"hitmarker": true,
+	&"hitmarker_size": 1.0,
+	&"hitmarker_opacity": 1.0,
+	&"hitmarker_kill_color": true,   ## head = orange, kill = red; off = always white
+	# HUD / accessibility
+	&"hud_scale": 1.0,
+	&"flash_reduction": false,  ## no low-HP pulse, weaker muzzle flash / hit flashes (fx honours this)
+	&"colorblind": 0,           ## 0 off, 1 deuteranopia, 2 protanopia, 3 tritanopia (fx shader hook)
+	&"hints": true,             ## first-minute contextual hints
+	&"hints_seen": 0,           ## bitmask of hints already shown
+	&"kill_feed": true,         ## top-right list of recent kills
+	&"damage_indicator": true,  ## red arcs around the crosshair pointing at whoever hit you
+	&"fps_counter": false,      ## small frame-rate readout, top-left
+	# audio
+	&"vol_master": 0.35,        ## linear -> dB (0.35 = -9 dB); old default 0.8 migrated in v4
+	&"vol_weapons": 1.0,
+	&"vol_enemies": 1.0,
+	&"vol_sfx": 0.8,
+	&"vol_ui": 1.0,
+	&"vol_music": 0.8,
+	&"night_mode": false,       ## compressor on the master bus: quiet sounds louder, loud ones tamed
+	# video
+	&"window_mode": 1,          ## DisplayApplier.WindowMode; default borderless fullscreen
+	&"monitor": 0,
+	&"resolution": Vector2i.ZERO, ## ZERO = native desktop resolution of the chosen monitor (get_value resolves it)
+	&"render_scale": 1.0,
+	&"post_processing": true,
+	&"fps_cap": 0,              ## 0 = unlimited
+	&"vsync": false,
+	# graphics (fx reads the gfx_* keys)
+	&"gfx_preset": 1,           ## 0 Low, 1 Medium, 2 High, 3 Custom, 4 Ultra, 5 Competitive (ids kept from v3)
+	&"gfx_shadows": 2,          ## 0 off .. 3 high
+	&"gfx_ssr": false,
+	&"gfx_ssao": true,
+	&"gfx_ssil": false,
+	&"gfx_volfog": true,
+	&"gfx_particles": 0.75,     ## particle density 0.25..1
+	&"gfx_decals": 128,         ## decal budget
+	&"gfx_bloom": true,
+	&"gfx_motion_blur": false,
+	&"gfx_sharpen": 0.3,        ## 0..1
+	&"gfx_aa": 2,               ## 0 off, 1 FXAA, 2 TAA, 3 FSR 2 native AA, 4 SMAA
+	&"gfx_reflections": false, ## reflection probes
+	&"gfx_contact_shadows": false,
+	&"gfx_grain": 0.03,         ## film grain 0..0.1
+	&"gfx_screen_fx": true,     ## fullscreen hit pulse / vignette / aberration shader
+	# viewport-level image quality (DisplayApplier.apply_render)
+	&"gfx_upscaler": 0,         ## 0 off (bilinear when render_scale < 1), 1 AMD FSR 1.0, 2 AMD FSR 2.2
+	&"gfx_msaa": 0,             ## 0 off, 1 2x, 2 4x, 3 8x (geometry edges; stacks with FXAA/SMAA/TAA)
+	&"gfx_anisotropy": 3,       ## 0 off, 1 2x, 2 4x, 3 8x, 4 16x
+	&"gfx_lod_bias": 1.0,       ## mesh LOD threshold multiplier: lower = more detail far away
+	&"gfx_texture_quality": 2,  ## 0 low, 1 medium, 2 high (mipmap bias)
+	# render-side keys read by fx (FxQuality / PostFx); defaults = Medium
+	&"gfx_sdfgi": false,        ## real-time global illumination
+	&"gfx_motion_blur_strength": 0.5,
+	&"gfx_dof": false,          ## depth of field while aiming / far blur
+	&"gfx_shadow_distance": 120.0,
+	&"gfx_fog_quality": 1,      ## 0..2
+	&"gfx_ssao_quality": 1,     ## 0..3
+	&"gfx_ssr_quality": 1,      ## 0..3
+	&"gfx_chromatic": 0.5,
+	&"gfx_vignette": 0.5,
+	&"gfx_light_shafts": true,
+	&"gfx_brightness": 0.0,     ## -0.5..0.5 (calibration, not part of presets)
+	&"gfx_gamma": 1.0,          ## 0.8..1.2 (calibration, not part of presets)
+	# gameplay placeholder
+	&"gore": 1.0,
+}
+const RANGES := {
+	&"difficulty_density": Vector2(0.5, 1.5),
+	&"difficulty_accuracy": Vector2(0.5, 1.5),
+	&"difficulty_speed": Vector2(0.75, 1.25),
+	&"difficulty_aggression": Vector2(0.5, 1.5),
+	&"difficulty_damage": Vector2(0.5, 1.5),
+	&"difficulty_regen": Vector2(0.5, 1.5),
+	&"difficulty_ammo": Vector2(0.5, 1.5),
+	&"sensitivity": Vector2(0.05, 5.0), &"ads_sensitivity": Vector2(0.1, 2.0), &"fov": Vector2(60.0, 120.0),
+	&"viewmodel_fov": Vector2(40.0, 100.0), &"aim_assist_strength": Vector2(0.0, 1.0), &"motion_scale": Vector2(0.0, 1.0),
+	&"pad_curve_mode": Vector2(0, 1), &"pad_sensitivity": Vector2(0.2, 3.0),
+	&"pad_ads_sensitivity": Vector2(0.1, 2.0), &"pad_deadzone": Vector2(0.0, 0.5),
+	&"bob_scale": Vector2(0.0, 1.0), &"tilt_scale": Vector2(0.0, 1.0), &"shake_scale": Vector2(0.0, 1.0), &"fov_kick_scale": Vector2(0.0, 1.0),
+	&"crosshair_style": Vector2(0, 4), &"crosshair_size": Vector2(1.0, 40.0), &"crosshair_gap": Vector2(0.0, 24.0),
+	&"crosshair_thickness": Vector2(1.0, 8.0), &"crosshair_opacity": Vector2(0.1, 1.0),
+	&"hitmarker_size": Vector2(0.5, 2.0), &"hitmarker_opacity": Vector2(0.1, 1.0), &"hud_scale": Vector2(0.7, 1.6),
+	&"colorblind": Vector2(0, 3), &"hints_seen": Vector2(0, 65535),
+	&"vol_master": Vector2(0.0, 1.0), &"vol_weapons": Vector2(0.0, 1.0), &"vol_enemies": Vector2(0.0, 1.0), &"vol_sfx": Vector2(0.0, 1.0),
+	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0),
+	&"render_scale": Vector2(0.25, 1.0), &"gore": Vector2(0.0, 1.0), &"window_mode": Vector2(0, 2), &"monitor": Vector2(0, 16),
+	&"gfx_preset": Vector2(0, 5), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
+	&"gfx_sharpen": Vector2(0.0, 1.0), &"gfx_aa": Vector2(0, 4), &"gfx_grain": Vector2(0.0, 0.1),
+	&"gfx_upscaler": Vector2(0, 2), &"gfx_msaa": Vector2(0, 3), &"gfx_anisotropy": Vector2(0, 4), &"gfx_lod_bias": Vector2(0.5, 2.0),
+	&"gfx_texture_quality": Vector2(0, 2), &"gfx_motion_blur_strength": Vector2(0.0, 1.0), &"gfx_shadow_distance": Vector2(30.0, 250.0),
+	&"gfx_fog_quality": Vector2(0, 2), &"gfx_ssao_quality": Vector2(0, 3), &"gfx_ssr_quality": Vector2(0, 3),
+	&"gfx_chromatic": Vector2(0.0, 1.0), &"gfx_vignette": Vector2(0.0, 1.0), &"gfx_brightness": Vector2(-0.5, 0.5), &"gfx_gamma": Vector2(0.8, 1.2),
+}
+const DISPLAY_KEYS: Array[StringName] = [&"window_mode", &"monitor", &"resolution", &"vsync"]
+const RISKY_KEYS: Array[StringName] = [&"window_mode", &"monitor", &"resolution"]
+## Keys that make up a graphics preset. Changing one by hand switches the preset to Custom.
+const GFX_KEYS: Array[StringName] = [&"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals", &"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx", &"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi", &"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality", &"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts"]
+## Preset ids are stable (saved files keep them); PRESET_ORDER is the order the menu lists them in.
+const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Custom", "Ultra", "Competitive"]
+const PRESET_ORDER: Array[int] = [5, 0, 1, 2, 4, 3]
+const CUSTOM_PRESET := 3
+const PRESETS := {
+	0: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 1.5, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 60.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
+	1: {&"gfx_shadows": 2, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 0.75, &"gfx_decals": 128, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 3, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 120.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 1, &"gfx_ssr_quality": 1, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	2: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	4: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 384, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 0.75, &"gfx_texture_quality": 2, &"gfx_sdfgi": true, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": true, &"gfx_shadow_distance": 200.0, &"gfx_fog_quality": 2, &"gfx_ssao_quality": 3, &"gfx_ssr_quality": 3, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	5: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.35, &"gfx_decals": 48, &"gfx_bloom": false, &"gfx_motion_blur": false, &"gfx_sharpen": 0.5, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.25, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 50.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
+}
+## Reset-per-category groups (Options tabs).
+const CATEGORIES := {
+	&"difficulty": [&"difficulty_density", &"difficulty_accuracy", &"difficulty_speed", &"difficulty_aggression",
+		&"difficulty_damage", &"difficulty_regen", &"difficulty_ammo"],
+	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hints"],
+	&"camera": [&"sensitivity", &"ads_sensitivity", &"invert_y", &"fov", &"viewmodel_fov", &"motion_scale", &"bob_scale", &"tilt_scale",
+		&"shake_scale", &"fov_kick_scale", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
+		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"aim_assist_pad"],
+	&"hud": [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness", &"crosshair_opacity", &"crosshair_outline",
+		&"crosshair_color", &"hitmarker", &"hitmarker_size", &"hitmarker_opacity", &"hitmarker_kill_color", &"hud_scale",
+		&"flash_reduction", &"colorblind", &"gore", &"kill_feed", &"damage_indicator", &"fps_counter"],
+	&"video": [&"window_mode", &"monitor", &"resolution", &"post_processing", &"fps_cap", &"vsync"],
+	&"graphics": [&"gfx_preset", &"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals",
+		&"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx",
+		&"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi",
+		&"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality",
+		&"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts", &"gfx_brightness", &"gfx_gamma"],
+	&"audio": [&"vol_master", &"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ui", &"vol_music", &"night_mode"],
+}
+
+const DIFFICULTY_NAMES := ["Relaxed", "Standard", "Veteran", "Custom"]
+## Same order as CATEGORIES.difficulty. Custom is derived from the values so edits and reloads stay in sync.
+const DIFFICULTY_PRESETS := [
+	[0.75, 0.75, 0.90, 0.80, 0.75, 1.25, 1.25],
+	[1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00],
+	[1.25, 1.15, 1.10, 1.20, 1.25, 0.85, 0.80],
+]
+
+var path := SETTINGS_PATH
+var _values: Dictionary = DEFAULTS.duplicate()
+var _toggle: ToggleState
+var _bulk := false   ## true while presets / resets write many keys (no auto switch to Custom)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_toggle = ToggleState.new()
+	_toggle.settings = self
+	add_child(_toggle)
+	DisplayApplier.ensure_buses()
+	load_settings()
+	apply_all()
+	# window changes land asynchronously; report what the OS actually gave us
+	for i in 45:
+		await get_tree().process_frame
+	print("[settings] effective: ", DisplayApplier.effective_report(), " render_scale=", get_value(&"render_scale"),
+		" requested mode=", get_value(&"window_mode"), " res=", get_value(&"resolution"), " cap=", get_value(&"fps_cap"))
+
+func get_value(key: StringName) -> Variant:
+	var v: Variant = _values.get(key, DEFAULTS.get(key))
+	if key == &"resolution" and v == Vector2i.ZERO:
+		return DisplayApplier.native_size(int(_values.get(&"monitor", 0)))
+	return v
+
+## persist=false for pending risky display changes (confirm dialog saves or reverts).
+func set_value(key: StringName, value: Variant, persist := true) -> void:
+	value = _sanitize(key, value)
+	if _values.get(key) == value:
+		return
+	_values[key] = value
+	_apply_key(key)
+	changed.emit(key)
+	if not _bulk and key in GFX_KEYS and int(_values.get(&"gfx_preset", 1)) != CUSTOM_PRESET:
+		set_value(&"gfx_preset", CUSTOM_PRESET, false)
+	if persist:
+		save_settings()
+
+func _sanitize(key: StringName, value: Variant) -> Variant:
+	var def: Variant = DEFAULTS.get(key)
+	if def == null:
+		return value
+	if def is float:
+		value = float(value)
+		if not is_finite(value):
+			return def
+	elif def is int:
+		value = int(value)
+	if RANGES.has(key):
+		var r: Vector2 = RANGES[key]
+		value = clampf(float(value), r.x, r.y) if def is float else clampi(int(value), int(r.x), int(r.y))
+	if key == &"fps_cap" and not int(value) in DisplayApplier.FPS_CAPS:
+		value = def
+	if key == &"resolution":
+		var v: Vector2i = value
+		if v == Vector2i.ZERO:
+			return v
+		value = Vector2i(clampi(v.x, 640, 7680), clampi(v.y, 360, 4320))
+	return value
+
+## Applies a real preset (0 Low, 1 Medium, 2 High, 4 Ultra, 5 Competitive). Id 3 (Custom) only marks the state.
+func apply_preset(id: int, persist := true) -> void:
+	id = clampi(id, 0, PRESET_NAMES.size() - 1)
+	if PRESETS.has(id):
+		_bulk = true
+		for k in PRESETS[id]:
+			set_value(k, PRESETS[id][k], false)
+		_bulk = false
+	set_value(&"gfx_preset", id, false)
+	if persist:
+		save_settings()
+
+func difficulty_preset() -> int:
+	for id in DIFFICULTY_PRESETS.size():
+		var matches := true
+		for i in CATEGORIES.difficulty.size():
+			if not is_equal_approx(_values[CATEGORIES.difficulty[i]], DIFFICULTY_PRESETS[id][i]):
+				matches = false
+				break
+		if matches:
+			return id
+	return DIFFICULTY_NAMES.size() - 1
+
+func apply_difficulty(id: int, persist := true) -> void:
+	if id < 0 or id >= DIFFICULTY_PRESETS.size():
+		return
+	for i in CATEGORIES.difficulty.size():
+		set_value(CATEGORIES.difficulty[i], DIFFICULTY_PRESETS[id][i], false)
+	if persist:
+		save_settings()
+
+## Resets every key of one category (see CATEGORIES). Keybinds are a separate reset (Keybinds.reset_all).
+func reset_category(cat: StringName, persist := true) -> void:
+	_bulk = true
+	for k in CATEGORIES.get(cat, []):
+		set_value(k, DEFAULTS[k], false)
+	_bulk = false
+	if cat == &"graphics":
+		set_value(&"gfx_preset", DEFAULTS[&"gfx_preset"], false)
+		apply_preset(int(DEFAULTS[&"gfx_preset"]), false)
+	if persist:
+		save_settings()
+
+func reset_to_defaults(include_keybinds := true) -> void:
+	_bulk = true
+	for k in DEFAULTS:
+		set_value(k, DEFAULTS[k], false)
+	_bulk = false
+	if include_keybinds:
+		Keybinds.reset_all()
+	save_settings()
+
+func save_settings() -> Error:
+	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", SETTINGS_VERSION)
+	for k in DEFAULTS:
+		cfg.set_value("settings", String(k), _values.get(k, DEFAULTS[k]))
+	var binds := Keybinds.serialize()
+	for a in binds:
+		cfg.set_value("input", a, binds[a])
+	return cfg.save(path)
+
+func load_settings() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return false
+	for k in DEFAULTS:
+		if cfg.has_section_key("settings", String(k)):
+			var v: Variant = cfg.get_value("settings", String(k))
+			if typeof(v) == typeof(DEFAULTS[k]):
+				_values[k] = _sanitize(k, v)
+	var version := int(cfg.get_value("meta", "version", 1))
+	var migrated := version < SETTINGS_VERSION
+	if migrated:
+		migrate(version)
+	if cfg.has_section("input"):
+		var d := {}
+		for a in cfg.get_section_keys("input"):
+			d[a] = cfg.get_value("input", a)
+		Keybinds.deserialize(d)
+	if migrated:
+		save_settings()
+	return true
+
+func apply_all() -> void:
+	for k in DEFAULTS:
+		_apply_key(k)
+
+func _apply_key(key: StringName) -> void:
+	if not is_inside_tree():
+		return
+	match key:
+		&"window_mode", &"monitor", &"resolution", &"vsync":
+			DisplayApplier.apply_window(get_value(&"window_mode"), get_value(&"monitor"), get_value(&"resolution"), get_value(&"vsync"))
+		&"render_scale", &"fps_cap", &"gfx_aa", &"gfx_sharpen", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality":
+			DisplayApplier.apply_render_settings(get_viewport(), self)
+		&"vol_master", &"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ui", &"vol_music":
+			DisplayApplier.set_bus_volume(DisplayApplier.BUS_FOR_KEY[key], get_value(key))
+		&"night_mode":
+			DisplayApplier.set_night_mode(get_value(key) == true)
+
+## One-time upgrade of values written by older versions (only runs on load when the file's version is older).
+## v1 -> v2: the old default 1280x720 is replaced by "native". If the window mode was also still the old default
+## (windowed), both were untouched by the user, so the new default (borderless) applies too.
+## v2 -> v3: new keys take their defaults (motion_scale stays the master multiplier over the new sliders, so the old
+## feel is preserved); `dive` disappears with the next save because Keybinds no longer knows it. The old crosshair
+## colour alpha is moved into the opacity slider so the crosshair looks the same.
+func migrate(from_version: int) -> void:
+	if from_version < 2:
+		if _values.get(&"resolution") == Vector2i(1280, 720):
+			if int(_values.get(&"window_mode", 0)) == DisplayApplier.WindowMode.WINDOWED:
+				_values[&"window_mode"] = DEFAULTS[&"window_mode"]
+			_values[&"resolution"] = Vector2i.ZERO
+	if from_version < 3:
+		var col: Color = _values.get(&"crosshair_color", DEFAULTS[&"crosshair_color"])
+		if col.a < 0.999:
+			_values[&"crosshair_opacity"] = _sanitize(&"crosshair_opacity", col.a)
+			col.a = 1.0
+			_values[&"crosshair_color"] = col
+		_values[&"gfx_preset"] = DEFAULTS[&"gfx_preset"]
+	if from_version < 4:
+		if absf(float(_values.get(&"vol_master", 0.8)) - 0.8) < 0.001:
+			_values[&"vol_master"] = DEFAULTS[&"vol_master"]
+	if from_version < 5:
+		# Previous profiles used one ADS setting for both input devices.
+		_values[&"pad_ads_sensitivity"] = _values[&"ads_sensitivity"]
+		_values[&"pad_curve_mode"] = DEFAULTS[&"pad_curve_mode"]
+		_values[&"pad_deadzone"] = DEFAULTS[&"pad_deadzone"]

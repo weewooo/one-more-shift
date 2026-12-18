@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/chunks/chunk_roof.gd" id="1"]
+
+[node name="Chunk" type="Node3D"]
+script = ExtResource("1")
+chunk_id = &"rooftop_run_b"
+variant = "b"

@@ -1,0 +1,64 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.0165
+snap_up = 0.002
+snap_pitch = 2.15
+snap_recover = 0.059
+snap_roll = 0.71
+cam_snap_pitch = 0.11
+cam_roll = 0.12
+body_jolt = 0.0034
+snap_yaw = 0.35
+snap_side = 0.0011
+snap_rise = 0.011
+snap_wobble = 0.06
+snap_stack = 1.3
+snap_ads = 0.31
+cam_snap_freq = 8.2
+seed = 3
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"smg"
+display_name = "SMG"
+view_style = &"smg"
+sound = &"smg"
+auto = true
+shot_db = -1.0
+damage = 20.0
+head_multiplier = 1.8
+fire_interval = 0.0690
+mag_size = 30
+reserve_max = 180
+reload_time = 1.9
+reload_kind = &"mag"
+reload_empty_extra = 0.4
+recoil_pitch = 0.95
+recoil_yaw = 0.3
+recoil_recovery = 7.3
+recoil_climb = 0.06
+recoil_yaw_drift = 0.04
+recoil_pattern_max_shots = 14
+recoil_ads_mult = 0.7
+range_m = 120.0
+spread_hip = 1.4
+spread_ads = 0.5
+spread_move = 1.2
+spread_bloom = 0.12
+spread_bloom_max = 1.6
+bloom_recovery = 5.0
+falloff_start = 12.0
+falloff_end = 40.0
+falloff_min_mult = 0.5
+ads_fov_scale = 0.85
+shake_trauma = 0.06
+hit_impulse = 0.5
+view_kick = 1.7
+sprint_raise_time = 0.065

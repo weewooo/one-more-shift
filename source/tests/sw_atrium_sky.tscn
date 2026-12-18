@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/sw_atrium_sky.gd" id="1"]
+
+[node name="AtriumSky" type="Node3D"]
+script = ExtResource("1")

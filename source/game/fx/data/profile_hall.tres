@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"hall"
+exposure = 0.82
+ambient_scale = 0.59
+probe_intensity = 0.45
+vol_density = 0.00185
+vol_albedo = Color(0.66, 0.79, 0.87, 1)
+ae_scale = 0.28
+grade_saturation = 1.13
+grade_contrast = 1.14
+shadow_tint = Color(0.86, 1.025, 1.05, 1)
+highlight_tint = Color(1.035, 1, 0.965, 1)
+tint_strength = 0.6
+agx_contrast = 1.6
+ambient_tint = Color(0.72, 0.835, 0.9, 1)
+sun_energy_scale = 1.16
+sun_tint = Color(1.01, 0.99, 0.96, 1)
+lamp_fog_energy = 0.88
+fog_density = 0.00055
+fog_color = Color(0.37, 0.6, 0.7, 1)
+fog_sun_scatter = 0.13
+black_point = 0.01
+contrast_pivot = 0.42
+ssao_radius = 0.78
+ssao_intensity = 2.55
+ssao_detail = 0.85
+glow_threshold = 1.25
+glow_intensity = 0.28
+fog_aerial = 0.2
+vol_anisotropy = 0.34
+sun_fog_energy = 1.22
+ssao_light_affect = 0.64
+ssao_power = 1.85

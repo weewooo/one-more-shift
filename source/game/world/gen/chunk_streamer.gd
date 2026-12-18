@@ -1,0 +1,875 @@
+class_name ChunkStreamer
+extends Node3D
+## Streams the generated layout around the player: ~`ahead` chunks of route depth in front, `behind` behind. Chunk geometry is built
+## on WorkerThreadPool threads (nodes are created off-tree) and attached one per frame; unloaded chunks go to a small pool and come back
+## clean (dynamic nodes are rebuilt). Never unloads the chunk the player is in or near. Kill plane respawns the player on the current chunk.
+
+signal chunk_loaded(idx: int)
+signal chunk_unloaded(idx: int)
+signal chunk_releasing(idx: int, node: Node3D)
+signal respawned(pos: Vector3)
+signal player_entered_chunk(idx: int, chunk: Node3D)   ## the chunk the player stands in changed (fx biome crossfade listens)
+
+@export var ahead := 3
+@export var behind := 2
+@export var threaded := true
+@export var pool_cap := 2
+@export var kill_margin := 14.0
+@export var rebase_distance := 2500.0
+@export var placeholder_dummies := false
+
+const START_LOCAL := Vector3(0, 0.2, -4)
+const MAX_PENDING := 2
+
+var gen: ChunkGenerator
+var player: Node3D
+var offset := Vector3.ZERO                 ## origin rebasing: world = generation space - offset
+var live := {}                             ## placed idx -> ChunkBase
+var _dyn_queue: Array = []
+var _last_us := 0
+var pending := {}                          ## idx -> {task, node}
+var pool := {}                             ## def id -> Array[ChunkBase]
+var cur := 0
+var _entered_once := false
+var last_regen_ms := 0.0
+var max_finalize_ms := 0.0
+var stats := {"built": 0, "pooled": 0, "unloaded": 0, "kills": 0, "rebases": 0}
+var falls: Array = []                      ## [{at (world), from_chunk, local (chunk space), vel, t}] one entry per kill-plane respawn
+var _nogro_t := 0.0                        ## seconds falling with nothing below at all
+var _void_t := 0.0                         ## seconds the player has been outside every live chunk and falling
+var _scenes := {}
+var _registry_ready := false
+var _rim: StaticBody3D
+var _safe_idx := 0
+var _clearance := CapsuleShape3D.new()
+var _safe_pos := Vector3.ZERO
+var _safe_t := 0.0
+var _unload_t := 0
+var _dummy_scene: PackedScene
+var max_step_ms := 0.0                     ## worst main-thread time of one streamer physics step (attach / dynamic build / unload), after warm-up
+var _steps := 0
+var _stream_frame := -1
+var _attached_tick := false                ## a chunk was attached this tick: no other heavy work on the same tick
+var _dyn_cur := -1                         ## idx whose interactive nodes are being built a few per tick
+var _pw: Node3D                            ## shader / pipeline prewarm cubes in front of the camera (a few frames)
+var _pw_frames := 0
+const DYN_BUDGET_US := 550
+const LOOKAHEAD_M := 132.0                 ## LVL-2: keep at least this much route (m) loaded in front on every branch
+const MAX_AHEAD := 6
+const MAX_LIVE := 16
+const MIN_BEHIND := 2
+const RouteSeal := preload("res://game/world/chunks/route_seal.gd")
+var _safe_depth := 0                       ## Furthest supported depth on this run.
+var _rear_depth := 0                       ## First traversable depth, after all its rear shutters have been placed.
+var _first_idx := 0                        ## Skip retired generation records; whole forks are stored lane by lane.
+var _seals := {}                           ## idx -> temporary seals, never carried into pooled room instances.
+
+func _ready() -> void:
+	ChunkMats.warm()
+	preload("res://game/world/dress/vegetation.gd").warm()   # load + tune every plant mesh now: the first street chunk would parse glTF mid-run (~196 ms)
+	ChunkBase.hold_resources()
+	ChunkLvl.warm_hazards()
+	if GenProf.on:
+		Events.shot_fired.connect(func(_w) -> void: GenProf.note("shot"))
+		Events.hit.connect(func(_t, _i) -> void: GenProf.note("hit"))
+		Events.killed.connect(func(_t, _i) -> void: GenProf.note("killed"))
+		Events.skillshot.connect(func(_a) -> void: GenProf.note("skillshot"))
+		Events.noise_made.connect(func(_p, _l) -> void: GenProf.note("noise"))
+	for id in ChunkLibrary.IDS:
+		_scenes[id] = load(ChunkLibrary.scene_path(id))
+	if ChunkLibrary.all(_retain_static).size() != ChunkLibrary.IDS.size():
+		return
+	_registry_ready = true
+	_clearance.height = 1.8
+	_clearance.radius = Locomotion.RADIUS
+	_dummy_scene = load("res://game/world/dummy.tscn")
+	ChunkLibrary.bake_all_nav()
+	# navmesh edges stop ~0.5 m before each connector plane (agent radius): bridge both sides
+	NavigationServer3D.map_set_edge_connection_margin(get_world_3d().navigation_map, 1.5)
+
+func _stop_run(reason: String) -> void:
+	push_error(reason)
+	set_physics_process(false)
+	if player:
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	var ui := get_parent().get_node_or_null("UI")
+	if ui and ui.has_method(&"go_title"):
+		ui.call_deferred(&"go_title")
+
+## Build the start and its far doorway synchronously. Further rooms use the normal streaming budget.
+func regenerate(seed_value: int) -> float:
+	if not _registry_ready:
+		_stop_run("Cannot start Endless with an incomplete room registry.")
+		return -1.0
+	var t0 := Time.get_ticks_usec()
+	_drain_pending()
+	_dyn_queue.clear()
+	_dyn_cur = -1
+	_entered_once = false
+	for idx in live.keys():
+		_release(idx)
+	live.clear()
+	_safe_depth = 0
+	_rear_depth = 0
+	_first_idx = 0
+	_unload_t = 0
+	offset = Vector3.ZERO
+	gen = ChunkGenerator.new(seed_value)
+	if not gen.ensure_depth(ahead + 3):
+		_stop_run("Cannot generate the opening route.")
+		return -1.0
+	cur = 0
+	for idx in gen.placed.size():
+		if (gen.placed[idx] as ChunkGenerator.Placed).depth <= 1:
+			var room := _acquire(idx)
+			if room == null:
+				_stop_run("Cannot load the opening route.")
+				return -1.0
+			_attach(idx, room)
+	while not _dyn_queue.is_empty():
+		var di: int = _dyn_queue.pop_front()
+		var dn := live.get(di) as ChunkBase
+		if dn != null:
+			dn.build_dynamic()
+			_after_dynamic(di, dn)
+	gen.commit_depth(1)
+	_stream_frame = Engine.get_process_frames()
+	_safe_idx = 0
+	_nogro_t = 0.0
+	_void_t = 0.0
+	_safe_t = 0.0
+	_safe_pos = chunk_world_pos(0, START_LOCAL)
+	if player != null:
+		_teleport(_safe_pos)
+	last_regen_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	return last_regen_ms
+
+func chunk_world_pos(idx: int, local: Vector3) -> Vector3:
+	var p := gen.placed[idx] as ChunkGenerator.Placed
+	return GenMath.rot(local, p.q) + p.origin - offset
+
+func chunk_world_aabb(idx: int) -> AABB:
+	var a := (gen.placed[idx] as ChunkGenerator.Placed).aabb
+	a.position -= offset
+	return a
+
+## Spawn slots of a placed chunk in world space: [{pos, role, kind, chunk}]. `kind` follows EnemyArena.mix_for by route depth.
+func get_spawn_slots(idx: int) -> Array:
+	var p := gen.placed[idx] as ChunkGenerator.Placed
+	var mix := EnemyArena.mix_for(1 + p.depth / 5)
+	var out: Array = []
+	var i := 0
+	for s in p.def.spawn_slots:
+		out.append({"pos": chunk_world_pos(idx, s["pos"]), "role": s["role"], "kind": mix[i % mix.size()], "chunk": idx})
+		i += 1
+	return out
+
+func cover_points(idx: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for c in (gen.placed[idx] as ChunkGenerator.Placed).def.cover_points:
+		out.append(chunk_world_pos(idx, c))
+	return out
+
+func _process(_dt: float) -> void:
+	_prewarm_step()
+	if GenProf.on:
+		var now := Time.get_ticks_usec()
+		GenProf.frame_check((now - _last_us) / 1000.0)
+		_last_us = now
+
+func _physics_process(dt: float) -> void:
+	if gen == null:
+		return
+	var _tp := GenProf.t()
+	var _t_step := Time.get_ticks_usec()
+	_update_current()
+	var frame := Engine.get_process_frames()
+	if _stream_frame != frame:
+		_stream_frame = frame
+		_stream_step()
+	_safe_t += dt
+	if player != null:
+		_kill_plane_check()
+		if _safe_t >= (0.1 if cur_depth() > _safe_depth else 0.4):
+			_safe_t = 0.0
+			_remember_ground()
+		if player.global_position.length() > rebase_distance:
+			rebase()
+	GenProf.mark("streamer.total", _tp, 2.0)
+	_steps += 1
+	if _steps > 30:
+		max_step_ms = maxf(max_step_ms, (Time.get_ticks_usec() - _t_step) / 1000.0)
+
+## Catch-up physics ticks share one render-frame budget. Fall checks still run every tick.
+func _stream_step() -> void:
+	_attached_tick = false
+	var target := _target_depth()
+	# Post the closest missing rooms first. Jobs also prepare an extra depth
+	# off-tree, so reaching a doorway does not trigger a cold static build.
+	var tr := GenProf.t()
+	_request_loads(mini(target + 1, maxi(cur_depth(), _safe_depth) + MAX_AHEAD))
+	GenProf.mark("request_loads", tr)
+	_unload_t += 1
+	_poll_pending(target)
+	if _attached_tick or _advance_rear():
+		return
+	# A release, a layout extension and an interactive slice never share a frame.
+	if _unload_t >= 6:
+		_unload_t = 0
+		var tu := GenProf.t()
+		var count := live.size()
+		_unload_far()
+		GenProf.mark("unload_far", tu)
+		if live.size() != count:
+			return
+	if gen.max_depth() < target + 3:
+		var tg := GenProf.t()
+		gen.ensure_depth(gen.max_depth() + 1)
+		GenProf.mark("gen.ensure_depth", tg)
+		return
+	_build_dynamic_next()
+
+func cur_depth() -> int:
+	return (gen.placed[cur] as ChunkGenerator.Placed).depth
+
+func _update_current() -> void:
+	if player == null:
+		return
+	var pos := player.global_position
+	var best := -1
+	var best_d := INF
+	var airborne := -1
+	var highest := -INF
+	for idx in live:
+		if (gen.placed[idx] as ChunkGenerator.Placed).depth < _rear_depth:
+			continue
+		var a := chunk_world_aabb(idx).grow(0.05)
+		a.position.y -= 2.0
+		a.size.y += 6.0
+		if a.has_point(pos):
+			var d: float = (a.get_center() - pos).length_squared()
+			if d < best_d:
+				best_d = d
+				best = idx
+		elif pos.y > a.end.y and a.end.y > highest and pos.x >= a.position.x and pos.x <= a.end.x and pos.z >= a.position.z and pos.z <= a.end.z:
+			# A grapple can carry the player above an open roof while crossing to the next deck.
+			airborne = idx
+			highest = a.end.y
+	if best < 0:
+		best = airborne
+	if best >= 0:
+		if best != cur or not _entered_once:
+			_entered_once = true
+			cur = best
+			_sync_rim()
+			player_entered_chunk.emit(best, live[best])
+
+func _request_loads(target: int) -> void:
+	var capacity := mini(MAX_PENDING - pending.size(), MAX_LIVE - live.size() - pending.size())
+	if capacity <= 0:
+		return
+	# A complete A lane precedes the B lane in placed[]. Request by depth so both
+	# visible exits receive a worker before either lane's second room.
+	var candidates: Array[int] = []
+	for idx in range(_first_idx, gen.placed.size()):
+		var p := gen.placed[idx] as ChunkGenerator.Placed
+		if p.depth < _rear_depth or p.depth > target or live.has(idx) or pending.has(idx):
+			continue
+		candidates.append(idx)
+	if candidates.is_empty():
+		return
+	candidates.sort_custom(func(i: int, j: int) -> bool:
+		var a := gen.placed[i] as ChunkGenerator.Placed
+		var b := gen.placed[j] as ChunkGenerator.Placed
+		return a.depth < b.depth or (a.depth == b.depth and i < j))
+	for i in mini(capacity, candidates.size()):
+		var idx := candidates[i]
+		gen.commit_depth((gen.placed[idx] as ChunkGenerator.Placed).depth)
+		_start_build(idx)
+
+func _start_build(idx: int) -> void:
+	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
+	var pooled := _take_pool(def.id)
+	var rec := {"task": -1, "node": pooled, "fresh": pooled == null}
+	pending[idx] = rec
+	if pooled and pooled.has_meta(&"packed_collision"):
+		return
+	var scene: PackedScene = _scenes[def.id]
+	if threaded:
+		rec["task"] = WorkerThreadPool.add_task(_prepare_room.bind(scene, pooled, rec))
+	else:
+		_prepare_room(scene, pooled, rec)
+
+## Static boxes never animate or need individual node callbacks. Transfer the
+## exact same shape resources and local transforms to the original two bodies
+## while detached. This keeps wallrun, seams and collision queries unchanged
+## without hundreds of child enter/exit notifications per corridor crossing.
+static func _prepare_room(scene: PackedScene, pooled: ChunkBase, rec: Dictionary) -> void:
+	var room := pooled if pooled != null else ChunkLibrary.build_node(scene)
+	if room == null:
+		return
+	for body: StaticBody3D in [room._solid, room._wall]:
+		var shapes := body.get_children()
+		for i in range(shapes.size() - 1, -1, -1):
+			var shape := shapes[i] as CollisionShape3D
+			if shape and shape.shape and not shape.disabled:
+				body.remove_child(shape)
+		for child in shapes:
+			var shape := child as CollisionShape3D
+			if shape == null or shape.get_parent() != null:
+				continue
+			var owner_id := body.create_shape_owner(body)
+			body.shape_owner_set_transform(owner_id, shape.transform)
+			body.shape_owner_add_shape(owner_id, shape.shape)
+			shape.free()
+	room.set_meta(&"packed_collision", true)
+	rec["node"] = room
+
+func _poll_pending(target: int = 2147483647) -> void:
+	for idx in pending.keys():
+		if (gen.placed[idx] as ChunkGenerator.Placed).depth > target:
+			continue
+		var rec: Dictionary = pending[idx]
+		var t: int = rec["task"]
+		if t >= 0 and not WorkerThreadPool.is_task_completed(t):
+			continue
+		if t >= 0:
+			WorkerThreadPool.wait_for_task_completion(t)
+		if rec.get("fresh", false):
+			stats["built"] += 1
+		pending.erase(idx)
+		var p := gen.placed[idx] as ChunkGenerator.Placed
+		if p.depth < _rear_depth:
+			var late := rec["node"] as ChunkBase
+			if late and not _retain_static(p.def.id, late):
+				late.free()
+			continue
+		var t0 := Time.get_ticks_usec()
+		_attach(idx, rec["node"])
+		max_finalize_ms = maxf(max_finalize_ms, (Time.get_ticks_usec() - t0) / 1000.0)
+		return        # one attach per frame
+
+func _acquire(idx: int) -> ChunkBase:
+	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
+	var n := _take_pool(def.id)
+	if n == null:
+		n = ChunkLibrary.build_node(_scenes[def.id])
+		stats["built"] += 1
+	return n
+
+## The registry, regular unloads and cancelled workers transfer ownership through this cap.
+func _retain_static(id: StringName, node: ChunkBase) -> bool:
+	var stock: Array = pool.get(id, [])
+	if stock.size() >= pool_cap:
+		return false
+	stock.append(node)
+	pool[id] = stock
+	return true
+
+func _take_pool(id: StringName) -> ChunkBase:
+	var arr: Array = pool.get(id, [])
+	while not arr.is_empty():
+		var n := arr.pop_back() as ChunkBase
+		if is_instance_valid(n):
+			stats["pooled"] += 1
+			return n
+	return null
+
+func _attach(idx: int, node: ChunkBase) -> void:
+	if node == null:
+		_stop_run("A streamed room failed to build. Its entrance remains sealed.")
+		return
+	var _ta := GenProf.t()
+	var p := gen.placed[idx] as ChunkGenerator.Placed
+	node.name = "Chunk%d_%s" % [idx, p.def.id]
+	node.transform = GenMath.xform(p.origin - offset, p.q)
+	_clear_skyline(idx, node)
+	if node.get_node_or_null("Nav") == null:
+		ChunkLibrary.bake_nav(p.def)
+		var region := NavigationRegion3D.new()
+		region.name = "Nav"
+		region.navigation_mesh = p.def.nav_mesh
+		node.add_child(region)
+	var _tc := GenProf.t()
+	add_child(node)
+	_attached_tick = true
+	GenProf.mark("attach.add_child", _tc)
+	live[idx] = node
+	if _rear_depth > 0 and p.depth == _rear_depth:
+		_close_rear(idx)
+	_sync_rim()
+	GenProf.note("attach " + String(p.def.id))
+	_dyn_queue.append(idx)         # interactive props are built on a later frame (one per frame)
+	chunk_loaded.emit(idx)
+	GenProf.mark("attach.total", _ta)
+
+## Distant-city backdrop buildings of `node` that stand inside any other placed chunk (a route that turns back past an earlier chunk) are hidden.
+func _clear_skyline(idx: int, node: ChunkBase) -> void:
+	var inv := node.transform.affine_inverse()
+	var others: Array = []
+	for j in gen.placed.size():
+		if j == idx:
+			continue
+		var a := (gen.placed[j] as ChunkGenerator.Placed).aabb
+		a.position -= offset
+		others.append(inv * a)
+	node.skyline_avoid(others)
+
+## Builds the interactive nodes (glass, doors, barrels, hazards) of freshly attached chunks: one chunk at a time, DYN_BUDGET_US per
+## physics tick (a barrel or glass pane is the unit), and never on the tick that attached a chunk.
+func _build_dynamic_next() -> void:
+	if _dyn_cur < 0:
+		while not _dyn_queue.is_empty() and _dyn_cur < 0:
+			var idx: int = _dyn_queue.pop_front()
+			var node := live.get(idx) as ChunkBase
+			if node == null:
+				continue
+			node.build_dynamic_begin()
+			_dyn_cur = idx
+		if _dyn_cur < 0:
+			return
+	var cur_node := live.get(_dyn_cur) as ChunkBase
+	if cur_node == null:
+		_dyn_cur = -1
+		return
+	var td := GenProf.t()
+	var done := cur_node.build_dynamic_step(DYN_BUDGET_US)
+	GenProf.mark("attach.build_dynamic", td)
+	if done:
+		GenProf.note("dynamic")
+		_after_dynamic(_dyn_cur, cur_node)
+		_dyn_cur = -1
+
+func _after_dynamic(idx: int, node: ChunkBase) -> void:
+	if placeholder_dummies and (gen.placed[idx] as ChunkGenerator.Placed).depth >= 2:
+		_add_dummies(idx, node)
+
+func _add_dummies(idx: int, node: ChunkBase) -> void:
+	var holder := Node3D.new()
+	holder.name = "Placeholders"
+	node.add_child(holder)
+	var n := 0
+	for s in (gen.placed[idx] as ChunkGenerator.Placed).def.spawn_slots:
+		if s["role"] == &"entrance" or n >= 3:
+			continue
+		var d := _dummy_scene.instantiate() as Node3D
+		d.position = s["pos"]
+		holder.add_child(d)
+		n += 1
+
+func _release(idx: int) -> void:
+	var node := live.get(idx) as ChunkBase
+	if node == null:
+		return
+	var _tl := GenProf.t()
+	if idx == _dyn_cur:
+		_dyn_cur = -1
+	chunk_releasing.emit(idx, node)
+	GenProf.note("release")
+	live.erase(idx)
+	_sync_rim()
+	if _seals.has(idx):
+		for panel in _seals[idx]:
+			panel.free()
+		_seals.erase(idx)
+	var ph := node.get_node_or_null("Placeholders")
+	if ph != null:
+		node.remove_child(ph)
+		ph.queue_free()
+	node.clear_dynamic()
+	remove_child(node)
+	var id := (gen.placed[idx] as ChunkGenerator.Placed).def.id
+	if not _retain_static(id, node):
+		node.queue_free()
+	stats["unloaded"] += 1
+	chunk_unloaded.emit(idx)
+	GenProf.mark("release", _tl)
+
+func _drain_pending() -> void:
+	for idx in pending.keys():
+		var rec: Dictionary = pending[idx]
+		if rec["task"] >= 0:
+			WorkerThreadPool.wait_for_task_completion(rec["task"])
+		var n := rec["node"] as ChunkBase
+		if n != null:
+			var id := (gen.placed[idx] as ChunkGenerator.Placed).def.id if gen != null else &""
+			if not _retain_static(id, n):
+				n.free()
+	pending.clear()
+
+## A supported landing (including the last few centimetres of a step) advances the
+## window. Crossing a threshold in mid-air alone never retires the escape route.
+func _remember_ground() -> void:
+	var feet := player.global_position
+	var spot := _standing_spot(cur, feet)
+	if spot == Vector3.INF:
+		return
+	if absf(spot.y - feet.y) > 0.25 and not (player.has_method(&"is_on_floor") and player.is_on_floor()):
+		return
+	_safe_idx = cur
+	_safe_pos = spot
+	_safe_depth = maxi(_safe_depth, cur_depth())
+
+## Keep both lanes through a fork, including the previous two complete depths.
+## Close every entry of the new rear boundary before releasing anything behind it.
+func _advance_rear() -> bool:
+	var goal := _safe_depth - maxi(behind, MIN_BEHIND)
+	if goal <= _rear_depth or cur_depth() < _safe_depth:
+		return false
+	var cam := player.get_node_or_null("CameraRig/Camera3D") as Camera3D if player else null
+	for depth in range(goal, _rear_depth, -1):
+		var boundary: Array[int] = []
+		var ready := true
+		for idx in range(_first_idx, gen.placed.size()):
+			var p := gen.placed[idx] as ChunkGenerator.Placed
+			if p.depth != depth:
+				continue
+			var room := live.get(idx) as ChunkBase
+			if room == null or room._dyn_state != 2 or _rear_visible(room, cam):
+				ready = false
+				break
+			boundary.append(idx)
+		if not ready or boundary.is_empty():
+			continue
+		for idx in boundary:
+			_close_rear(idx)
+		_rear_depth = depth
+		while _first_idx < gen.placed.size() and (gen.placed[_first_idx] as ChunkGenerator.Placed).depth < _rear_depth:
+			_first_idx += 1
+		_sync_rim()
+		return true
+	return false
+
+## While looking back down a short, straight corridor, retain an extra section rather
+## than dropping a shutter in front of the player. A bend or an occluder hides the swap.
+func _rear_visible(room: ChunkBase, cam: Camera3D) -> bool:
+	if cam == null:
+		return false
+	for port: ConnectorDef in room._ent:
+		var point := room.to_global(port.pos + Vector3.UP * 1.6)
+		if cam.global_position.distance_squared_to(point) > 48.0 * 48.0 or not cam.is_position_in_frustum(point):
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(cam.global_position, point, 1)
+		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			return true
+	return false
+
+func _close_rear(idx: int) -> void:
+	var room := live[idx] as ChunkBase
+	var panels := []
+	for port: ConnectorDef in room._ent:
+		var panel := RouteSeal.new()
+		panel.name = "RouteSeal%d" % panels.size()
+		room.add_child(panel)
+		panel.setup(port)
+		# The mesh and shot/grapple blocker share the exact same connector transform.
+		# The player-only perimeter covers the higher and lower edges of open rooftops.
+		var size := Vector3(ChunkBase.DOOR_W, ChunkBase.DOOR_H, 0.25)
+		match port.type:
+			ConnectorDef.STREET: size = Vector3(16, 6, 0.25)
+			ConnectorDef.ROOFTOP: size = Vector3(8, 4, 0.25)
+		var stop := StaticBody3D.new()
+		stop.name = "Block"
+		stop.collision_layer = 1
+		stop.collision_mask = 0
+		stop.add_to_group(&"surface_metal")
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		cs.shape = shape
+		cs.position = Vector3(0, size.y, size.z) * 0.5
+		stop.add_child(cs)
+		panel.add_child(stop)
+		panels.append(panel)
+	_seals[idx] = panels
+
+## Retire one old instance per budgeted step. Never retire forward rooms on a return walk.
+func _unload_far() -> void:
+	for idx in live.keys():
+		var p := gen.placed[idx] as ChunkGenerator.Placed
+		if p.depth >= _rear_depth or idx == cur:
+			continue
+		_release(idx)
+		return
+
+## A single active perimeter avoids blocking other floors when the route doubles back overhead.
+## No lid or interior walls. Only the player sees these shapes, never bullets, AI or the hook.
+func _sync_rim() -> void:
+	var room := live.get(cur) as ChunkBase
+	if is_instance_valid(_rim) and _rim.get_parent() != room:
+		_rim.collision_layer = 0
+		_rim = null
+	if room == null:
+		return
+	var def := (gen.placed[cur] as ChunkGenerator.Placed).def
+	if not is_instance_valid(_rim):
+		_rim = room.get_node_or_null("PlayerClip") as StaticBody3D
+		if _rim == null:
+			_rim = _make_rim(def)
+			room.add_child(_rim)
+		_rim.collision_layer = FallGuard.CLIP_LAYER
+	var opened := 0
+	for edge in gen.edges:
+		if edge.a == cur and live.has(edge.b):
+			opened |= 1 << (def.entries.size() + int(edge.a_exit))
+		elif edge.b == cur and not _seals.has(cur) and live.has(edge.a):
+			opened |= 1 << int(edge.b_entry)
+	for i in def.entries.size() + def.exits.size():
+		var gate := _rim.get_node("Gate%d" % i) as CollisionShape3D
+		var connected := (opened & (1 << i)) != 0
+		if gate.disabled != connected:
+			gate.disabled = connected
+
+static func _make_rim(def: ChunkDef) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "PlayerClip"
+	body.collision_layer = FallGuard.CLIP_LAYER
+	body.collision_mask = 0
+	var ports := def.entries + def.exits
+	var bounds := def.bounds
+	var bottom := bounds.position.y - 1.0
+	var top := maxf(48.0, bounds.end.y + 32.0)
+	for axis: int in [0, 2]:
+		var across := 2 - axis
+		for side: int in [-1, 1]:
+			var plane: float = bounds.position[axis] if side < 0 else bounds.end[axis]
+			var cursor: float = bounds.position[across]
+			var face: Array[int] = []
+			for i in ports.size():
+				if (ports[i] as ConnectorDef).facing[axis] == side:
+					face.append(i)
+			face.sort_custom(func(i: int, j: int) -> bool: return ports[i].pos[across] < ports[j].pos[across])
+			for i in face:
+				var port := ports[i] as ConnectorDef
+				var half_width := ChunkBase.DOOR_W * 0.5
+				var lintel := port.pos.y + ChunkBase.DOOR_H
+				if port.type == ConnectorDef.STREET or port.type == ConnectorDef.ROOFTOP:
+					# Sidewalks extend beyond the roadway. The roof landing is eight metres across.
+					half_width = 8.0 if port.type == ConnectorDef.STREET else 4.0
+					lintel = top
+				var left: float = port.pos[across] - half_width
+				var right: float = port.pos[across] + half_width
+				var sill := port.pos.y - 0.45
+				_rim_box(body, axis, plane, cursor, left, bottom, top)
+				_rim_box(body, axis, plane, left, right, bottom, sill)
+				_rim_box(body, axis, plane, left, right, sill, lintel, i)
+				_rim_box(body, axis, plane, left, right, lintel, top)
+				cursor = right
+			_rim_box(body, axis, plane, cursor, bounds.end[across], bottom, top)
+	return body
+
+static func _rim_box(body: StaticBody3D, axis: int, plane: float, left: float, right: float, bottom: float, top: float, gate := -1) -> void:
+	if right <= left or top <= bottom:
+		return
+	var shape := BoxShape3D.new()
+	var centre := Vector3(0, (bottom + top) * 0.5, 0)
+	var span := Vector3(0, top - bottom, 0)
+	centre[axis] = plane
+	centre[2 - axis] = (left + right) * 0.5
+	span[axis] = 0.16
+	span[2 - axis] = right - left
+	shape.size = span
+	var cs := CollisionShape3D.new()
+	if gate >= 0:
+		cs.name = "Gate%d" % gate
+	cs.shape = shape
+	cs.position = centre
+	body.add_child(cs)
+
+## Safety respawn. Two triggers: (1) below every live chunk by kill_margin; (2) outside every live chunk's AABB (+1 m) while
+## falling for 0.6 s (fell through a floor/seam into the void, even above the lowest chunk). Logs each fall for QA.
+func _kill_plane_check() -> void:
+	var low := INF
+	var pos := player.global_position
+	var inside := false
+	for idx in live:
+		var a := chunk_world_aabb(idx)
+		low = minf(low, a.position.y)
+		if not inside and a.grow(1.0).has_point(pos):
+			inside = true
+	var vy: float = player.velocity.y if "velocity" in player else 0.0
+	if not inside and vy < -1.0:
+		_void_t += get_physics_process_delta_time()
+	else:
+		_void_t = 0.0
+	# no collision anywhere below while dropping (through a floor, gap with nothing under it): back to safe ground after 0.4 s
+	if vy < -3.0 and not (player.has_method("is_on_floor") and player.is_on_floor()):
+		var q := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 0.3, 0), pos - Vector3(0, 150.0, 0), 1)
+		if player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			_nogro_t += get_physics_process_delta_time()
+		else:
+			_nogro_t = 0.0
+	else:
+		_nogro_t = 0.0
+	if pos.y < low - kill_margin or _void_t > 0.6 or _nogro_t > 0.4:
+		_nogro_t = 0.0
+		_void_t = 0.0
+		stats["kills"] += 1
+		var rec := {"at": pos, "from_chunk": String((gen.placed[cur] as ChunkGenerator.Placed).def.id) if gen != null else "",
+			"local": (live[cur] as Node3D).to_local(pos) if live.has(cur) else Vector3.ZERO,
+			"vel": player.velocity if "velocity" in player else Vector3.ZERO, "t": Time.get_ticks_msec() / 1000.0}
+		if falls.size() < 64:
+			falls.append(rec)
+		push_warning("fall respawn: %s" % rec)
+		var to := _respawn_pos()
+		if to == Vector3.INF:
+			_stop_run("No supported, unoccupied respawn position in the loaded route.")
+			return
+		_teleport(to)
+		_update_current()
+		respawned.emit(to)
+
+## A doorway seam extends 0.6 m beyond the room. Never save a checkpoint on that lip,
+## a moving prop, a hazard, an unsupported ledge or somewhere a standing player cannot fit.
+func _standing_spot(idx: int, pos: Vector3) -> Vector3:
+	var room := live.get(idx) as ChunkBase
+	if room == null or not pos.is_finite() or (gen.placed[idx] as ChunkGenerator.Placed).depth < _rear_depth:
+		return Vector3.INF
+	var a := chunk_world_aabb(idx)
+	if pos.x < a.position.x + 0.5 or pos.x > a.end.x - 0.5 or pos.z < a.position.z + 0.5 or pos.z > a.end.z - 0.5:
+		return Vector3.INF
+	var space := get_world_3d().direct_space_state
+	var floor_y := 0.0
+	for dir: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var probe := pos + dir * 0.3
+		var ray := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * 0.35, probe + Vector3.DOWN * 0.6, 1)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or (hit.collider != room._solid and hit.collider != room._wall) or hit.normal.y < 0.85:
+			return Vector3.INF
+		if dir == Vector3.ZERO:
+			floor_y = hit.position.y
+		elif absf(hit.position.y - floor_y) > 0.15:
+			return Vector3.INF
+	var feet := Vector3(pos.x, floor_y + 0.07, pos.z)
+	var local := room.to_local(feet)
+	for hazard in room._hazards:
+		if local.distance_squared_to(hazard.pos) < 2.56:
+			return Vector3.INF
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _clearance
+	query.transform.origin = feet + Vector3.UP * (_clearance.height * 0.5)
+	query.collision_mask = 1 | 8 | FallGuard.CLIP_LAYER
+	if not space.intersect_shape(query, 1).is_empty():
+		return Vector3.INF
+	return feet
+
+## Recheck dynamic clearance on every rescue. Search backwards along live predecessors only,
+## so a fall can never skip forward to a different encounter or jump between fork lanes.
+func _respawn_pos() -> Vector3:
+	var saved := _standing_spot(_safe_idx, _safe_pos)
+	if saved != Vector3.INF:
+		return saved
+	var candidates := [cur]
+	var seen := {}
+	while not candidates.is_empty():
+		var idx: int = candidates.pop_front()
+		if seen.has(idx) or not live.has(idx) or (gen.placed[idx] as ChunkGenerator.Placed).depth < _rear_depth:
+			continue
+		seen[idx] = true
+		var placed := gen.placed[idx] as ChunkGenerator.Placed
+		var positions: Array[Vector3] = []
+		if idx == 0:
+			positions.append(START_LOCAL)
+		for port: ConnectorDef in placed.def.entries + placed.def.exits:
+			positions.append(port.pos - port.facing * 1.6)
+		for slot in placed.def.spawn_slots:
+			positions.append(slot.pos)
+		for local in positions:
+			var spot := _standing_spot(idx, chunk_world_pos(idx, local))
+			if spot != Vector3.INF:
+				_safe_idx = idx
+				_safe_pos = spot
+				return spot
+		candidates.append_array(placed.prevs)
+	return Vector3.INF
+
+func _teleport(pos: Vector3) -> void:
+	if player.has_method(&"reset_traversal"):
+		player.reset_traversal()
+	player.global_position = pos
+	player.reset_physics_interpolation()
+	if "velocity" in player:
+		player.velocity = Vector3.ZERO
+
+## Origin rebasing: shifts every live chunk and the player so the player sits near the engine origin.
+func rebase() -> void:
+	var d := player.global_position
+	d.y = 0.0
+	offset += d
+	for idx in live:
+		var room := live[idx] as Node3D
+		room.global_position -= d
+		room.reset_physics_interpolation()
+	player.global_position -= d
+	if player.has_method(&"rebase_traversal"):
+		player.rebase_traversal(d)
+	player.reset_physics_interpolation()
+	# Child transforms already moved with the rooms. Only shift cached world-space targets.
+	for enemy in get_tree().get_nodes_in_group(&"enemy"):
+		if is_ancestor_of(enemy) and enemy.has_method(&"rebase_world"):
+			enemy.rebase_world(d)
+	SquadBoard.rebase_world(d)
+	var fx := get_node_or_null("/root/FxDirector")
+	if fx and fx.has_method(&"rebase_world"):
+		fx.rebase_world(d)
+	_safe_pos -= d
+	stats["rebases"] += 1
+
+
+## Draws one tiny cube per chunk material right in front of the camera for a few frames at the start, so every material's shader
+## pipeline is compiled before the first chunk using it comes into view (first-use compile = visible hitch). Specks are < 1 px.
+func _prewarm_step() -> void:
+	if _pw_frames < 0:
+		return
+	if _pw == null:
+		var cam := get_viewport().get_camera_3d()
+		if cam == null or gen == null:
+			return
+		_pw = Node3D.new()
+		_pw.name = "MaterialPrewarm"
+		cam.add_child(_pw)
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * 0.003
+		var i := 0
+		for k in ChunkMats.keys():
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.material_override = ChunkMats.get_mat(k)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = Vector3((i % 8) * 0.006 - 0.02, (i / 8) * 0.006 - 0.01, -0.5)
+			_pw.add_child(mi)
+			i += 1
+		_pw_frames = 0
+		return
+	_pw_frames += 1
+	if _pw_frames >= 4:
+		_pw.queue_free()
+		_pw = null
+		_pw_frames = -1
+
+func _exit_tree() -> void:
+	_drain_pending()
+	for stock in pool.values():
+		for node in stock:
+			node.free()
+	pool.clear()
+
+# ---- LVL-2 route lookahead           -----------------------------------------------------------------------------------------
+## Route depth to keep loaded: `ahead` depths minimum, more while the next depths are short (keeps >= LOOKAHEAD_M of route in front,
+## so long sightlines through big rooms never show an unloaded door). Every branch shares depths, so this covers all open lanes.
+func _target_depth() -> int:
+	var d0 := maxi(cur_depth(), _safe_depth)
+	var lens := {}
+	for i in range(gen.placed.size() - 1, -1, -1):
+		var p := gen.placed[i] as ChunkGenerator.Placed
+		if p.depth <= d0:
+			if p.depth < d0 - 4:
+				break
+			continue
+		lens[p.depth] = minf(lens.get(p.depth, INF), ChunkGenerator.route_len(p.def))
+	var t := d0
+	var dist := 0.0
+	while t < d0 + MAX_AHEAD and (t < d0 + ahead or dist < LOOKAHEAD_M):
+		t += 1
+		dist += lens.get(t, 12.0)
+	return t

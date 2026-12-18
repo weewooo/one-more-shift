@@ -1,0 +1,167 @@
+class_name Launch
+extends RefCounted
+## Launchable contract helpers (see docs/DECISIONS.md M3 contract). A Launchable has `launch(vel, info)`, `suspend(duration)`,
+## `is_launched()`, optionally `aim_point()`, `target_radius`, `local_time` (LocalTime). Targets are found in group "launchable",
+## as owners of "aim_target" hitboxes that implement launch(), and as RigidBody3D in group "lashable" (props).
+## Hit info carries `tags: Array[String]` (lash, kick, slide_kick, airborne, wallrun, grapple, slide, mantle, apex, headshot, environment:<type>, ...).
+
+const GROUP := &"launchable"
+const PROP_GROUP := &"lashable"
+const APEX_VY := 2.5   ## |vertical speed| under this after a double jump counts as the apex
+
+static func gravity() -> float:
+	return float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+
+static func effective_gravity(n: Node, fallback_scale: float) -> float:
+	return float(n.call("effective_gravity")) if n.has_method("effective_gravity") else gravity() * fallback_scale
+
+## All current targets (deduplicated).
+static func targets(tree: SceneTree) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for n in tree.get_nodes_in_group(GROUP):
+		if n is Node3D and not out.has(n) and can_target(n):
+			out.append(n)
+	for n in tree.get_nodes_in_group(PROP_GROUP):
+		if n is Node3D and not out.has(n):
+			out.append(n)
+	for hb in tree.get_nodes_in_group(&"aim_target"):
+		var d: Variant = hb.get("damageable")
+		if d is Node and d.get_parent() is Node3D:
+			var o := d.get_parent() as Node3D
+			if o.has_method("launch") and not out.has(o) and can_target(o):
+				out.append(o)
+	return out
+
+static func can_target(n: Node) -> bool:
+	return not n.has_method("can_be_targeted") or bool(n.call("can_be_targeted"))
+
+static func point_of(n: Node3D) -> Vector3:
+	return n.call("aim_point") if n.has_method("aim_point") else n.global_position + Vector3(0, 1.0, 0)
+
+static func radius_of(n: Node3D) -> float:
+	var r: Variant = n.get("target_radius")
+	return float(r) if r != null else 0.5
+
+## Angle (deg) between `fwd` and the direction to `point`, minus the target's angular radius (never below 0).
+static func aim_error_deg(origin: Vector3, fwd: Vector3, point: Vector3, radius: float) -> float:
+	var to := point - origin
+	var dist := maxf(to.length(), 0.001)
+	var ang := rad_to_deg(fwd.angle_to(to / dist))
+	return maxf(0.0, ang - rad_to_deg(atan(radius / dist)))
+
+## Velocity that carries a body from `from` to `to` in `t` seconds under gravity `g` (positive number).
+static func arc_velocity(from: Vector3, to: Vector3, t: float, g: float) -> Vector3:
+	return (to - from) / t + Vector3(0.0, 0.5 * g * t, 0.0)
+
+## Velocity a lashed target keeps on arrival: same direction as the yank (momentum is never cancelled), speed capped at
+## `carry` (so it drifts readably in its slow motion instead of shooting past), plus `lift` up so it floats. Pure.
+static func carry_velocity(velocity: Vector3, carry: float, lift: float) -> Vector3:
+	return velocity.limit_length(carry) + Vector3.UP * lift
+
+## Velocity change into the lash hold (world units at LocalTime `scale`). All parts receive the same change to retain
+## relative limb motion. Numbers: CombatTuning.lash_carry_speed / lash_carry_lift.
+static func hold_impulse(velocity: Vector3, scale: float, t: CombatTuning = null) -> Vector3:
+	if t == null:
+		t = load("res://game/data/default_combat.tres")
+	return carry_velocity(velocity, t.lash_carry_speed * scale, t.lash_carry_lift * scale) - velocity
+
+## Keep the actual incoming motion, including drag, in target-local seconds.
+## The clock may already have advanced while physics still holds last tick’s velocity.
+static func _body_scale(n: Node, root: Node) -> float:
+	return n.physical._lt_prev if n is Rifleman else float(root.get_meta(&"lt_prev", 1.0))
+
+static func lash_velocity(n: Node) -> Vector3:
+	var root := _lash_body(n)
+	if root == null:
+		return Vector3.ZERO
+	return (root.get("linear_velocity") as Vector3) / maxf(_body_scale(n, root), 0.001)
+
+static func _lash_body(n: Node) -> Node:
+	if n is Rifleman:
+		return n.physical.by_name.get("Hips")
+	if n is TargetDummy:
+		return n._parts[1] if n._parts.size() > 1 else null
+	return n as RigidBody3D
+
+static func restore_motion(n: Node, incoming: Vector3) -> void:
+	var root := _lash_body(n)
+	if root == null:
+		return
+	var delta: Vector3 = incoming * _body_scale(n, root) - root.linear_velocity
+	var parts: Array = [root]
+	if n is Rifleman:
+		parts = n.physical.bones
+	elif n is TargetDummy:
+		parts = n._parts
+	for part in parts:
+		part.linear_velocity += delta
+
+## True when `point` is within `margin` of the plane through `eye` facing `fwd` (or behind it): a lashed target has reached
+## or passed the player. Pure.
+static func passed_player(point: Vector3, eye: Vector3, fwd: Vector3, margin: float) -> bool:
+	return (point - eye).dot(fwd) < margin
+
+static func is_launched(n: Node) -> bool:
+	return n.has_method("is_launched") and bool(n.call("is_launched"))
+
+## Launch a target: Launchable API, or a plain RigidBody3D.
+static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
+	# A fresh impulse owns the flight. A pending lash must not reapply the previous velocity.
+	if n is Node3D and n.is_inside_tree():
+		var player := find_player(n.get_tree())
+		var lash: Variant = player.get("lash") if player != null else null
+		if lash != null:
+			lash.cancel_pull(n)
+	if n.has_method("launch"):
+		n.call("launch", vel, info)
+	elif n is RigidBody3D:
+		n.linear_velocity = vel
+		n.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
+
+static func suspend(n: Node, duration: float) -> void:
+	if n.has_method("suspend"):
+		n.call("suspend", duration)
+
+## Per-target slow motion on the target's own LocalTime (no-op when it has none).
+static func slowmo(n: Node, id: StringName, s: float, duration: float) -> void:
+	var lt: Variant = n.get("local_time")
+	if lt is LocalTime:
+		lt.push(id, s, duration)
+
+static func clear_slowmo(n: Node, id: StringName) -> void:
+	var lt: Variant = n.get("local_time")
+	if lt is LocalTime:
+		lt.clear(id)
+
+## Tags describing what the player is doing right now (contract: airborne, wallrun, grapple).
+static func player_tags(player: Node) -> Array:
+	var tags: Array = []
+	if player == null:
+		return tags
+	if player is CharacterBody3D and not player.is_on_floor():
+		tags.append("airborne")
+	var loco: Variant = player.get("locomotion")
+	if loco != null:
+		if loco.is_wallrunning():
+			tags.append("wallrun")
+		if loco.is_grappling():
+			tags.append("grapple")
+		if loco.is_sliding():
+			tags.append("slide")
+		if loco.is_mantling():
+			tags.append("mantle")
+		var tun: Variant = loco.get("tuning")
+		if tags.has("airborne") and tun != null and loco.air_jumps_left < tun.air_jumps and absf(player.velocity.y) < APEX_VY:
+			tags.append("apex")   # double-jump peak: hanging in the air
+	tags.append_array(GlassWatch.tags())
+	return tags
+
+static func merge_tags(a: Array, b: Array) -> Array:
+	var out: Array = a.duplicate()
+	for t in b:
+		if not out.has(t):
+			out.append(t)
+	return out
+
+static func find_player(tree: SceneTree) -> Node:
+	return tree.get_first_node_in_group(&"player")

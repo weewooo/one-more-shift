@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.055
+snap_up = 0.0092
+snap_pitch = 10.4
+snap_recover = 0.158
+snap_roll = 3.12
+cam_snap_pitch = 0.46
+cam_roll = 0.56
+body_jolt = 0.004
+snap_yaw = 0.68
+snap_rise = 0.018
+snap_ads = 0.39
+snap_wobble = 0.09
+cam_fov_ads = 0.32
+cam_snap_freq = 5.7
+seed = 4
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"pump"
+display_name = "Pump Shotgun"
+view_style = &"pump"
+damage = 17.0
+head_multiplier = 1.5
+fire_interval = 0.85
+mag_size = 4
+reserve_max = 24
+reload_time = 2.4
+sound = &"pump"
+recoil_pitch = 6.5
+recoil_yaw = 0.5
+recoil_recovery = 11.0
+spread_hip = 2.2
+spread_ads = 1.4
+pellets = 10
+core_radius = 0.30
+falloff_start = 12.0
+falloff_end = 30.0
+falloff_min_mult = 0.35
+range_m = 40.0
+ads_fov_scale = 0.88
+shake_trauma = 0.22
+hit_impulse = 1.8
+fov_punch = 2.5
+knock_speed = 9.0
+knock_range = 7.0
+knock_pellets = 3
+view_kick = 3.6
+sprint_raise_time = 0.11

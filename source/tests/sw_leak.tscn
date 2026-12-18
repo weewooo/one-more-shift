@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/sw_leak.gd" id="1"]
+
+[node name="ShutdownProbe" type="Node3D" groups=["player"]]
+script = ExtResource("1")

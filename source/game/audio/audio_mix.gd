@@ -1,0 +1,96 @@
+class_name AudioMix
+extends Node
+## Runtime mix state: explosion ducking, low-HP / suppression muffling, and per-room reverb. Owns no sounds, only bus
+## effects created by AudioBuses. Everything is driven by calls (duck, set_health, suppress, set_reverb) so it is testable.
+
+var tuning: FxTuning
+var _duck_state := 0.0              ## current duck depth 0..1
+var _duck_target := 0.0
+var _duck_hold := 0.0
+var _hp_fraction := 1.0
+var _suppress := 0.0                ## seconds of suppression muffle left
+var _cutoff := 20500.0
+var reverb_name := &"hall"
+var _reverb_target := {}
+var ducks := 0                      ## tests
+var suppressions := 0
+
+const REVERBS := {
+	&"hall": {"room_size": 0.72, "damping": 0.45, "wet": 0.14, "pre_delay_ms": 28.0, "spread": 0.9},
+	&"small": {"room_size": 0.3, "damping": 0.6, "wet": 0.08, "pre_delay_ms": 10.0, "spread": 0.7},
+	&"tunnel": {"room_size": 0.55, "damping": 0.25, "wet": 0.2, "pre_delay_ms": 18.0, "spread": 0.5},
+	&"outdoor": {"room_size": 0.9, "damping": 0.8, "wet": 0.05, "pre_delay_ms": 55.0, "spread": 1.0},
+}
+
+func setup(t: FxTuning) -> void:
+	tuning = t
+	AudioBuses.ensure()
+	set_reverb(reverb_name, true)
+	set_process(true)
+
+func set_reverb(name: StringName, instant := false) -> void:
+	if not REVERBS.has(name):
+		return
+	reverb_name = name
+	_reverb_target = REVERBS[name]
+	if instant:
+		_apply_reverb(1.0)
+
+func _apply_reverb(k: float) -> void:
+	var rv := AudioBuses.effect(&"SFX", "AudioEffectReverb") as AudioEffectReverb
+	if rv == null or _reverb_target.is_empty():
+		return
+	rv.room_size = lerpf(rv.room_size, _reverb_target["room_size"], k)
+	rv.damping = lerpf(rv.damping, _reverb_target["damping"], k)
+	rv.wet = lerpf(rv.wet, _reverb_target["wet"], k)
+	rv.predelay_msec = lerpf(rv.predelay_msec, _reverb_target["pre_delay_ms"], k)
+	rv.spread = lerpf(rv.spread, _reverb_target["spread"], k)
+
+## power 0..1 (distance based). Music and effects dip, the explosion itself (Weapons bus) does not.
+func duck(power := 1.0) -> void:
+	ducks += 1
+	_duck_target = maxf(_duck_target, clampf(power, 0.0, 1.0))
+	_duck_hold = tuning.duck_hold
+
+func set_health(current: float, maximum: float) -> void:
+	_hp_fraction = clampf(current / maxf(maximum, 1.0), 0.0, 1.0)
+
+func suppress(seconds := -1.0) -> void:
+	suppressions += 1
+	_suppress = maxf(_suppress, tuning.suppress_hold if seconds < 0.0 else seconds)
+
+func target_cutoff() -> float:
+	var open := tuning.lowpass_open_hz
+	var hp := 1.0 - clampf(_hp_fraction / tuning.lowpass_hp, 0.0, 1.0)
+	var c := lerpf(log(open), log(tuning.lowpass_closed_hz), hp)
+	if _suppress > 0.0:
+		c = minf(c, log(tuning.suppress_cutoff_hz))
+	return exp(c)
+
+func duck_depth() -> float:
+	return _duck_state
+
+func _process(dt: float) -> void:
+	if tuning == null:
+		return
+	if _duck_hold > 0.0:
+		_duck_hold -= dt
+		_duck_state = move_toward(_duck_state, _duck_target, dt / maxf(tuning.duck_attack, 0.001))
+	else:
+		_duck_target = 0.0
+		_duck_state = move_toward(_duck_state, 0.0, dt / maxf(tuning.duck_release, 0.01))
+	for b in AudioBuses.DUCKED:
+		var amp := AudioBuses.effect(b, "AudioEffectAmplify") as AudioEffectAmplify
+		if amp:
+			amp.volume_db = tuning.duck_db * _duck_state * (1.5 if b == &"Music" else 1.0)
+	_suppress = maxf(_suppress - dt, 0.0)
+	var goal := target_cutoff()
+	_cutoff = exp(lerpf(log(_cutoff), log(goal), minf(dt * 8.0, 1.0)))
+	var mi := AudioBuses.effect_index(&"Master", "AudioEffectLowPassFilter")
+	if mi >= 0:
+		var bi := AudioServer.get_bus_index(&"Master")
+		var open := _cutoff > tuning.lowpass_open_hz * 0.95
+		AudioServer.set_bus_effect_enabled(bi, mi, not open)
+		if not open:
+			(AudioServer.get_bus_effect(bi, mi) as AudioEffectLowPassFilter).cutoff_hz = _cutoff
+	_apply_reverb(1.0 - exp(-3.0 * dt))

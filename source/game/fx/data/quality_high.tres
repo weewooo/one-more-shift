@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="FxQuality" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_quality.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+preset_name = "High"
+ssao = true
+ssao_quality = 1
+ssil = false
+ssr = true
+ssr_steps = 24
+glow = true
+volfog = true
+volfog_size = 64
+volfog_depth = 48
+reflection_probe = true
+contact_shadows = false
+shadow_filter = 2
+aa_mode = 2
+sharpen = 0.25
+grain = 0.03
+screen_fx = true
+particle_scale = 0.7
+decal_max = 96
+impact_slots = 8
+explosion_slots = 3
+shell_slots = 8
+blood_slots = 8
+floor_collision = true
+shadow_distance = 120.0
+ssr_quality = 1
+fog_quality = 1
+anisotropy = 3

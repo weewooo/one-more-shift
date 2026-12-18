@@ -1,0 +1,1035 @@
+[gd_resource type="Resource" script_class="PropLibrary" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/data/props/prop_library.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/props/prop_def.gd" id="2"]
+
+[sub_resource type="Resource" id="p0"]
+script = ExtResource("2")
+id = &"catwalk_3m"
+scene_path = "res://assets/models/props/kit/catwalk_3m.gltf"
+category = &"steel"
+size = Vector3(3.04, 4.123, 1.3)
+origin = "base"
+collision = "convex"
+tris = 4712
+tags = PackedStringArray("structure", "walkable", "factory", "warehouse")
+note = "3 m catwalk segment 1.2 m wide, grating deck at +3.0 m on 2 posts, rails both sides; tileable on X"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p1"]
+script = ExtResource("2")
+id = &"catwalk_stair"
+scene_path = "res://assets/models/props/kit/catwalk_stair.gltf"
+category = &"steel"
+size = Vector3(4.335, 3.994, 1.083)
+origin = "base"
+collision = "convex"
+tris = 2600
+tags = PackedStringArray("structure", "walkable", "factory", "warehouse")
+note = "steel stair 3.0 m rise over 4.2 m run, 1.0 m wide, grating treads, handrails; collision = ramp"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p2"]
+script = ExtResource("2")
+id = &"column_hbeam_4m"
+scene_path = "res://assets/models/props/kit/column_hbeam_4m.gltf"
+category = &"steel"
+size = Vector3(0.42, 4, 0.42)
+origin = "base"
+collision = "convex"
+tris = 448
+tags = PackedStringArray("structure", "factory", "warehouse")
+note = "HEB 240 column 4 m with base plate and bolts"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p3"]
+script = ExtResource("2")
+id = &"container_20ft_blue"
+scene_path = "res://assets/models/props/kit/container_20ft_blue.gltf"
+category = &"container"
+size = Vector3(6.14, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 10532
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "20 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p4"]
+script = ExtResource("2")
+id = &"container_20ft_green"
+scene_path = "res://assets/models/props/kit/container_20ft_green.gltf"
+category = &"container"
+size = Vector3(6.14, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 10532
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "20 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p5"]
+script = ExtResource("2")
+id = &"container_20ft_grey"
+scene_path = "res://assets/models/props/kit/container_20ft_grey.gltf"
+category = &"container"
+size = Vector3(6.14, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 10532
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "20 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p6"]
+script = ExtResource("2")
+id = &"container_20ft_red"
+scene_path = "res://assets/models/props/kit/container_20ft_red.gltf"
+category = &"container"
+size = Vector3(6.14, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 10532
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "20 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p7"]
+script = ExtResource("2")
+id = &"container_20ft_rust"
+scene_path = "res://assets/models/props/kit/container_20ft_rust.gltf"
+category = &"container"
+size = Vector3(6.14, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 10532
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "20 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p8"]
+script = ExtResource("2")
+id = &"container_40ft_blue"
+scene_path = "res://assets/models/props/kit/container_40ft_blue.gltf"
+category = &"container"
+size = Vector3(12.274, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 18716
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "40 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p9"]
+script = ExtResource("2")
+id = &"container_40ft_green"
+scene_path = "res://assets/models/props/kit/container_40ft_green.gltf"
+category = &"container"
+size = Vector3(12.274, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 18716
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "40 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p10"]
+script = ExtResource("2")
+id = &"container_40ft_grey"
+scene_path = "res://assets/models/props/kit/container_40ft_grey.gltf"
+category = &"container"
+size = Vector3(12.274, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 18716
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "40 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p11"]
+script = ExtResource("2")
+id = &"container_40ft_red"
+scene_path = "res://assets/models/props/kit/container_40ft_red.gltf"
+category = &"container"
+size = Vector3(12.274, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 18716
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "40 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p12"]
+script = ExtResource("2")
+id = &"container_40ft_rust"
+scene_path = "res://assets/models/props/kit/container_40ft_rust.gltf"
+category = &"container"
+size = Vector3(12.274, 2.591, 2.442)
+origin = "base"
+collision = "convex"
+tris = 18716
+tags = PackedStringArray("cover_high", "dock", "street", "climbable")
+note = "40 ft ISO container, closed, full box collision (stackable, 2.59 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p13"]
+script = ExtResource("2")
+id = &"conveyor_3m"
+scene_path = "res://assets/models/props/kit/conveyor_3m.gltf"
+category = &"conveyor"
+size = Vector3(3, 0.933, 1.11)
+origin = "base"
+collision = "convex"
+tris = 2844
+tags = PackedStringArray("cover_low", "factory", "warehouse", "vault")
+note = "3 m roller conveyor, 0.85 m tall (vault/slide cover), tileable on X"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p14"]
+script = ExtResource("2")
+id = &"conveyor_3m_loaded"
+scene_path = "res://assets/models/props/kit/conveyor_3m_loaded.gltf"
+category = &"conveyor"
+size = Vector3(3, 1.265, 1.11)
+origin = "base"
+collision = "convex"
+tris = 2976
+tags = PackedStringArray("cover_low", "factory", "warehouse", "vault")
+note = "3 m roller conveyor with cartons"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p15"]
+script = ExtResource("2")
+id = &"ibc_tote"
+scene_path = "res://assets/models/props/kit/ibc_tote.gltf"
+category = &"tank"
+size = Vector3(1.2, 1.18, 1.165)
+origin = "base"
+collision = "convex"
+tris = 1556
+tags = PackedStringArray("cover_high", "factory", "roof", "dock")
+note = "1000 l IBC tote: cage + plastic tank on pallet"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p16"]
+script = ExtResource("2")
+id = &"ibeam_3m"
+scene_path = "res://assets/models/props/kit/ibeam_3m.gltf"
+category = &"steel"
+size = Vector3(3, 0.3, 0.15)
+origin = "base"
+collision = "convex"
+tris = 132
+tags = PackedStringArray("structure", "factory", "warehouse")
+note = "IPE 300 beam 3 m, lying on floor (cover / debris)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p17"]
+script = ExtResource("2")
+id = &"ibeam_6m"
+scene_path = "res://assets/models/props/kit/ibeam_6m.gltf"
+category = &"steel"
+size = Vector3(6, 0.3, 0.15)
+origin = "base"
+collision = "convex"
+tris = 132
+tags = PackedStringArray("structure", "factory", "warehouse")
+note = "IPE 300 beam 6 m (ceiling beam / bridge span), origin bottom centre"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p18"]
+script = ExtResource("2")
+id = &"pallet_boxes"
+scene_path = "res://assets/models/props/kit/pallet_boxes.gltf"
+category = &"pallet"
+size = Vector3(1.222, 1.05, 0.822)
+origin = "base"
+collision = "convex"
+tris = 2200
+tags = PackedStringArray("cover_low", "warehouse", "dock")
+note = "pallet with wrapped carton stack, ~1.1 m cover"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p19"]
+script = ExtResource("2")
+id = &"pallet_boxes_open"
+scene_path = "res://assets/models/props/kit/pallet_boxes_open.gltf"
+category = &"pallet"
+size = Vector3(1.212, 0.741, 0.815)
+origin = "base"
+collision = "convex"
+tris = 1320
+tags = PackedStringArray("cover_low", "warehouse", "dock")
+note = "pallet with loose unwrapped cartons"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p20"]
+script = ExtResource("2")
+id = &"pallet_drums"
+scene_path = "res://assets/models/props/kit/pallet_drums.gltf"
+category = &"pallet"
+size = Vector3(1.212, 1.036, 0.996)
+origin = "base"
+collision = "convex"
+tris = 2000
+tags = PackedStringArray("cover_low", "warehouse", "dock")
+note = "pallet with 4 steel drums"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p21"]
+script = ExtResource("2")
+id = &"pallet_euro"
+scene_path = "res://assets/models/props/kit/pallet_euro.gltf"
+category = &"pallet"
+size = Vector3(1.212, 0.144, 0.808)
+origin = "base"
+collision = "convex"
+tris = 880
+tags = PackedStringArray("cover_low", "warehouse", "dock")
+note = "single EUR pallet, kickable/stackable"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p22"]
+script = ExtResource("2")
+id = &"pallet_stack"
+scene_path = "res://assets/models/props/kit/pallet_stack.gltf"
+category = &"pallet"
+size = Vector3(1.263, 0.864, 0.889)
+origin = "base"
+collision = "convex"
+tris = 5280
+tags = PackedStringArray("cover_low", "warehouse", "dock")
+note = "6 empty pallets stacked, low cover"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p23"]
+script = ExtResource("2")
+id = &"rack_bay"
+scene_path = "res://assets/models/props/kit/rack_bay.gltf"
+category = &"rack"
+size = Vector3(2.86, 4.5, 1.22)
+origin = "base"
+collision = "convex"
+tris = 2288
+tags = PackedStringArray("cover_high", "warehouse")
+note = "pallet rack bay 2.7 x 1.1 x 4.5 m, empty (see-through)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p24"]
+script = ExtResource("2")
+id = &"rack_bay_loaded"
+scene_path = "res://assets/models/props/kit/rack_bay_loaded.gltf"
+category = &"rack"
+size = Vector3(2.86, 4.5, 1.292)
+origin = "base"
+collision = "convex"
+tris = 13240
+tags = PackedStringArray("cover_high", "warehouse")
+note = "pallet rack bay with goods"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p25"]
+script = ExtResource("2")
+id = &"rack_bay_tall"
+scene_path = "res://assets/models/props/kit/rack_bay_tall.gltf"
+category = &"rack"
+size = Vector3(2.86, 6, 1.248)
+origin = "base"
+collision = "convex"
+tris = 8888
+tags = PackedStringArray("cover_high", "warehouse")
+note = "6 m bay, 3 beam levels, half loaded"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p26"]
+script = ExtResource("2")
+id = &"rack_row_loaded"
+scene_path = "res://assets/models/props/kit/rack_row_loaded.gltf"
+category = &"rack"
+size = Vector3(8.26, 6, 1.297)
+origin = "base"
+collision = "convex"
+tris = 30728
+tags = PackedStringArray("cover_high", "warehouse")
+note = "3 bays in a row (8.1 m), loaded, replaces the 1.2x3.4x6 box racks"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p27"]
+script = ExtResource("2")
+id = &"railing_2m"
+scene_path = "res://assets/models/props/kit/railing_2m.gltf"
+category = &"steel"
+size = Vector3(2.04, 1.123, 0.046)
+origin = "base"
+collision = "convex"
+tris = 412
+tags = PackedStringArray("structure", "walkable", "factory", "warehouse")
+note = "2 m safety railing 1.1 m (top/mid rail, toe board), tileable on X"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p28"]
+script = ExtResource("2")
+id = &"rubble_chunks"
+scene_path = "res://assets/models/props/kit/rubble_chunks.gltf"
+category = &"rubble"
+size = Vector3(1.013, 0.576, 0.899)
+origin = "base"
+collision = "convex"
+tris = 298
+tags = PackedStringArray("cover_low", "debris", "street", "factory")
+note = "3 loose broken concrete chunks (small cover / clutter)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p29"]
+script = ExtResource("2")
+id = &"rubble_pile"
+scene_path = "res://assets/models/props/kit/rubble_pile.gltf"
+category = &"rubble"
+size = Vector3(1.994, 0.927, 1.973)
+origin = "base"
+collision = "convex"
+tris = 2286
+tags = PackedStringArray("cover_low", "debris", "street", "factory")
+note = "rubble mound ~2.4 x 2 m, 0.9 m high (crouch cover)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p30"]
+script = ExtResource("2")
+id = &"silo"
+scene_path = "res://assets/models/props/kit/silo.gltf"
+category = &"tank"
+size = Vector3(3.04, 9.07, 3.64)
+origin = "base"
+collision = "convex"
+tris = 6036
+tags = PackedStringArray("cover_high", "factory", "roof", "dock")
+note = "3 m silo on legs, cone hopper, caged ladder, roof rail (8.5 m)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p31"]
+script = ExtResource("2")
+id = &"slab_broken"
+scene_path = "res://assets/models/props/kit/slab_broken.gltf"
+category = &"rubble"
+size = Vector3(3.569, 1.32, 2)
+origin = "base"
+collision = "convex"
+tris = 788
+tags = PackedStringArray("cover_low", "debris", "street", "factory")
+note = "broken floor slab 3 x 2 m tilted 18 deg with rebar (cover / ramp)"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p32"]
+script = ExtResource("2")
+id = &"tank_horizontal"
+scene_path = "res://assets/models/props/kit/tank_horizontal.gltf"
+category = &"tank"
+size = Vector3(6.64, 3.15, 2.532)
+origin = "base"
+collision = "convex"
+tris = 1732
+tags = PackedStringArray("cover_high", "factory", "roof", "dock")
+note = "6 m horizontal fuel tank on saddles, ladder"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p33"]
+script = ExtResource("2")
+id = &"trailer_box"
+scene_path = "res://assets/models/props/kit/trailer_box.gltf"
+category = &"vehicle"
+size = Vector3(13.84, 4, 2.63)
+origin = "base"
+collision = "convex"
+tris = 5520
+tags = PackedStringArray("cover_high", "street", "dock")
+note = "13.6 m box semi trailer, landing legs down, rear doors closed"
+source = "original (procedural)"
+
+[sub_resource type="Resource" id="p34"]
+script = ExtResource("2")
+id = &"barrel_steel_blue"
+scene_path = "res://assets/models/env/containers/barrel_steel_blue.glb"
+category = &"containers"
+size = Vector3(0.63, 0.93, 0.64)
+origin = "base"
+collision = "convex"
+tris = 1473
+tags = PackedStringArray("containers", "env")
+note = "floor (warehouse, street, rooftop); NOT explosive (blue steel drum)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p35"]
+script = ExtResource("2")
+id = &"cardboard_box"
+scene_path = "res://assets/models/env/containers/cardboard_box.glb"
+category = &"containers"
+size = Vector3(0.39, 0.34, 0.52)
+origin = "base"
+collision = "convex"
+tris = 2999
+tags = PackedStringArray("containers", "env")
+note = "floor, shelves (stackable)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p36"]
+script = ExtResource("2")
+id = &"cement_bag"
+scene_path = "res://assets/models/env/containers/cement_bag.glb"
+category = &"containers"
+size = Vector3(0.46, 0.18, 0.7)
+origin = "base"
+collision = "convex"
+tris = 844
+tags = PackedStringArray("containers", "env")
+note = "floor, stacked near construction/storage"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p37"]
+script = ExtResource("2")
+id = &"crate_wood_large"
+scene_path = "res://assets/models/env/containers/crate_wood_large.glb"
+category = &"containers"
+size = Vector3(0.53, 0.46, 1.17)
+origin = "base"
+collision = "convex"
+tris = 5176
+tags = PackedStringArray("containers", "env")
+note = "floor"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p38"]
+script = ExtResource("2")
+id = &"crate_wood_long"
+scene_path = "res://assets/models/env/containers/crate_wood_long.glb"
+category = &"containers"
+size = Vector3(0.83, 0.35, 0.41)
+origin = "base"
+collision = "convex"
+tris = 6576
+tags = PackedStringArray("containers", "env")
+note = "floor, stackable, shelves"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p39"]
+script = ExtResource("2")
+id = &"military_crate"
+scene_path = "res://assets/models/env/containers/military_crate.glb"
+category = &"containers"
+size = Vector3(0.8, 0.3, 0.47)
+origin = "base"
+collision = "convex"
+tris = 8000
+tags = PackedStringArray("containers", "env")
+note = "floor (storage rooms)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p40"]
+script = ExtResource("2")
+id = &"plastic_crate"
+scene_path = "res://assets/models/env/containers/plastic_crate.glb"
+category = &"containers"
+size = Vector3(0.48, 0.27, 0.27)
+origin = "base"
+collision = "convex"
+tris = 5999
+tags = PackedStringArray("containers", "env")
+note = "floor, shelves, stack"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p41"]
+script = ExtResource("2")
+id = &"trash_bag"
+scene_path = "res://assets/models/env/containers/trash_bag.glb"
+category = &"containers"
+size = Vector3(0.53, 0.57, 0.46)
+origin = "base"
+collision = "convex"
+tris = 3999
+tags = PackedStringArray("containers", "env")
+note = "street, alley, next to trash cans"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p42"]
+script = ExtResource("2")
+id = &"trash_can_metal"
+scene_path = "res://assets/models/env/containers/trash_can_metal.glb"
+category = &"containers"
+size = Vector3(0.77, 0.91, 0.55)
+origin = "base"
+collision = "convex"
+tris = 7532
+tags = PackedStringArray("containers", "env")
+note = "street, alley, rooftop"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p43"]
+script = ExtResource("2")
+id = &"electrical_cabinet_small"
+scene_path = "res://assets/models/env/industrial/electrical_cabinet_small.glb"
+category = &"industrial"
+size = Vector3(0.52, 1.12, 0.43)
+origin = "base"
+collision = "convex"
+tris = 4404
+tags = PackedStringArray("industrial", "env")
+note = "floor against wall (indoor/street)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p44"]
+script = ExtResource("2")
+id = &"electrical_cabinet_wide"
+scene_path = "res://assets/models/env/industrial/electrical_cabinet_wide.glb"
+category = &"industrial"
+size = Vector3(0.92, 1.12, 0.43)
+origin = "base"
+collision = "convex"
+tris = 6268
+tags = PackedStringArray("industrial", "env")
+note = "floor against wall (indoor/street)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p45"]
+script = ExtResource("2")
+id = &"generator_portable"
+scene_path = "res://assets/models/env/industrial/generator_portable.glb"
+category = &"industrial"
+size = Vector3(0.82, 0.58, 0.56)
+origin = "base"
+collision = "convex"
+tris = 12000
+tags = PackedStringArray("industrial", "env")
+note = "floor, rooftop, street"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p46"]
+script = ExtResource("2")
+id = &"hand_truck"
+scene_path = "res://assets/models/env/industrial/hand_truck.glb"
+category = &"industrial"
+size = Vector3(0.59, 1.4, 0.69)
+origin = "base"
+collision = "convex"
+tris = 8000
+tags = PackedStringArray("industrial", "env")
+note = "floor, leaning near crates"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p47"]
+script = ExtResource("2")
+id = &"rack_worn_metal"
+scene_path = "res://assets/models/env/industrial/rack_worn_metal.glb"
+category = &"industrial"
+size = Vector3(0.92, 1.9, 0.6)
+origin = "base"
+collision = "convex"
+tris = 6372
+tags = PackedStringArray("industrial", "env")
+note = "floor against wall"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p48"]
+script = ExtResource("2")
+id = &"rollershutter_door"
+scene_path = "res://assets/models/env/industrial/rollershutter_door.glb"
+category = &"industrial"
+size = Vector3(1.08, 2.4, 0.3)
+origin = "base"
+collision = "convex"
+tris = 552
+tags = PackedStringArray("industrial", "env")
+note = "wall (street facade, warehouse); dressing, not openable"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p49"]
+script = ExtResource("2")
+id = &"rollershutter_door_graffiti"
+scene_path = "res://assets/models/env/industrial/rollershutter_door_graffiti.glb"
+category = &"industrial"
+size = Vector3(1.08, 2.4, 0.3)
+origin = "base"
+collision = "convex"
+tris = 552
+tags = PackedStringArray("industrial", "env")
+note = "wall (street facade, alley)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p50"]
+script = ExtResource("2")
+id = &"shelf_steel_frame"
+scene_path = "res://assets/models/env/industrial/shelf_steel_frame.glb"
+category = &"industrial"
+size = Vector3(1.1, 2.14, 0.5)
+origin = "base"
+collision = "convex"
+tris = 4348
+tags = PackedStringArray("industrial", "env")
+note = "floor against wall (warehouse aisles)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p51"]
+script = ExtResource("2")
+id = &"storage_cart"
+scene_path = "res://assets/models/env/industrial/storage_cart.glb"
+category = &"industrial"
+size = Vector3(1.6, 1.38, 1.1)
+origin = "base"
+collision = "convex"
+tris = 11999
+tags = PackedStringArray("industrial", "env")
+note = "floor (workshop)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p52"]
+script = ExtResource("2")
+id = &"tool_cart"
+scene_path = "res://assets/models/env/industrial/tool_cart.glb"
+category = &"industrial"
+size = Vector3(1.27, 0.97, 0.75)
+origin = "base"
+collision = "convex"
+tris = 12000
+tags = PackedStringArray("industrial", "env")
+note = "floor (workshop)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p53"]
+script = ExtResource("2")
+id = &"tool_chest"
+scene_path = "res://assets/models/env/industrial/tool_chest.glb"
+category = &"industrial"
+size = Vector3(0.69, 0.65, 0.41)
+origin = "base"
+collision = "convex"
+tris = 8000
+tags = PackedStringArray("industrial", "env")
+note = "floor or on workbench/cart"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p54"]
+script = ExtResource("2")
+id = &"duct_rect_converter"
+scene_path = "res://assets/models/env/ducts/duct_rect_converter.glb"
+category = &"ducts"
+size = Vector3(0.55, 0.42, 0.36)
+origin = "center"
+collision = "convex"
+tris = 1548
+tags = PackedStringArray("ducts", "env")
+note = "duct run into wall"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p55"]
+script = ExtResource("2")
+id = &"duct_round_bend_a"
+scene_path = "res://assets/models/env/ducts/duct_round_bend_a.glb"
+category = &"ducts"
+size = Vector3(0.37, 0.38, 0.18)
+origin = "center"
+collision = "convex"
+tris = 512
+tags = PackedStringArray("ducts", "env")
+note = "ceiling / wall run (kit bend)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p56"]
+script = ExtResource("2")
+id = &"duct_round_bend_b"
+scene_path = "res://assets/models/env/ducts/duct_round_bend_b.glb"
+category = &"ducts"
+size = Vector3(0.37, 0.38, 0.3)
+origin = "center"
+collision = "convex"
+tris = 514
+tags = PackedStringArray("ducts", "env")
+note = "ceiling / wall run (kit bend)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p57"]
+script = ExtResource("2")
+id = &"duct_round_brace"
+scene_path = "res://assets/models/env/ducts/duct_round_brace.glb"
+category = &"ducts"
+size = Vector3(0.37, 1.24, 0.04)
+origin = "top"
+collision = "none"
+tris = 928
+tags = PackedStringArray("ducts", "env")
+note = "ceiling hanger for round ducts (origin = top/ceiling)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p58"]
+script = ExtResource("2")
+id = &"duct_round_double"
+scene_path = "res://assets/models/env/ducts/duct_round_double.glb"
+category = &"ducts"
+size = Vector3(0.37, 0.37, 0.95)
+origin = "center"
+collision = "convex"
+tris = 512
+tags = PackedStringArray("ducts", "env")
+note = "ceiling / wall run (kit)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p59"]
+script = ExtResource("2")
+id = &"duct_round_fan"
+scene_path = "res://assets/models/env/ducts/duct_round_fan.glb"
+category = &"ducts"
+size = Vector3(0.54, 0.54, 0.15)
+origin = "center"
+collision = "convex"
+tris = 3340
+tags = PackedStringArray("ducts", "env")
+note = "duct end / wall"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p60"]
+script = ExtResource("2")
+id = &"duct_round_single"
+scene_path = "res://assets/models/env/ducts/duct_round_single.glb"
+category = &"ducts"
+size = Vector3(0.37, 0.37, 0.47)
+origin = "center"
+collision = "convex"
+tris = 512
+tags = PackedStringArray("ducts", "env")
+note = "ceiling / wall run (kit, axis = Godot Z)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p61"]
+script = ExtResource("2")
+id = &"duct_round_triple"
+scene_path = "res://assets/models/env/ducts/duct_round_triple.glb"
+category = &"ducts"
+size = Vector3(0.37, 0.37, 1.42)
+origin = "center"
+collision = "convex"
+tris = 512
+tags = PackedStringArray("ducts", "env")
+note = "ceiling / wall run (kit)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p62"]
+script = ExtResource("2")
+id = &"vent_rect_fan"
+scene_path = "res://assets/models/env/ducts/vent_rect_fan.glb"
+category = &"ducts"
+size = Vector3(0.55, 0.42, 0.11)
+origin = "back"
+collision = "convex"
+tris = 3532
+tags = PackedStringArray("ducts", "env")
+note = "wall vent (back plane at z=0)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p63"]
+script = ExtResource("2")
+id = &"pipe_01"
+scene_path = "res://assets/models/env/pipes/pipe_01.glb"
+category = &"pipes"
+size = Vector3(0.21, 0.86, 0.21)
+origin = "center"
+collision = "convex"
+tris = 600
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p64"]
+script = ExtResource("2")
+id = &"pipe_02"
+scene_path = "res://assets/models/env/pipes/pipe_02.glb"
+category = &"pipes"
+size = Vector3(0.21, 1.95, 0.21)
+origin = "center"
+collision = "convex"
+tris = 648
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p65"]
+script = ExtResource("2")
+id = &"pipe_03"
+scene_path = "res://assets/models/env/pipes/pipe_03.glb"
+category = &"pipes"
+size = Vector3(0.6, 1.31, 0.21)
+origin = "center"
+collision = "convex"
+tris = 984
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p66"]
+script = ExtResource("2")
+id = &"pipe_04"
+scene_path = "res://assets/models/env/pipes/pipe_04.glb"
+category = &"pipes"
+size = Vector3(0.42, 0.44, 0.21)
+origin = "center"
+collision = "convex"
+tris = 840
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p67"]
+script = ExtResource("2")
+id = &"pipe_05"
+scene_path = "res://assets/models/env/pipes/pipe_05.glb"
+category = &"pipes"
+size = Vector3(0.6, 0.43, 0.21)
+origin = "center"
+collision = "convex"
+tris = 984
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p68"]
+script = ExtResource("2")
+id = &"pipe_06"
+scene_path = "res://assets/models/env/pipes/pipe_06.glb"
+category = &"pipes"
+size = Vector3(0.31, 0.36, 0.21)
+origin = "center"
+collision = "convex"
+tris = 1088
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p69"]
+script = ExtResource("2")
+id = &"pipe_07"
+scene_path = "res://assets/models/env/pipes/pipe_07.glb"
+category = &"pipes"
+size = Vector3(0.36, 0.41, 0.21)
+origin = "center"
+collision = "convex"
+tris = 1408
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p70"]
+script = ExtResource("2")
+id = &"pipe_08"
+scene_path = "res://assets/models/env/pipes/pipe_08.glb"
+category = &"pipes"
+size = Vector3(0.27, 0.38, 0.31)
+origin = "center"
+collision = "convex"
+tris = 3999
+tags = PackedStringArray("pipes", "env")
+note = "wall / ceiling pipe run (kit piece, origin centre)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p71"]
+script = ExtResource("2")
+id = &"concrete_barrier"
+scene_path = "res://assets/models/env/street/concrete_barrier.glb"
+category = &"street"
+size = Vector3(1.57, 1.11, 0.44)
+origin = "base"
+collision = "convex"
+tris = 7999
+tags = PackedStringArray("street", "env")
+note = "street, rooftop edge, cover"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p72"]
+script = ExtResource("2")
+id = &"fire_hydrant"
+scene_path = "res://assets/models/env/street/fire_hydrant.glb"
+category = &"street"
+size = Vector3(0.27, 0.8, 0.32)
+origin = "base"
+collision = "convex"
+tris = 8000
+tags = PackedStringArray("street", "env")
+note = "street sidewalk"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p73"]
+script = ExtResource("2")
+id = &"manhole_cover"
+scene_path = "res://assets/models/env/street/manhole_cover.glb"
+category = &"street"
+size = Vector3(0.69, 0.07, 0.69)
+origin = "top"
+collision = "none"
+tris = 3999
+tags = PackedStringArray("street", "env")
+note = "street floor (decal-like, top at y=0, sink 0.07 m or lay flush)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p74"]
+script = ExtResource("2")
+id = &"tyre_old"
+scene_path = "res://assets/models/env/street/tyre_old.glb"
+category = &"street"
+size = Vector3(0.6, 0.6, 0.16)
+origin = "center"
+collision = "convex"
+tris = 2880
+tags = PackedStringArray("street", "env")
+note = "street, alley, junk piles (lay flat or lean)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p75"]
+script = ExtResource("2")
+id = &"ac_unit_rusted"
+scene_path = "res://assets/models/env/roof/ac_unit_rusted.glb"
+category = &"roof"
+size = Vector3(0.8, 0.93, 0.37)
+origin = "base"
+collision = "convex"
+tris = 9493
+tags = PackedStringArray("roof", "env")
+note = "rooftop floor or wall-mounted on facades"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p76"]
+script = ExtResource("2")
+id = &"lamp_hanging_industrial"
+scene_path = "res://assets/models/env/lights/lamp_hanging_industrial.glb"
+category = &"lights"
+size = Vector3(0.55, 1.36, 0.55)
+origin = "top"
+collision = "none"
+tris = 8000
+tags = PackedStringArray("lights", "env")
+note = "ceiling (origin = top attach point; add OmniLight/SpotLight)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p77"]
+script = ExtResource("2")
+id = &"light_fluorescent_tube"
+scene_path = "res://assets/models/env/lights/light_fluorescent_tube.glb"
+category = &"lights"
+size = Vector3(0.91, 0.03, 0.04)
+origin = "top"
+collision = "none"
+tris = 3540
+tags = PackedStringArray("lights", "env")
+note = "ceiling (origin = top; add light)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[sub_resource type="Resource" id="p78"]
+script = ExtResource("2")
+id = &"security_light"
+scene_path = "res://assets/models/env/lights/security_light.glb"
+category = &"lights"
+size = Vector3(0.32, 0.53, 0.42)
+origin = "back"
+collision = "none"
+tris = 4668
+tags = PackedStringArray("lights", "env")
+note = "wall (back plane at z=0; add SpotLight)"
+source = "Poly Haven CC0 (env thread, see ASSET_LICENSES.md)"
+
+[resource]
+script = ExtResource("1")
+props = Array[ExtResource("2")]([SubResource("p0"), SubResource("p1"), SubResource("p2"), SubResource("p3"), SubResource("p4"), SubResource("p5"), SubResource("p6"), SubResource("p7"), SubResource("p8"), SubResource("p9"), SubResource("p10"), SubResource("p11"), SubResource("p12"), SubResource("p13"), SubResource("p14"), SubResource("p15"), SubResource("p16"), SubResource("p17"), SubResource("p18"), SubResource("p19"), SubResource("p20"), SubResource("p21"), SubResource("p22"), SubResource("p23"), SubResource("p24"), SubResource("p25"), SubResource("p26"), SubResource("p27"), SubResource("p28"), SubResource("p29"), SubResource("p30"), SubResource("p31"), SubResource("p32"), SubResource("p33"), SubResource("p34"), SubResource("p35"), SubResource("p36"), SubResource("p37"), SubResource("p38"), SubResource("p39"), SubResource("p40"), SubResource("p41"), SubResource("p42"), SubResource("p43"), SubResource("p44"), SubResource("p45"), SubResource("p46"), SubResource("p47"), SubResource("p48"), SubResource("p49"), SubResource("p50"), SubResource("p51"), SubResource("p52"), SubResource("p53"), SubResource("p54"), SubResource("p55"), SubResource("p56"), SubResource("p57"), SubResource("p58"), SubResource("p59"), SubResource("p60"), SubResource("p61"), SubResource("p62"), SubResource("p63"), SubResource("p64"), SubResource("p65"), SubResource("p66"), SubResource("p67"), SubResource("p68"), SubResource("p69"), SubResource("p70"), SubResource("p71"), SubResource("p72"), SubResource("p73"), SubResource("p74"), SubResource("p75"), SubResource("p76"), SubResource("p77"), SubResource("p78")])

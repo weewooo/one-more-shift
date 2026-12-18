@@ -1,0 +1,421 @@
+class_name Hud
+extends CanvasLayer
+## Minimal HUD: crosshair + hitmarker (settings-driven), health bar bottom-left, weapon + ammo bottom-right.
+## Everything is drawn procedurally (no textures). Sizes scale with viewport height (1080 = 1.0).
+
+const HM_DURATION := 0.28
+const LOW_HP := 0.3
+const VITAL_HISTORY := 2.4
+
+var _cross: Control
+var _panel: Control
+var _hm_time := 0.0     ## remaining hitmarker display time
+var _hm_kind := 0       ## 0 none, 1 body, 2 head, 3 kill
+
+var hp := 100.0          ## target values (latest event)
+var hp_max := 100.0
+var hp_shown := 100.0    ## smoothed values used for drawing
+var hp_ghost := 100.0    ## trailing damage chunk
+var _ghost_hold := 0.0
+var _hp_events: Array[Vector2] = [] # seconds and signed change as a fraction of max health
+var _t := 0.0
+var mag := -1
+var reserve := -1
+var _weapon_label_time := 0.0
+var _punch := 0.0        ## ammo number pop after a change
+var _weapon: Resource    ## current WeaponDef (or any Resource with display_name / id)
+var _other: Resource     ## weapon in the other slot (shown faintly)
+var _training: Node          ## TrainingRange in the scene (group "training_range"), null elsewhere
+var _tr_stats := {}
+var _tr_search := 0.0
+var _holder: WeaponHolder
+var _locomotion: Locomotion
+var _pickup: WeaponDef
+var _pickup_text := ""
+var _pickup_pad := false
+
+func _ready() -> void:
+	layer = 1
+	_cross = _full_control()
+	_cross.draw.connect(_draw_cross)
+	_panel = _full_control()
+	_panel.draw.connect(_draw_panel)
+	Events.ammo_changed.connect(_on_ammo)
+	Events.hit.connect(_on_hit)
+	Events.health_changed.connect(_on_health)
+	Events.weapon_changed.connect(_on_weapon)
+	Events.loadout_changed.connect(func(active: Resource, other: Resource) -> void:
+		if _weapon != null and active != _weapon:
+			_weapon_label_time = 2.4
+		_weapon = active
+		_other = other)
+	GameSettings.changed.connect(func(key: StringName) -> void:
+		if String(key).begins_with("crosshair_") or String(key).begins_with("hitmarker") or key == &"hud_scale":
+			_cross.queue_redraw())
+
+func _full_control() -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	return c
+
+func _on_health(cur: float, mx: float) -> void:
+	if hp <= 0.0 or not is_equal_approx(mx, hp_max):
+		_hp_events.clear()
+	elif not is_equal_approx(cur, hp) and GameSettings.get_value(&"flash_reduction") != true:
+		var change := (cur - hp) / maxf(mx, 1.0)
+		if not _hp_events.is_empty() and _t - _hp_events.back().x < 0.12:
+			change += _hp_events.pop_back().y
+		_hp_events.append(Vector2(_t, change))
+	if cur < hp:
+		_ghost_hold = 0.45
+	hp = cur
+	hp_max = maxf(mx, 1.0)
+
+func _on_weapon(def: Resource) -> void:
+	if _weapon != null and def != _weapon:
+		_weapon_label_time = 2.4
+		_other = _weapon
+	_weapon = def
+	_punch = 1.0
+
+func _on_ammo(m: int, r: int) -> void:
+	if m != mag:
+		_punch = 1.0
+	mag = m
+	reserve = r
+
+## Hitmarker for the player's own shots only: body = small white X, head = bigger orange X, kill = biggest red X.
+func _on_hit(_target: Node, info: Dictionary) -> void:
+	if not info.get("player_shot", false):
+		return
+	if info.get("lethal", false):
+		_hm_kind = 3
+	elif info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD:
+		_hm_kind = 2
+	else:
+		_hm_kind = 1
+	_hm_time = HM_DURATION * (1.5 if _hm_kind == 3 else 1.0)
+	_cross.queue_redraw()
+
+func _process(dt: float) -> void:
+	_t += dt
+	_weapon_label_time = maxf(0.0, _weapon_label_time - dt)
+	while not _hp_events.is_empty() and _t - _hp_events.front().x >= VITAL_HISTORY:
+		_hp_events.pop_front()
+	_poll_training(dt)
+	_poll_pickup()
+	if _hm_time > 0.0:
+		_hm_time = maxf(0.0, _hm_time - dt)
+		_cross.queue_redraw()
+	# exponential smoothing, frame-rate independent
+	hp_shown = lerpf(hp, hp_shown, exp(-12.0 * dt))
+	if absf(hp_shown - hp) < 0.05:
+		hp_shown = hp
+	_ghost_hold = maxf(0.0, _ghost_hold - dt)
+	if hp_ghost < hp_shown:
+		hp_ghost = hp_shown
+	elif _ghost_hold <= 0.0:
+		hp_ghost = lerpf(hp_shown, hp_ghost, exp(-3.5 * dt))
+	_punch = maxf(0.0, _punch - dt * 6.0)
+	_panel.queue_redraw()
+
+# ---------- panel (health + weapon) ----------
+func _ui_scale() -> float:
+	return clampf(_panel.size.y / 1080.0, 0.6, 3.0) * float(GameSettings.get_value(&"hud_scale"))
+
+## Layout bounds only. Health and weapon glyphs sit directly on the scene.
+static func left_plate(sz: Vector2, k: float) -> Rect2:
+	var extent := Vector2(248, 66) * k
+	return Rect2(Vector2(48.0 * k, sz.y - 48.0 * k - extent.y), extent)
+
+static func grenade_center(sz: Vector2, k: float) -> Vector2:
+	return left_plate(sz, k).position + Vector2(13.0 * k, 18.0 * k)
+
+static func right_plate(sz: Vector2, k: float) -> Rect2:
+	var extent := Vector2(246, 66) * k
+	return Rect2(sz - Vector2.ONE * (48.0 * k) - extent, extent)
+
+func _draw_panel() -> void:
+	var k := _ui_scale()
+	var sz := _panel.size
+	_draw_health(left_plate(sz, k), k)
+	_draw_weapon(right_plate(sz, k), k)
+	if _training != null:
+		_draw_training(sz, k)
+
+	if _pickup != null:
+		var font_size := maxi(13, roundi(19 * k))
+		var width := UiStyle.text_width(_pickup_text, font_size) + 32.0 * k
+		var r := Rect2((sz.x - width) * 0.5, sz.y * 0.63, width, font_size + 16 * k)
+		UiStyle.hud_plate(_panel, r, k, 1.0, UiStyle.ACCENT)
+		UiStyle.hud_text(_panel, _pickup_text, r.position + Vector2(0, 8 * k + font_size * 0.85),
+			font_size, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, width)
+
+func _poll_pickup() -> void:
+	if get_tree().paused or hp <= 0.0:
+		_pickup = null
+		return
+	if not is_instance_valid(_holder):
+		var player := get_tree().get_first_node_in_group(&"player")
+		_holder = player.get("weapon_holder") as WeaponHolder if player != null else null
+		_locomotion = player.get("locomotion") as Locomotion if player != null else null
+	var next := _holder.pickup_candidate() if _holder != null else null
+	if next == _pickup and _pickup_pad == ToggleState.using_pad:
+		return
+	_pickup_pad = ToggleState.using_pad
+	_pickup = next
+	if _pickup == null:
+		return
+	var binding := Keybinds.prompt(&"weapon_pickup")
+	_pickup_text = "[%s]   Swap for %s" % [binding, _pickup.display_name]
+
+## Slanted cells echo the loading-bay markings. The last cell can be partially filled.
+func _cell(at: Vector2, width: float, height: float, skew: float, col: Color) -> void:
+	if width <= 0.0:
+		return
+	var edge := Vector2(width, 0.0)
+	var up := Vector2(skew, -height)
+	_panel.draw_colored_polygon(PackedVector2Array([at, at + edge, at + up + edge, at + up]), col)
+
+func _draw_health(p: Rect2, k: float) -> void:
+	UiStyle.hud_shadow(_panel, Rect2(p.position - Vector2(70, 30) * k, Vector2(374, 148) * k))
+	var frac := clampf(hp_shown / hp_max, 0.0, 1.0)
+	var ghost := clampf(hp_ghost / hp_max, 0.0, 1.0)
+	var critical := frac <= LOW_HP and hp > 0.0
+	var pulse := 0.0
+	if critical and GameSettings.get_value(&"flash_reduction") != true:
+		pulse = 0.5 + 0.5 * sin(_t * 6.0)
+	var tone := UiStyle.VITAL.lerp(UiStyle.TEXT, 0.48)
+	if frac < 0.55:
+		tone = UiStyle.ACCENT.lerp(UiStyle.TEXT, 0.2)
+	if critical:
+		tone = UiStyle.DANGER.lerp(UiStyle.TEXT, pulse * 0.25)
+	var base := Vector2(p.position.x, p.end.y - 5.0 * k)
+	var border := maxf(1.0, k)
+	for i in 10:
+		var step := Vector2(16.0 * i, 0.0) * k
+		var h := (16.0 if i == 4 or i == 9 else 13.0) * k
+		var span := 13.0 * k
+		var skew := h * 0.27
+		var fill := clampf(frac * 10.0 - i, 0.0, 1.0)
+		var trail := clampf(ghost * 10.0 - i, 0.0, 1.0)
+		_cell(base + step + Vector2(-border, border), span + 2.0 * border, h + 2.0 * border, skew, Color(UiStyle.INK, 0.85))
+		_cell(base + step, span, h, skew, Color(UiStyle.TEXT, 0.19))
+		if trail > fill:
+			_cell(base + step, span * trail, h, skew, Color(UiStyle.ACCENT, 0.62))
+		_cell(base + step, span * fill, h, skew, tone)
+	var digits := str(ceili(hp_shown))
+	var fs := maxi(17, roundi(32.0 * k))
+	var anchor := base + Vector2(174, 4) * k
+	UiStyle.hud_text(_panel, digits, anchor, fs, tone if critical else UiStyle.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
+	anchor.x += UiStyle.text_width(digits, fs, UiStyle.head_font()) + 6.0 * k
+	UiStyle.hud_text(_panel, "HP", anchor, maxi(10, roundi(15.0 * k)), UiStyle.TEXT_DIM)
+	var grenade := grenade_center(_panel.size, k)
+	if hp > 0.0 and is_instance_valid(_locomotion):
+		UiStyle.ability(_panel, grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
+	if critical:
+		UiStyle.hud_text(_panel, "CRITICAL", Vector2(base.x + 174.0 * k, grenade.y + 6.0 * k), maxi(10, roundi(16.0 * k)), tone)
+	elif not _hp_events.is_empty() and GameSettings.get_value(&"flash_reduction") != true:
+		_draw_vitals(Vector2(base.x + 174.0 * k, grenade.y), k, tone)
+
+## The pulse trace appears only when actual damage or healing was recorded.
+func _draw_vitals(start: Vector2, k: float, color: Color) -> void:
+	var width := 64.0 * k
+	var right := start.x + width
+	var line := PackedVector2Array([start])
+	for sample in _hp_events:
+		var x := right - width * (_t - sample.x) / VITAL_HISTORY
+		var span := minf(2.4 * k, minf(x - line[-1].x, right - x))
+		if span <= 0.0:
+			continue
+		var height := 9.0 * k * clampf(sample.y * 5.0, -1.0, 1.0)
+		line.append(Vector2(x - span, start.y))
+		line.append(Vector2(x, start.y - height))
+		line.append(Vector2(x + span, start.y + height * 0.45))
+	line.append(Vector2(right, start.y))
+	_panel.draw_polyline(line, Color(UiStyle.INK, 0.65), maxf(3.0, 4.0 * k), true)
+	_panel.draw_polyline(line, color, maxf(1.5, 2.0 * k), true)
+
+func _draw_weapon(p: Rect2, k: float) -> void:
+	var right := p.end.x
+	var low := mag >= 0 and mag <= 2
+	var col := UiStyle.TEXT
+	if low:
+		col = UiStyle.DANGER if mag == 0 else UiStyle.ACCENT
+	var base_y := p.end.y - 10.0 * k
+	var big := maxi(21, roundi(40.0 * k * (1.0 + 0.08 * _punch)))
+	var small := maxi(11, roundi(21.0 * k))
+	var reserve_text := "/ " + (str(reserve) if reserve >= 0 else "--")
+	var mag_text := str(mag) if mag >= 0 else "--"
+	var reserve_x := right - UiStyle.text_width(reserve_text, small)
+	var mag_x := reserve_x - 8.0 * k - UiStyle.text_width(mag_text, big, UiStyle.head_font())
+	var icon_x := mag_x - 72.0 * k
+	var other_x := icon_x - 60.0 * k
+	var width := right - other_x
+	UiStyle.hud_shadow(_panel, Rect2(other_x - 54.0 * k, p.position.y - 28.0 * k, width + 108.0 * k, 138.0 * k))
+	UiStyle.hud_text(_panel, reserve_text, Vector2(reserve_x, base_y), small, UiStyle.TEXT_DIM)
+	UiStyle.hud_text(_panel, mag_text, Vector2(mag_x, base_y), big, col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
+	if _other != null:
+		_draw_icon(_other, Rect2(Vector2(other_x, base_y - 19.0 * k), Vector2(36.0, 16.0) * k), Color(UiStyle.TEXT_DIM, 0.78))
+		var split := Vector2(icon_x - 14.0 * k, base_y - 2.0 * k)
+		_panel.draw_line(split, split + Vector2(5, -21) * k, Color(UiStyle.TEXT, 0.53), maxf(1.0, 1.6 * k), true)
+	if _weapon != null:
+		_draw_icon(_weapon, Rect2(Vector2(icon_x, base_y - 25.0 * k), Vector2(58.0, 25.0) * k), UiStyle.TEXT)
+	# Names appear briefly after switching. A reload warning takes priority.
+	var label_size := maxi(11, roundi(17.0 * k))
+	var row := Vector2(p.position.x, p.end.y - 47.0 * k)
+	if low:
+		var message := "RELOAD  [%s]" % Keybinds.prompt(&"reload")
+		if reserve == 0:
+			message = "NO AMMO" if mag == 0 else "NO RESERVE"
+		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
+		UiStyle.hud_text(_panel, message, row, maxi(8, fs), col, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+	elif _weapon_label_time > 0.0:
+		var alpha := minf(1.0, _weapon_label_time * 3.0)
+		var title := _weapon_name(_weapon)
+		if _other != null:
+			title = _weapon_name(_other) + "   /   " + title
+		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(title, label_size), 1.0)))
+		UiStyle.hud_text(_panel, title, row, maxi(8, fs), Color(UiStyle.TEXT, alpha), HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+	var capacity := int(_weapon.get("mag_size")) if _weapon != null and _weapon.get("mag_size") != null else 0
+	if capacity > 0 and mag >= 0:
+		var track := Rect2(icon_x, p.end.y - 3.0 * k, right - icon_x, maxf(2.0, 3.0 * k))
+		_panel.draw_rect(track.grow(maxf(1.0, k)), Color(UiStyle.INK, 0.75))
+		UiStyle.segments(_panel, track, capacity if capacity <= 12 else 1, float(mag) / capacity, col)
+
+func _weapon_name(def: Resource) -> String:
+	if def == null:
+		return "-"
+	var n: Variant = def.get("display_name")
+	return String(n).to_upper() if n != null else "WEAPON"
+
+func _weapon_id(def: Resource) -> String:
+	if def == null:
+		return ""
+	var i: Variant = def.get("id")
+	if i != null and String(i) != "":
+		return String(i).to_lower()
+	var n: Variant = def.get("display_name")
+	return String(n).to_lower() if n != null else ""
+
+## Procedural silhouettes in a unit box (x right, y down), facing right. Unknown ids get a generic carbine shape.
+const ICONS := {
+	"revolver": [
+		[Vector2(0.40, 0.10), Vector2(1.00, 0.10), Vector2(1.00, 0.28), Vector2(0.40, 0.28)],                      # barrel
+		[Vector2(0.14, 0.04), Vector2(0.50, 0.04), Vector2(0.50, 0.46), Vector2(0.24, 0.46), Vector2(0.14, 0.32)], # frame + cylinder
+		[Vector2(0.12, 0.30), Vector2(0.30, 0.42), Vector2(0.24, 0.98), Vector2(0.04, 0.90)],                      # grip
+		[Vector2(0.14, 0.04), Vector2(0.06, 0.00), Vector2(0.08, 0.14), Vector2(0.16, 0.16)],                      # hammer
+		[Vector2(0.32, 0.42), Vector2(0.50, 0.42), Vector2(0.46, 0.56), Vector2(0.34, 0.56)],                      # trigger guard
+	],
+	"pump": [
+		[Vector2(0.34, 0.12), Vector2(1.00, 0.12), Vector2(1.00, 0.22), Vector2(0.34, 0.22)],                      # barrel
+		[Vector2(0.34, 0.25), Vector2(0.92, 0.25), Vector2(0.92, 0.31), Vector2(0.34, 0.31)],                      # magazine tube
+		[Vector2(0.50, 0.33), Vector2(0.74, 0.33), Vector2(0.74, 0.46), Vector2(0.50, 0.46)],                      # forend
+		[Vector2(0.18, 0.10), Vector2(0.38, 0.10), Vector2(0.38, 0.42), Vector2(0.18, 0.42)],                      # receiver
+		[Vector2(0.00, 0.14), Vector2(0.20, 0.14), Vector2(0.20, 0.50), Vector2(0.06, 0.62)],                      # stock
+		[Vector2(0.24, 0.42), Vector2(0.34, 0.42), Vector2(0.32, 0.66), Vector2(0.26, 0.66)],                      # grip
+	],
+	"ar": [
+		[Vector2(0.52, 0.14), Vector2(1.00, 0.14), Vector2(1.00, 0.22), Vector2(0.52, 0.22)],                      # barrel
+		[Vector2(0.30, 0.10), Vector2(0.56, 0.10), Vector2(0.56, 0.34), Vector2(0.30, 0.34)],                      # receiver
+		[Vector2(0.00, 0.12), Vector2(0.32, 0.14), Vector2(0.32, 0.38), Vector2(0.06, 0.50)],                      # stock
+		[Vector2(0.38, 0.34), Vector2(0.50, 0.34), Vector2(0.46, 0.80), Vector2(0.34, 0.80)],                      # magazine
+		[Vector2(0.54, 0.34), Vector2(0.62, 0.34), Vector2(0.60, 0.62), Vector2(0.54, 0.62)],                      # grip
+		[Vector2(0.34, 0.04), Vector2(0.50, 0.04), Vector2(0.50, 0.10), Vector2(0.34, 0.10)],                      # sight
+	],
+	"smg": [
+		[Vector2(0.56, 0.16), Vector2(1.00, 0.16), Vector2(1.00, 0.24), Vector2(0.56, 0.24)],                      # barrel
+		[Vector2(0.20, 0.12), Vector2(0.60, 0.12), Vector2(0.60, 0.36), Vector2(0.20, 0.36)],                      # body
+		[Vector2(0.00, 0.14), Vector2(0.22, 0.14), Vector2(0.22, 0.30), Vector2(0.02, 0.30)],                      # stock
+		[Vector2(0.32, 0.36), Vector2(0.42, 0.36), Vector2(0.40, 0.90), Vector2(0.30, 0.90)],                      # long magazine
+		[Vector2(0.48, 0.36), Vector2(0.58, 0.36), Vector2(0.54, 0.66), Vector2(0.48, 0.66)],                      # grip
+	],
+	"sniper": [
+		[Vector2(0.46, 0.20), Vector2(1.00, 0.20), Vector2(1.00, 0.27), Vector2(0.46, 0.27)],                      # long barrel
+		[Vector2(0.22, 0.14), Vector2(0.50, 0.14), Vector2(0.50, 0.36), Vector2(0.22, 0.36)],                      # receiver
+		[Vector2(0.00, 0.14), Vector2(0.24, 0.16), Vector2(0.24, 0.40), Vector2(0.04, 0.54)],                      # stock
+		[Vector2(0.26, 0.02), Vector2(0.62, 0.02), Vector2(0.62, 0.12), Vector2(0.26, 0.12)],                      # scope
+		[Vector2(0.38, 0.36), Vector2(0.46, 0.36), Vector2(0.44, 0.66), Vector2(0.38, 0.66)],                      # grip
+	],
+	"generic": [
+		[Vector2(0.00, 0.12), Vector2(1.00, 0.12), Vector2(1.00, 0.30), Vector2(0.00, 0.30)],
+		[Vector2(0.28, 0.30), Vector2(0.48, 0.30), Vector2(0.44, 0.90), Vector2(0.30, 0.90)],
+		[Vector2(0.00, 0.30), Vector2(0.20, 0.30), Vector2(0.14, 0.70), Vector2(0.02, 0.70)],
+	],
+}
+
+func _draw_icon(def: Resource, r: Rect2, col: Color) -> void:
+	var shape: Array = ICONS.get(_weapon_id(def), ICONS["generic"])
+	var pieces: Array[PackedVector2Array] = []
+	for poly in shape:
+		var pts := PackedVector2Array()
+		for p in poly:
+			pts.append(r.position + p * r.size)
+		pieces.append(pts.duplicate())
+		pts.append(pts[0])
+		_panel.draw_polyline(pts, Color(UiStyle.INK, col.a * 0.82), maxf(2.0, r.size.y * 0.13), true)
+	for piece in pieces:
+		_panel.draw_colored_polygon(piece, col)
+
+# ---------- crosshair ----------
+func _draw_cross() -> void:
+	var c := _cross.size * 0.5
+	CrosshairPainter.paint(_cross, CrosshairPainter.shapes(CrosshairPainter.config_from(GameSettings), c, 1.0))
+	_draw_hitmarker(c)
+
+func _draw_hitmarker(c: Vector2) -> void:
+	if _hm_time <= 0.0 or GameSettings.get_value(&"hitmarker") != true:
+		return
+	var life := _hm_time / (HM_DURATION * (1.5 if _hm_kind == 3 else 1.0))   # 1 -> 0
+	var col := Color(1, 1, 1)
+	var arm := 6.0
+	var th := 2.0
+	var hm_scale := float(GameSettings.get_value(&"hitmarker_size"))
+	match _hm_kind:
+		2:
+			col = UiStyle.ACCENT
+			arm = 9.0
+			th = 2.5
+		3:
+			col = UiStyle.DANGER
+			arm = 10.0
+			th = 3.0
+	if GameSettings.get_value(&"hitmarker_kill_color") != true:
+		col = Color(1, 1, 1)
+	arm *= hm_scale
+	if _hm_kind == 3:
+		arm *= 1.0 + 0.35 * clampf((life - 0.75) / 0.25, 0.0, 1.0)   # brief pop on a kill
+	col.a = clampf(life * 2.0, 0.0, 1.0) * float(GameSettings.get_value(&"hitmarker_opacity"))
+	var gap := 6.0 + (1.0 - life) * 3.0   # slight outward drift as it fades
+	for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var n: Vector2 = d.normalized()
+		_cross.draw_line(c + n * gap, c + n * (gap + arm), Color(0, 0, 0, col.a * 0.6), th + 2.0)
+		_cross.draw_line(c + n * gap, c + n * (gap + arm), col, th)
+
+# ---------- training stats (only when a TrainingRange exists) ----------
+func _poll_training(dt: float) -> void:
+	if _training != null and is_instance_valid(_training):
+		_tr_stats = _training.stats()
+		return
+	_training = null
+	_tr_search -= dt
+	if _tr_search > 0.0 or not is_inside_tree():
+		return
+	_tr_search = 0.5
+	var found := get_tree().get_first_node_in_group(&"training_range")
+	if found != null and found.has_signal(&"stats_changed"):
+		_training = found
+		_tr_stats = found.stats()
+		found.stats_changed.connect(func(s: Dictionary) -> void: _tr_stats = s)
+
+func _draw_training(sz: Vector2, k: float) -> void:
+	var s := _tr_stats
+	if s.is_empty():
+		return
+	var secs := int(float(s.get("time", 0.0)))
+	var line := "SCORE %d    ACC %d%%    KILLS %d    TIME %d:%02d    STREAK %d" % [
+		int(s.get("score", 0)), roundi(float(s.get("accuracy", 0.0)) * 100.0), int(s.get("kills", 0)),
+		secs / 60, secs % 60, int(s.get("streak", 0))]
+	UiStyle.hud_text(_panel, line, Vector2(0.0, 40.0 * k), maxi(12, int(18.0 * k)), Color(UiStyle.TEXT, 0.9), HORIZONTAL_ALIGNMENT_CENTER, sz.x)

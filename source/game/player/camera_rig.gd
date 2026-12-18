@@ -1,0 +1,292 @@
+class_name CameraRig
+extends Node3D
+const _ML := preload("res://game/core/mouse_lock.gd")
+## Mouse look + camera. Top-level and not physics-interpolated: yaw/pitch apply instantly from raw input,
+## position follows the player's interpolated transform each rendered frame.
+
+const RAD_PER_PIXEL := 0.0022
+const PITCH_LIMIT := deg_to_rad(89.0)
+
+@export var player: CharacterBody3D
+@export var locomotion: Locomotion
+@onready var camera: Camera3D = $Camera3D
+
+var yaw := 0.0
+var pitch := 0.0
+var ads := false
+var scope_sens := 1.0     ## look sensitivity multiplier while ADS (scope), set by WeaponHolder
+var _recoil_pitch := 0.0   ## radians, visible kick: chases the targets below (smooth rise), then recovers
+var _recoil_yaw := 0.0
+var _punch := Vector3.ZERO
+var _punch_velocity := Vector3.ZERO
+var _omega := 0.0
+var _kick_pitch := 0.0     ## kick targets: decay exponentially (recovery)
+var _kick_yaw := 0.0
+var _trauma := 0.0         ## screen shake 0..1, shake strength = trauma^2
+var _shake_t := 0.0
+var _shake_p := 0.0       ## cached shake aim offsets + total roll (rad): lets mouse look re-apply the rotation at input time
+var _shake_y := 0.0
+var _roll_total := 0.0
+var assist: AimAssist
+const KICK_RISE := 55.0    ## 1/s: how fast the view follows the kick up
+const SHAKE_ROLL := deg_to_rad(1.6)
+const SHAKE_AIM := deg_to_rad(0.5)
+const SHAKE_OFFSET := 0.012
+var _recovery := 9.0
+var _fov_scale := 1.0
+var _roll_fx := 0.0        ## smoothed state roll (slide lean, wallrun tilt), radians
+var _bob_amp := 0.0
+var _roll_dip := 0.0
+var _dip := 0.0            ## landing dip: spring (m)
+var _dip_vel := 0.0
+var _fov_kick := 0.0
+const DIP_OMEGA := 12.0   ## a critically damped landing reaches maximum travel after 83 ms
+const LookMath := preload("res://game/player/look_math.gd")
+var _flinch := Vector3.ZERO  ## damage flinch (pitch, yaw, roll) radians, decays at _flinch_rec
+var _flinch_rec := 10.0
+var _death_t := -1.0       ## >= 0 while the death fall plays (seconds since death)
+var _death: HealthTuning
+var _death_eye0 := 0.0
+var _death_pitch0 := 0.0
+var _death_pitch_end := 0.0
+var _death_roll0 := 0.0
+var _death_roll_end := 0.0
+var _edge_t := 0.0         ## s the look stick has been held at the edge (turn boost)
+var pad_steering := false
+var pad_look := false      ## last look input came from the gamepad stick (aim assist reads this)
+
+func _ready() -> void:
+	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	_ML.capture()
+	locomotion.landed.connect(_on_landed)
+	assist = AimAssist.new()
+	assist.rig = self
+	add_child(assist)
+
+func _on_landed(impact: float) -> void:
+	var t := locomotion.tuning
+	var strength := pow(clampf((impact - t.landing_min_speed) / (t.landing_full_speed - t.landing_min_speed), 0.0, 1.0), t.landing_curve)
+	_dip_vel -= strength * t.landing_dip * DIP_OMEGA * exp(1.0)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and ToggleState.input_live() and _death_t < 0.0:
+		if pad_look:
+			assist.reset()
+		pad_look = false
+		pad_steering = false
+		_edge_t = 0.0
+		var s := RAD_PER_PIXEL * float(GameSettings.get_value(&"sensitivity"))
+		if ads:
+			s *= float(GameSettings.get_value(&"ads_sensitivity")) * scope_sens
+		s *= assist.sens_scale   # aim assist friction (1.0 when off)
+		var rel: Vector2 = event.relative  # raw relative motion, no frame-delta scaling
+		var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
+		yaw -= rel.x * s
+		pitch = clampf(pitch - rel.y * s * inv, -PITCH_LIMIT, PITCH_LIMIT)
+		_apply_rotation()   # the camera (= the shot ray) is current at input time, not one render frame behind
+
+## Camera rotation from the current look + recoil + cached shake/roll. Called after every mouse motion and each frame.
+func _apply_rotation() -> void:
+	global_rotation = Vector3(pitch + _punch.x + _recoil_pitch + _shake_p + _flinch.x, yaw + _punch.y + _recoil_yaw + _shake_y + _flinch.y, _roll_total + _flinch.z)
+
+## Visible recoil still on the camera, degrees (0 = back on the original aim point).
+func recoil_residual_deg() -> float:
+	return rad_to_deg(maxf(absf(_recoil_pitch + _punch.x), absf(_recoil_yaw + _punch.y)))
+
+func punch(feel: WeaponFeel, n: int, scale: float) -> void:
+	_omega = TAU * feel.cam_snap_freq
+	var peak := Vector3(feel.cam_snap_pitch, feel.cam_snap_yaw * feel.shot_noise(n, 7), feel.cam_roll * feel.roll_sign(n))
+	_punch_velocity += peak * deg_to_rad(scale) * _omega * exp(1.0)
+
+func kick(pitch_deg: float, yaw_deg: float, recovery: float) -> void:
+	_kick_pitch += deg_to_rad(pitch_deg)
+	_kick_yaw += deg_to_rad(yaw_deg)
+	_recovery = recovery
+
+func set_ads(on: bool, fov_scale: float) -> void:
+	ads = on
+	_fov_scale = fov_scale if on else 1.0
+
+func _process(delta: float) -> void:
+	var xf := player.get_global_transform_interpolated()
+	var fx := float(GameSettings.get_value(&"motion_scale"))
+	var bobfx := fx * float(GameSettings.get_value(&"bob_scale"))
+	var tiltfx := fx * float(GameSettings.get_value(&"tilt_scale"))
+	var eye := locomotion.eye_height + _camera_offset_y(delta) * bobfx
+	if _death_t >= 0.0:
+		eye = _death_step(delta, _death_eye0)
+	else:
+		_pad_look(delta)
+	global_position = xf.origin + Vector3(0.0, eye, 0.0)
+	_flinch *= exp(-_flinch_rec * delta)
+	_kick_pitch *= exp(-_recovery * delta)
+	_kick_yaw *= exp(-_recovery * delta)
+	var rise := 1.0 - exp(-KICK_RISE * delta)
+	_recoil_pitch = lerpf(_recoil_pitch, _kick_pitch, rise)
+	_recoil_yaw = lerpf(_recoil_yaw, _kick_yaw, rise)
+	if _death_t < 0.0:
+		_roll_fx = lerpf(_roll_fx, locomotion.roll_target * tiltfx, 1.0 - exp(-9.0 * delta))
+		if not pad_look or pad_steering:
+			assist.apply_pull(delta)
+	# Exact critically damped response keeps the peak independent of frame rate.
+	var decay := exp(-_omega * delta)
+	var travel := (_punch_velocity + _punch * _omega) * delta
+	_punch = (_punch + travel) * decay
+	_punch_velocity = (_punch_velocity - travel * _omega) * decay
+	var roll := _roll_fx + _punch.z * tiltfx
+	var sp := 0.0
+	var sy := 0.0
+	if _trauma > 0.001:
+		_shake_t += delta * 38.0
+		var amt := _trauma * _trauma * float(GameSettings.get_value(&"motion_scale")) * float(GameSettings.get_value(&"shake_scale"))
+		roll += sin(_shake_t * 1.3) * SHAKE_ROLL * amt
+		global_position += Vector3(sin(_shake_t * 1.7), cos(_shake_t * 2.1), 0.0) * SHAKE_OFFSET * amt
+		sp = sin(_shake_t * 2.3) * SHAKE_AIM * amt
+		sy = cos(_shake_t * 1.9) * SHAKE_AIM * amt
+		_trauma = maxf(0.0, _trauma - delta * 2.6)
+	_shake_p = sp
+	_shake_y = sy
+	_roll_total = roll
+	_apply_rotation()
+	var target_fov := (float(GameSettings.get_value(&"fov")) + _speed_fov(delta)) * _fov_scale
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
+
+## Screen shake: trauma 0..1 (additive), scaled at use by the motion_scale setting; decays on its own.
+func add_shake(amount: float) -> void:
+	_trauma = minf(1.0, _trauma + amount)
+
+## Vertical camera offset (m, before the motion-effects scale): head bob while moving on the ground + landing dip spring.
+func _camera_offset_y(delta: float) -> float:
+	var t := locomotion.tuning
+	var h := Vector2(player.velocity.x, player.velocity.z).length()
+	var grounded := player.is_on_floor() and not locomotion.is_rolling() and locomotion.state != Locomotion.State.SLIDE and not locomotion.is_grappling()
+	var want := clampf(h / t.sprint_speed, 0.0, 1.2) if grounded else 0.0
+	_bob_amp = lerpf(_bob_amp, want, 1.0 - exp(-8.0 * delta))
+	var phase := locomotion.step_phase - locomotion.step_delta * (1.0 - Engine.get_physics_interpolation_fraction())
+	# Exact spring step keeps landing depth independent of the render rate.
+	var decay := exp(-DIP_OMEGA * delta)
+	var travel := (_dip_vel + _dip * DIP_OMEGA) * delta
+	_dip = (_dip + travel) * decay
+	_dip_vel = (_dip_vel - DIP_OMEGA * travel) * decay
+	_roll_dip = lerpf(_roll_dip, locomotion.roll_weight * 0.26, 1.0 - exp(-27.0 * delta))
+	return -cos(phase * TAU) * t.bob_amount * _bob_amp * (0.5 if ads else 1.0) + _dip - _roll_dip
+
+## Extra FOV (degrees) growing with horizontal speed above sprint; setting speed_fov (default on).
+func _speed_fov(delta: float) -> float:
+	var t := locomotion.tuning
+	var want := 0.0
+	if GameSettings.get_value(&"speed_fov") == true:
+		var h := Vector2(player.velocity.x, player.velocity.z).length()
+		want = t.speed_fov_deg * clampf((h - t.walk_speed) / (t.soft_cap_speed - t.walk_speed), 0.0, 1.0) * float(GameSettings.get_value(&"motion_scale")) * float(GameSettings.get_value(&"fov_kick_scale"))
+	var response := 12.0 if want > _fov_kick else 7.0
+	_fov_kick = lerpf(_fov_kick, want, 1.0 - exp(-response * delta))
+	return _fov_kick
+
+# ---------------------------------------------------------------- gamepad look
+
+func _setting_or(key: StringName, fallback: Variant) -> Variant:
+	var v: Variant = GameSettings.get_value(key)
+	return fallback if v == null else v
+
+## Right-stick look (actions look_left/right/up/down, added by the input map; skipped if missing). Per rendered frame like the
+## mouse, rate-based (deg/s), with ADS / aim-assist friction scaling. Any stick input marks the gamepad as the look device.
+func _pad_look(delta: float) -> void:
+	pad_steering = false
+	if not (InputMap.has_action(&"look_left") and InputMap.has_action(&"look_right") and InputMap.has_action(&"look_up") and InputMap.has_action(&"look_down")):
+		return
+	if not ToggleState.input_live():
+		return
+	var t := locomotion.tuning
+	var direct := int(_setting_or(&"pad_curve_mode", 0)) == 1
+	var deadzone := float(_setting_or(&"pad_deadzone", t.pad_deadzone))
+	# Input.get_vector removes the radial deadzone and maps its rim to unit length.
+	# In Linear mode this is already the complete response, including diagonals.
+	var raw := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down", deadzone)
+	if raw == Vector2.ZERO or (not direct and raw.length_squared() < 0.000001):
+		_edge_t = 0.0
+		return
+	if not pad_look:
+		assist.reset()
+	pad_look = true
+	pad_steering = true
+	var v := raw
+	if direct:
+		_edge_t = 0.0
+	else:
+		_edge_t = _edge_t + delta if raw.length() > 0.95 else 0.0
+		var boost := lerpf(1.0, t.pad_edge_boost, clampf(_edge_t / maxf(t.pad_edge_time, 0.01), 0.0, 1.0))
+		v = LookMath.pad_response(raw, t.pad_curve) * boost
+	var s := float(_setting_or(&"pad_sensitivity", 1.0))
+	if ads:
+		s *= float(_setting_or(&"pad_ads_sensitivity", 0.8)) * scope_sens
+	s *= assist.sens_scale
+	var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
+	yaw -= deg_to_rad(t.pad_yaw_deg) * v.x * s * delta
+	pitch = clampf(pitch - deg_to_rad(t.pad_pitch_deg) * v.y * s * inv * delta, -PITCH_LIMIT, PITCH_LIMIT)
+
+# ---------------------------------------------------------------- damage flinch + death fall
+
+func hit_flinch(amount: float, info: Dictionary, t: HealthTuning) -> void:
+	if _death_t >= 0.0 or amount <= 0.0:
+		return
+	var src: Variant = LookMath.damage_source(info, global_position)
+	var local := Vector3.ZERO
+	if src is Vector3:
+		local = (global_basis.inverse() * ((src as Vector3) - global_position)).normalized()
+	var hit := LookMath.flinch_for(amount, local, t) * float(GameSettings.get_value(&"motion_scale"))
+	hit.z *= float(GameSettings.get_value(&"tilt_scale"))
+	var limit := Vector3.ONE * deg_to_rad(t.flinch_max_deg)
+	_flinch = (_flinch + hit).clamp(-limit, limit)
+	_flinch_rec = t.flinch_recovery
+	add_shake(t.flinch_shake * clampf(amount / maxf(t.flinch_ref_damage, 0.01), 0.2, 2.0))
+
+## Death fall: input stops, the camera drops to the floor and rolls onto its side over death_cam_time.
+func start_death(t: HealthTuning) -> void:
+	if _death_t >= 0.0:
+		return
+	_death = t
+	_death_t = 0.0
+	_death_eye0 = locomotion.eye_height
+	_death_pitch0 = pitch
+	_death_roll0 = _roll_fx
+	var motion := float(GameSettings.get_value(&"motion_scale"))
+	_death_pitch_end = lerpf(pitch, deg_to_rad(t.death_cam_pitch_deg), motion)
+	var tilt := motion * float(GameSettings.get_value(&"tilt_scale"))
+	_death_roll_end = deg_to_rad(t.death_cam_roll_deg) * tilt * (-1.0 if _flinch.z > 0.0 else 1.0)
+	set_ads(false, 1.0)
+	add_shake(0.3)
+
+func end_death() -> void:
+	if _death_t < 0.0:
+		return
+	pitch = _death_pitch0
+	reset_traversal()
+	_death_t = -1.0
+	_death = null
+
+func reset_traversal() -> void:
+	_edge_t = 0.0
+	_bob_amp = 0.0
+	_roll_dip = 0.0
+	_dip = 0.0
+	_dip_vel = 0.0
+	_fov_kick = 0.0
+	_roll_fx = 0.0
+	_roll_total = 0.0
+	_trauma = 0.0
+	_shake_p = 0.0
+	_shake_y = 0.0
+	_flinch = Vector3.ZERO
+	assist.reset()
+
+func is_dying() -> bool:
+	return _death_t >= 0.0
+
+func _death_step(delta: float, eye: float) -> float:
+	_death_t += delta
+	var c := LookMath.death_curve(_death_t, _death.death_cam_time)
+	pitch = lerpf(_death_pitch0, _death_pitch_end, c.y)
+	_roll_fx = lerpf(_death_roll0, _death_roll_end, c.y)
+	return lerpf(eye, _death.death_cam_height, c.x)

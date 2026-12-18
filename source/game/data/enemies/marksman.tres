@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Marksman"
+role = &"marksman"
+weapon = &"sniper"
+tint = Color(0.86, 0.8, 0.7, 1)
+max_health = 75.0
+damage = 22.0
+fire_rate = 1.2
+burst_min = 1
+burst_max = 1
+burst_pause_min = 1.8
+burst_pause_max = 2.6
+accuracy = 0.85
+spread_start_deg = 2.5
+spread_min_deg = 0.6
+spread_tighten_time = 4.0
+fire_range = 70.0
+sight_range = 70.0
+telegraph_time = 0.75
+first_warning_time = 1.1
+laser = true
+aggression = 0.0
+preferred_min = 18.0
+preferred_max = 38.0
+reposition_interval = 6.5
+cover_health_frac = 0.6
+flank_interval = 60.0
+run_speed = 4.2
+strafe_speed = 1.8
+peek_interval = 2.8
+peek_time = 2.2
+blind_fire_chance = 0.0
+suppression_resist = 0.0

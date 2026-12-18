@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"street"
+ambient_tint = Color(0.85, 1, 1.09, 1)
+fog_density = 0.003
+vol_density = 0.0036

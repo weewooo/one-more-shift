@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.039
+snap_up = 0.0064
+snap_pitch = 8.35
+snap_recover = 0.122
+snap_roll = 2.4
+cam_snap_pitch = 0.34
+cam_roll = 0.39
+body_jolt = 0.004
+snap_yaw = 0.64
+snap_rise = 0.016
+snap_ads = 0.41
+snap_wobble = 0.095
+cam_snap_freq = 5.6
+seed = 1
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+sprint_raise_time = 0.082

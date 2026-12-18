@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/smoke_player_polish_pickup.gd" id="1"]
+
+[node name="SmokePickup" type="Node"]
+script = ExtResource("1")

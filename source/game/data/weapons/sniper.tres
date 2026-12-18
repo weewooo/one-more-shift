@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.05
+snap_up = 0.0065
+snap_pitch = 7.85
+snap_recover = 0.15
+snap_roll = 1.85
+cam_snap_pitch = 0.41
+cam_roll = 0.37
+body_jolt = 0.004
+snap_yaw = 0.58
+snap_rise = 0.017
+snap_ads = 0.32
+snap_wobble = 0.045
+cam_snap_freq = 5.05
+seed = 5
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"sniper"
+display_name = "Sniper Rifle"
+view_style = &"sniper"
+optic = &"scope"
+sound = &"sniper"
+shot_db = 1.5
+damage = 102.0
+head_multiplier = 2.25
+fire_interval = 1.25
+mag_size = 5
+reserve_max = 30
+reload_time = 3.4
+recoil_pitch = 4.0
+recoil_recovery = 9.0
+recoil_ads_mult = 0.6
+range_m = 400.0
+spread_hip = 3.0
+spread_ads = 0.0
+spread_move = 2.5
+ads_fov_scale = 0.7
+scope_fov_scale = 0.28
+scope_sens_scale = 0.3
+shake_trauma = 0.22
+hit_impulse = 2.2
+view_kick = 3.6
+sprint_raise_time = 0.125

@@ -1,0 +1,361 @@
+[gd_resource type="Resource" script_class="SkillshotSet" format=3]
+
+[ext_resource type="Script" path="res://game/data/skillshots/skillshot_def.gd" id="1_dl1y7"]
+[ext_resource type="Script" path="res://game/data/skillshots/skillshot_set.gd" id="2_1c6mk"]
+
+[sub_resource type="Resource" id="Resource_ap4og"]
+script = ExtResource("1_dl1y7")
+id = &"dome_shot"
+display_name = "Dome Shot"
+points = 30
+tags_all = Array[String](["headshot"])
+
+[sub_resource type="Resource" id="Resource_6udkf"]
+script = ExtResource("1_dl1y7")
+id = &"skeet"
+display_name = "Skeet"
+points = 70
+tags_all = Array[String](["headshot", "target_airborne"])
+
+[sub_resource type="Resource" id="Resource_1g4bv"]
+script = ExtResource("1_dl1y7")
+id = &"wall_dancer"
+display_name = "Wall Dancer"
+points = 60
+tags_all = Array[String](["wallrun", "direct"])
+
+[sub_resource type="Resource" id="Resource_t21qw"]
+script = ExtResource("1_dl1y7")
+id = &"tether_kill"
+display_name = "Tether Kill"
+points = 60
+tags_all = Array[String](["grapple", "direct"])
+
+[sub_resource type="Resource" id="Resource_i3f2f"]
+script = ExtResource("1_dl1y7")
+id = &"low_rider"
+display_name = "Low Rider"
+points = 40
+tags_all = Array[String](["slide", "direct"])
+tags_none = Array[String](["slide_kick"])
+
+[sub_resource type="Resource" id="Resource_7hu1p"]
+script = ExtResource("1_dl1y7")
+id = &"reel_and_deal"
+display_name = "Reel and Deal"
+points = 80
+tags_all = Array[String](["lash", "shot", "target_airborne"])
+
+[sub_resource type="Resource" id="Resource_ph7r5"]
+script = ExtResource("1_dl1y7")
+id = &"spike_dinner"
+display_name = "Spike Dinner"
+points = 100
+tags_all = Array[String](["kick", "environment:spikes"])
+
+[sub_resource type="Resource" id="Resource_e0c1d"]
+script = ExtResource("1_dl1y7")
+id = &"brick_hello"
+display_name = "Brick Hello"
+points = 70
+tags_all = Array[String](["kick", "environment:wall"])
+
+[sub_resource type="Resource" id="Resource_tw4sb"]
+script = ExtResource("1_dl1y7")
+id = &"fireworks"
+display_name = "Fireworks"
+tags_all = Array[String](["environment:explosion"])
+
+[sub_resource type="Resource" id="Resource_lg0cu"]
+script = ExtResource("1_dl1y7")
+id = &"chain_reaction"
+display_name = "Chain Reaction"
+points = 120
+tags_all = Array[String](["environment:explosion", "multi_blast"])
+
+[sub_resource type="Resource" id="Resource_bus72"]
+script = ExtResource("1_dl1y7")
+id = &"slide_tackle"
+display_name = "Slide Tackle"
+points = 60
+tags_all = Array[String](["slide_kick"])
+
+[sub_resource type="Resource" id="Resource_6k22v"]
+script = ExtResource("1_dl1y7")
+id = &"two_fer"
+display_name = "Two-Fer"
+tags_all = Array[String](["double_kill"])
+
+[sub_resource type="Resource" id="Resource_nbiao"]
+script = ExtResource("1_dl1y7")
+id = &"final_word"
+display_name = "Final Word"
+points = 40
+tags_all = Array[String](["last_bullet"])
+
+[sub_resource type="Resource" id="Resource_6tljk"]
+script = ExtResource("1_dl1y7")
+id = &"far_sight"
+display_name = "Far Sight"
+points = 90
+tags_all = Array[String](["long_range", "headshot"])
+
+[sub_resource type="Resource" id="Resource_xiwj4"]
+script = ExtResource("1_dl1y7")
+id = &"zenith"
+display_name = "Zenith"
+points = 70
+tags_all = Array[String](["direct"])
+tags_any = Array[String](["apex", "mantle"])
+
+[sub_resource type="Resource" id="Resource_6jkrg"]
+script = ExtResource("1_dl1y7")
+id = &"domino"
+display_name = "Domino"
+points = 80
+tags_all = Array[String](["dummy_collision"])
+
+[sub_resource type="Resource" id="Resource_delivery"]
+script = ExtResource("1_dl1y7")
+id = &"special_delivery"
+display_name = "Special Delivery"
+points = 110
+tags_all = Array[String](["barrel_kick", "environment:explosion"])
+
+[sub_resource type="Resource" id="Resource_window"]
+script = ExtResource("1_dl1y7")
+id = &"window_shopping"
+display_name = "Window Shopping"
+points = 70
+tags_all = Array[String](["environment:glass"])
+
+[sub_resource type="Resource" id="Resource_hung"]
+script = ExtResource("1_dl1y7")
+id = &"hung_out_to_dry"
+display_name = "Hung Out To Dry"
+points = 90
+launch_points = 130
+tags_all = Array[String](["environment:hook"])
+
+[sub_resource type="Resource" id="Resource_pane"]
+script = ExtResource("1_dl1y7")
+id = &"pane_crasher"
+display_name = "Pane Crasher"
+points = 100
+tags_all = Array[String](["glass_jump", "direct"])
+
+[sub_resource type="Resource" id="Resource_shards"]
+script = ExtResource("1_dl1y7")
+id = &"shard_aftermath"
+display_name = "Shard Aftermath"
+points = 40
+tags_all = Array[String](["glass_breach", "direct"])
+tags_none = Array[String](["glass_jump"])
+
+[sub_resource type="Resource" id="Resource_env_short_circuit"]
+script = ExtResource("1_dl1y7")
+id = &"short_circuit"
+display_name = "Short Circuit"
+points = 100
+launch_points = 145
+tags_all = Array[String](["environment:electric"])
+tags_none = Array[String](["kick"])
+
+[sub_resource type="Resource" id="Resource_env_line_check"]
+script = ExtResource("1_dl1y7")
+id = &"line_check"
+display_name = "Line Check"
+points = 90
+launch_points = 145
+tags_all = Array[String](["environment:live_wire"])
+
+[sub_resource type="Resource" id="Resource_env_ground_fault"]
+script = ExtResource("1_dl1y7")
+id = &"ground_fault"
+display_name = "Ground Fault"
+points = 360
+tags_all = Array[String](["lash", "kick"])
+tags_any = Array[String](["environment:electric", "environment:live_wire"])
+
+[sub_resource type="Resource" id="Resource_env_cross_breeze"]
+script = ExtResource("1_dl1y7")
+id = &"cross_breeze"
+display_name = "Cross Breeze"
+points = 100
+launch_points = 145
+tags_all = Array[String](["environment:fan"])
+
+[sub_resource type="Resource" id="Resource_env_air_mail"]
+script = ExtResource("1_dl1y7")
+id = &"air_mail"
+display_name = "Air Mail"
+points = 330
+tags_all = Array[String](["lash", "kick", "environment:fan"])
+
+[sub_resource type="Resource" id="Resource_env_flat_pack"]
+script = ExtResource("1_dl1y7")
+id = &"flat_pack"
+display_name = "Flat Pack"
+points = 110
+launch_points = 155
+tags_all = Array[String](["environment:press"])
+tags_none = Array[String](["roller"])
+
+[sub_resource type="Resource" id="Resource_env_clockwork"]
+script = ExtResource("1_dl1y7")
+id = &"clockwork"
+display_name = "Clockwork"
+points = 170
+tags_all = Array[String](["environment:press", "press_timed"])
+tags_none = Array[String](["roller"])
+
+[sub_resource type="Resource" id="Resource_env_gravity_check"]
+script = ExtResource("1_dl1y7")
+id = &"gravity_check"
+display_name = "Gravity Check"
+points = 80
+launch_points = 115
+tags_all = Array[String](["environment:void"])
+
+[sub_resource type="Resource" id="Resource_env_shove_off"]
+script = ExtResource("1_dl1y7")
+id = &"shove_off"
+display_name = "Shove Off"
+points = 120
+tags_all = Array[String](["kick", "environment:void"])
+
+[sub_resource type="Resource" id="Resource_env_corkboard"]
+script = ExtResource("1_dl1y7")
+id = &"corkboard"
+display_name = "Corkboard"
+points = 90
+tags_all = Array[String](["lash", "environment:spikes"])
+tags_none = Array[String](["kick"])
+
+[sub_resource type="Resource" id="Resource_env_bank_shot"]
+script = ExtResource("1_dl1y7")
+id = &"bank_shot"
+display_name = "Bank Shot"
+points = 130
+tags_all = Array[String](["prop_impact"])
+tags_any = Array[String](["environment:spikes", "environment:electric", "environment:live_wire", "environment:fan", "environment:press", "environment:void", "environment:hook"])
+
+[sub_resource type="Resource" id="Resource_pull_punt"]
+script = ExtResource("1_dl1y7")
+id = &"pull_and_punt"
+display_name = "Pull and Punt"
+points = 90
+tags_all = Array[String](["lash", "kick"])
+
+[sub_resource type="Resource" id="Resource_airmail"]
+script = ExtResource("1_dl1y7")
+id = &"drop_kick"
+display_name = "Drop Kick"
+points = 60
+tags_all = Array[String](["kick", "airborne", "direct"])
+
+[sub_resource type="Resource" id="Resource_pendulum"]
+script = ExtResource("1_dl1y7")
+id = &"pendulum"
+display_name = "Pendulum"
+points = 80
+tags_all = Array[String](["grapple", "kick", "direct"])
+
+[sub_resource type="Resource" id="Resource_livewire"]
+script = ExtResource("1_dl1y7")
+id = &"live_wire"
+display_name = "Live Wire"
+points = 145
+tags_all = Array[String](["environment:electric", "kick"])
+
+[sub_resource type="Resource" id="Resource_grinder"]
+script = ExtResource("1_dl1y7")
+id = &"meat_grinder"
+display_name = "Meat Grinder"
+points = 100
+tags_any = Array[String](["environment:fan", "environment:conveyor", "environment:saw"])
+
+[sub_resource type="Resource" id="Resource_yardsale"]
+script = ExtResource("1_dl1y7")
+id = &"yard_sale"
+display_name = "Yard Sale"
+points = 60
+tags_all = Array[String](["environment:prop"])
+
+[sub_resource type="Resource" id="Resource_hattrick"]
+script = ExtResource("1_dl1y7")
+id = &"hat_trick"
+display_name = "Hat Trick"
+points = 150
+tags_all = Array[String](["triple_kill"])
+
+[sub_resource type="Resource" id="Resource_pointblank"]
+script = ExtResource("1_dl1y7")
+id = &"point_blank"
+display_name = "Point Blank"
+points = 40
+tags_all = Array[String](["point_blank", "shot"])
+tags_none = Array[String](["headshot"])
+
+[sub_resource type="Resource" id="Resource_secondwind"]
+script = ExtResource("1_dl1y7")
+id = &"second_wind"
+display_name = "Second Wind"
+points = 80
+tags_all = Array[String](["low_health", "direct"])
+
+[sub_resource type="Resource" id="Resource_bounty"]
+script = ExtResource("1_dl1y7")
+id = &"bounty_hunter"
+display_name = "Bounty Hunter"
+points = 250
+tags_all = Array[String](["bounty"])
+
+[sub_resource type="Resource" id="Resource_stampede"]
+script = ExtResource("1_dl1y7")
+id = &"stampede"
+display_name = "Stampede"
+points = 80
+tags_all = Array[String](["overdrive"])
+
+[sub_resource type="Resource" id="Resource_env_spike_rack"]
+script = ExtResource("1_dl1y7")
+id = &"spike_rack"
+display_name = "Rack Strike"
+points = 60
+tags_all = Array[String](["environment:spikes"])
+tags_none = Array[String](["lash", "kick", "prop_impact"])
+
+[sub_resource type="Resource" id="Resource_env_pin_finish"]
+script = ExtResource("1_dl1y7")
+id = &"pin_finish"
+display_name = "Pull, Kick, Pin"
+points = 340
+tags_all = Array[String](["lash", "kick", "environment:spikes"])
+
+[sub_resource type="Resource" id="Resource_env_scrap_feed"]
+script = ExtResource("1_dl1y7")
+id = &"scrap_feed"
+display_name = "Roller Feed"
+points = 95
+launch_points = 155
+tags_all = Array[String](["environment:press", "roller"])
+
+[sub_resource type="Resource" id="Resource_env_scrap_finish"]
+script = ExtResource("1_dl1y7")
+id = &"scrap_finish"
+display_name = "Pull, Kick, Crush"
+points = 380
+tags_all = Array[String](["lash", "kick", "environment:press", "roller"])
+
+[sub_resource type="Resource" id="Resource_env_press_finish"]
+script = ExtResource("1_dl1y7")
+id = &"press_finish"
+display_name = "Pull, Kick, Stamp"
+points = 400
+tags_all = Array[String](["lash", "kick", "environment:press"])
+tags_none = Array[String](["roller"])
+
+[resource]
+script = ExtResource("2_1c6mk")
+defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede")])

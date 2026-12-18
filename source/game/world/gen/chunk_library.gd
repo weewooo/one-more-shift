@@ -1,0 +1,92 @@
+class_name ChunkLibrary
+extends RefCounted
+## Registry of all chunk scenes + cached ChunkDefs (extracted once by instantiating each scene and running its layout).
+
+const DIR := "res://game/world/chunks/"
+const IDS: Array[StringName] = [
+	&"start_room", &"warehouse_hall", &"warehouse_fork", &"warehouse_merge", &"factory_floor", &"factory_fork", &"factory_merge",
+	&"street_segment", &"street_gate", &"loading_dock", &"stairwell_up", &"stairwell_down", &"corridor_straight", &"service_tunnel",
+	&"lab_corridor", &"corridor_elbow_r", &"corridor_elbow_l",
+	&"roof_access", &"rooftop_run_a", &"rooftop_run_b", &"roof_descent", &"shaft_up", &"shaft_top",
+	# LVL-2: long multi-level rooms + split-level fork bundles (ChunkLvl)
+	&"atrium_hall", &"atrium_rise", &"atrium_sink", &"garage_deck", &"garage_climb", &"street_courtyard",
+	&"split_fork_up", &"split_fork_down", &"split_merge_up", &"split_merge_down", &"skybridge", &"underpass",
+	&"pumphouse", &"turbine_hall", &"freight_terminal",
+	&"works_crossing", &"bunker_exchange",
+]
+
+static var _defs: Dictionary = {}
+static var _list: Array = []
+
+## A streamer that initializes the registry can retain its finished static nodes locally.
+static func all(retain: Callable = Callable()) -> Array:
+	_ensure(retain)
+	return _list
+
+static func get_def(id: StringName) -> ChunkDef:
+	_ensure()
+	return _defs.get(id)
+
+static func scene_path(id: StringName) -> String:
+	return DIR + String(id) + ".tscn"
+
+## A PackedScene with a broken script can still instantiate a plain Node3D.
+static func build_node(scene: PackedScene) -> ChunkBase:
+	if scene == null or not scene.can_instantiate():
+		return null
+	var root := scene.instantiate()
+	var room := root as ChunkBase
+	if room == null:
+		if root != null:
+			root.free()
+		return null
+	room.build_static()
+	if not room.built or not room.bounds.has_volume() or room._ext.is_empty():
+		room.free()
+		return null
+	return room
+
+static func _ensure(retain: Callable = Callable()) -> void:
+	if not _list.is_empty():
+		return
+	ChunkMats.warm()
+	# Publish only complete registries. A partial set may have a start but no matching exits.
+	var loaded := {}
+	for id in IDS:
+		var n := build_node(load(scene_path(id)) as PackedScene)
+		if n == null or n.chunk_id != id:
+			if n != null:
+				n.free()
+			push_error("Cannot register room " + scene_path(id))
+			return
+		var m := n.meta()
+		var d := n.make_def(id, m["biome"], m["weight"], m["tags"])
+		if not retain.is_valid() or not retain.call(id, n):
+			n.free()
+		loaded[id] = d
+	_defs = loaded
+	_list = loaded.values()
+
+## Navmesh of a def, baked from its collision boxes (once; shared by all instances). Thread-safe: callable from workers.
+static func bake_nav(def: ChunkDef) -> void:
+	if def.nav_mesh != null:
+		return
+	var nm := NavigationMesh.new()
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.5
+	nm.agent_height = 1.75
+	nm.agent_max_climb = 0.25
+	nm.agent_max_slope = 40.0
+	var data := NavigationMeshSourceGeometryData3D.new()
+	data.add_faces(def.nav_verts, Transform3D.IDENTITY)
+	NavigationServer3D.bake_from_source_geometry_data(nm, data)
+	def.nav_mesh = nm
+
+## Bakes every def's navmesh on worker threads and waits (first run only; results persist in the static defs).
+static func bake_all_nav() -> void:
+	var todo: Array = all().filter(func(d: ChunkDef) -> bool: return d.nav_mesh == null)
+	if todo.is_empty():
+		return
+	var gid := WorkerThreadPool.add_group_task(func(i: int) -> void: bake_nav(todo[i]), todo.size(), -1, true, "chunk navmesh")
+	WorkerThreadPool.wait_for_group_task_completion(gid)

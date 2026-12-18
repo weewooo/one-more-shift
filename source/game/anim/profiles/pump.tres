@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ViewMotion" format=3]
+
+[ext_resource type="Script" path="res://game/anim/view_motion.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+recoil_back = 3.4
+recoil_up = 0.25
+recoil_pitch = 640.0
+recoil_yaw = 90.0
+recoil_roll = 120.0
+recoil_pos_freq = 5.0
+recoil_pos_damp = 0.5
+recoil_rot_freq = 3.6
+recoil_rot_damp = 0.6
+bob_amp = Vector3(0.013, 0.01, 0.005)
+sway_gain = 0.73
+sway_freq = 3.7
+draw_time = 0.345
+reload_roll = -8.0
+reload_pitch = 4.0
+reload_pos = Vector3(-0.02, 0.025, 0.02)
+insert_push = Vector3(0.0, 0.012, -0.03)
+close_flick = 380.0
+sway_damp = 0.6

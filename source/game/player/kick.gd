@@ -1,0 +1,253 @@
+class_name Kick
+extends Node
+## Melee kick (action `kick`, F) and slide kick. Kick: cone ~2.2 m in front of the camera; each Launchable in it is launched
+## along the camera forward with target-local slow motion. Lashed targets follow the reticle into the environment.
+## Slide kick: sliding at speed into a Launchable launches it along the slide velocity, the player never stops.
+## Usable mid-air, sliding, wallrunning. Every kick emits Events.hit (via Damageable) with tags (kick / slide_kick + player state).
+
+signal kicked(targets: Array)
+
+var player: CharacterBody3D
+var camera: Camera3D
+var locomotion: Locomotion
+var tuning: CombatTuning
+var cooldown := 0.0
+var leg: KickLeg
+var lash: Lash
+const CONTACT_WINDOW := 0.12
+var _incoming: Node3D
+var _contact_left := 0.0
+var overdrive := 0.0   ## seconds left of the adrenaline kick (charged by a maxed style chain, consumed by the next kick)
+var _slid := {}   ## instance id -> time left before the same target can be slide-kicked again
+
+const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
+func _m() -> RefCounted:
+	return RUN_MODS.of(get_tree())
+
+func _t() -> CombatTuning:
+	if tuning == null:
+		tuning = load("res://game/data/default_combat.tres")
+	return tuning
+
+func _ready() -> void:
+	leg = KickLeg.new()
+	camera.add_child(leg)
+	get_node("/root/Events").skillshot.connect(_on_skillshot)
+
+func _physics_process(dt: float) -> void:
+	cooldown = maxf(0.0, cooldown - dt)
+	overdrive = maxf(0.0, overdrive - dt)
+	for k in _slid.keys():
+		_slid[k] -= dt
+		if _slid[k] <= 0.0:
+			_slid.erase(k)
+	if _contact_left > 0.0:
+		_tick_contact(dt)
+	if Input.is_action_just_pressed(&"kick") and ToggleState.input_live():
+		try_kick()
+	tick_slide_kick()
+
+const OVERDRIVE_TIME := 8.0
+const OVERDRIVE_REACH := 2.2    ## range multiplier
+const OVERDRIVE_CONE := 35.0    ## extra cone degrees
+const OVERDRIVE_SPEED := 1.35
+
+## Adrenaline kick (MISSING "eigene Ideen" 4): a style chain at the cap charges the next kick for OVERDRIVE_TIME s.
+## It reaches further and wider, so a whole group flies; hits carry the `overdrive` tag.
+func _on_skillshot(award: Dictionary) -> void:
+	if SkillshotScorer.charges_overdrive(award):
+		overdrive = OVERDRIVE_TIME
+
+static func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, p: Vector3, n: Node3D) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(origin, p, 1)
+	if n is CollisionObject3D:
+		q.exclude = [n.get_rid()]
+	return space.intersect_ray(q).is_empty()
+
+## Targets inside the kick cone with line of sight.
+func targets_in_cone(origin: Vector3, fwd: Vector3, reach_mul := 1.0, cone_add := 0.0) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var space := player.get_world_3d().direct_space_state
+	var base_reach: float = _t().kick_range * reach_mul * _m().kick_distance_mult
+	var assisted: Array[Node3D] = []
+	var aimed_normal := false
+	for n in Launch.targets(get_tree()):
+		if not Lash.live_target(n):
+			continue
+		var p := Launch.point_of(n)
+		var r := Launch.radius_of(n)
+		var reach := base_reach
+		var combo := (lash != null and lash.is_pulling(n, true)) or (n.has_method("is_suspended") and bool(n.call("is_suspended")))
+		if combo:
+			reach = _combo_reach(reach)
+		if origin.distance_to(p) - r > reach:
+			continue
+		var error := Launch.aim_error_deg(origin, fwd, p, r)
+		if error > _t().kick_cone_deg + cone_add:
+			continue
+		if not _clear(space, origin, p, n):
+			continue
+		# A direct kick at another target should not cancel a nearby suspended combo.
+		if combo and error > _t().lash_cone_deg:
+			assisted.append(n)
+		else:
+			out.append(n)
+			aimed_normal = aimed_normal or not combo and error <= _t().lash_cone_deg
+	if not aimed_normal:
+		out.append_array(assisted)
+	return out
+
+## A press begins the animation immediately. Its strike can meet an incoming
+## lash during the 120 ms it takes the boot to extend. No other target inherits it.
+func try_kick() -> bool:
+	if cooldown > 0.0:
+		return false
+	cooldown = _t().kick_cooldown
+	_contact_left = 0.0
+	_incoming = null
+	leg.play()
+	Sfx.play_or(&"kick_whoosh", &"jump", 0.1, 2.0)
+	var origin := camera.global_position
+	var fwd := -camera.global_basis.z
+	var od := overdrive > 0.0
+	var hit := targets_in_cone(origin, fwd, OVERDRIVE_REACH if od else 1.0, OVERDRIVE_CONE if od else 0.0)
+	if not hit.is_empty():
+		_strike(hit, origin, fwd)
+		return true
+	_incoming = lash.arriving(CONTACT_WINDOW) if lash != null else null
+	if is_instance_valid(_incoming) and _in_view(_incoming, origin, fwd):
+		_contact_left = CONTACT_WINDOW
+	else:
+		_incoming = null
+		kicked.emit([])
+	return false
+
+func _combo_reach(base: float) -> float:
+	return maxf(base, _t().lash_pull_ahead + 0.3)
+
+func _in_view(n: Node3D, origin: Vector3, fwd: Vector3) -> bool:
+	var point := Launch.point_of(n)
+	return Launch.aim_error_deg(origin, fwd, point, Launch.radius_of(n)) <= _t().kick_cone_deg \
+			and _clear(player.get_world_3d().direct_space_state, origin, point, n)
+
+func _tick_contact(dt: float) -> void:
+	var n := _incoming
+	var origin := camera.global_position
+	var fwd := -camera.global_basis.z
+	_contact_left = maxf(0.0, _contact_left - dt)
+	if is_instance_valid(n) and ToggleState.input_live() and lash.is_pulling(n, true) \
+			and Lash.live_target(n) and _in_view(n, origin, fwd):
+		var reach := _combo_reach(_t().kick_range * float(_m().kick_distance_mult))
+		if origin.distance_to(Launch.point_of(n)) - Launch.radius_of(n) <= reach:
+			_contact_left = 0.0
+			_incoming = null
+			_strike([n], origin, fwd)
+			return
+		if _contact_left > 0.0:
+			return
+	_contact_left = 0.0
+	_incoming = null
+	kicked.emit([])
+
+func interrupt() -> void:
+	_incoming = null
+	_contact_left = 0.0
+	_slid.clear()
+	leg.interrupt()
+
+## Aim at the surface under the reticle. Correct only for the off-axis body
+## and the drop during the flight. There is no search for nearby hazards.
+func _throw(n: Node3D, origin: Vector3, fwd: Vector3, speed: float) -> Vector3:
+	var p := Launch.point_of(n)
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin + fwd * 14.0, 1)
+	if n is CollisionObject3D:
+		ray.exclude = [n.get_rid()]
+	var contact := player.get_world_3d().direct_space_state.intersect_ray(ray)
+	var aim := fwd
+	var travel := 5.0
+	if not contact.is_empty():
+		var offset: Vector3 = contact.position - p
+		if offset.dot(fwd) > 0.75:
+			travel = offset.length()
+			var bearing := offset / travel
+			var turn := fwd.angle_to(bearing)
+			aim = fwd.slerp(bearing, minf(1.0, deg_to_rad(15.0) / maxf(turn, 0.001)))
+	var g := Launch.effective_gravity(n, _t().ragdoll_gravity)
+	var lift := minf(_t().kick_up, 0.5 * g * travel / maxf(speed * speed, 1.0))
+	# A low prop near the feet must lift clear of the floor.
+	if n is RigidBody3D and p.y < origin.y - 0.8:
+		aim.y = maxf(aim.y, 0.0)
+	return (aim + Vector3.UP * lift).normalized() * speed
+
+func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
+	var od := overdrive > 0.0
+	var tags: Array = ["kick", "overdrive"] if od else ["kick"]
+	if od:
+		overdrive = 0.0
+	var flat := Vector3(fwd.x, maxf(fwd.y, 0.0), fwd.z).normalized()
+	var dir := (flat + Vector3.UP * _t().kick_up).normalized()
+	var carry := Vector3(player.velocity.x, 0.0, player.velocity.z) * 0.5
+	var mods := _m()
+	var sup := 1.0
+	if mods.super_kick_charges > 0:
+		mods.super_kick_charges -= 1
+		sup = mods.super_kick_mult
+		tags.append("super_kick")
+	var force: float = mods.kick_force_mult * sup
+	var speed: float = _t().kick_speed * (OVERDRIVE_SPEED if od else 1.0) * mods.kick_distance_mult * force
+	for n in hit:
+		var vel := dir * speed + carry
+		var combo := lash != null and lash.is_pulling(n, true)
+		if combo:
+			# Keep forward momentum. Strafing must not bend a deliberate throw.
+			vel = _throw(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
+		_hit(n, vel, Launch.merge_tags(tags, ["lash", "pull_kick"]) if combo else tags, _t().kick_damage * force, vel.normalized())
+	leg.contact()
+	Sfx.play_or(&"kick_impact", &"hit_body", 0.08, 4.0)
+	var rig: Variant = player.get("camera_rig")
+	if rig != null:
+		rig.add_shake(0.45 if od else 0.27)
+	kicked.emit(hit)
+
+## Slide kick check (called every tick): launches Launchables just ahead of a fast slide.
+func tick_slide_kick() -> Array:
+	var done: Array = []
+	if locomotion == null or not locomotion.is_sliding():
+		return done
+	var v := Vector3(player.velocity.x, 0.0, player.velocity.z)
+	var speed := v.length()
+	if speed < _t().slide_kick_min_speed:
+		return done
+	var dirn := v / speed
+	var origin := player.global_position + Vector3(0, 0.8, 0)
+	for n in Launch.targets(get_tree()):
+		if _slid.has(n.get_instance_id()) or Launch.is_launched(n) or not Lash.live_target(n):
+			continue
+		var p := Launch.point_of(n)
+		var to := p - origin
+		var h := Vector2(to.x, to.z).length() - Launch.radius_of(n)
+		if h > _t().slide_kick_reach or absf(to.y) > 1.5:
+			continue
+		if Vector3(to.x, 0, to.z).normalized().dot(dirn) < 0.35:
+			continue
+		if not _clear(player.get_world_3d().direct_space_state, origin, p, n):
+			continue
+		_slid[n.get_instance_id()] = 0.8
+		var vel := dirn * (speed * _t().slide_kick_speed_mul + _t().slide_kick_base) + Vector3.UP * _t().slide_kick_up
+		_hit(n, vel, ["slide_kick"], _t().slide_kick_damage, dirn)
+		done.append(n)
+	if not done.is_empty():
+		var rig: Variant = player.get("camera_rig")
+		if rig != null:
+			rig.add_shake(0.25)
+		Sfx.play_or(&"kick_impact", &"hit_body", 0.08, 4.0)
+		kicked.emit(done)
+	return done
+
+func _hit(n: Node3D, vel: Vector3, base_tags: Array, dmg: float, dir: Vector3) -> void:
+	var tags := Launch.merge_tags(base_tags, Launch.player_tags(player))
+	var d: Variant = n.get("damageable")
+	if d is Damageable:
+		d.take_damage(dmg, {"source": base_tags[0], "dir": dir, "point": Launch.point_of(n), "impulse": 1.0, "tags": tags.duplicate()})
+	Launch.launch(n, vel, {"tags": tags, "source": base_tags[0]})
+	Launch.slowmo(n, &"kick", _t().kick_slow_scale, _t().kick_slow_time * _m().slowmo_window_mult)

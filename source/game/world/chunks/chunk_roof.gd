@@ -1,0 +1,392 @@
+extends ChunkBase
+const Vegetation := preload("res://game/world/dress/vegetation.gd")
+const HVAC := preload("res://game/world/chunks/sw_hvac.gd")
+const DC := preload("res://game/world/chunks/dress_c.gd")
+## Rooftop route (connector type rooftop_gap): roof_access = open fire-escape stairs up 10 m onto a roof; rooftop_run_a / _b =
+## roof deck with a plank bridge over a 6-8 m gap (the main route), a drop to a lower roof with a ramp back up (branch + rejoin),
+## grapple poles, a split-level service workshop and cover; roof_descent = roof deck then open stairs down 10 m to a door.
+
+const R := &"rooftop_gap"
+
+func meta() -> Dictionary:
+	var w := 0.5 if variant == "access" else 0.6
+	return {"biome": &"rooftop", "weight": w, "tags": PackedStringArray(["combat_room"])}
+
+func fx_biome() -> StringName:
+	return &"roof"
+
+func _emit_skyline() -> void:
+	if _sky_mi == null and variant in ["a", "b"]:
+		DC.horizon(self)
+	super()
+
+func _parapet(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
+	box(Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5), Vector3(x1 - x0, 1.0, z1 - z0), &"concrete")
+	ChunkDress.parapet_cap(self, x0, x1, z0, z1, y)
+	if x0 < 0.0:
+		DC.parapet_x(self, x1, 1.0, z0, z1, y)
+	else:
+		DC.parapet_x(self, x0, -1.0, z0, z1, y)
+
+## Deck-edge cornices + flashing at the two gap faces; the plank (x +-1.3) and the ramp landing are left clear.
+func _gap_edges(z_gap1: float, ramp_x: float) -> void:
+	var ra := ramp_x - 1.2
+	var rb := ramp_x + 1.2
+	var lo := -9.8
+	var hi := 9.8
+	var spans: Array = [[lo, -1.3], [1.3, hi]]
+	var out: Array = []
+	for sp in spans:
+		if rb <= sp[0] or ra >= sp[1]:
+			out.append(sp)
+		else:
+			if ra > sp[0]:
+				out.append([sp[0], ra])
+			if rb < sp[1]:
+				out.append([rb, sp[1]])
+	for sp in out:
+		DC.fascia_z(self, sp[0], sp[1], z_gap1, 1.0, 0.0)
+		DC.edge_x(self, maxf(sp[0], -9.5), minf(sp[1], 9.5), z_gap1, -1.0, 0.0)
+	DC.fascia_z(self, -4.0, -1.3, -5.0, -1.0, 0.0)
+	DC.fascia_z(self, 1.3, 4.0, -5.0, -1.0, 0.0)
+	DC.edge_x(self, -3.5, -1.3, -5.0, 1.0, 0.0)
+	DC.edge_x(self, 1.3, 3.5, -5.0, 1.0, 0.0)
+
+## Gravel/bitumen membrane drawn 2 cm over a deck top (visual only, the collision top stays at y).
+func _membrane(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
+	vbox(Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5), Vector3(x1 - x0, 0.02, z1 - z0), &"roof_gravel")
+
+func _chimney(base: Vector3, size: Vector3) -> void:
+	var top := base + Vector3(0, size.y, 0)
+	vbox(top, Vector3(size.x + 0.2, 0.14, size.z + 0.2), &"concrete")
+	for dz in [-0.25, 0.25]:
+		ChunkDress.vent_stack(self, top + Vector3(0, 0.14, dz * size.z), 0.7, 0.16, &"rust")
+
+func _mast(p: Vector3, top_y: float) -> void:
+	var top := p + Vector3.UP * top_y
+	vcyl(top, 0.055, 0.9, &"steel_light", 6)
+	for s in [-1.0, 1.0]:
+		vbar(top + Vector3(0, 0.5, 0), top + Vector3(s * 0.24, 0.5, 0), 0.04, &"steel")
+		vboxc(top + Vector3(s * 0.24, 0.5, 0), Vector3(0.11, 0.55, 0.16), &"trim_light")
+	vcyl(top + Vector3.UP * 0.9, 0.08, 0.1, &"lamp_red", 8)
+
+func _layout() -> void:
+	match variant:
+		"access": _access()
+		"descent": _descent()
+		_: _run(variant == "b")
+
+func _access() -> void:
+	set_bounds(-4, 4, -0.5, 11.5, -24, 0)
+	entry(Vector3(0, 0, 0))
+	exit_(Vector3(0, 10, -24), Vector3(0, 0, -1), R)
+	floor_(-4, 4, -24, 0, 0, &"concrete_dark")
+	# The landing used to be a suspended slab with an open six-metre void below.
+	box(Vector3(0, 0, -21), Vector3(8, 9.5, 6), &"brick")
+	_stair_canopy(10.0, -8.0, 0.0)
+	wall_z(-0.25, -4, 4, 0, 11, [0.0], &"brick")
+	wall_x(-3.75, -24, 0, 0, 11, [], &"brick")
+	wall_x(3.75, -24, 0, 0, 11, [], &"brick")
+	stairs(Vector3(0, 0, -2.0), Vector3(0, 10, -18.0), 3.0, &"steel_light")
+	floor_(-4, 4, -24, -18, 10, &"concrete", 0.5)
+	_membrane(-3.8, 3.8, -23.9, -18.1, 10)
+	box(Vector3(-3, 10, -21), Vector3(1.2, 0.5, 2.0), &"brick", true)     # chimney stack on the deck side
+	_chimney(Vector3(-3, 0, -21), Vector3(1.2, 10.5, 2.0))
+	cover_col(Vector3(2.5, 10, -21.5), Vector3(1.6, 1.2, 1.6))
+	HVAC.unit(self, Vector3(2.5, 10, -21.5), Vector3(1.6, 1.2, 1.6), &"paint_blue", -PI * 0.5)
+	ChunkDress.vent_stack(self, Vector3(3.35, 10, -18.7), 1.5, 0.2)
+	ChunkDress.antenna(self, Vector3(-3.4, 10, -23.3), 5.5)
+	skyline(bounds.position.y - 38.0, 22.0)
+	cover_col(Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
+	DC.crate(self, Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
+	for sx in [-1.0, 1.0]:
+		ChunkDress.parapet_cap(self, 3.5 if sx > 0.0 else -4.0, 4.0 if sx > 0.0 else -3.5, -24, -18, 10)
+		DC.parapet_x(self, sx * 3.5, -sx, -24, -18, 10)
+	DC.deck_wear(self, -3.5, 3.5, -24, -18, 10, 1.0)
+	DC.hatch(self, Vector3(2.6, 10, -23.1), 0.0)
+	DC.deck_cable(self, Vector3(1.7, 10.02, -21.5), Vector3(1.7, 10.02, -23.0))
+	DC.dish(self, Vector3(-3.0, 10, -19.4), 0.9, 0.4)
+	anchor(Vector3(0, 9.5, -10))
+	boxc(Vector3(0, 10.3, -10), Vector3(7, 0.4, 0.5), &"steel")
+	slot(Vector3(2, 10, -22), &"elevated")
+	slot(Vector3(-1, 10, -20), &"elevated")
+	slot(Vector3(0, 3, -6), &"ground")
+	alt("rooftop")
+	light(Vector3(0, 6, -9), 10.0, 1.4)
+	_vegetate_access()
+
+func _descent() -> void:
+	set_bounds(-4, 4, -10.5, 2.5, -24, 0)
+	entry(Vector3(0, 0, 0), R)
+	exit_(Vector3(0, -10, -24))
+	floor_(-4, 4, -6.5, 0, 0, &"concrete", 0.5)
+	_membrane(-3.5, 3.5, -6.4, -0.1, 0)
+	skyline(bounds.position.y - 38.0, 22.0)
+	wall_x(-3.75, -24, -6.5, -10.5, 1, [], &"brick")
+	wall_x(3.75, -24, -6.5, -10.5, 1, [], &"brick")
+	_parapet(-4, -3.5, -6.5, 0, 0)
+	_parapet(3.5, 4, -6.5, 0, 0)
+	floor_(-4, 4, -24, 0, -10, &"concrete_dark")
+	box(Vector3(0, -10, -3.25), Vector3(8, 9.5, 6.5), &"brick")
+	_stair_canopy(0.0, -24.0, -14.0)
+	box(Vector3(0, -10.5, -23.75), Vector3(8, 0.5, 0.5), &"concrete_dark")
+	stairs(Vector3(0, 0, -6.5), Vector3(0, -10, -22.0), 3.0, &"steel_light")
+	wall_z(-23.75, -4, 4, -10.0, 2.5, [0.0], &"brick")
+	cover_col(Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6))
+	HVAC.unit(self, Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
+	cover_col(Vector3(2.0, 0, -1.5), Vector3(1.4, 1.0, 1.4))
+	DC.crate(self, Vector3(2.0, 0, -1.5), Vector3(1.4, 1.0, 1.4), true)
+	DC.deck_wear(self, -3.5, 3.5, -6.5, 0, 0, 2.0)
+	DC.dish(self, Vector3(-3.0, 0, -5.4), 0.4, 0.42)
+	DC.deck_cable(self, Vector3(-1.0, 0.02, -3.0), Vector3(-1.0, 0.02, -5.8))
+	DC.hatch(self, Vector3(2.6, 0, -4.4), 0.3)
+	ChunkDress.vent_stack(self, Vector3(3.2, 0, -5.4), 1.3, 0.18)
+	anchor(Vector3(0, 0.5, -10))
+	boxc(Vector3(0, 0.8, -10), Vector3(7, 0.4, 0.5), &"steel")
+	slot(Vector3(1.5, 0, -4), &"elevated")
+	slot(Vector3(-1.5, 0, -2), &"elevated")
+	slot(Vector3(0, -10, -20), &"ground")
+	alt("rooftop")
+	light(Vector3(0, -6, -16), 10.0, 1.4)
+	_vegetate_descent()
+
+## A stepped stair head masks the low door and the bare roof of its neighbour.
+## The central flight, upper deck and grapple crossbeam remain open.
+func _stair_canopy(deck: float, z0: float, z1: float) -> void:
+	floor_(-3.5, 3.5, z0, z1, deck + 0.92, &"steel", 0.34)
+	_membrane(-3.47, 3.47, z0 + 0.04, z1 - 0.04, deck + 0.92)
+	for end: float in [z0 + 0.22, z1 - 0.22]:
+		ChunkDress.ceiling_beam(self, -3.5, 3.5, end, deck + 0.58)
+	for side: float in [-1, 1]:
+		var x := 2.58 * side
+		box(Vector3(x, deck + 0.92, (z0 + z1) * 0.5), Vector3(1.15, 0.54, 2.7), &"steel_light")
+		for i in 5:
+			vbox(Vector3(x, deck + 1.46, (z0 + z1) * 0.5 - 1 + i * 0.5), Vector3(1.08, 0.03, 0.26), &"trim")
+
+## The bridge and both drops stay open. Only the outside walls of the lower
+## service court and the shoulders beyond the eight-metre landings are solid.
+func _service_edges(gap_z: float, length: float, lower: float) -> void:
+	colbox(Vector3(0, -8.5, -length * 0.5), Vector3(20, 0.65, length))
+	for side: float in [-1, 1]:
+		var x := 9.8 * side
+		box(Vector3(x, lower, gap_z * 0.5), Vector3(0.4, 1.0 - lower, -gap_z), &"brick_dark")
+		vbox(Vector3(x, 1, gap_z * 0.5), Vector3(0.46, 0.09, -gap_z), &"steel_light")
+		for j in 3:
+			var z := gap_z * (j + 0.5) / 3.0
+			vbox(Vector3(9.55 * side, lower, z), Vector3(0.12, 1.0 - lower, 0.22), &"steel")
+		# Service cabinets and louvres form a solid end face to either side of each connector.
+		for is_exit: bool in [false, true]:
+			var z := -length + 0.22 if is_exit else -0.22
+			var inside := 1.0 if is_exit else -1.0
+			var floor_y := 0.0 if is_exit else lower
+			var h := 2.75 if is_exit else 2.15
+			box(Vector3(6.8 * side, floor_y, z), Vector3(5.6, h - floor_y, 0.44), &"corrugated")
+			vbox(Vector3(6.8 * side, h, z), Vector3(5.65, 0.10, 0.44), &"steel_light")
+			for bay: float in [5.47, 8.13]:
+				vbox(Vector3(side * bay, h - 1.67, z + inside * 0.24), Vector3(2.35, 1.37, 0.08), &"trim")
+				for j in 6:
+					vbox(Vector3(side * bay, h - 1.51 + j * 0.19, z + inside * 0.31), Vector3(2.22, 0.085, 0.09), &"steel_light")
+			vbox(Vector3(side * 4.12, 0.12, z + inside * 0.24), Vector3(0.2, 1.66, 0.08), &"hazard")
+
+func _run(b: bool) -> void:
+	var gap := 8.0 if b else 6.0
+	var z_gap1 := -5.0 - gap
+	var wing_start := z_gap1 - 13.0
+	var L := -wing_start + 12.0
+	set_bounds(-10, 10, -8.5, 9.0, -L, 0)
+	entry(Vector3(0, 0, 0), R)
+	exit_(Vector3(0, 0, -L), Vector3(0, 0, -1), R)
+	# near deck, bridge, main deck
+	box(Vector3(0, -8, -2.5), Vector3(8, 8, 5), &"concrete_dark")
+	_parapet(-4, -3.6, -5, 0, 0)
+	_parapet(3.6, 4, -5, 0, 0)
+	box(Vector3(0, -8, (z_gap1 - L) * 0.5), Vector3(20, 8, L + z_gap1), &"concrete_dark", true)
+	_membrane(-3.5, 3.5, -4.9, -0.1, 0)
+	_membrane(-9.5, 9.5, -L + 0.1, z_gap1 - 0.1, 0)
+	skyline(bounds.position.y - 38.0, 24.0)
+	ChunkDress.windows(self, Vector3(-7.5, -2.4, z_gap1), Vector3.RIGHT, 6, 3.0, [0.0], Vector3(0, 0, 1))
+	ChunkDress.windows(self, Vector3(-2.0, -2.4, -5.0), Vector3.RIGHT, 2, 4.0, [0.0], Vector3(0, 0, -1))
+	ChunkDress.pipe_run(self, Vector3(9.3, 0.35, -L + 0.6), Vector3(9.3, 0.35, z_gap1 - 0.6), 0.09)
+	ChunkDress.pipe_run(self, Vector3(-9.3, 0.35, -L + 0.6), Vector3(-9.3, 0.35, z_gap1 - 0.6), 0.06, &"rust")
+	_parapet(-10, -9.6, -L, z_gap1, 0)
+	_parapet(9.6, 10, -L, z_gap1, 0)
+	boxc(Vector3(0, -0.15, (-5 + z_gap1) * 0.5), Vector3(1.6, 0.3, -5 - z_gap1), &"steel_light")   # plank bridge (main route)
+	for z in [-5.0, z_gap1]:
+		boxc(Vector3(0.0, -0.3, z), Vector3(2.4, 0.2, 0.6), &"steel")
+	if b:
+		pillar(Vector3(0, -8, (-5 + z_gap1) * 0.5), 7.8, 0.5)
+	# lower roof (drop) + ramp back to the main deck
+	# the lower roof also runs under the sides of the near deck (z -5..0): before, stepping off its +z edge dropped the player
+	# into a bottomless void inside the chunk
+	if not b:
+		box(Vector3(0, -8, (-5 + z_gap1) * 0.5), Vector3(20, 3, -5 - z_gap1), &"corrugated_rust")
+		for sx in [-7.0, 7.0]:
+			box(Vector3(sx, -8, -2.5), Vector3(6, 3, 5), &"corrugated_rust")
+		ramp(Vector3(8, -5, -5.5), Vector3(8, 0, z_gap1), 2.0, &"steel")
+	else:
+		# full-width lower roof under the gap and beside the near deck: a miss on the plank drops onto a roof (ramp back up), not into the void
+		box(Vector3(0, -8, (-5 + z_gap1) * 0.5), Vector3(20, 3.2, -5 - z_gap1), &"corrugated_rust")
+		for sx in [-7.0, 7.0]:
+			box(Vector3(sx, -8, -2.5), Vector3(6, 3.2, 5), &"corrugated_rust")
+		ramp(Vector3(-7, -4.8, -5.5), Vector3(-7, 0, z_gap1), 2.0, &"steel")
+	_service_edges(z_gap1, L, -4.8 if b else -5.0)
+	# deck furniture
+	var zc := (z_gap1 + wing_start) * 0.5
+	cover_col(Vector3(-5, 0, zc + 3), Vector3(2.6, 1.4, 2.0))
+	HVAC.unit(self, Vector3(-5, 0, zc + 3), Vector3(2.6, 1.4, 2.0), &"paint_blue", 0.0, true)
+	DC.deck_cable(self, Vector3(-6.3, 0.02, zc + 3.7), Vector3(-9.3, 0.02, zc + 3.7))
+	DC.deck_cable(self, Vector3(-6.3, 0.02, zc + 3.7), Vector3(-6.3, 0.02, zc + 3.0))
+	DC.hatch(self, Vector3(-6.4, 0, zc - 5.3), 0.0)
+	DC.skylight(self, Vector3(3.2, 0, zc + 5.0), 1.6, 1.2, 0.0)
+	DC.dish(self, Vector3(8.9, 0, zc - 5.6), -0.5)
+	DC.deck_wear(self, -9.5, 9.5, -L, z_gap1, 0, 3.0 if b else 5.0)
+	DC.deck_wear(self, -3.5, 3.5, -5.0, 0.0, 0, 7.0, 0.8)
+	DC.deck_wear(self, -9.5, 9.5, z_gap1 + 0.2, -4.7, (-4.8 if b else -5.0) - 0.02, 11.0, 0.7)
+	_gap_edges(z_gap1, -7.0 if b else 8.0)
+	DC.bridge(self, z_gap1, -7.0 if b else 8.0, -4.8 if b else -5.0)
+	DC.window_life(self, Vector3(0, 0, 1), z_gap1, -7.5, 3.0, 6, [-2.4], [0.0])
+	DC.window_life(self, Vector3(0, 0, -1), -5.0, -2.0, 4.0, 2, [-2.4], [0.0])
+	cover_col(Vector3(5.5, 0, zc - 2), Vector3(2.0, 1.2, 2.4))
+	DC.crate(self, Vector3(5.5, 0, zc - 2), Vector3(2.0, 1.2, 2.4), true)
+	var condenser := Vector3(-2.8 if b else 2.8, 0, zc)
+	cover_col(condenser, Vector3(1.6, 1.0, 1.6))
+	HVAC.unit(self, condenser, Vector3(1.6, 1.0, 1.6), &"paint_green", PI * (0.5 if b else -0.5))
+	box(Vector3(-8.5, 0, zc - 3), Vector3(1.4, 4.5, 3.0), &"brick", true)   # chimney, wallrun
+	_chimney(Vector3(-8.5, 0, zc - 3), Vector3(1.4, 4.5, 3.0))
+	ChunkDress.ladder(self, Vector3(-7.73, 0, zc - 3), 4.5, PI * 0.5)
+	ChunkDress.vent_stack(self, Vector3(9.0, 0, zc + 3.0), 1.5, 0.2)
+	ChunkDress.antenna(self, Vector3(6.6, 0, wing_start + 3.0), 6.0)
+	if b:
+		colbox(Vector3(7, 0, zc + 4), Vector3(2.8, 3.0, 2.8), true)   # water tank (collision box, tank drawn below)
+		ChunkDress.water_tank(self, Vector3(7, 0, zc + 4), 1.38, 2.0)
+		for k in 4:
+			vbar(Vector3(7 + (1.0 if k % 2 else -1.0) * 1.34, 0, zc + 4 + (1.0 if k < 2 else -1.0) * 1.34), Vector3(7 + (1.0 if k % 2 else -1.0) * 1.34, 3.0, zc + 4 + (1.0 if k < 2 else -1.0) * 1.34), 0.12, &"steel")
+	else:
+		ChunkDress.vent_stack(self, Vector3(-9.0, -5, (-5 + z_gap1) * 0.5), 1.1, 0.2, &"rust")
+		box(Vector3(4.0, -5, (-5 + z_gap1) * 0.5), Vector3(1.6, 0.3, 1.6), &"steel")
+		vbox(Vector3(4.0, -4.7, (-5 + z_gap1) * 0.5), Vector3(1.3, 0.05, 1.3), &"glass_dark")
+	for sx in [-1.0, 1.0]:
+		pillar(Vector3(sx * 8.8, 0, z_gap1 - 1), 8.0, 0.3)
+		DC.pole_base(self, Vector3(sx * 8.8, 0, z_gap1 - 1), 8.0, [-PI * 0.5])
+		anchor(Vector3(sx * 8.8, 7.6, z_gap1 - 1))
+		_mast(Vector3(sx * 8.8, 0, z_gap1 - 1), 8.0)
+	pillar(Vector3(-2.6, 0, -2.5), 8.0, 0.3)
+	DC.pole_base(self, Vector3(-2.6, 0, -2.5), 8.0, [-PI * 0.5, PI * 0.5])
+	anchor(Vector3(-2.6, 7.6, -2.5))
+	_mast(Vector3(-2.6, 0, -2.5), 8.0)
+	slot(Vector3(-5, 0, zc - 4), &"ground")
+	slot(Vector3(6, 0, zc + 1), &"ground")
+	slot(Vector3(0, 0, -L + 2.0), &"ground")
+	slot(Vector3(-3.5 if not b else 4.5, -5 if not b else -4.8, (-5 + z_gap1) * 0.5), &"flank")
+	slot(Vector3(0, 0, -2), &"entrance")
+	alt("rooftop")
+	alt("drop")
+
+	_workshop(1.0 if b else -1.0, wing_start)
+	_vegetate_run(b, zc, z_gap1, L, condenser)
+
+## A two-level service room on the far deck. The open centre remains the fastest
+## route. The two shorter sides open onto the lower walkway, with a window across it.
+func _workshop(s: float, z: float) -> void:
+	var cx := s * 4.3
+	var panel := &"panel_blue" if s > 0 else &"panel_green"
+	var near_z := z - 2.5
+	var far_z := z - 10.0
+	for dir in [-1.0, 1.0]:
+		var face := near_z if dir > 0 else far_z
+		wall_z(face - dir * 0.2, cx - 2.1, cx + 2.1, 0, 4, [cx], panel, 0.4, true, 2.6, 3.0)
+		ChunkDress.door_surround(self, cx, face, dir, 0, 2.6, 3, false)
+		vboxc(Vector3(cx, 4.28, face + dir * 0.04), Vector3(4.36, 0.26, 0.1), &"steel_light")
+		vboxc(Vector3(cx, 3.58, face + dir * 0.07), Vector3(1.46, 0.24, 0.14), &"trim")
+		vboxc(Vector3(cx, 3.58, face + dir * 0.15), Vector3(1.28, 0.11, 0.035), &"lamp_dim")
+	wall_x(s * 6.2, far_z + 0.4, near_z - 0.4, 0, 4, [], panel, 0.4)
+	window_x(s * 2.4, far_z + 0.4, near_z - 0.4, 0, 4, z - 6, 3.0, 0.95, 3.0, panel, 0.4)
+	# The structural sill and lintel belong to window_x. Flash both faces independently.
+	for h in [0.94, 3.03]:
+		vboxc(Vector3(s * 2.145, h, z - 6), Vector3(0.13, 0.085, 3.36), &"trim")
+		vboxc(Vector3(s * 2.64, h, z - 6), Vector3(0.1, 0.085, 3.36), &"trim")
+	for dz in [-4.56, -7.44]:
+		vboxc(Vector3(s * 2.38, 1.98, z + dz), Vector3(0.52, 2, 0.13), &"trim")
+	ChunkDress.hung_pipe(self, Vector3(s * 5.65, 3.4, near_z - 0.4), Vector3(s * 5.65, 3.4, far_z + 0.4), 0.09, &"steel_light", 4)
+	ChunkDress.ceiling_beam(self, cx - 1.7, cx + 1.7, z - 6, 4)
+	ChunkDress.cage_light(self, Vector3(cx, 3.6, z - 6))
+	light(Vector3(cx, 3.35, z - 6), 5.5, 1.3, Color(1.0, 0.85, 0.72))
+	floor_(cx - 2.1, cx + 2.1, far_z, near_z, 4.5, &"concrete")
+	_membrane(cx - 2.0, cx + 2.0, far_z + 0.1, near_z - 0.1, 4.5)
+	stairs(Vector3(s * 7.55, 0, z - 1), Vector3(s * 7.55, 4.5, z - 8), 1.9, &"steel_light")
+	var inside := s * 6.4
+	var edge := s * 8.65
+	floor_(minf(inside, edge), maxf(inside, edge), far_z, z - 8, 4.5, &"steel", 0.3)
+	for dz in [-9.9, -8.1]:
+		vbar(Vector3(edge, 4.2, z + dz), Vector3(inside, 3, z + dz), 0.11, &"steel")
+		vbar(Vector3(edge, 4.5, z + dz), Vector3(edge, 5.45, z + dz), 0.05, &"steel")
+	for h in [5, 5.45]:
+		vbar(Vector3(edge, h, z - 9.9), Vector3(edge, h, z - 8.1), 0.05, &"steel")
+	vboxc(Vector3(s * 7.525, 4.35, far_z - 0.01), Vector3(2.25, 0.22, 0.025), &"hazard")
+	anchor(Vector3(s * 2.2, 4.25, near_z))
+	# High cover leaves a two-metre landing. Equipment across the lane breaks up the low flank.
+	var top := Vector3(cx, 4.5, z - 4.35)
+	cover_col(top, Vector3(2.0, 1.3, 1.8))
+	HVAC.unit(self, top, Vector3(2.0, 1.3, 1.8), &"paint_blue", -s * PI * 0.5)
+	ChunkDress.vent_stack(self, Vector3(s * 5.75, 4.5, z - 4.2), 1.7, 0.21)
+	DC.deck_cable(self, Vector3(s * 5.3, 4.52, z - 4.2), Vector3(s * 5.75, 4.52, z - 4.2))
+	var low := Vector3(-s * 5.0, 0, z - 6.6)
+	cover_col(low, Vector3(2.2, 1.4, 2.8))
+	HVAC.unit(self, low, Vector3(2.2, 1.4, 2.8), &"paint_blue" if s < 0 else &"paint_green", s * PI * 0.5, true)
+	slot(Vector3(-s * 5, 0, z - 9.5), &"flank")
+	slot(Vector3(cx, 4.5, z - 8.5), &"elevated")
+	alt("interior")
+	alt("catwalk")
+
+## Overgrowth (ART-OUT): weeds in membrane cracks, edge tufts at the parapets, planters + rubble. Lanes (plank bridge, landing past
+## the gap, stair heads, exit) stay clear; plants are visual only.
+func _vegetate_access() -> void:
+	var v := Vegetation.new(self)
+	v.keep(Rect2(1.55, -22.55, 2.0, 2.1))
+	v.keep(Rect2(-1.5, -24.0, 3.0, 6.5))                  # stair head to exit lane
+	v.line(Vector3(-3.35, 10, -23.6), Vector3(-3.35, 10, -18.4), 9, 0.15, Vegetation.ROOF)
+	v.line(Vector3(3.35, 10, -23.6), Vector3(3.35, 10, -18.4), 9, 0.15, Vegetation.ROOF)
+	v.line(Vector3(-3.5, 10, -23.7), Vector3(3.5, 10, -23.7), 8, 0.12, Vegetation.ROOF)
+	v.ring(Vector3(2.5, 10, -21.5), 1.5, 6, Vegetation.ROOF)
+	v.ring(Vector3(-3, 10, -21), 1.3, 5, Vegetation.ROOF)
+	v.finish()
+
+func _vegetate_descent() -> void:
+	var v := Vegetation.new(self)
+	v.keep(Rect2(-2.95, -4.1, 2.2, 2.2))
+	v.keep(Rect2(-1.6, -6.5, 3.2, 6.5))                   # centre lane to the stair head
+	v.line(Vector3(-3.3, 0, -6.0), Vector3(-3.3, 0, -0.5), 8, 0.15, Vegetation.ROOF)
+	v.line(Vector3(3.3, 0, -6.0), Vector3(3.3, 0, -0.5), 8, 0.15, Vegetation.ROOF)
+	v.ring(Vector3(-1.8, 0, -3), 1.5, 6, Vegetation.ROOF)
+	v.ring(Vector3(2.0, 0, -1.5), 1.2, 4, Vegetation.ROOF)
+	v.finish()
+
+func _vegetate_run(b: bool, zc: float, z_gap1: float, L: float, condenser: Vector3) -> void:
+	var v := Vegetation.new(self)
+	v.keep(Rect2(-1.4, -L, 2.8, L + z_gap1))   # plank / exit lane (x -1.4..1.4)
+	v.keep(Rect2(-3.2, z_gap1 - 3.5, 6.4, 3.5))           # landing past the gap
+	v.keep(Rect2(-3.2, -L, 6.4, 3.0))                     # exit approach
+	v.keep(Rect2(condenser.x - 1.5, zc - 1.45, 3.0, 2.9)) # fan guard and return line
+	v.keep(Rect2(-6.65, zc + 1.05, 3.3, 3.35))          # main chiller and service curb
+	v.keep(Rect2(1.8 if b else -8.8, -L, 7.0, 12.4))   # service walkway and stair approaches
+	v.keep(Rect2(-7.1 if b else 3.5, -L + 3.6, 3.6, 3.6)) # rear roof penetrations
+	var deck_n := 20.0
+	v.line(Vector3(-8.9, 0, -L + 0.6), Vector3(-8.9, 0, z_gap1 - 0.6), 14, 0.25, Vegetation.ROOF)
+	v.line(Vector3(8.9, 0, -L + 0.6), Vector3(8.9, 0, z_gap1 - 0.6), 14, 0.25, Vegetation.ROOF)
+	v.line(Vector3(-9.5, 0, -L + 0.4), Vector3(9.5, 0, -L + 0.4), 12, 0.2, Vegetation.ROOF)
+	v.line(Vector3(-9.5, 0, z_gap1 - 0.4), Vector3(9.5, 0, z_gap1 - 0.4), 12, 0.2, Vegetation.ROOF)
+	v.patch(Rect2(-9.3, -L + 0.5, 18.6, L + z_gap1 - 1.0), 0.0, deck_n, Vegetation.ROOF)
+	v.ring(Vector3(-5, 0, zc + 3), 2.2, 6, Vegetation.ROOF)
+	v.ring(Vector3(5.5, 0, zc - 2), 1.8, 6, Vegetation.ROOF)
+	v.ring(condenser, 1.55, 3, Vegetation.ROOF)
+	v.ring(Vector3(-8.5, 0, zc - 3), 1.9, 6, Vegetation.ROOF)
+	v.ring(Vector3(9.0, 0, zc + 3.0), 0.7, 3, Vegetation.ROOF)
+	if not b:
+		v.planter(Vector3(-7.4, 0, zc + 5.0), Vector3(1.0, 0.6, 2.2))
+	v.planter(Vector3(7.9, 0, zc - 4.6), Vector3(1.0, 0.6, 2.0))
+	# lower roof under the gap (drop route): y -5 (a) / -4.8 (b); ramp strip + slot stay clear
+	var ly := -5.0 if not b else -4.8
+	v.keep(Rect2(6.4 if not b else -8.6, z_gap1, 3.2, -5.0 - z_gap1))
+	v.keep(Rect2(-5.0 if not b else 3.0, (-5.0 + z_gap1) * 0.5 - 1.5, 3.0, 3.0))
+	v.patch(Rect2(-9.3, z_gap1 + 0.5, 18.6, -5.0 - z_gap1 - 1.0), ly, 10, Vegetation.ROOF)
+	v.finish()

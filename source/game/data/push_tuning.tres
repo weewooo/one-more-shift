@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PushTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/progress/push_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+chain_step = 0.1
+hall_step = 0.5
+max_mult = 8.0
+hold_time = 4.0
+drain_time = 0.8
+board_size = 10
+board_days = 14

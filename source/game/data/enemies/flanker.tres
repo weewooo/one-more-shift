@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Flanker"
+role = &"flanker"
+weapon = &"smg"
+fire_range = 22.0
+max_health = 80.0
+run_speed = 6.0
+strafe_speed = 3.2
+damage = 5.0
+aggression = 1.0
+preferred_min = 4.0
+preferred_max = 11.0
+flank_interval = 3.2
+reposition_interval = 2.4
+cover_health_frac = 0.3

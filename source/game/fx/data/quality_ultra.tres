@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="FxQuality" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_quality.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+preset_name = "Ultra"
+ssao = true
+ssao_quality = 2
+ssil = true
+ssr = true
+ssr_steps = 48
+glow = true
+volfog = true
+volfog_size = 128
+volfog_depth = 64
+reflection_probe = true
+contact_shadows = true
+shadow_filter = 3
+aa_mode = 2
+sharpen = 0.35
+grain = 0.035
+screen_fx = true
+particle_scale = 1.0
+decal_max = 192
+impact_slots = 12
+explosion_slots = 4
+shell_slots = 12
+blood_slots = 12
+floor_collision = true
+shadow_distance = 200.0
+sdfgi = true
+ssr_quality = 2
+fog_quality = 2
+anisotropy = 4
+lod_bias = 0.75

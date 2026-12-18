@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Rusher"
+role = &"rusher"
+weapon = &"knife"
+tint = Color(0.62, 0.66, 0.78, 1)
+max_health = 65.0
+run_speed = 6.6
+walk_speed = 2.2
+strafe_speed = 3.6
+turn_speed = 9.0
+melee_range = 1.7
+melee_damage = 16.0
+melee_windup = 0.5
+melee_cooldown = 1.2
+fire_range = 0.0
+aggression = 1.0
+preferred_min = 0.0
+preferred_max = 3.0
+cover_health_frac = 0.0
+reaction_min = 0.3
+reaction_max = 0.45
+stagger_threshold = 30.0
+evade_chance = 1.0
+evade_cooldown = 1.4
+drop_weapon = true

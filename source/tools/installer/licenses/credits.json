@@ -1,0 +1,818 @@
+{
+	"cc_by": [
+		{
+			"asset": "assets/models/weapons/ar.glb",
+			"name": "ar.glb",
+			"title": "M16A1",
+			"author": "Ed (https://sketchfab.com/ed3800)",
+			"source": "https://sketchfab.com/3d-models/m16a1-6c9ab15df350473bb036361c59c953e4",
+			"license": "CC-BY-4.0",
+			"attribution": "This work is based on \"M16A1\" (https://sketchfab.com/3d-models/m16a1-6c9ab15df350473bb036361c59c953e4) by Ed (https://sketchfab.com/ed3800) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: Reoriented (muzzle -Z in Godot), scaled to 1.0 m, origin moved to grip, Muzzle/SightPoint empties added, geometry/textures unchanged (1k)."
+		},
+		{
+			"asset": "assets/models/weapons/smg.glb",
+			"name": "smg.glb",
+			"title": "MP-5",
+			"author": "Buntollv (https://sketchfab.com/Buntollv)",
+			"source": "https://sketchfab.com/3d-models/mp-5-2d17bc9e70704dfb87864f2593f53418",
+			"license": "CC-BY-4.0",
+			"attribution": "This work is based on \"MP-5\" (https://sketchfab.com/3d-models/mp-5-2d17bc9e70704dfb87864f2593f53418) by Buntollv (https://sketchfab.com/Buntollv) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: Reoriented, scaled to 0.68 m, decimated 21,390 -> 9,699 tris, textures 4K -> 2K, origin at grip, Muzzle/SightPoint empties added."
+		},
+		{
+			"asset": "assets/models/weapons/smg.glb (fix) + smg_material_{baseColor,normal,metallicRoughness}.png",
+			"name": "models/weapons/smg.glb + smg_material_{baseColor,normal,metallicRoughness}.png",
+			"title": "",
+			"author": "see above",
+			"source": "see smg.glb row above",
+			"license": "CC-BY-4.0",
+			"attribution": "\"models/weapons/smg.glb + smg_material_{baseColor,normal,metallicRoughness}.png\" by see above (see smg.glb row above), licensed under CC-BY-4.0"
+		},
+		{
+			"asset": "assets/models/weapons/pump.glb",
+			"name": "pump.glb",
+			"title": "Remington 870 (PBR|GR)",
+			"author": "tris.blend (https://sketchfab.com/tris09)",
+			"source": "https://sketchfab.com/3d-models/remington-870-pbrgr-26e37df4c38c4e8a9da8adeb4b66bff6",
+			"license": "CC-BY-4.0",
+			"attribution": "This work is based on \"Remington 870 (PBR|GR)\" (https://sketchfab.com/3d-models/remington-870-pbrgr-26e37df4c38c4e8a9da8adeb4b66bff6) by tris.blend (https://sketchfab.com/tris09) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: Reoriented, scaled to 1.0 m, parts merged to Body/Pump(forend)/Trigger, textures 4K -> 2K, origin at grip, Muzzle/SightPoint empties added. The embedded base colour was re-encoded as pump_remington_baseColor.png without changing the pixels."
+		}
+	],
+	"cc0": [
+		{
+			"asset": "assets/audio/*.ogg (24 files, rebuilt T1.13 by audio/scripts/build_sfx.py; sources below)",
+			"name": "audio/*.ogg",
+			"title": "",
+			"author": "see rows below",
+			"source": "see rows below",
+			"license": "CC0 (+ original synth sub layer)",
+			"attribution": ""
+		},
+		{
+			"asset": "(source clip) Black Powder.wav (shots at 0.14 s and 2.94 s) -> revolver_shot_1, _2",
+			"name": "Black Powder.wav -> revolver_shot_1, _2",
+			"title": "",
+			"author": "kurt",
+			"source": "https://opengameart.org/content/gunshots",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "(source clip) 22 Magnum.wav (shot at 0.23 s) -> revolver_shot_3",
+			"name": "22 Magnum.wav -> revolver_shot_3",
+			"title": "",
+			"author": "kurt",
+			"source": "https://opengameart.org/content/gunshots",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "(source clip) Unkown.wav (shot at 0.26 s) -> revolver_shot_4",
+			"name": "Unkown.wav -> revolver_shot_4",
+			"title": "",
+			"author": "kurt",
+			"source": "https://opengameart.org/content/gunshots",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "(source pack) Kenney Impact Sounds 1.0: impactMetal_heavy_000-004, impactMetal_light_000-003, impactMetal_medium_000/001, impactPunch_medium_000-002, impactPunch_heavy_001/003, impactMining_002, impactWood_heavy_002, impactSoft_medium_001-003, impactSoft_heavy_001, footstep_concrete_000-003/002 -> shots (mech layer), reload, hit_body, hit_head, kill_confirm, footsteps, jump, land",
+			"name": "Kenney Impact Sounds 1.0: impactMetal_heavy_000-004, impactMetal_light_000-003, impactMetal_medium_000/001, impactPunch_medium_000-002, impactPunch_heavy_001/003, impactMining_002, impactWood_heavy_002, impactSoft_medium_001-003, impactSoft_heavy_001, footstep_concrete_000-003/002 -> shots , reload, hit_body, hit_head, kill_confirm, footsteps, jump, land",
+			"title": "",
+			"author": "Kenney",
+			"source": "https://kenney.nl/assets/impact-sounds (License.txt: CC0)",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "(source pack) Kenney RPG Audio: metalClick, metalLatch, clothBelt, clothBelt2, cloth2, beltHandle1 -> dry_fire, cock, reload_open/close/insert, jump, land",
+			"name": "Kenney RPG Audio: metalClick, metalLatch, clothBelt, clothBelt2, cloth2, beltHandle1 -> dry_fire, cock, reload_open/close/insert, jump, land",
+			"title": "",
+			"author": "Kenney",
+			"source": "https://kenney.nl/assets/rpg-audio",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "(source pack) Kenney Interface Sounds: select_002, tick_001, tick_002 -> ui_click, ui_hover, hit_head tick layer",
+			"name": "Kenney Interface Sounds: select_002, tick_001, tick_002 -> ui_click, ui_hover, hit_head tick layer",
+			"title": "",
+			"author": "Kenney",
+			"source": "https://kenney.nl/assets/interface-sounds",
+			"license": "CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/concrete/{color,normal,rough}.jpg",
+			"name": "textures/pbr/concrete/{color,normal,rough}.jpg",
+			"title": "",
+			"author": "ambientCG (Lennart Demes)",
+			"source": "https://ambientcg.com/a/Concrete034 (direct: https://ambientcg.com/get?file=Concrete034_2K-JPG.zip)",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/lab/*.jpg",
+			"name": "textures/pbr/lab/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Concrete046",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/asphalt/*.jpg",
+			"name": "textures/pbr/asphalt/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Asphalt025B",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/corrugated/*.jpg (+metal.jpg)",
+			"name": "textures/pbr/corrugated/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/CorrugatedSteel005",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/steel/*.jpg (+metal.jpg)",
+			"name": "textures/pbr/steel/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/MetalPlates013",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/rust/*.jpg (+metal.jpg)",
+			"name": "textures/pbr/rust/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Metal041B",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/hazard/*.jpg (+metal.jpg)",
+			"name": "textures/pbr/hazard/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/PaintedMetal016",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/brick/*.jpg",
+			"name": "textures/pbr/brick/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Bricks097",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/wood/*.jpg",
+			"name": "textures/pbr/wood/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Planks037A",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/rubber/*.jpg",
+			"name": "textures/pbr/rubber/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Rubber004",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/pbr/gravel/*.jpg",
+			"name": "textures/pbr/gravel/*.jpg",
+			"title": "",
+			"author": "ambientCG",
+			"source": "https://ambientcg.com/a/Gravel041",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/barrel_steel_blue.glb",
+			"name": "barrel_steel_blue.glb",
+			"title": "",
+			"author": "Serhii Khromov (Poly Haven)",
+			"source": "https://polyhaven.com/a/barrel_03",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/cardboard_box.glb",
+			"name": "cardboard_box.glb",
+			"title": "",
+			"author": "Rahul Chaudhary (Poly Haven)",
+			"source": "https://polyhaven.com/a/cardboard_box_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/cement_bag.glb",
+			"name": "cement_bag.glb",
+			"title": "",
+			"author": "PierreB3D (Poly Haven)",
+			"source": "https://polyhaven.com/a/cement_bag",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/street/concrete_barrier.glb",
+			"name": "concrete_barrier.glb",
+			"title": "",
+			"author": "Amal Kumar (Poly Haven)",
+			"source": "https://polyhaven.com/a/concrete_road_barrier_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/roof/ac_unit_rusted.glb",
+			"name": "ac_unit_rusted.glb",
+			"title": "",
+			"author": "Monsta3D (Poly Haven)",
+			"source": "https://polyhaven.com/a/exterior_aircon_unit",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/street/fire_hydrant.glb",
+			"name": "fire_hydrant.glb",
+			"title": "",
+			"author": "Gonçalo Felício (Poly Haven)",
+			"source": "https://polyhaven.com/a/fire_hydrant",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/hand_truck.glb",
+			"name": "hand_truck.glb",
+			"title": "",
+			"author": "Mutanzom3D (Poly Haven)",
+			"source": "https://polyhaven.com/a/hand_truck",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/lights/lamp_hanging_industrial.glb",
+			"name": "lamp_hanging_industrial.glb",
+			"title": "",
+			"author": "Kuutti Siitonen (Poly Haven)",
+			"source": "https://polyhaven.com/a/hanging_industrial_lamp",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/storage_cart.glb",
+			"name": "storage_cart.glb",
+			"title": "",
+			"author": "Jule Bielitz (Poly Haven)",
+			"source": "https://polyhaven.com/a/industrial_storage_cart",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/tool_chest.glb",
+			"name": "tool_chest.glb",
+			"title": "",
+			"author": "Yann Kervran, John Hutcheson (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_tool_chest",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/trash_can_metal.glb",
+			"name": "trash_can_metal.glb",
+			"title": "",
+			"author": "GurJas Studios (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_trash_can",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/ducts/duct_rect_converter.glb, assets/models/env/ducts/duct_round_bend_a.glb, assets/models/env/ducts/duct_round_bend_b.glb, assets/models/env/ducts/duct_round_brace.glb, assets/models/env/ducts/duct_round_double.glb, assets/models/env/ducts/duct_round_fan.glb, assets/models/env/ducts/duct_round_single.glb, assets/models/env/ducts/duct_round_triple.glb, assets/models/env/ducts/vent_rect_fan.glb",
+			"name": "models/env/ducts/duct_rect_converter.glb, assets/models/env/ducts/duct_round_bend_a.glb, assets/models/env/ducts/duct_round_bend_b.glb, assets/models/env/ducts/duct_round_brace.glb, assets/models/env/ducts/duct_round_double.glb, assets/models/env/ducts/duct_round_fan.glb, assets/models/env/ducts/duct_round_single.glb, assets/models/env/ducts/duct_round_triple.glb, assets/models/env/ducts/vent_rect_fan.glb",
+			"title": "",
+			"author": "Riley Queen (Poly Haven)",
+			"source": "https://polyhaven.com/a/modular_airduct_circular_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/pipes/pipe_01.glb, assets/models/env/pipes/pipe_02.glb, assets/models/env/pipes/pipe_03.glb, assets/models/env/pipes/pipe_04.glb, assets/models/env/pipes/pipe_05.glb, assets/models/env/pipes/pipe_06.glb, assets/models/env/pipes/pipe_07.glb, assets/models/env/pipes/pipe_08.glb",
+			"name": "models/env/pipes/pipe_01.glb, assets/models/env/pipes/pipe_02.glb, assets/models/env/pipes/pipe_03.glb, assets/models/env/pipes/pipe_04.glb, assets/models/env/pipes/pipe_05.glb, assets/models/env/pipes/pipe_06.glb, assets/models/env/pipes/pipe_07.glb, assets/models/env/pipes/pipe_08.glb",
+			"title": "",
+			"author": "Jorge Camacho (Poly Haven)",
+			"source": "https://polyhaven.com/a/modular_industrial_pipes_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/lights/light_fluorescent_tube.glb",
+			"name": "light_fluorescent_tube.glb",
+			"title": "",
+			"author": "Ulan Cabanilla (Poly Haven)",
+			"source": "https://polyhaven.com/a/mounted_fluorescent_lights",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/military_crate.glb",
+			"name": "military_crate.glb",
+			"title": "",
+			"author": "Jack Mava (Poly Haven)",
+			"source": "https://polyhaven.com/a/old_military_crate",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/street/tyre_old.glb",
+			"name": "tyre_old.glb",
+			"title": "",
+			"author": "MP (Poly Haven)",
+			"source": "https://polyhaven.com/a/old_tyre",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/plastic_crate.glb",
+			"name": "plastic_crate.glb",
+			"title": "",
+			"author": "Pacific Penguin (Poly Haven)",
+			"source": "https://polyhaven.com/a/plastic_crate_03",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/generator_portable.glb",
+			"name": "generator_portable.glb",
+			"title": "",
+			"author": "James Ray Cock (Poly Haven)",
+			"source": "https://polyhaven.com/a/portable_generator",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/rollershutter_door.glb, assets/models/env/industrial/rollershutter_door_graffiti.glb",
+			"name": "models/env/industrial/rollershutter_door.glb, assets/models/env/industrial/rollershutter_door_graffiti.glb",
+			"title": "",
+			"author": "MP (Poly Haven)",
+			"source": "https://polyhaven.com/a/rollershutter_door",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/lights/security_light.glb",
+			"name": "security_light.glb",
+			"title": "",
+			"author": "Maximilian Schuster (Poly Haven)",
+			"source": "https://polyhaven.com/a/security_light",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/shelf_steel_frame.glb",
+			"name": "shelf_steel_frame.glb",
+			"title": "",
+			"author": "James Ray Cock (Poly Haven)",
+			"source": "https://polyhaven.com/a/steel_frame_shelves_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/tool_cart.glb",
+			"name": "tool_cart.glb",
+			"title": "",
+			"author": "Savva Zakharov (Poly Haven)",
+			"source": "https://polyhaven.com/a/tool_cart",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/trash_bag.glb",
+			"name": "trash_bag.glb",
+			"title": "",
+			"author": "Benny Weimer (Poly Haven)",
+			"source": "https://polyhaven.com/a/trashbag",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/electrical_cabinet_small.glb",
+			"name": "electrical_cabinet_small.glb",
+			"title": "",
+			"author": "James Ray Cock (Poly Haven)",
+			"source": "https://polyhaven.com/a/utility_box_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/electrical_cabinet_wide.glb",
+			"name": "electrical_cabinet_wide.glb",
+			"title": "",
+			"author": "James Ray Cock (Poly Haven)",
+			"source": "https://polyhaven.com/a/utility_box_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/street/manhole_cover.glb",
+			"name": "manhole_cover.glb",
+			"title": "",
+			"author": "Raunox (Poly Haven)",
+			"source": "https://polyhaven.com/a/water_manhole_cover",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/crate_wood_long.glb",
+			"name": "crate_wood_long.glb",
+			"title": "",
+			"author": "James Ray Cock (Poly Haven)",
+			"source": "https://polyhaven.com/a/wooden_crate_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/containers/crate_wood_large.glb",
+			"name": "crate_wood_large.glb",
+			"title": "",
+			"author": "James Ray Cock, Jurita Burger (Poly Haven)",
+			"source": "https://polyhaven.com/a/wooden_crate_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/industrial/rack_worn_metal.glb",
+			"name": "rack_worn_metal.glb",
+			"title": "",
+			"author": "Luca B (Poly Haven)",
+			"source": "https://polyhaven.com/a/worn_metal_rack",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/env/concrete_hangar_floor/*.jpg",
+			"name": "textures/env/concrete_hangar_floor/*.jpg",
+			"title": "",
+			"author": "Dimitrios Savva (Poly Haven)",
+			"source": "https://polyhaven.com/a/hangar_concrete_floor",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/env/tread_plate_rusty/*.jpg",
+			"name": "textures/env/tread_plate_rusty/*.jpg",
+			"title": "",
+			"author": "Rob Tuytel, Dimitrios Savva (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_grate_rusty",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/env/metal_plate_floor/*.jpg",
+			"name": "textures/env/metal_plate_floor/*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_plate",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/env/factory_wall_panels/*.jpg",
+			"name": "textures/env/factory_wall_panels/*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/factory_wall",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/textures/env/concrete_block_wall/*.jpg",
+			"name": "textures/env/concrete_block_wall/*.jpg",
+			"title": "",
+			"author": "Charlotte Baglioni (Poly Haven)",
+			"source": "https://polyhaven.com/a/concrete_block_wall_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/env/_tex/*.jpg, *.png",
+			"name": "models/env/_tex/*.jpg, *.png",
+			"title": "",
+			"author": "Poly Haven authors above",
+			"source": "see the Poly Haven prop rows above (textures of those props)",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/{container_*,paint_orange,paint_yellow,paint_white}_*.jpg",
+			"name": "models/props/kit/textures/{container_*,paint_orange,paint_yellow,paint_white}_*.jpg",
+			"title": "",
+			"author": "Dimitrios Savva (Poly Haven)",
+			"source": "https://polyhaven.com/a/container_side",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/container_rust_*.jpg",
+			"name": "models/props/kit/textures/container_rust_*.jpg",
+			"title": "",
+			"author": "Amal Kumar (Poly Haven)",
+			"source": "https://polyhaven.com/a/rusty_painted_metal",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/{paint_blue,paint_white_smooth}_*.jpg",
+			"name": "models/props/kit/textures/{paint_blue,paint_white_smooth}_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/blue_metal_plate",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/paint_green_rust_*.jpg",
+			"name": "models/props/kit/textures/paint_green_rust_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/green_metal_rust",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/steel_rust_*.jpg",
+			"name": "models/props/kit/textures/steel_rust_*.jpg",
+			"title": "",
+			"author": "Dimitrios Savva, Rico Cilliers (Poly Haven)",
+			"source": "https://polyhaven.com/a/rust_coarse_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/steel_dark_*.jpg",
+			"name": "models/props/kit/textures/steel_dark_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_plate",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/grate_plate_*.jpg",
+			"name": "models/props/kit/textures/grate_plate_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel, Dimitrios Savva (Poly Haven)",
+			"source": "https://polyhaven.com/a/metal_grate_rusty",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/wood_pallet_*.jpg",
+			"name": "models/props/kit/textures/wood_pallet_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/rough_wood",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/cardboard_*.jpg",
+			"name": "models/props/kit/textures/cardboard_*.jpg",
+			"title": "",
+			"author": "Rob Tuytel (Poly Haven)",
+			"source": "https://polyhaven.com/a/plywood",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/concrete_rubble_*.jpg",
+			"name": "models/props/kit/textures/concrete_rubble_*.jpg",
+			"title": "",
+			"author": "Amal Kumar (Poly Haven)",
+			"source": "https://polyhaven.com/a/concrete_debris",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/props/kit/textures/concrete_rough_*.jpg",
+			"name": "models/props/kit/textures/concrete_rough_*.jpg",
+			"title": "",
+			"author": "Dimitrios Savva (Poly Haven)",
+			"source": "https://polyhaven.com/a/rough_concrete",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/vegetation/grass_medium_02/ (glTF 1k + bin + textures)",
+			"name": "vegetation/grass_medium_02/",
+			"title": "",
+			"author": "Rico Cilliers (Poly Haven)",
+			"source": "https://polyhaven.com/a/grass_medium_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/vegetation/fern_02/ (glTF 1k + bin + textures)",
+			"name": "vegetation/fern_02/",
+			"title": "",
+			"author": "Rob Tuytel (scan), Rico Cilliers (model) (Poly Haven)",
+			"source": "https://polyhaven.com/a/fern_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/vegetation/shrub_02/ (glTF 1k + bin + textures)",
+			"name": "vegetation/shrub_02/",
+			"title": "",
+			"author": "Rico Cilliers (Poly Haven)",
+			"source": "https://polyhaven.com/a/shrub_02",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/vegetation/shrub_03/ (glTF 1k + bin + textures)",
+			"name": "vegetation/shrub_03/",
+			"title": "",
+			"author": "Rico Cilliers (Poly Haven)",
+			"source": "https://polyhaven.com/a/shrub_03",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/vegetation/celandine_01/ (glTF 1k + bin + textures)",
+			"name": "vegetation/celandine_01/",
+			"title": "",
+			"author": "Rob Tuytel (photo), Rico Cilliers (model) (Poly Haven)",
+			"source": "https://polyhaven.com/a/celandine_01",
+			"license": "CC0 1.0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/models/weapons_v2/sniper_ph.glb (GP-2.4 candidate, not wired in; blender/scripts/prep_weapons_v2.py)",
+			"name": "sniper_ph.glb",
+			"title": "",
+			"author": "Mateusz Sadek (Poly Haven)",
+			"source": "https://polyhaven.com/a/bolt_action_rifle_7_62 (official 2K glTF from dl.polyhaven.org)",
+			"license": "CC0 1.0",
+			"attribution": ""
+		}
+	],
+	"other": [
+		{
+			"asset": "assets/characters/art02/operator.res",
+			"name": "characters/art02/operator.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Swat Guy](https://www.mixamo.com/) via Ch15_nonPBR",
+			"license": "[Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html), royalty-free game use",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/art02/masked.res",
+			"name": "characters/art02/masked.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Gas Mask](https://www.mixamo.com/) via gasmask_char",
+			"license": "Mixamo game use as above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/art02/operator_kit.res, masked_kit.res (GP-2.3)",
+			"name": "characters/art02/operator_kit.res, masked_kit.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Swat Guy / Gas Mask](https://www.mixamo.com/), derived from operator.res / masked.res",
+			"license": "Mixamo game use as above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/art02/heavy_plate.res (GP-2.3)",
+			"name": "characters/art02/heavy_plate.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Swat Guy](https://www.mixamo.com/) via operator.res",
+			"license": "Mixamo game use as above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/art02/helmet.res",
+			"name": "characters/art02/helmet.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Gas Mask](https://www.mixamo.com/) via gasmask_char",
+			"license": "Mixamo game use as above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/revolver_shot_1..4.ogg, revolver_reload_open/insert_1..3/close.ogg, revolver_cock.ogg (T1.14)",
+			"name": "audio/revolver_shot_1..4.ogg, revolver_reload_open/insert_1..3/close.ogg, revolver_cock.ogg",
+			"title": "",
+			"author": "\"Desert Eagle\" (artist vabadus), \"Revolver Spin\" (ryansitz), \"Clean Revolver Reload\" (Dredile), all uploaded by Pixabay user freesound_community",
+			"source": "https://pixabay.com/sound-effects/desert-eagle-90136/ ; https://pixabay.com/sound-effects/revolver-spin-96947/ ; https://pixabay.com/sound-effects/clean-revolver-reload-6889/",
+			"license": "Pixabay Content License (verified on live pages 2026-12-16: free use incl. modification, no attribution required; standalone redistribution of unmodified files prohibited)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{grapple_fire_1..2, grapple_attach_1..2, grapple_reel_loop, grapple_release, slide_loop, wall_scrape_loop, wallrun_step_1..3, mantle, double_jump, walljump, jump, land, footstep_concrete_1..4, hit_body_1..3, hit_head, kill_confirm, ui_click, ui_hover}.ogg (T2.8, audio/scripts/build_real.py; supersedes the synthesized versions)",
+			"name": "audio/{grapple_fire_1..2, grapple_attach_1..2, grapple_reel_loop, grapple_release, slide_loop, wall_scrape_loop, wallrun_step_1..3, mantle, double_jump, walljump, jump, land, footstep_concrete_1..4, hit_body_1..3, hit_head, kill_confirm, ui_click, ui_hover}.ogg",
+			"title": "",
+			"author": "Pixabay users freesound_community, akivavita, GreatToneColor, Universfield, SoundEffectsParty, DRAGON-STUDIO, Lucas_lesc, Soundque, FreeEverythingxx, Audley_Fergine, u_qqkrn9bn55; Kenney",
+			"source": "~44 Pixabay clips, each page URL + author listed in docs/research/sound_candidates.md plus Kenney Impact CC0 (impactMining_002, impactMetal_heavy_001)",
+			"license": "Pixabay Content License (free use incl. modification, no attribution; standalone redistribution of raw files prohibited) / CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/mercenary.glb (+ blender/scripts/build_enemy.py)",
+			"name": "mercenary.glb",
+			"title": "",
+			"author": "Adobe Systems (Mixamo)",
+			"source": "https://www.mixamo.com (\"Swat Guy\" character + 29 animations: Rifle Idle, Rifle Aiming Idle, Firing Rifle, Rifle Walk, Backwards Rifle Walk, Strafe L/R, Rifle Run, Rifle Kneel Idle, Rifle Crouch Walk, Taking Cover Idle, Stand To Cover, Hit Reaction x2, Standing React Small From Right, Head Hit, Hit To Head, Rifle Hit To Back, Falling Down, Getting Up x2, Dying Backwards, Falling Forward Death, Dying (headshot), Flying Back Death, Rifle Death, Falling Idle, Falling, Falling To Landing)",
+			"license": "Mixamo free licence per Adobe Mixamo FAQ (helpx.adobe.com/creative-cloud/faq/mixamo-faq.html, checked 2026-12-16): characters and animations royalty free for personal, commercial and non-profit projects incl. video games; downloaded by owner's Adobe account; not redistributable as a stand-alone asset pack",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/characters/mercenary_b.glb",
+			"name": "mercenary_b.glb",
+			"title": "",
+			"author": "Adobe Systems (Mixamo)",
+			"source": "https://www.mixamo.com (\"Gas Mask\" character + same 29 animations as above)",
+			"license": "Mixamo free licence, see row above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{smg_*,ar_*,pump_*,sniper_*,kick_whoosh_*,kick_impact_*,lash_*,explosion_*,skillshot,rope_creak_*,land_heavy_*,glass_*,grenade_bounce,hit_helmet,enemy_spotted_*,enemy_callout_*,enemy_pain_*,enemy_death_*,enemy_step*,enemy_grenade_beep,enemy_throw,enemy_stab}.ogg (T2.9, audio/scripts/build_weapons.py)",
+			"name": "audio/{smg_*,ar_*,pump_*,sniper_*,kick_whoosh_*,kick_impact_*,lash_*,explosion_*,skillshot,rope_creak_*,land_heavy_*,glass_*,grenade_bounce,hit_helmet,enemy_spotted_*,enemy_callout_*,enemy_pain_*,enemy_death_*,enemy_step*,enemy_grenade_beep,enemy_throw,enemy_stab}.ogg",
+			"title": "",
+			"author": "authors per sound_candidates.md (freesound_community, Universfield, ivanisms, DRAGON-STUDIO, others) / OpenGameArt uploaders; Kenney",
+			"source": "Pixabay clips listed in docs/research/sound_candidates.md section T2.9 (https://pixabay.com/sound-effects/<slug>/); OpenGameArt https://opengameart.org/content/gun-reload-sounds, /shotgun-reload-sound-effects, /gunshot-sounds",
+			"license": "Pixabay Content License (raw files not redistributed); CC0 (OGA, Kenney)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/enemy_shot_1..3.ogg (AU3)",
+			"name": "audio/enemy_shot_1..3.ogg",
+			"title": "",
+			"author": "as ar_shot (T2.9 row)",
+			"source": "derived from this repo's assets/audio/ar_shot_1..3.ogg (see the T2.9 row)",
+			"license": "as ar_shot: Pixabay Content License / CC0 (transformed derivative only)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/footstep_metal_1..4.ogg (AU4)",
+			"name": "audio/footstep_metal_1..4.ogg",
+			"title": "",
+			"author": "as footstep_concrete (T2.8 row) + project",
+			"source": "derived from this repo's assets/audio/footstep_concrete_1..4.ogg (see the T2.8 row) + synthesized grate resonance",
+			"license": "as footstep_concrete: Pixabay Content License / CC0 (transformed derivative only)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{revolver_shot_*,pump_shot_*,pump_rack,smg_shot_*,ar_shot_*,sniper_shot_*,impact_{concrete,metal,wood,glass,ricochet}_*,hit_body_*,hit_head,hit_helmet,kill_confirm,lash_fire,lash_yank,lash_hold_loop,kick_impact_*,kick_whoosh_*,shot_sub_*,gun_mech_*,gun_tail_*}.ogg (GP-2.3 reprocess)",
+			"name": "audio/{revolver_shot_*,pump_shot_*,pump_rack,smg_shot_*,ar_shot_*,sniper_shot_*,impact_{concrete,metal,wood,glass,ricochet}_*,hit_body_*,hit_head,hit_helmet,kill_confirm,lash_fire,lash_yank,lash_hold_loop,kick_impact_*,kick_whoosh_*,shot_sub_*,gun_mech_*,gun_tail_*}.ogg",
+			"title": "",
+			"author": "as the earlier rows: Pixabay Content License / CC0 (transformed derivatives only) + project",
+			"source": "derived from this repo's own earlier versions of the same files (see the T1.14, T2.8, T2.9, AU3, AU4 rows above) + original synthesized layers",
+			"license": "as the earlier rows + original",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/arms_v2/fp_arms_swat.glb (+ fp_arms_swat_file*_arm.png; GP-2.4 candidate, not wired in; blender/scripts/prep_arms_v2.py)",
+			"name": "fp_arms_swat.glb",
+			"title": "",
+			"author": "Adobe Systems (Mixamo)",
+			"source": "[Mixamo Swat Guy](https://www.mixamo.com/) via Ch15_nonPBR.fbx (same licensed source as assets/characters/art02/operator.res)",
+			"license": "[Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html), royalty-free game use",
+			"attribution": ""
+		},
+		{
+			"asset": "game/enemies/gore/operator_*.res, masked_*.res",
+			"name": "game/enemies/gore/operator_*.res, masked_*.res",
+			"title": "",
+			"author": "Adobe Systems",
+			"source": "[Mixamo Swat Guy / Gas Mask](https://www.mixamo.com/), derived from operator_kit.res and masked_kit.res",
+			"license": "Mixamo game use as above",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/fonts/Barlow-Medium.ttf, BarlowCondensed-Bold.ttf, BarlowCondensed-SemiBold.ttf",
+			"name": "fonts/Barlow-Medium.ttf, BarlowCondensed-Bold.ttf, BarlowCondensed-SemiBold.ttf",
+			"title": "",
+			"author": "The Barlow Project Authors",
+			"source": "https://github.com/jpt/barlow",
+			"license": "SIL OFL 1.1",
+			"attribution": ""
+		}
+	]
+}

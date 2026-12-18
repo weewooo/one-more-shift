@@ -1,0 +1,206 @@
+extends Node
+## Enemy reactions in the arena (headless, real physics): torso stagger pushes back along the hit, leg stagger kneels,
+## killed enemies drop their weapon as a falling prop (freed with the corpse), a near miss from the view camera suppresses,
+## the marksman shows its laser and shoots, a rusher sidesteps when aimed at.
+## godot --headless --path . res://tests/smoke_enemy_react.tscn
+
+var fails: Array = []
+var arena: EnemyArena
+var player: Player
+
+func _check(ok: bool, msg: String) -> void:
+	if not ok:
+		fails.append(msg)
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func _secs(t: float) -> void:
+	await _frames(int(t * Engine.physics_ticks_per_second) + 2)
+
+func _spawn(pos: Vector3, ai := false, variant := &"rifleman") -> Rifleman:
+	var e := (load("res://game/enemies/rifleman.tscn") as PackedScene).instantiate() as Rifleman
+	e.variant = variant
+	e.ai_enabled = ai
+	arena.add_child(e)
+	e.global_position = pos
+	e.home = pos
+	return e
+
+func _hitbox(e: Rifleman, head: bool, part := "") -> Hitbox:
+	for hb in e.hitboxes:
+		if part != "" and not String(hb.get_parent().name).contains(part):
+			continue
+		if (hb.zone == WeaponDef.Zone.HEAD) == head:
+			return hb
+	return null
+
+func _ready() -> void:
+	arena = (load("res://game/world/enemy_arena.tscn") as PackedScene).instantiate() as EnemyArena
+	arena.spawn_on_start = false
+	add_child(arena)
+	await _frames(60)
+	player = arena.get_node("Player") as Player
+	player.global_position = Vector3(-21, 0.1, -12)
+	await _stagger()
+	await _knee()
+	await _weapon_drop()
+	await _knockdown()
+	await _near_miss()
+	await _marksman()
+	await _rusher_evade()
+	_check(Engine.time_scale == 1.0, "Engine.time_scale changed")
+	if fails.is_empty():
+		print("SMOKE ENEMY REACT PASSED")
+		get_node("/root/AudioDirector").quit_game(0)
+	else:
+		for m in fails:
+			printerr("SMOKE ENEMY REACT FAIL " + m)
+		get_node("/root/AudioDirector").quit_game(1)
+
+func _stagger() -> void:
+	var e := _spawn(Vector3(10, 0, 18))
+	await _frames(40)
+	var p0 := e.global_position
+	var hb := _hitbox(e, false, "Spine")
+	_check(hb != null, "spine hitbox")
+	hb.apply_hit(50.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	_check(e.react.staggered() and e.react.stagger_kind == EnemyReact.Stagger.STUMBLE, "50 torso dmg must stumble")
+	await _frames(30)
+	var moved := e.global_position - p0
+	_check(moved.x > 0.25, "stumble must push back along the hit (moved %s)" % moved)
+	_check(e.shots_fired == 0, "no shots while staggered")
+	await _frames(60)
+	_check(not e.react.staggered(), "stagger ends")
+	e.queue_free()
+	await _frames(5)
+
+func _knee() -> void:
+	var e := _spawn(Vector3(10, 0, 10))
+	await _frames(40)
+	var hb := _hitbox(e, false, "Leg")
+	_check(hb != null, "leg hitbox")
+	if hb == null:
+		return
+	hb.apply_hit(35.0, {"dir": Vector3(0, 0, 1), "point": hb.global_position})
+	_check(e.react.stagger_kind == EnemyReact.Stagger.KNEE, "leg stagger must kneel")
+	await _frames(20)
+	_check(e.anim.current_state() == "kneel", "kneeling uses the kneel pose, got %s" % e.anim.current_state())
+	await _secs(e.config.knee_time + 0.3)
+	_check(e.anim.current_state() == "combat", "stands up again, got %s" % e.anim.current_state())
+	e.queue_free()
+	await _frames(5)
+
+func _weapon_drop() -> void:
+	var e := _spawn(Vector3(6, 0, 18))
+	await _frames(40)
+	_hitbox(e, true).apply_hit(999.0, {"dir": Vector3(0, 0, -1)})
+	_check(e.has_dropped_weapon(), "dead enemy drops its weapon")
+	var drop := e._drop
+	var y0 := drop.global_position.y
+	await _frames(90)
+	_check(is_instance_valid(drop) and drop.global_position.y < y0 - 0.3, "dropped weapon falls (y %.2f -> %.2f)" % [y0, drop.global_position.y if is_instance_valid(drop) else -1.0])
+	_check(drop.global_position.y > -1.0, "dropped weapon lands on the floor, not through it")
+	e._dead_t = e.config.corpse_time
+	await _secs(e.config.corpse_fade + 0.4)
+	_check(not is_instance_valid(drop), "dropped weapon freed with the corpse")
+
+func _near_miss() -> void:
+	var e := _spawn(Vector3(0, 0, 18), true)
+	await _frames(30)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.global_position = Vector3(0, 1.5, 0)
+	var chest := e.global_position + Vector3(0, 1.3, 0)
+	cam.look_at(chest + Vector3(0.7, 0, 0))
+	cam.make_current()
+	await _frames(2)
+	Events.shot_fired.emit(null)
+	await _frames(3)
+	_check(e.react.near_misses == 1 and e.react.suppression > 0.1, "near miss must suppress (%d, %.2f)" % [e.react.near_misses, e.react.suppression])
+	cam.look_at(chest)
+	await _frames(1)
+	_check(e.player_aiming_at_me(), "aim on chest detected")
+	cam.look_at(chest + Vector3(4, 0, 0))
+	await _frames(1)
+	Events.shot_fired.emit(null)
+	await _frames(3)
+	_check(e.react.near_misses == 1, "a wide shot is no near miss")
+	cam.queue_free()
+	e.queue_free()
+	await _frames(5)
+
+func _marksman() -> void:
+	player.global_position = Vector3(-21, 0.1, 15)
+	player.velocity = Vector3.ZERO
+	var pd := player.get_node("Damageable") as Damageable
+	pd.reset()
+	var e := _spawn(Vector3(-2, 0, 15), true, &"marksman")
+	e.rotation.y = PI * 0.5
+	await _frames(30)
+	_check(e.config.display_name == "Marksman" and e._laser != null, "marksman variant with laser")
+	var lit := false
+	var worst := [0.0]
+	e.shot.connect(func(en, _f, _t): worst[0] = maxf(worst[0], en.aim_error_deg))
+	for i in 600:
+		await get_tree().physics_frame
+		if e._laser != null and e._laser.visible:
+			lit = true
+		if lit and e.shots_fired > 0:
+			break
+	_check(lit, "marksman laser must show while it aims")
+	_check(worst[0] < 5.0, "weapon must point at the player when it fires (worst %.1f deg)" % worst[0])
+	_check(e.shots_fired > 0, "marksman must shoot a visible player")
+	_check(pd.health > 0.0 and pd.health >= pd.max_health - e.config.damage * e.shots_fired - 0.01, "marksman shot is never a one-shot")
+	e.queue_free()
+	await _frames(5)
+	pd.reset()
+
+func _rusher_evade() -> void:
+	player.global_position = Vector3(-21, 0.1, 15)
+	var e := _spawn(Vector3(-6, 0, 15), true, &"rusher")
+	e.rotation.y = PI * 0.5
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.make_current()
+	var dodged := false
+	for i in 240:
+		cam.global_position = player.global_position + Vector3(0, 1.5, 0)
+		var chest := e.global_position + Vector3(0, 1.25, 0)
+		if cam.global_position.distance_to(chest) > 0.5:
+			cam.look_at(chest)
+		await get_tree().physics_frame
+		if e._dodge_t > 0.0:
+			dodged = true
+			break
+	_check(dodged, "rusher must sidestep when aimed at")
+	cam.queue_free()
+	e.queue_free()
+	await _frames(5)
+
+func _knockdown() -> void:
+	player.global_position = Vector3(2, 0.1, 18)
+	var e := _spawn(Vector3(6, 0, 18))
+	await _frames(40)
+	var hb := _hitbox(e, false, "Spine")
+	for i in 6:   # one pump blast: six pellets in the same frame
+		hb.apply_hit(14.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	await _frames(3)
+	_check(e.knockdowns == 1 and e.state_name() == "RAGDOLL", "point-blank blast knocks down (got %s)" % e.state_name())
+	var got_up := false
+	for i in 1500:
+		await get_tree().physics_frame
+		if e.state_name() != "RAGDOLL" and e.state_name() != "GETUP":
+			got_up = true
+			break
+	_check(got_up and e.damageable.alive, "knocked-down enemy gets up again (state %s)" % e.state_name())
+	var r := _spawn(Vector3(6, 0, 12))
+	await _frames(40)
+	_hitbox(r, false, "Spine").apply_hit(55.0, {"dir": Vector3(1, 0, 0)})
+	await _frames(3)
+	_check(r.knockdowns == 0, "one revolver round does not knock down")
+	e.queue_free()
+	r.queue_free()
+	player.global_position = Vector3(-21, 0.1, -12)
+	await _frames(5)

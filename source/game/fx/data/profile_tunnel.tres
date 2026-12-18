@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"tunnel"
+ambient_tint = Color(0.88, 0.99, 1.07, 1)
+fog_density = 0.0011
+vol_density = 0.0029

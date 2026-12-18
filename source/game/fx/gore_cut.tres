@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Cut"]
+code = "shader_type spatial;
+void vertex() {
+    float rough_edge = sin(VERTEX.x * 159.0 + VERTEX.z * 83.0) * cos(VERTEX.z * 121.0);
+    VERTEX += NORMAL * rough_edge * 0.013;
+}
+void fragment() {
+    float grain = sin(UV.x * 87.0 + sin(UV.y * 28.0)) * cos(UV.y * 55.0);
+    float ring = abs(UV.y - 0.5);
+    ALBEDO = mix(vec3(0.055, 0.003, 0.005), vec3(0.32, 0.022, 0.016), 0.45 + 0.4 * grain);
+    ALBEDO = mix(ALBEDO, vec3(0.52, 0.34, 0.22), smoothstep(0.414, 0.47, ring + grain * 0.02));
+    ROUGHNESS = 0.29 + grain * 0.11;
+}"
+
+[resource]
+shader = SubResource("Cut")

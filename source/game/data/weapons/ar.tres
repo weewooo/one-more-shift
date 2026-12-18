@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.0235
+snap_up = 0.0029
+snap_pitch = 3.35
+snap_recover = 0.085
+snap_roll = 1.3
+cam_snap_pitch = 0.145
+cam_roll = 0.17
+body_jolt = 0.004
+snap_yaw = 0.45
+snap_rise = 0.014
+snap_stack = 1.35
+snap_ads = 0.365
+cam_snap_freq = 6.9
+snap_wobble = 0.073
+seed = 2
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"ar"
+display_name = "Assault Rifle"
+view_style = &"ar"
+sound = &"ar"
+auto = true
+damage = 28.0
+head_multiplier = 2.0
+fire_interval = 0.0923
+mag_size = 30
+reserve_max = 150
+reload_time = 2.3
+reload_kind = &"mag"
+reload_empty_extra = 0.5
+recoil_pitch = 0.55
+recoil_yaw = 0.1
+recoil_recovery = 8.8
+recoil_climb = 0.06
+recoil_yaw_drift = 0.035
+recoil_pattern_max_shots = 12
+recoil_ads_mult = 0.6
+range_m = 200.0
+spread_hip = 1.1
+spread_ads = 0.1
+spread_move = 1.0
+spread_bloom = 0.1
+spread_bloom_max = 1.2
+bloom_recovery = 6.0
+falloff_start = 30.0
+falloff_end = 90.0
+falloff_min_mult = 0.7
+ads_fov_scale = 0.8
+shake_trauma = 0.05
+hit_impulse = 0.8
+view_kick = 1.8
+sprint_raise_time = 0.085
