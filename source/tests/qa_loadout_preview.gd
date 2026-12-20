@@ -1,6 +1,6 @@
 extends SceneTree
 ## Silent GUI capture via tools/bg.ps1 --resolution 1280x720 -s res://tests/qa_loadout_preview.gd -- <tag>
-## Writes docs/reports/ART-02/ui_<what>_<tag>.jpg (loadout per weapon, options tabs, skillshot list, credits).
+## Writes captures/ART-02/ui_<what>_<tag>.jpg (loadout per weapon, options tabs, skillshot list, credits).
 
 var _tag := "720p"
 
@@ -16,8 +16,8 @@ func _shot(name: String) -> void:
 	for frame in 6:
 		await process_frame
 	await RenderingServer.frame_post_draw
-	var path := "res://docs/reports/ART-02/ui_%s_%s.jpg" % [name, _tag]
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/reports/ART-02"))
+	var path := "res://captures/ART-02/ui_%s_%s.jpg" % [name, _tag]
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/ART-02"))
 	if root.get_texture().get_image().save_jpg(ProjectSettings.globalize_path(path), 0.88) != OK:
 		printerr("save failed ", path)
 

@@ -23,6 +23,9 @@ const BASE := {
 	"accent": 1.0, "band": Vector2(0.32, 0.42), "camo": 0.20, "detail": 0.34, "vest_metal": 0.0, "bulk": 0.0, "hide_ids": Vector2(-1, -1),
 }
 const ROLE := {
+	&"infected_runner": {"c_top": Color("503447"), "c_top2": Color("754040"), "c_vest": Color("382238"),
+		"c_face": Color("cda286"), "c_gear": Color("be4354"), "c_glove": Color("b55c58"),
+		"c_helmet": Color("63333b"), "c_pants": Color("403748"), "accent": 0.0, "camo": 0.62},
 	&"infected": {"c_top": Color("72977d"), "c_top2": Color("45534a"), "c_vest": Color("5b3634"),
 		"c_face": Color("b6ca8b"), "c_gear": Color("963e30"), "c_glove": Color("9aae69"),
 		"c_helmet": Color("657951"), "c_pants": Color("4a4b41"), "accent": 0.0, "camo": 0.82},
@@ -47,17 +50,26 @@ const ROLE := {
 			"c_pouch": Color("292f33"), "c_face": Color("303738"), "accent": 0.0, "vest_metal": 0.25, "bulk": 0.028},
 }
 const PLATE := preload("res://assets/characters/art02/heavy_plate.res")
+const Garments := preload("res://game/enemies/human_kit.gd")
 static var _cache := {}
 static var _shell: StandardMaterial3D
 
 ## Swap `mesh` to the kit skin of `model_path` and give it the role material. Returns false for unknown models.
-static func apply(mesh: MeshInstance3D, model_path: String, role: StringName, has_shell: bool) -> bool:
+static func apply(mesh: MeshInstance3D, model_path: String, role: StringName, has_shell: bool, guard_seed := -1) -> bool:
 	var f := model_path.get_file()
 	if mesh == null or not MESH.has(f):
 		return false
-	mesh.mesh = MESH[f]
-	mesh.material_override = material(f, role, has_shell)
 	var sk := mesh.get_node_or_null(mesh.skeleton) as Skeleton3D
+	var index := guard_seed
+	if index < 0 and not String(role).begins_with("infected"):
+		var actor := mesh.get_parent()
+		while actor != null and not actor.is_in_group(&"enemy"):
+			actor = actor.get_parent()
+		if actor != null and actor.get("equipment_seed") is int:
+			index = int(actor.get("equipment_seed"))
+	var style := Garments.cut(role, index) if index >= 0 else -1
+	mesh.mesh = Garments.dress(MESH[f], mesh, sk, style) if style >= 0 else MESH[f]
+	mesh.material_override = material(f, role, has_shell, style, guard_seed >= 0)
 	var old := sk.get_node_or_null("HeavyPlate") if sk != null else null
 	if old != null and role != &"heavy":    # pooled models change role
 		old.free()
@@ -74,8 +86,13 @@ static func apply(mesh: MeshInstance3D, model_path: String, role: StringName, ha
 		att.add_child(plate)
 	return true
 
-static func material(model_file: String, role: StringName, has_shell := false) -> ShaderMaterial:
-	var key := "%s|%s|%s" % [model_file, role, has_shell]
+static func apply_guard(body: Node3D, role: StringName, seed_index: int) -> void:
+	var mesh := body.find_child("Mercenary", true, false) as MeshInstance3D
+	if mesh != null:
+		apply(mesh, "mercenary.glb", role, false, seed_index)
+
+static func material(model_file: String, role: StringName, has_shell := false, style := -1, guard := false) -> ShaderMaterial:
+	var key := "%s|%s|%s|%d|%s" % [model_file, role, has_shell, style, guard]
 	if _cache.has(key):
 		return _cache[key]
 	var m := ShaderMaterial.new()
@@ -86,6 +103,27 @@ static func material(model_file: String, role: StringName, has_shell := false) -
 	m.set_shader_parameter(&"normal_tex", load(tex[2]))
 	var p := BASE.duplicate()
 	p.merge(ROLE.get(role, {}), true)
+	match style:
+		0:
+			p.c_top2 = (p.c_top2 as Color).darkened(0.28)
+			p.c_pants = (p.c_pants as Color).darkened(0.26)
+			p.band = Vector2(0.36, 0.41)
+		1:
+			p.c_helmet = (p.c_top as Color).darkened(0.17)
+			p.c_top2 = (p.c_top2 as Color).lerp(Color("757963"), 0.42)
+			p.band = Vector2(0.29, 0.36)
+		2:
+			p.c_vest = (p.c_vest as Color).lerp(Color("877355"), 0.43)
+			p.c_pad = (p.c_top as Color).darkened(0.25)
+			p.bulk = maxf(p.bulk, 0.009)
+		3:
+			p.c_pad = (p.c_vest as Color).lightened(0.11)
+			p.c_top2 = (p.c_top2 as Color).darkened(0.35)
+			p.bulk = maxf(p.bulk, 0.019)
+	if guard:
+		p.c_accent = Color("eb6538")
+		p.accent = 1.0
+		p.band = Vector2(0.26, 0.46)
 	if has_shell and model_file == "mercenary_b.glb":
 		p["hide_ids"] = Vector2(10, -1)
 	for k in p:
@@ -348,55 +386,3 @@ static func knife() -> ArrayMesh:
 	handle.set_material(_finish("Rubber"))
 	handle.commit(_knife)
 	return _knife
-
-## One shared, faceted colony per strain. Its roots are anchored to the shoulder
-## blades, outside the face silhouette so that the head hitbox stays readable.
-static var _blooms := {}
-
-static func bloom(elite: bool) -> ArrayMesh:
-	if _blooms.has(elite):
-		return _blooms[elite]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.62
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1782
-	var base := Color("64291e") if elite else Color("4c4634")
-	var tip := Color("ffac38") if elite else Color("c2e965")
-	for i in (15 if elite else 7):
-		var side := 1.0 if i % 2 == 0 else -1.0
-		var point := Vector3(side * rng.randf_range(0.06, 0.17), rng.randf_range(-0.02, 0.11), 0.074)
-		var axis := Vector3(side * rng.randf_range(0.34, 1.0), rng.randf_range(0.38, 1.05), 0.46).normalized()
-		var tangent := axis.cross(Vector3.UP).normalized()
-		var height := rng.randf_range(0.24, 0.46) if elite else rng.randf_range(0.14, 0.26)
-		var width := height * 0.24
-		var previous := PackedVector3Array()
-		var last_color := base
-		for ring: Vector2 in [Vector2(0, 0.72), Vector2(0.63, 0.6), Vector2(0.79, 1), Vector2(0.93, 0.84), Vector2(1, 0)]:
-			var current := PackedVector3Array()
-			var color := base.lerp(tip, smoothstep(0.58, 1.0, ring.x))
-			for j in 6:
-				current.append(point + axis * height * ring.x + tangent.rotated(axis, j * TAU / 6) * width * ring.y)
-			if not previous.is_empty():
-				for j in 6:
-					var k := (j + 1) % 6
-					st.set_color(last_color)
-					st.add_vertex(previous[j])
-					st.set_color(color)
-					st.add_vertex(current[j])
-					st.set_color(last_color)
-					st.add_vertex(previous[k])
-					if ring.y > 0.0:
-						st.add_vertex(previous[k])
-						st.set_color(color)
-						st.add_vertex(current[j])
-						st.add_vertex(current[k])
-			previous = current
-			last_color = color
-	st.generate_normals()
-	_blooms[elite] = st.commit()
-	return _blooms[elite]

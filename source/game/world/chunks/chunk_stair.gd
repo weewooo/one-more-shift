@@ -45,7 +45,29 @@ func _layout() -> void:
 	floor_(1.5, 4.5, -20, -8, yb, &"steel_light", 0.4)
 	_balcony(yb)
 	for p in [Vector3(-2.7, 0, -3.88), Vector3(-2.7, yb, -10.12), Vector3(-2.7, yb, -11.88), Vector3(-2.7, dy, -20.12)]:
-		vbox(p, Vector3(2.32, 0.008, 0.11), &"paint_yellow")
+		# A dark border keeps the lip distinct from window reflections on steel.
+		vbox(p, Vector3(2.34, 0.009, 0.2), &"trim")
+		vbox(p + Vector3.UP * 0.009, Vector3(2.29, 0.007, 0.105), &"paint_yellow")
+	for flight in stair_runs:
+		var a: Vector3 = flight.a
+		var b: Vector3 = flight.b
+		var n := maxi(2, int(absf(b.y - a.y) / 0.22))
+		var half := Vector3.UP * (b.y - a.y) / (2 * n)
+		# Wrap existing first and last posts. The lamps are material inlays,
+		# readable from across the balcony before the steps come into view.
+		for end: Vector3 in [a + half, b - half]:
+			for side: float in [-1, 1]:
+				var post := end + Vector3(side * 1.165, 0.62, 0)
+				vbox(post, Vector3(0.074, 0.23, 0.074), &"paint_yellow")
+				vbox(post + Vector3.UP * 0.12, Vector3(0.08, 0.07, 0.08), &"lamp_dim")
+	# Both doors are centred but the flight starts against the west wall.
+	for toe: Vector3 in [Vector3(-2.65, 0.018, -3.4), Vector3(-2.65, dy + 0.018, -20.6)]:
+		var landing := 1.0 if toe.z > -10.0 else -1.0
+		var bend := toe + Vector3(0, 0, landing * 0.89)
+		vbar(bend, bend + Vector3.RIGHT * 2.45, 0.105, &"paint_yellow", 0.009)
+		vbar(bend, toe, 0.105, &"paint_yellow", 0.008)
+		for dx: float in [-0.29, 0.29]:
+			vbar(toe, toe + Vector3(dx, 0, landing * 0.36), 0.105, &"paint_yellow", 0.01)
 	var edge_z := -20.1 if up else -3.9
 	vbox(Vector3(1.45, maxf(0, dy) - 0.22, edge_z), Vector3(5.8, 0.24, 0.2), &"hazard")
 	pillar(Vector3(4.2, minf(yl, yb), -19), absf(yb - yl) - 0.2 if absf(yb - yl) > 0.5 else 0.1)

@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.045
+snap_up = 0.0048
+snap_pitch = 5.3
+snap_recover = 0.164
+snap_roll = 1.15
+cam_snap_pitch = 0.29
+cam_roll = 0.15
+body_jolt = 0.006
+snap_yaw = 0.24
+snap_rise = 0.012
+snap_stack = 1.08
+snap_ads = 0.37
+cam_snap_freq = 6.4
+snap_wobble = 0.042
+seed = 10
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"kiln_arc"
+display_name = "Rivet Arc"
+view_style = &"ar"
+optic = &"iron"
+sound = &"kiln_arc"
+auto = false
+damage = 86.0
+head_multiplier = 1.8
+fire_interval = 0.42
+mag_size = 10
+reserve_max = 60
+reload_time = 2.45
+reload_kind = &"mag"
+reload_empty_extra = 0.42
+recoil_pitch = 2.65
+recoil_yaw = 0.16
+recoil_recovery = 9.5
+recoil_ads_mult = 0.58
+range_m = 180.0
+spread_hip = 1.6
+spread_ads = 0.04
+spread_move = 1.35
+spread_bloom = 0.33
+spread_bloom_max = 0.85
+bloom_recovery = 1.5
+falloff_start = 35.0
+falloff_end = 90.0
+falloff_min_mult = 0.7
+ads_fov_scale = 0.77
+shake_trauma = 0.105
+hit_impulse = 1.5
+view_kick = 2.6
+sprint_raise_time = 0.13

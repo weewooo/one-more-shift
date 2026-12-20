@@ -109,6 +109,31 @@ func _layout() -> void:
 	_factory_dress(ins, outs)
 	if variant == "fork":
 		_dispatch_gates()
+	elif variant == "merge":
+		_merge_signals()
+
+## Converging guide lights on the existing bridge and the far dispatch lintel.
+## Both inbound lanes see the same centre mark, even past the tall tanks.
+func _merge_signals() -> void:
+	for side: float in [-1, 1]:
+		var face := Vector3(side * 4.9, CW - 0.24, -16.946)
+		vboxc(face, Vector3(5.2, 0.52, 0.13), &"paint_blue")
+		for i in 4:
+			var point := face + Vector3(side * (1.72 - i * 1.11), 0, 0.078)
+			for y: float in [-0.17, 0.17]:
+				vbar(point, point + Vector3(side * 0.36, y, 0), 0.1, &"lamp_cool_dim", 0.1)
+	var marker := Vector3(0, 5.39, -L + 0.58)
+	vboxc(marker, Vector3(5.3, 1.45, 0.17), &"paint_blue")
+	for side: float in [-1, 1]:
+		var arm := marker + Vector3(side * 1.05, -0.39, 0.1)
+		vbar(arm, marker + Vector3(0, 0.11, 0.1), 0.06, &"lamp_cool_dim", 0.17)
+		vbar(arm, arm + Vector3(side * 1.23, 0, 0), 0.06, &"lamp_cool_dim", 0.17)
+	vboxc(marker + Vector3(0, 0.33, 0.1), Vector3(0.18, 0.56, 0.06), &"lamp_cool_dim")
+
+func _build_extra_dynamic() -> void:
+	if variant == "pass":
+		# The two support saddles fit directly under the finishing crane's cross rails.
+		preload("res://game/world/hazards/cargo_drop.gd").mount(_dyn, Vector3(0, 0, -38), 10.0)
 
 # Slit steel leaves the line on a coiler. The cross-travel crane serves the opposite cradles.
 func _finishing_bay() -> void:
@@ -295,7 +320,8 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 			D.kit(self, &"lamp_hanging_industrial", mount, Vector3(0.9, 1.8, 0.9))
 			light(Vector3(lx, 7.65, lz), 12, 3.0, Color("ffdbab") if lx * lz < 0 else Color("b9d5ff"))
 	# floor: safety lanes around the tanks, conveyor, walkway; oil stains
-	D.lane_x(self, -L + 2.0, -W + 1.0, W - 1.0, 0.16)
+	if variant != "fork":
+		D.lane_x(self, -L + 2.0, -W + 1.0, W - 1.0, 0.16)
 	for s in [-1.0, 1.0]:
 		D.lane(self, s * 12.0, -L + 1.0, -1.0, 0.14)
 		for i in 5:
@@ -360,6 +386,14 @@ func _dispatch_gates() -> void:
 		var x := side * 9.0
 		var paint := &"paint_blue" if side < 0 else &"paint_red"
 		var lens := &"lamp_cool_dim" if side < 0 else &"lamp_dim"
+		# The continuous end stop is a dead zone. Lead the eye around it
+		# at knee height, with the same colours as the two door headers.
+		var bumper := duct + Vector3(0, -1.65, 0.35)
+		vboxc(bumper, Vector3(3.02, 0.81, 0.1), &"trim")
+		for mark in 3:
+			var point := bumper + Vector3(side * (mark * 0.82 - 0.6), 0, 0.065)
+			for y: float in [-0.29, 0.29]:
+				vbar(point, point + Vector3(-side * 0.42, y, 0), 0.052, lens, 0.13)
 		for j: float in [-1, 1]:
 			var upright := Vector3(x + j * 2.34, 0, face + 0.11)
 			vbox(upright, Vector3(0.35, 6.01, 0.22), &"steel")
@@ -386,7 +420,7 @@ func _dispatch_gates() -> void:
 			var point := Vector3(side * 1.25, 0.015, z)
 			for dx in [-0.42, 0.42]:
 				vbar(point, point + Vector3(dx, 0, 0.64), 0.15, &"paint_white", 0.003)
-		for lateral in [3.1, 6.7]:
+		for lateral in [3.1, 4.9, 6.7]:
 			var turn := Vector3(side * lateral, 0.015, -43.49)
 			for dz in [-0.38, 0.38]:
-				vbar(turn, turn + Vector3(-side * 0.55, 0, dz), 0.15, &"paint_white", 0.003)
+				vbar(turn, turn + Vector3(-side * 0.55, 0, dz), 0.15, lens, 0.003)

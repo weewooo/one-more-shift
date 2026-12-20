@@ -17,3 +17,13 @@ extends Resource
 @export var kick_start := Vector3(0.05, -1.0, -0.2)             ## boot position (camera space) at kick start, below the frame
 @export var kick_chamber := Vector3(0.025, -0.62, -0.5)          ## knee chambered
 @export var kick_strike := Vector3(0.025, -0.305, -1.05)          ## full extension (z is guarded by test_viewmodels_m5)
+
+@export_group("Grounded gait")
+@export var look_down_degrees := 38.0
+@export var hip_height := 0.93
+@export var crouch_hip := 0.54
+@export var stance_width := 0.30
+@export var plant_reach := 0.23
+@export var lift_walk := 0.092
+@export var lift_sprint := 0.16
+@export var step_probe := 0.38

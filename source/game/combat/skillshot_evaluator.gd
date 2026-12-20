@@ -41,8 +41,18 @@ func handle_kill(info: Dictionary, now: float, target: Node = null) -> Array[Dic
 		total += int(a["points"])
 		awards += 1
 		a["total"] = total
+		if target != null:
+			a.victim_id = target.get_instance_id()
+			if info.has("hazard_id"):
+				a.hazard_id = info.hazard_id
 		if target != null and a.get("feedback") == SkillshotDef.Feedback.HIGHLIGHT:
-			if scorer.highlight(target.get("local_time") as LocalTime, a, now):
+			var local := target.get("local_time") as LocalTime
+			var incoming := local.target_scale() if local != null else 1.0
+			if scorer.highlight(local, a, now):
+				# A kick can still own a slower clock at contact. Make the finish
+				# perceptible without extending its window or overriding the kick.
+				if incoming < 1.0:
+					local.push(&"skillshot_finish", minf(scorer.set.local_scale, incoming * Launch.response.moving_focus_ratio), scorer.set.duration)
 				a.sound = scorer.set.sound
 				a.highlight = true
 		Events.skillshot.emit(a)

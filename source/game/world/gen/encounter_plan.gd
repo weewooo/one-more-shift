@@ -33,8 +33,18 @@ static func is_hot(seed_: int, hall: int) -> bool:
 static func is_key_chunk(depth: int, per_hall: int) -> bool:
 	return depth % maxi(per_hall, 1) == maxi(per_hall, 1) / 2
 
+## Only standard, offline Endless can ease a future group. Fixed rules and
+## explicit difficulty presets/custom settings take precedence over pacing.
+static func adaptive_allowed(daily: bool, training: bool, online: bool, preset: int) -> bool:
+	return not daily and not training and not online and preset == 1
+
+static func needs_recovery(hp_fraction: float, ammo_fraction: float, peak: bool) -> bool:
+	if not (hp_fraction > 0.0 and hp_fraction <= 1.0 and ammo_fraction >= 0.0 and ammo_fraction <= 1.0):
+		return false
+	return hp_fraction <= 0.35 or ammo_fraction <= 0.15 or peak
+
 ## Returns {hall, tier, want, kinds: Array[StringName], compact_slot (-1 none), hot, bounty_slot (-1 none), bounty_points}.
-static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", density := 1.0) -> Dictionary:
+static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", density := 1.0, recovery := false) -> Dictionary:
 	var hall := hall_for(depth, per_hall)
 	var tier := tier_for(hall)
 	var r := RandomNumberGenerator.new()
@@ -51,6 +61,10 @@ static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", de
 		_:
 			want = 4 if key else 3
 	want = clampi(roundi(want * density), 1, MAX_WANT)
+	# At most one lighter encounter in two. Preserve the seeded peaks and
+	# bounty targets. Apply once to the whole group before allocating lanes.
+	if recovery and not key and depth % 2 == 0:
+		want = maxi(1, want - 1)
 	var heavies := 0
 	if tier == 2:
 		heavies = 2 if key else int(r.randf() < 0.3)

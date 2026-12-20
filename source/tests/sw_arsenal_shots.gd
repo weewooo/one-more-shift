@@ -2,7 +2,7 @@ extends Node
 ## Silent tools/bg.ps1 capture at --fixed-fps 60 --resolution 2560x1440.
 ## ARSENAL_STAGE=before reproduces the former empty-mag animation clock.
 
-const OUT := "res://docs/reports/SWARM/arsenal"
+const OUT := "res://captures/SWARM/arsenal"
 var before := OS.get_environment("ARSENAL_STAGE") == "before"
 var cubic := OS.get_environment("ARSENAL_STAGE") == "cubic"
 var final_pass := cubic or OS.get_environment("ARSENAL_STAGE") == "final"

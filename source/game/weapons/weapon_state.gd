@@ -59,9 +59,11 @@ func start_reload() -> bool:
 	reload_rounds = mini(mag_cap() - mag, reserve)
 	reloading = true
 	reload_total = def.reload_time + (def.reload_empty_extra if mag == 0 else 0.0)
-	if def.id in [&"revolver", &"pump", &"sniper"]:
+	if def.reload_kind == &"rounds":
 		# Keep the opening and closing phase fixed, budget only the available inserts.
-		reload_total = 1.1 + (def.reload_time - 1.1) * float(reload_rounds) / float(mag_cap())
+		# Enlarged tubes still need enough time for every scheduled insert.
+		var insert_time := maxf(0.12, (def.reload_time - 1.1) / float(mag_cap()))
+		reload_total = 1.1 + insert_time * reload_rounds
 	reload_left = reload_total
 	return true
 

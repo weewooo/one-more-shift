@@ -67,7 +67,7 @@ func _ready() -> void:
 		AudioDirector.quit_game(1)
 		return
 	GameSettings.set_value(&"fps_cap", 30, false)
-	directory = "res://docs/reports/SWARM/playview/" + Time.get_datetime_string_from_system(true).replace(":", "-") + "_bench"
+	directory = "res://captures/SWARM/playview/" + Time.get_datetime_string_from_system(true).replace(":", "-") + "_bench"
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory)) != OK:
 		AudioDirector.quit_game(1)
 		return

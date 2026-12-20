@@ -264,7 +264,12 @@ func _service_deck() -> void:
 		var foot := center + frame.z * (side * HALF * 2)
 		var lip := top + frame.z * (side * HALF)
 		ramp(foot, lip, 3.2, &"steel", 0.23)
+		# Recessed edge reflectors keep the ramp foot readable under the crane.
+		var sill := foot + frame.z * (side * 0.10)
+		vboxc(sill + Vector3.UP * 0.009, Vector3(3.14, 0.01, 0.18), &"trim", frame)
 		for edge: int in [-1, 1]:
+			vboxc(sill + frame.x * (edge * 1.12) + Vector3.UP * 0.019,
+				Vector3(0.78, 0.009, 0.105), &"lamp_dim", frame)
 			var bias := frame.x * (edge * 1.51) + Vector3.UP * 0.006
 			vbar(foot + bias, lip + bias, 0.092, &"paint_yellow", 0.012)
 			var seat := foot.lerp(lip, 0.66) + frame.x * (edge * 1.47)
@@ -400,6 +405,11 @@ func _dispatch_route(side: float) -> void:
 		for i in path.size() - 1:
 			var d: Vector3 = path[i].direction_to(path[i + 1]) * 0.038
 			vbar(path[i] - d, path[i + 1] + d, 0.18, paint, 0.006)
+		# Repeat the hanging signal below the cab sightline, before the turn.
+		for offset: float in [3.1, 4.12]:
+			var point := Vector3(side * offset, 0.021, -26.14)
+			for dz: float in [-0.47, 0.47]:
+				vbar(point, point + Vector3(-side * 0.51, 0, dz), 0.15, glow, 0.005)
 		for z in [-28.0, -35.6]:
 			for edge: float in [-1, 1]:
 				vbar(Vector3(lane_x, 0.017, z), Vector3(lane_x + edge * 0.57, 0.017, z + 0.57), 0.17, paint, 0.006)
@@ -452,6 +462,9 @@ func _dispatch_door(a: Vector3, b: Vector3) -> void:
 
 # One shadowed pool at the first cover. Keep the distant fill lights inexpensive.
 func _build_extra_dynamic() -> void:
+	if variant == "pass":
+		# Open cross aisle between the third rack bays, ahead of the mezzanine.
+		preload("res://game/world/hazards/cargo_drop.gd").mount(_dyn, Vector3(0, 0, -17), H)
 	var key := SpotLight3D.new()
 	key.position = Vector3(-5.1, 6.3, -7) if variant == "start" else Vector3(-3.54, 5.04, -7)
 	key.basis = Basis.looking_at(Vector3(0.7, 0.2, -11) - key.position, Vector3.UP)

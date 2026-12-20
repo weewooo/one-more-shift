@@ -5,7 +5,7 @@ extends Node
 ##   headless (numbers): godot --headless --path . res://tests/qa_ai2_observe.tscn -- --seed=42 --mode=bot
 ## Modes: stand = teleport to the entry of the chunk with the most enemies, then stand (0-15 s), strafe (15-30 s),
 ## back out of sight (30-45 s), push in and shoot (45-60 s); bot = the TestBot plays (moves, shoots, hooks), god mode.
-## Writes docs/reports/AI-2/<tag>_<mode>_s<seed>.json (summary + samples) and shots/<tag>_<mode>_s<seed>_<t>.jpg.
+## Writes captures/AI-2/<tag>_<mode>_s<seed>.json (summary + samples) and shots/<tag>_<mode>_s<seed>_<t>.jpg.
 
 const P := "mixamorig_"
 const SAMPLE := 0.25
@@ -281,7 +281,7 @@ func _screenshot(nm: String) -> void:
 		return
 	if img.get_width() > 1280:
 		img.resize(1280, int(1280.0 * img.get_height() / img.get_width()), Image.INTERPOLATE_BILINEAR)
-	var dir := ProjectSettings.globalize_path("res://docs/reports/AI-2/shots")
+	var dir := ProjectSettings.globalize_path("res://captures/AI-2/shots")
 	DirAccess.make_dir_recursive_absolute(dir)
 	img.save_jpg(dir.path_join("%s_%s_s%d_%s.jpg" % [tag, mode, seed_, nm]), 0.85)
 
@@ -396,7 +396,7 @@ func _finish() -> void:
 	for a in [&"move_forward", &"move_back", &"move_left", &"move_right"]:
 		_press(a, false)
 	var sm := summary()
-	var dir := ProjectSettings.globalize_path("res://docs/reports/AI-2")
+	var dir := ProjectSettings.globalize_path("res://captures/AI-2")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var path := dir.path_join("%s_%s_s%d.json" % [tag, mode, seed_])
 	var f := FileAccess.open(path, FileAccess.WRITE)

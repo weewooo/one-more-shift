@@ -10,15 +10,15 @@ const WEAPONS: Array[StringName] = [&"revolver", &"smg", &"ar", &"pump", &"snipe
 ## Optics each weapon supports (first = default). iron = the gun's own sights; scope = magnified sniper scope.
 const OPTICS := {
 	&"revolver": [&"red_dot", &"iron"],
-	&"smg": [&"iron", &"red_dot"],
-	&"ar": [&"iron", &"red_dot"],
-	&"carbine": [&"iron", &"red_dot"],
-	&"dmr": [&"scope", &"red_dot", &"iron"],
-	&"lmg": [&"iron", &"red_dot"],
+	&"smg": [&"iron", &"red_dot", &"holo"],
+	&"ar": [&"iron", &"red_dot", &"holo"],
+	&"carbine": [&"iron", &"red_dot", &"holo"],
+	&"dmr": [&"scope", &"red_dot", &"iron", &"holo"],
+	&"lmg": [&"iron", &"red_dot", &"holo"],
 	&"pump": [&"iron"],
-	&"sniper": [&"scope", &"red_dot", &"iron"],
+	&"sniper": [&"scope", &"red_dot", &"iron", &"holo"],
 }
-const OPTIC_NAMES := {&"iron": "Iron sights", &"red_dot": "Red dot", &"scope": "Scope"}
+const OPTIC_NAMES := {&"iron": "Iron sights", &"red_dot": "Red dot", &"scope": "Scope", &"holo": "Holographic"}
 const DEFAULT_SLOTS: Array[StringName] = [&"revolver", &"pump"]
 
 const Progress := preload("res://game/progress/attachment_progress.gd")

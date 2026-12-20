@@ -2,7 +2,7 @@ extends Node
 ## Push loop smoke (~30 s): Endless seed 42 + the silent test bot. Passes when the push score is > 0, a multiplier above x1
 ## was seen, and a death writes the Push board + run records. Headless:
 ##   godot --headless --path . res://tests/smoke_push.tscn
-## Screenshots of the meter (GUI via tools/bg.ps1): add `-- --shots=res://docs/reports/GP-LOOP` (jpg every 6 s + at the end).
+## Screenshots of the meter (GUI via tools/bg.ps1): add `-- --shots=res://captures/GP-LOOP` (jpg every 6 s + at the end).
 var SECONDS := 30.0
 
 var max_seen := 1.0

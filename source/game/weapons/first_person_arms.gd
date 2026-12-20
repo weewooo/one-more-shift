@@ -105,6 +105,7 @@ static func strip(parent: Node3D, mat: Material, a: Vector3, b: Vector3, width: 
 func _init(view: Node3D, mats: Array[ShaderMaterial]) -> void:
 	mats.append_array([leather, shell, canvas, seam, rubber, light])
 	_mat_sink = mats
+	_furnace = view.get(&"model_id") == &"kiln_scatter"
 	_trigger = view.find_child("Trigger", true, false) as MeshInstance3D
 	if _trigger:
 		var bounds := _trigger.get_aabb()
@@ -475,7 +476,11 @@ const UPPER := 0.34
 const FORE := 0.35
 
 var _plan: Array[float] = []
+var _support_pose := Transform3D.IDENTITY
+var _return_time := 0.0
+var _was_loading := false
 var _pump_style := false
+var _furnace := false
 var holds := {}               ## view-space anchors for smg / ar / sniper (see RevolverView._hold_points); empty = revolver / pump rules
 var _events: Array[StringName] = []
 var _throw_t := 99.0
@@ -526,14 +531,23 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		if sn != null:
 			# the firing hand leaves the grip for the bolt handle and rides it back
 			var hw := sn.hand_amount()
-			var handle: Vector3 = holds["bolt"] + Vector3(0.0, 0.0, 0.075 * sn.back_amount() * view_scale(view))
-			right.position = right.position.lerp(handle + Vector3(0.012, -0.03, 0.03), hw)
+			var handle := mt * sn.handle_position(mt.affine_inverse() * holds["bolt"])
+			right.rotation.z = hw * sn.bolt.rotation.z * 0.5
+			right.position = right.position.lerp(handle + right.basis * Vector3(0.012, -0.03, 0.03), hw)
 	if pump:
 		# The pump extends down to y = -7 mm. Seat the palm under that moving face.
 		home = mt * Vector3(-0.0325, -0.020, -0.31 + pump.pump.position.z)
 		at_weapon = mt * Vector3(-0.025, -0.0625, -0.0625)   # loading port under the receiver
 		pouch = Vector3(-0.15, -0.11, 0.22)
 	var rh := ViewChoreo.reload_hand(reload_t, _plan)
+	if _furnace and _plan.size() >= 4 and reload_t >= _plan[1] and reload_t <= _plan[-2]:
+		# The extended tube feeds from a palmful of shells. Shorten the
+		# thumb stroke with the insert spacing, retaining full travel at each seat.
+		var step := maxf(_plan[2] - _plan[1], 0.001)
+		var beat := (reload_t - _plan[1]) / step
+		var distance := absf(beat - roundf(beat))
+		rh.y = 1.0 - smoothstep(0.0, 0.49, distance)
+		rh.z = (1.0 - rh.y) * clampf(step / 0.37, 0.28, 1.0)
 	var reach := rh.x
 	var insert := rh.y
 	var fetch := rh.z
@@ -613,7 +627,7 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	left_pos = left_pos.lerp(inv * ledge_cam, _mantle * (1.0 - _lash))
 	left_rot = left_rot.lerp(Vector3(-1.2, -0.1, 0.2), _mantle * (1.0 - _lash))
 	left.position = left_pos
-	var pistol := anim is RevolverAnim
+	var pistol: bool = anim is RevolverAnim or view.get(&"style") == &"pistol"
 	var phase := player.grenade.throw_phase if player != null and player.grenade != null else -1.0
 	var throwing := smoothstep(0.0, 0.20, phase) * (1.0 - smoothstep(0.61, 1.0, phase))
 	var release := smoothstep(0.39, 0.55, phase) * throwing
@@ -626,6 +640,18 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	if pump != null or anim is MagAnim:
 		rest = Basis(Vector3.BACK, -0.66) * Basis.from_euler(Vector3(0, -1.28, PI * 0.5))
 	left.basis = Basis.from_euler(left_rot).slerp(rest, cradle)
+	# The weapon state can cancel on any insert frame. Recover from the actual
+	# wrist pose, leaving active traversal and grenade poses in control.
+	if reload_t >= 0.0:
+		_support_pose = left.transform
+		_return_time = 0.0
+	elif _was_loading:
+		_return_time = 0.16
+	_was_loading = reload_t >= 0.0
+	if _return_time > 0.0:
+		_return_time = maxf(0.0, _return_time - dt)
+		var weight := smoothstep(0.0, 0.16, _return_time) * (1.0 - maxf(_lash, _mantle))
+		left.transform = left.transform.interpolate_with(_support_pose, weight)
 	if throwing > 0.0:
 		# Wind back, then cross the projectile sweep endpoint while the wrist is still moving.
 		var windup := smoothstep(0.0, 0.20, phase)
@@ -654,7 +680,7 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	if pump:
 		thumb_rest = Vector3(0.025, 0.004, 0.025)
 		thumb_angle = Vector3(1.03, -1.49, 0.0)
-	elif anim is MagAnim:
+	elif anim is MagAnim and not pistol:
 		thumb_rest = Vector3(0.025, 0.005, 0.012)
 		thumb_angle = Vector3(1.12, -1.31, 0.0)
 	elif anim is SniperAnim:

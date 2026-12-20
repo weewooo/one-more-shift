@@ -4,6 +4,7 @@ render_mode unshaded, blend_add, depth_draw_never, fog_disabled;
 // A short, irregular volume starts on the muzzle plane. The view and flash share the same FOV.
 uniform float vm_fov = 70.0;
 uniform float heat = 1.0;
+uniform vec4 charge_color : source_color = vec4(0.0);
 varying float axial;
 
 void vertex() {
@@ -23,6 +24,7 @@ void vertex() {
 void fragment() {
 	float core = max(0.0, dot(NORMAL, VIEW)) * (1.0 - axial);
 	vec3 tint = mix(vec3(1.0, 0.18, 0.024), vec3(1.0, 0.83, 0.51), core);
+	tint = mix(tint, mix(charge_color.rgb, vec3(1.0), core * 0.75), charge_color.a);
 	ALBEDO = tint;
 	EMISSION = tint * (1.5 + 6.0 * core);
 	ALPHA = heat * smoothstep(0.0, 0.40, core);

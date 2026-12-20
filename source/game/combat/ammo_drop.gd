@@ -4,6 +4,11 @@ extends Node3D
 ## The case uses the project's licensed military crate with a painted ammunition stencil.
 
 const MAGS_PER_DROP := 1.0   ## each weapon's reserve rises by this many magazines
+const HISTORY := &"recent_ammo_cases"
+const HISTORY_SECONDS := 16.0
+const HISTORY_LIMIT := 3
+const PRESSURE_RANGE := 28.0
+const ROLE_BONUS := {&"heavy": 0.15, &"grenadier": 0.08, &"sentinel": 0.05}
 
 @export var radius := 1.7
 @export var lifetime := 20.0
@@ -14,19 +19,73 @@ static var _case_mesh: Mesh
 static var _finish: ShaderMaterial
 var _case: MeshInstance3D
 
-## Training dummies and fixed caches bypass this roll. Difficulty and perks
-## already scale the rounds granted at pickup, so don't apply them twice.
-static func drop_chance(states: Array[WeaponState], role: StringName, nearby: bool) -> float:
+## Equal fractions of a useful supply count equally across magazine sizes.
+## Automatic and burst weapons spend rounds faster than single-shot weapons.
+static func weapon_need(state: WeaponState) -> float:
+	var capacity := state.mag_cap()
+	var target := 4.0 if state.def.auto else (3.5 if state.def.burst_size > 1 else 3.0)
+	var useful := minf(capacity * target, capacity + state.def.reserve_max)
+	return 1.0 - smoothstep(0.0, useful, float(state.mag + state.reserve))
+
+## Training dummies and fixed caches bypass this roll. WeaponHolder applies
+## difficulty and arena/perk scaling to the grant, so don't scale it twice.
+static func drop_chance(states: Array[WeaponState], role: StringName, nearby: bool,
+		pressure := 0.0, recent := 0.0) -> float:
+	if states.is_empty():
+		return 0.0
 	var mags := 0.0
+	var sum := 0.0
+	var highest := 0.0
 	for state in states:
 		mags += float(state.mag + state.reserve) / state.mag_cap()
+		var deficit := weapon_need(state)
+		sum += deficit
+		highest = maxf(highest, deficit)
 	if mags <= 1.0:
 		return 1.0
-	var stocked := smoothstep(1.0, 4.0, mags / maxf(states.size(), 1))
-	var chance := lerpf(0.75, 0.15, stocked)
-	if role == &"heavy":
-		chance += 0.15
-	return chance * (0.5 if nearby else 1.0)
+	# A stocked secondary must not hide an empty primary, or vice versa.
+	var need := lerpf(sum / states.size(), highest, 0.4)
+	var chance := 0.12 + need * (0.62 + 0.16 * clampf(pressure, 0.0, 1.0))
+	chance += float(ROLE_BONUS.get(role, 0.0))
+	chance *= 1.0 - 0.45 * clampf(recent, 0.0, 1.0)
+	return minf(0.95, chance * (0.5 if nearby else 1.0))
+
+## Store only successful collections on this run's holder. Game-time timers
+## stop during pause. No per-frame polling, global counters or save data.
+static func _remember(holder: Node) -> void:
+	var history: Array = holder.get_meta(HISTORY, [])
+	while history.size() >= HISTORY_LIMIT:
+		history.pop_front()
+	history.append(holder.get_tree().create_timer(HISTORY_SECONDS, false, true))
+	holder.set_meta(HISTORY, history)
+
+static func recent_weight(holder: Node) -> float:
+	var total := 0.0
+	for timer: SceneTreeTimer in holder.get_meta(HISTORY, []):
+		total += clampf(timer.time_left / HISTORY_SECONDS, 0.0, 1.0)
+	return total / HISTORY_LIMIT
+
+## Count nearby, living enemies already engaged with the player. A kill in a
+## crowded room should not also count distant patrols in streamed rooms.
+static func _pressure(player: Node3D) -> float:
+	var count := 0
+	for enemy in player.get_tree().get_nodes_in_group(&"enemy"):
+		if not enemy is Node3D or enemy.is_queued_for_deletion() or not enemy.has_method("is_dead") or enemy.is_dead():
+			continue
+		if player.global_position.distance_squared_to(enemy.global_position) > PRESSURE_RANGE * PRESSURE_RANGE:
+			continue
+		var brain: Object = enemy.get("brain")
+		if brain != null and brain.has_method("is_hostile") and brain.is_hostile():
+			count += 1
+			if count == 4:
+				break
+	return count / 4.0
+
+static func _solo_director(tree: SceneTree) -> bool:
+	if tree.has_meta(&"oms_survival"):
+		return false
+	var net := tree.root.get_node_or_null("Net")
+	return net == null or not net.in_session()
 
 static func begin_survival(holder: Node) -> void:
 	for state: WeaponState in holder.states:
@@ -48,10 +107,16 @@ static func should_spawn(player: Node, role: StringName, point: Vector3, roll: f
 		return true
 	var nearby := false
 	for item in player.get_tree().get_nodes_in_group(&"ammo_drop"):
-		if item is AmmoDrop and not item.collected and item.global_position.distance_squared_to(point) < 36.0:
+		if item is AmmoDrop and not item.collected and not item.is_queued_for_deletion() and item.global_position.distance_squared_to(point) < 36.0:
 			nearby = true
 			break
-	var chance := survival_chance(holder.states, nearby) if player.get_tree().has_meta(&"oms_survival") else drop_chance(holder.states, role, nearby)
+	var tree := player.get_tree()
+	if tree.has_meta(&"oms_survival"):
+		return roll < survival_chance(holder.states, nearby)
+	if not _solo_director(tree):
+		return false
+	var pressure := _pressure(player) if player is Node3D else 0.0
+	var chance := drop_chance(holder.states, role, nearby, pressure, recent_weight(holder))
 	return chance >= 1.0 or roll < chance
 
 ## Pure: adds `mags` magazines to each weapon's reserve (capped). True if anything changed.
@@ -108,5 +173,7 @@ func _physics_process(dt: float) -> void:
 		var flat := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z)
 		if flat.length() < radius and absf(pl.global_position.y - global_position.y) < 2.2 and pl.get("weapon_holder").add_ammo(MAGS_PER_DROP):
 			collected = true
+			if _solo_director(get_tree()):
+				_remember(pl.get("weapon_holder"))
 			Sfx.play(&"revolver_cock", 0.03)
 			queue_free()

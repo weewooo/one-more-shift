@@ -6,7 +6,7 @@ extends Node
 ## while inside its footprint (tunnelling), OUT_OF_MAP = below the chunk's lowest bound, BIG_DROP = landed > 2.5 m below the
 ## surface it walked on (fell off an edge/landing), STUCK = no progress for 4 s, MISSED_EXIT = nav route ended away from the exit.
 ## Run: godot --headless --path . --fixed-fps 120 --audio-driver Dummy res://tests/playtest/pt_chunks.tscn [-- --chunk=<id>]
-## Writes docs/reports/playtest/chunks.json. Exit code 1 when any THROUGH_FLOOR or OUT_OF_MAP was found.
+## Writes captures/playtest/chunks.json. Exit code 1 when any THROUGH_FLOOR or OUT_OF_MAP was found.
 
 const U := preload("res://tests/playtest/pt_util.gd")
 const DT := 1.0 / 120.0

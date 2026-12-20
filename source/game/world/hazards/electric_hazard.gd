@@ -78,15 +78,14 @@ func _on_kill(target: Node, info: Dictionary) -> void:
 		if distance < closest:
 			socket = q
 			closest = distance
-	_flash = 1.0
+	var reduced := bool(FxQuality.read_setting(&"flash_reduction"))
+	_flash = 0.0 if reduced else 1.0
 	_next_arc = maxf(_next_arc, twitch_time)
-	if _light:
+	if _light and not reduced:
 		_light.global_position = p
 	HazardKit.sfx(self, p, "hazard_zap", 1.0, 0.08)
-	if not bool(FxQuality.read_setting(&"flash_reduction")):
+	if not reduced:
 		HazardKit.fx(get_tree(), "spark", socket, global_basis.z, 0.6)
-		HazardKit.fx(get_tree(), "spark", p, global_basis.z, 0.88)
-		HazardKit.fx(get_tree(), "blast_spark", p, global_basis.z, 0.31)
 	HazardKit.twitch(target, twitch_time, 2.2, self, socket, p)
 	HazardKit.noise(get_tree(), p, 14.0)
 

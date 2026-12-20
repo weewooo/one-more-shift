@@ -140,7 +140,7 @@ func _rankings() -> void:
 		settings.set_value(&"difficulty_regen", 1.05, false)
 		settings.apply_difficulty(1, false)
 		events.skillshot.emit({"points": 100})
-		events.encounter_tier_changed.emit(5, 1)
+		events.encounter_tier_changed.emit(ArenaUnlock.ROOMS_NEEDED - 1, 1)
 		events.player_died.emit()
 		var final_stats := stats.data.duplicate(true)
 		# A delayed explosion can still land in the gap between death and the summary.
@@ -209,7 +209,27 @@ func _daily() -> bool:
 	paused = false
 	ui.best_watch._process(0.1)
 	root.get_node("Events").skillshot.emit({"points": 1000, "id": &"skeet"})
-	root.get_node("Events").encounter_tier_changed.emit(5, 1)
+	var events := root.get_node("Events")
+	events.encounter_tier_changed.emit(ArenaUnlock.ROOMS_NEEDED - 1, 1)
+	if ArenaUnlock.is_arena_unlocked() or not ui._arena_button.disabled:
+		failures.append("Arena unlocked before hall five")
+	events.encounter_tier_changed.emit(ArenaUnlock.ROOMS_NEEDED, 1)
+	var checkpoint := RunRecords.load_records()
+	if not ArenaUnlock.is_unlocked_in(checkpoint) or not ui._arena_available() or ui._arena_button.disabled or ui._arena_button.focus_mode != Control.FOCUS_ALL:
+		failures.append("Arena must be saved and selectable before the Push run ends")
+	var expected := rec.duplicate(true)
+	expected.arena_room = ArenaUnlock.ROOMS_NEEDED
+	events.encounter_tier_changed.emit(ArenaUnlock.ROOMS_NEEDED + 1, 2)
+	if checkpoint != expected or RunRecords.load_records() != expected:
+		failures.append("Live Arena unlock must persist once without ranking or counting the unfinished run")
+	var input := world.player.input as LocalInputSource
+	input.dash_edge(10, true, true, false)
+	ui.open_pause()
+	if not input.menu_open or ui._arena_button.disabled or ui._arena_button.text != "ARENA":
+		failures.append("Pause must mute offline input and expose the unlocked Arena")
+	ui.resume()
+	if input.menu_open or input.dash_edge(11, false, true, true):
+		failures.append("An offline dash crossed the pause boundary")
 	next._on_died()
 	ui.finish_run()
 	var after := RunRecords.load_records()
@@ -217,6 +237,14 @@ func _daily() -> bool:
 			or PushBoard.best_score(PushBoard.load_board()) != 100 or not ArenaUnlock.is_arena_unlocked() or after.codex.get("skeet") != 1:
 		failures.append("Pause settings change did not isolate ranks from progress")
 	print("SW_BALANCE pause ranked=", next.ranked, " best=", after.best.score, " arena=", ArenaUnlock.is_arena_unlocked())
+	next.free()
+	ui.stats.begin(1)
+	ui.stats.data.score = 99999
+	ui.stats.data.room = 99
+	ui.finish_run()
+	var practice := RunRecords.load_records()
+	if practice.best != after.best or practice.top != after.top or practice.arena_room != after.arena_room:
+		failures.append("A practice session wrote a solo best, rank or Arena progress")
 	if not _resupply(world.player):
 		failures.append("Weapon slots missing or Resupply check aborted")
 	world.queue_free()

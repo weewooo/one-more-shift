@@ -1,8 +1,10 @@
 class_name ExplosionFx
 extends Node3D
-## Explosion presentation: fireball flipbook, smoke column, debris, sparks (all pooled), a decaying light, scorch decal,
+## Explosion presentation: faceted pressure front, smoke column, debris, sparks (all pooled), a decaying light, scorch decal,
 ## screen shock ring, and lamp / light flicker in range. Driven by FxDirector when a blast is announced.
 
+const BlastVolume := preload("res://game/fx/blast_volume.gd")
+var _volumes: Dictionary[GPUParticles3D, BlastVolume] = {}
 var pools: FxPools
 var decals: DecalPool
 var screen: ScreenFx
@@ -34,6 +36,7 @@ func setup(p: FxPools, d: DecalPool, s: ScreenFx, t: FxTuning, q: FxQuality) -> 
 	_light_time.clear()
 	_next = 0
 	_recent.clear()
+	_setup_volumes(q)
 	_shape_blast()
 	# Angular fragments instead of square blocks. All slots reuse a single, lit wedge.
 	var debris := PrismMesh.new()
@@ -63,6 +66,33 @@ func setup(p: FxPools, d: DecalPool, s: ScreenFx, t: FxTuning, q: FxQuality) -> 
 		_light_time.append(t.light_time)
 	set_process(false)
 
+func _setup_volumes(q: FxQuality) -> void:
+	for volume: BlastVolume in _volumes.values():
+		if is_instance_valid(volume):
+			volume.queue_free()
+	_volumes.clear()
+	var shared := BlastVolume.build(q)
+	# Sparks stretch along their trajectories. The slower cooling fragments tumble.
+	var ember := PrismMesh.new()
+	ember.size = Vector3(0.44, 1.0, 0.26)
+	ember.left_to_right = 0.23
+	var coal := StandardMaterial3D.new()
+	coal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	coal.vertex_color_use_as_albedo = true
+	ember.material = coal
+	for slot: GPUParticles3D in pools.pools["fireball"]:
+		var volume := BlastVolume.new()
+		volume.prepare(shared)
+		slot.add_child(volume)
+		_volumes[slot] = volume
+		slot.draw_pass_1 = ember
+	var spark := PrismMesh.new()
+	spark.size = Vector3(0.017, 0.23, 0.017)
+	for slot: GPUParticles3D in pools.pools["blast_spark"]:
+		if not spark.material:
+			spark.material = slot.draw_pass_1.surface_get_material(0)
+		slot.draw_pass_1 = spark
+
 # Curves use normalized particle age. Share them across every slot and every burst.
 func _profile(points: Array[Vector2]) -> CurveTexture:
 	var curve := Curve.new()
@@ -73,7 +103,7 @@ func _profile(points: Array[Vector2]) -> CurveTexture:
 	return tex
 
 func _shape_blast() -> void:
-	var expansion := _profile([Vector2(0, 0.32), Vector2(0.28, 0.91), Vector2(0.62, 1), Vector2(1, 0.68)])
+	var expansion := _profile([Vector2(0, 0.32), Vector2(0.28, 0.91), Vector2(0.62, 1), Vector2(1, 0.01)])
 	var pressure := _profile([Vector2(0, 1), Vector2(0.11, 0.38), Vector2(0.24, 0), Vector2(1, 0)])
 	var billow := _profile([Vector2(0, 0.18), Vector2(0.16, 0.64), Vector2(1, 1)])
 	var cooling := GradientTexture1D.new()
@@ -83,12 +113,22 @@ func _shape_blast() -> void:
 		Color(1, 0.62, 0.26, 0), Color(0.87, 0.39, 0.14, 0.42),
 		Color(0.22, 0.18, 0.16, 0.68), Color(0.16, 0.19, 0.22, 0.46),
 		Color(0.42, 0.46, 0.5, 0)])
+	var embers := GradientTexture1D.new()
+	embers.gradient = Gradient.new()
+	embers.gradient.offsets = PackedFloat32Array([0, 0.29, 0.62, 1])
+	embers.gradient.colors = PackedColorArray([
+		Color(1, 0.85, 0.38), Color(1, 0.49, 0.075), Color(0.81, 0.085, 0.015), Color(0.07, 0.05, 0.045)])
 	for slot: GPUParticles3D in pools.pools["fireball"]:
 		var fire := slot.process_material as ParticleProcessMaterial
 		fire.scale_curve = expansion
-		fire.spread = 105.0
-		fire.angular_velocity_min = -90.0
-		fire.angular_velocity_max = 90.0
+		fire.color_ramp = embers
+		fire.spread = 77.0
+		fire.emission_sphere_radius = 0.18
+		fire.initial_velocity_max = 9.0
+		fire.initial_velocity_min = 5.0
+		fire.angular_velocity_min = -570.0
+		fire.angular_velocity_max = 570.0
+		fire.gravity = Vector3.DOWN * 12.0
 	for slot: GPUParticles3D in pools.pools["smoke_column"]:
 		var smoke := slot.process_material as ParticleProcessMaterial
 		# The pressure front rolls out at ground level, then loses speed as smoke rises.
@@ -105,7 +145,7 @@ func _shape_blast() -> void:
 		smoke.initial_velocity_max = 3.2
 	for slot: GPUParticles3D in pools.pools["blast_spark"]:
 		var sparks := slot.process_material as ParticleProcessMaterial
-		sparks.spread = 100.0
+		sparks.spread = 78.0
 		sparks.damping_min = tuning.spark_speed * 0.5
 		sparks.damping_max = tuning.spark_speed
 
@@ -138,14 +178,16 @@ func detonate(pos: Vector3, radius: float, space: PhysicsDirectSpaceState3D, cam
 	var distance := camera.global_position.distance_to(pos) if camera else tuning.blast_radius
 	var visibility := clampf(distance / 7.0, 0.22, 1.0)
 	var reduced := flash_scale < 1.0
-	# Additive fire layers can overlap at close range. Limit their opacity and footprint before bloom.
-	var fire := pools.emit("fireball", pos + Vector3.UP * 0.4, Vector3.UP)
+	# Slot parenting shares the same retirement and floating-origin correction.
+	var fire := pools.emit("fireball", pos, Vector3.UP)
 	if fire:
 		var flame := fire.process_material as ParticleProcessMaterial
-		var opacity := (0.18 if reduced else 0.58) * visibility * (0.45 if storm else 1.0)
-		flame.color = Color(1.0, 1.0, 1.0, opacity)
-		flame.scale_min = tuning.fireball_size * 0.2 * size
-		flame.scale_max = tuning.fireball_size * size * (0.42 + 0.4 * visibility)
+		var strength := (0.32 if reduced else 1.0) * (0.62 if storm else 1.0)
+		var footprint := minf(size, visibility * 1.18) * (0.66 if storm else 1.0)
+		_volumes[fire].ignite(tuning.fireball_size / 4.2 * footprint, strength, storm, blasts * 2.4)
+		flame.color = Color(strength, strength, strength)
+		flame.scale_min = 0.052 * footprint
+		flame.scale_max = 0.18 * footprint
 	var sparks := pools.emit("blast_spark", pos + Vector3.UP * 0.3, Vector3.UP, size)
 	if sparks:
 		sparks.amount_ratio = (0.32 if reduced else 1.0) * (0.5 if storm else 1.0)
@@ -155,13 +197,13 @@ func detonate(pos: Vector3, radius: float, space: PhysicsDirectSpaceState3D, cam
 	var smoke := pools.emit("smoke_column", pos + Vector3.UP * 0.6, Vector3.UP)
 	if smoke:
 		var plume := smoke.process_material as ParticleProcessMaterial
-		plume.emission_ring_radius = tuning.dust_size * size
+		plume.emission_ring_radius = tuning.dust_size * size * 0.68
 		plume.emission_ring_inner_radius = plume.emission_ring_radius * 0.5
-		plume.radial_velocity_min = tuning.spark_speed * size * 0.45
-		plume.radial_velocity_max = tuning.spark_speed * size
-		plume.color = Color(1.0, 0.93, 0.86, 0.32 + visibility * 0.38)
-		plume.scale_min = tuning.smoke_size * 0.25 * size
-		plume.scale_max = tuning.smoke_size * 0.78 * size
+		plume.radial_velocity_min = tuning.spark_speed * size * 0.24
+		plume.radial_velocity_max = tuning.spark_speed * size * 0.71
+		plume.color = Color(1.0, 0.93, 0.86, 0.18 + visibility * 0.32)
+		plume.scale_min = tuning.smoke_size * 0.16 * size
+		plume.scale_max = tuning.smoke_size * 0.47 * size
 	pools.emit("debris", pos + Vector3.UP * 0.3, Vector3.UP, size)
 	if not reduced:
 		_light(pos, radius, visibility)

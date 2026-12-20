@@ -5,14 +5,14 @@ extends RefCounted
 ## Effects (all created here, tuned by AudioMix at runtime):
 ##   Master: LowPass (low HP / suppression muffle, disabled when open)
 ##   SFX: Reverb (per room zone)
-##   SFX, Enemies, Music: Amplify (explosion ducking)
+##   Weapons, Ambience, Music: Amplify (explosion ducking)
 ##   Music: Compressor side-chained from Weapons (gunfire pushes the music down a few dB)
 ##   Master: HardLimiter last (no clipping when explosions, shots and music peak together)
 ## Ambience (biome room tone) feeds SFX so the SFX volume setting scales it.
 const LAYOUT := {
 	&"SFX": &"Master", &"Weapons": &"SFX", &"Enemies": &"SFX", &"UI": &"Master", &"Music": &"Master", &"Ambience": &"SFX",
 }
-const DUCKED: Array[StringName] = [&"SFX", &"Enemies", &"Music"]
+const DUCKED: Array[StringName] = [&"Weapons", &"Ambience", &"Music"]
 
 static func ensure() -> void:
 	if AudioServer.get_bus_index(&"Master") < 0:
@@ -50,7 +50,7 @@ static func ensure() -> void:
 	var li := effect_index(&"Master", "AudioEffectHardLimiter")
 	if li < 0:
 		var lim := AudioEffectHardLimiter.new()
-		lim.ceiling_db = -0.3
+		lim.ceiling_db = -1.0
 		lim.pre_gain_db = 0.0
 		lim.release = 0.12
 		AudioServer.add_bus_effect(mi, lim)
@@ -58,6 +58,24 @@ static func ensure() -> void:
 		var lim := AudioServer.get_bus_effect(mi, li)
 		AudioServer.remove_bus_effect(mi, li)
 		AudioServer.add_bus_effect(mi, lim)
+
+## Fold stereo to (L+R)/2 before the final limiter. Disable the effect entirely
+## for stereo so no delay or spatial processing touches the default output.
+static func set_mono(enabled: bool) -> void:
+	var master := AudioServer.get_bus_index(&"Master")
+	var slot := effect_index(&"Master", "AudioEffectStereoEnhance")
+	if slot < 0:
+		if not enabled:
+			return
+		var fold := AudioEffectStereoEnhance.new()
+		fold.pan_pullout = 0.0
+		fold.time_pullout_ms = 0.0
+		fold.surround = 0.0
+		slot = effect_index(&"Master", "AudioEffectHardLimiter")
+		if slot < 0:
+			slot = AudioServer.get_bus_effect_count(master)
+		AudioServer.add_bus_effect(master, fold, slot)
+	AudioServer.set_bus_effect_enabled(master, slot, enabled)
 
 static func effect_index(bus: StringName, effect_class: String) -> int:
 	var bi := AudioServer.get_bus_index(bus)
@@ -84,8 +102,8 @@ static func bus_for(base: StringName) -> StringName:
 	if s.begins_with("enemy_"):
 		return &"Enemies"
 	if s.begins_with("revolver") or s.begins_with("pump") or s.begins_with("ar_") or s.begins_with("smg") \
-			or s.begins_with("carbine_") or s.begins_with("dmr_") or s.begins_with("lmg_") \
+			or s.begins_with("carbine_") or s.begins_with("dmr_") or s.begins_with("lmg_") or s.begins_with("pistol_") \
 			or s.begins_with("sniper") or s.begins_with("explosion") or s.begins_with("shell") or s.begins_with("impact_") \
-			or s.begins_with("shot_") or s.begins_with("gun_"):
+			or s.begins_with("shot_") or s.begins_with("gun_") or s.begins_with("kiln_"):
 		return &"Weapons"
 	return &"SFX"

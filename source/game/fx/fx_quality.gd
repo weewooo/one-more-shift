@@ -63,11 +63,6 @@ static func read_setting(key: StringName) -> Variant:
 	return s.get_value(key) if s else null
 
 static func cmdline_preset() -> String:
-	if not OS.is_debug_build():
-		return ""
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--fx-preset="):
-			return a.get_slice("=", 1).to_lower()
 	return ""
 
 static func preset_key() -> String:

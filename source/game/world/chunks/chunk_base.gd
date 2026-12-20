@@ -391,11 +391,24 @@ func _valid_near(p0: Vector3, max_r := 6.0) -> Variant:
 					return Vector3(p.x, y, p.z)
 	return null
 
+const OPAQUE_SHELL := [
+	&"concrete", &"concrete_dark", &"concrete_wet", &"brick", &"brick_dark", &"steel",
+	&"steel_light", &"trim", &"trim_light", &"panel_blue", &"panel_green", &"corrugated",
+	&"corrugated_rust", &"rust", &"asphalt", &"paint_white", &"paint_yellow"]
+
 func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
 	var e: Dictionary = _meshes.get(mat, {})
 	if e.is_empty():
 		e = {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 		_meshes[mat] = e
+		# Glazed box faces and ChunkDress._mask_quad share one material
+		# batch. Supply UVs even when a box is the first pane in the room.
+		if mat == &"pane_warm" or mat == &"pane_cool":
+			e["uv"] = PackedVector2Array()
+	# Only compare opaque axis-aligned box faces in this room and material.
+	# Alpha layers, glass and the skyline retain their authored draw order.
+	if xf.basis == Basis.IDENTITY and not e.has("planes") and mat in OPAQUE_SHELL:
+		e["planes"] = [{}, {}, {}, {}, {}, {}]
 	ChunkBase.append_box(e, xf, size)
 
 ## Appends the 6 faces of a box (centered at xf origin) to a {v, n, i} surface dictionary.
@@ -412,15 +425,33 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 	var v: PackedVector3Array = e["v"]
 	var nn: PackedVector3Array = e["n"]
 	var ii: PackedInt32Array = e["i"]
+	var compare := xf.basis == Basis.IDENTITY and e.has("planes")
 	for fi in faces.size():
 		if skip_bottom and fi == 3:
 			continue
 		var f: Array = faces[fi]
+		if compare:
+			# Separate normal buckets preserve both sides of touching solids. Equal
+			# centre and full span alone imply equal corners for an axis-aligned face.
+			var axis: Vector3 = f[0]
+			var span := size * (Vector3.ONE - axis.abs())
+			var key := AABB(xf.origin + axis * h - span * 0.5, span)
+			var seen: Dictionary = e["planes"][fi]
+			if seen.has(key):
+				continue
+			seen[key] = true
 		var base := v.size()
 		var n: Vector3 = (xf.basis * (f[0] as Vector3)).normalized()
 		for k in 4:
 			v.append(xf * (f[k + 1] as Vector3))
 			nn.append(n)
+		if e.has("uv"):
+			# The +/-X faces start with a vertical edge, the others with
+			# a horizontal one. Append only after the face survives culling.
+			if fi < 2:
+				e["uv"].append_array(PackedVector2Array([Vector2.DOWN, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE]))
+			else:
+				e["uv"].append_array(PackedVector2Array([Vector2.DOWN, Vector2.ONE, Vector2.RIGHT, Vector2.ZERO]))
 		ii.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
 	e["v"] = v
 	e["n"] = nn

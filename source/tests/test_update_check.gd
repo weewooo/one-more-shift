@@ -54,11 +54,31 @@ func run() -> Array:
 	missing.assets[0].erase("state")
 	if not Check.latest([missing]).is_empty():
 		failures.append("Installer upload must be complete")
+	if Check.API != "https://api.github.com/repos/weewooo/one-more-shift/releases?per_page=100":
+		failures.append("Release checks must use the pinned public endpoint")
+	if not Check.automatic_allowed(false, false) or Check.automatic_allowed(true, false) or Check.automatic_allowed(false, true):
+		failures.append("Only public builds may perform a silent lookup")
 	var session := Check.create_session()
+	if not session.begin(false, 0) or session.begin(true, 1) or session.begin(false, 1):
+		failures.append("A pending automatic check must exclude simultaneous requests")
 	if session.max_redirects != 0 or session.body_size_limit != Check.LIMIT or session.timeout != 10.0:
 		failures.append("Unexpected request limits")
 	session.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), json)
 	if session.version != "0.3.10":
 		failures.append("Session did not cache the latest version")
+	if session.busy or session.begin(false, 10) or Check.message(session, "0.3.10") != "Up to date":
+		failures.append("Automatic checks must run only once and report an equal version")
+	if not Check.message(session, "0.3.9").contains("v0.3.10") or Check.message(session, "0.3.11") != "No newer public release":
+		failures.append("Status should distinguish new installs and internal builds ahead of public releases")
+	if not session.begin(true, 1000) or session.remaining(1000) != 60:
+		failures.append("Manual check should start a shared cooldown")
+	session.request_completed.emit(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
+	if session.busy or not session.version.is_empty() or not Check.message(session, "0.3.9").contains("Offline"):
+		failures.append("Timeout must clear stale offers and allow later recovery")
+	if session.begin(true, 60999) or session.remaining(60999) != 1 or not session.begin(true, 61000):
+		failures.append("Manual retry respected neither cooldown nor expiry")
+	session.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), json)
+	if session.version != "0.3.10" or session.busy:
+		failures.append("A retry after a timeout must deliver its response")
 	session.free()
 	return failures

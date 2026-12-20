@@ -9,7 +9,7 @@ const PLAY_SCENE := "res://game/world/enemy_arena.tscn"
 const ENDLESS_SCENE := "res://game/world/gen/endless.tscn"
 const TRAINING_SCENE := "res://game/main.tscn"
 const CREDITS_SCENE := "res://game/ui/credits_screen.tscn"
-const FALLBACK_VERSION := "0.3.4.1"
+const FALLBACK_VERSION := "0.3.4"
 const ARENA_RUN := preload("res://game/modes/arena_run.gd")
 const PICKER := preload("res://game/ui/mode_picker.gd")
 const MASTERY := "res://game/ui/mastery_panel.gd"
@@ -42,17 +42,44 @@ var _fade: ColorRect
 var _leaving := false
 var _t := 0.0
 var _theme := UiStyle.make_theme()
+var notes: PanelContainer
+var notes_button: Button
+const UpdateCheck := preload("res://game/ui/update_check.gd")
+const SEEN_NOTES := "user://last_patch_notes.txt"
 
 static func version() -> String:
 	var v := str(ProjectSettings.get_setting("application/config/version", ""))
 	return v if v != "" else FALLBACK_VERSION
 
+## Accept a revision supplied by the exporter or the first line of the
+## distribution's BUILD.txt. Never render arbitrary manifest contents.
+static func revision(line: String) -> String:
+	for part in line.strip_edges().split(" ", false):
+		if part.length() >= 7 and part.length() <= 64 and part.is_valid_hex_number(false):
+			return part.left(7).to_lower()
+	return ""
+
+static func version_text() -> String:
+	var label := "v" + version()
+	if not OS.has_feature("private_preview") and not OS.has_feature("editor"):
+		return label
+	var build := revision(str(ProjectSettings.get_setting("application/config/build_id", "")))
+	var exe := OS.get_executable_path()
+	var manifest := exe.get_base_dir().path_join("BUILD.txt")
+	if build.is_empty() and FileAccess.file_exists(manifest):
+		var file := FileAccess.open(manifest, FileAccess.READ)
+		if file != null and file.get_length() <= 16384:
+			build = revision(file.get_line())
+	if build.is_empty():
+		# Local builds lacking a manifest get a timestamp ID, never a fake commit.
+		var path := "res://game/ui/title_screen.gd" if OS.has_feature("editor") else exe
+		build = "local-%x" % FileAccess.get_modified_time(path)
+	return "%s   /   INTERNAL   %s" % [label, build]
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
 	get_tree().remove_meta(&"custom_route")
-	if background and OS.is_debug_build() and _route_args():
-		return
 	if background:
 		_build_background()
 	var layer := CanvasLayer.new()
@@ -74,10 +101,10 @@ func _ready() -> void:
 	layer.add_child(root)
 	_root = root
 	UiStyle.menu_shade(root)
-	var surface := UiStyle.menu_surface(root, Vector2(1180, 960))
+	var surface := UiStyle.menu_surface(root, Vector2(1350, 880))
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 120)
+	margin.add_theme_constant_override("margin_left", 90)
 	margin.add_theme_constant_override("margin_top", 48)
 	margin.add_theme_constant_override("margin_bottom", 70)
 	surface.add_child(margin)
@@ -107,42 +134,37 @@ func _ready() -> void:
 	_spacer(box, 14)
 	box.add_child(_hairline())
 	_spacer(box, 14)
-	for item in [["Options", open_options], ["Quit", func() -> void: get_node("/root/AudioDirector").quit_game()]]:
+	for item in [["Options", open_options], ["Patch notes", _toggle_notes], ["Quit", func() -> void: get_node("/root/AudioDirector").quit_game()]]:
 		var q := _button(box, item[0], item[1])
-		q.custom_minimum_size.y = 40.0
+		if item[0] == "Patch notes":
+			notes_button = q
+		q.custom_minimum_size.y = 46.0
 		q.add_theme_font_size_override("font_size", 26)
 		q.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
-	var hint := UiStyle.label("" if ArenaUnlock.is_arena_unlocked() else "Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED, true, 19)
-	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hint.offset_left = 120.0
-	hint.offset_top = -44.0
-	hint.offset_bottom = -18.0
-	hint.offset_right = 600.0
-	surface.add_child(hint)
-	version_label = UiStyle.label("v" + version(), true, 18)
+	version_label = UiStyle.label(version_text(), true, 23)
 	version_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	version_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	version_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	version_label.offset_left = -200.0
-	version_label.offset_top = -44.0
-	version_label.offset_right = -32.0
-	version_label.offset_bottom = -18.0
+	version_label.offset_left = -596.0
+	version_label.offset_top = -60.0
+	version_label.offset_right = -68.0
+	version_label.offset_bottom = -26.0
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	root.add_child(version_label)
-	var updates := preload("res://game/ui/update_check.gd").new()
+	surface.add_child(version_label)
+	var updates := UpdateCheck.new()
 	updates.name = "UpdateCheck"
 	updates.installed = version()
 	updates.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	updates.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	updates.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	updates.offset_left = -238
-	updates.offset_right = -32
-	updates.offset_top = -94
-	updates.offset_bottom = -52
-	root.add_child(updates)
+	updates.offset_left = -340
+	updates.offset_right = -68
+	updates.offset_top = -126
+	updates.offset_bottom = -72
+	surface.add_child(updates)
+	_build_notes(surface, updates)
 	version_label.visibility_changed.connect(func() -> void:
-		updates.title_visible = version_label.visible
+		updates.title_visible = version_label.is_visible_in_tree()
 		updates.refresh_visibility())
 	options = OptionsMenu.new()
 	options.theme = _theme
@@ -176,9 +198,68 @@ func _ready() -> void:
 		var reason: String = net.last_error
 		net.last_error = ""
 		open_lobby(reason)
+	elif get_tree().has_meta(&"course_reopen") and picker.choices.has("route"):
+		_return_focus = play_button
+		_menu.hide()
+		version_label.hide()
+		picker.selected = "route"
+		_open_editor.call_deferred()
 	else:
 		play_button.grab_focus.call_deferred()
 	_ML.release()
+
+func _build_notes(surface: Control, updates: UpdateCheck) -> void:
+	notes = PanelContainer.new()
+	notes.name = "PatchNotes"
+	notes.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	notes.offset_left = -642
+	notes.offset_right = -68
+	notes.offset_top = -386
+	notes.offset_bottom = 273
+	notes.grow_vertical = Control.GROW_DIRECTION_BOTH
+	surface.add_child(notes)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 9)
+	notes.add_child(column)
+	column.add_child(UiStyle.masthead("PATCH NOTES", 32))
+	var schedule := "Checks once per session and on request." if UpdateCheck.automatic() else "Checks only when you select Check releases."
+	for item in [
+		["ZOMBIE   /   KILN 09", "Start with the semi-automatic Gale P9. Spend points on wall weapons, ammunition and new rooms."],
+		["CUSTOM ROUTES", "Build a map on the grid or link three stops in Endless. Open Play, then Route editor."],
+		["PRIVATE MULTIPLAYER", "Invite a friend to a duel or co-op. Your friend sees your display name and may see your IP address."],
+		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. Select an available update to open it in your browser."]
+	]:
+		column.add_child(UiStyle.heading(item[0], 24, UiStyle.TEXT))
+		var body := UiStyle.label(item[1], true, 20)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(body)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	column.add_child(row)
+	var check := Button.new()
+	check.name = "CheckReleases"
+	check.text = "CHECK RELEASES"
+	check.custom_minimum_size = Vector2(206, 44)
+	check.add_theme_font_size_override("font_size", 19)
+	row.add_child(check)
+	var status := UiStyle.label("", false, 19)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(status)
+	updates.bind_details(check, status)
+	var last := FileAccess.open(SEEN_NOTES, FileAccess.READ)
+	notes.visible = last == null or last.get_length() > 128 or last.get_line() != version_text()
+	if last != null:
+		last.close()
+	notes_button.text = "HIDE PATCH NOTES" if notes.visible else "PATCH NOTES"
+	if notes.visible:
+		# Keep the first view non-modal. A failed write only repeats the notes.
+		preload("res://game/core/safe_config.gd")._replace(SEEN_NOTES, version_text().to_utf8_buffer())
+
+func _toggle_notes() -> void:
+	notes.visible = not notes.visible
+	notes_button.text = "HIDE PATCH NOTES" if notes.visible else "PATCH NOTES"
 
 func _build_modes(net: Node) -> void:
 	picker = PICKER.new()
@@ -191,12 +272,14 @@ func _build_modes(net: Node) -> void:
 	if ArenaUnlock.is_arena_unlocked():
 		picker.add_mode("arena", "Arena", "Solo   /   Upgrades", "Clear waves of enemies and choose upgrades between fights.", play)
 	if ResourceLoader.exists("res://game/modes/survival_wave.gd"):
-		picker.add_mode("survival", "Survival", "Solo   /   Waves", "Defend the warehouse against waves of infected. Watch for stronger enemies as the waves grow.", _start_survival)
+		picker.add_mode("survival", "Zombie", "Solo   /   Kiln 09", "Hold off waves of zombies. Tap fire once per shot with the semi-automatic Gale P9. Look for chalk weapons on the walls.", _start_survival)
 	picker.add_mode("training", "Training", "Solo   /   Practice", "Test your loadout on the range. Practice wallruns, swings and shots on moving targets.", play_training)
 	if ResourceLoader.exists(EDITOR):
-		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Choose rooms, arrange your own route and play it from the start.", _open_editor)
+		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Build a custom map on the grid, or choose three stops for an Endless run.", _open_editor)
 	if net != null and net.has_method("host_online"):
-		picker.add_mode("private", "Private multiplayer", "Online   /   Invitation only", "Host a private match or join a friend with a code. Choose a duel or fight together in co-op.", open_lobby)
+		picker.add_mode("private", "Private multiplayer", "Online   /   Invitation only", "Host or join by invite code. Your partner sees your name and may see your IP address. Only share codes with people you trust.", open_lobby)
+
+	picker.finish_list(not picker.choices.has("arena"))
 
 func open_modes() -> void:
 	_return_focus = play_button
@@ -222,6 +305,12 @@ func _open_editor() -> void:
 	editor.theme = _theme
 	_root.add_child(editor)
 	editor.closed.connect(picker.open)
+	editor.course_requested.connect(func() -> void:
+		DailySeed.clear(get_tree())
+		get_tree().remove_meta(&"oms_survival")
+		ARENA_RUN.end(get_tree())
+		_set_training(false)
+		_go("res://game/world/editor/course.tscn"))
 	editor.play_requested.connect(func(_seed: int) -> void:
 		DailySeed.clear(get_tree())
 		play_endless())
@@ -274,6 +363,11 @@ func _input(_event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if notes != null and notes.is_visible_in_tree() and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+		get_viewport().set_input_as_handled()
+		_toggle_notes()
+		play_button.grab_focus()
+		return
 	if options == null or not options.visible:
 		return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
@@ -282,7 +376,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_difficulty() -> void:
 	var id := GameSettings.difficulty_preset()
-	_push_context.text = "Chain skillshots to build your multiplier." if id == 1 else "%s   /   Unranked     ·     Daily uses Standard" % GameSettings.DIFFICULTY_NAMES[id]
+	_push_context.text = "Choose Play, then Training to try the controls." if id == 1 else "%s   /   Unranked     ·     Daily uses Standard" % GameSettings.DIFFICULTY_NAMES[id]
 
 func _menu_back() -> void:
 	_update_difficulty()
@@ -290,26 +384,6 @@ func _menu_back() -> void:
 	version_label.visible = true
 	var target := _return_focus if is_instance_valid(_return_focus) else play_button
 	target.grab_focus.call_deferred()
-
-## Unattended start (exe QA): user args `--endless [--seed=N]`, `--arena`, `--training` skip the title; `--bot` attaches the test bot.
-func _route_args() -> bool:
-	var args := OS.get_cmdline_user_args()
-	TestBot.attach(get_tree())
-	var path := ""
-	if args.has("--endless"):
-		path = ENDLESS_SCENE
-	elif args.has("--arena"):
-		path = PLAY_SCENE
-		ARENA_RUN.begin(get_tree(), randi())
-	elif args.has("--training"):
-		path = TRAINING_SCENE
-	_set_training(path == TRAINING_SCENE)
-	if path == "":
-		return false
-	if get_tree().has_meta(RunStats.META):
-		get_tree().remove_meta(RunStats.META)
-	get_tree().change_scene_to_file.call_deferred(path)
-	return true
 
 func _button(parent: Control, text: String, cb: Callable) -> Button:
 	var b := UiStyle.big_button(text.to_upper(), cb, 52.0)

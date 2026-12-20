@@ -3,7 +3,7 @@ extends Node
 func _ready() -> void:
 	var tag := OS.get_environment("GP24_TAG")
 	var original := Loadout.slots()
-	var out := ProjectSettings.globalize_path("res://docs/reports/GP-2.4/")
+	var out := ProjectSettings.globalize_path("res://captures/GP-2.4/")
 	for id in [&"ar", &"smg", &"pump"]:
 		Loadout.set_slots(id, &"revolver")
 		var optic := Loadout.optic_of(id)

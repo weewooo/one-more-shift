@@ -2,7 +2,7 @@ extends Node
 ## GUI capture + perf driver for game/fx (not headless, silent via run.ps1):
 ##   tools\run.ps1 res://tests/fx_shots.tscn -- --fx-preset=ultra --fx-mode=shots --fx-tag=after
 ##   tools\run.ps1 res://tests/fx_shots.tscn -- --fx-preset=low   --fx-mode=perf
-## shots: PNGs to docs/reports/qa-shots/fx_<tag>_<name>.png.  perf: prints frame statistics for the arena with a
+## shots: PNGs to captures/qa-shots/fx_<tag>_<name>.png.  perf: prints frame statistics for the arena with a
 ## stream of explosions, impacts and muzzle flashes.
 
 var player: Player
@@ -23,7 +23,7 @@ func _wait(n: int) -> void:
 
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%sfx_%s_%s.png" % [dir, tag, name])

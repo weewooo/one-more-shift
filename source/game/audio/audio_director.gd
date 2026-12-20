@@ -11,11 +11,12 @@ extends Node
 const SCAN_INTERVAL := 0.25
 const ENEMY_RANGE := 80.0
 const WEIGHT := {&"revolver": 0.0, &"pump": 1.0, &"sniper": 2.0, &"ar": -2.0, &"carbine": -3.0, &"smg": -4.0,
-	&"dmr": 0.5, &"lmg": -1.0}
+	&"dmr": 0.5, &"lmg": -1.0, &"pistol": -1.5, &"kiln_arc": 0.5, &"kiln_scatter": 1.0}
 const RICOCHET_CHANCE := {&"metal": 0.22, &"concrete": 0.07}
 const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25], &"ar": [&"shell_brass", 0.28],
+	&"kiln_scatter": [&"shell_shotgun", 0.57], &"kiln_arc": [&"shell_brass", 0.33],
 	&"carbine": [&"shell_brass", 0.25], &"sniper": [&"shell_brass", 0.6],
-	&"dmr": [&"shell_brass", 0.36], &"lmg": [&"shell_brass", 0.32]}
+	&"dmr": [&"shell_brass", 0.36], &"lmg": [&"shell_brass", 0.32], &"pistol": [&"shell_brass", 0.23]}
 
 var intensity := CombatIntensity.new()
 var music: MusicDirector
@@ -65,14 +66,13 @@ func _ready() -> void:
 	add_to_group(&"hanging_fixtures")      ## Explosion.detonate calls blast(pos) on this group
 	AudioBuses.ensure()
 	Sfx._ensure_pool()  # Prepare voices before the first shot or UI click.
-	var args := OS.get_cmdline_user_args()
 	music = MusicDirector.new()
 	music.name = "Music"
-	music.enabled = not args.has("--no-music") and ResourceLoader.exists(MusicDirector.SCORE)
+	music.enabled = ResourceLoader.exists(MusicDirector.SCORE)
 	add_child(music)
 	ambience = Ambience.new()
 	ambience.name = "Ambience"
-	ambience.enabled = not args.has("--no-ambience")
+	ambience.enabled = true
 	add_child(ambience)
 	var ev := get_node_or_null("/root/Events")
 	if ev:
@@ -109,12 +109,18 @@ func _on_shot(def: Resource) -> void:
 func _gun_layers(wid: StringName, shot_db: float) -> void:
 	var weight := float(WEIGHT.get(wid, 0.0))
 	Sfx.play(&"shot_sub", 0.06, weight)
-	if wid != &"pump":
+	if wid == &"pistol":
+		Sfx.play(&"pistol_slide", 0.045)
+	elif wid == &"kiln_arc":
+		Sfx.play(&"kiln_arc_snap", 0.06)
+	elif wid == &"kiln_scatter":
+		Sfx.play(&"kiln_scatter_vent", 0.04)
+	elif wid != &"pump":
 		Sfx.play(&"gun_mech", 0.1, -2.0 + weight * 0.5)
 	var mix := _mix()
 	var room := mix.reverb_name if mix != null else &"hall"
 	if room == &"outdoor":
-		Sfx.play(&"gun_tail_outdoor", 0.06, weight)
+		Sfx.play_or(StringName("%s_tail_outdoor" % wid), &"gun_tail_outdoor", 0.06, weight)
 		return
 	if wid == &"revolver":
 		return
@@ -135,13 +141,26 @@ func _resolve_shot() -> void:
 	var shot: Variant = holder.get("last_shot")
 	if not (shot is Dictionary):
 		return
+	# Read the post-shot count once. Reload, pickup and equip notifications
+	# must never sound a low-magazine warning by themselves.
+	if holder.has_method("state"):
+		var active := holder.call("state") as WeaponState
+		if active and active.def == shot.get("def") and active.mag == clampi(active.mag_cap() / 5, 1, 4):
+			Sfx.play(&"gun_low_mag", 0.02)
 	var hit: Dictionary = shot.get("hit", {})
 	if hit.is_empty() or not hit.has("collider"):
 		return
 	var col: Object = hit["collider"]
 	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
 		return            ## characters/props: their own hit sounds play
+	_kiln_contact(p, hit["position"], shot.get("def") as WeaponDef)
 	play_impact(p, hit["position"], FxSurface.of(col))
+
+## Keep the normal surface or body sound. Sfx groups simultaneous pellet
+## contacts by direction, so a volley does not multiply the metallic layer.
+func _kiln_contact(source: Node3D, at: Vector3, weapon: WeaponDef) -> void:
+	if weapon != null and weapon.id in [&"kiln_arc", &"kiln_scatter"]:
+		Sfx.play_at(source, at, StringName("%s_impact" % weapon.id), &"", 0.08)
 
 func _on_hit(target: Node, info: Dictionary) -> void:
 	if info.get("player_shot", false):
@@ -149,6 +168,8 @@ func _on_hit(target: Node, info: Dictionary) -> void:
 	## props (barrels, crates, panels): a surface knock where the bullet landed
 	if target == null or not info.get("player_shot", false) or not info.has("point"):
 		return
+	if target is Node3D and info.get("weapon") is WeaponDef:
+		_kiln_contact(target, info["point"], info["weapon"])
 	if target.is_in_group(&"enemy") or target.is_in_group(&"player") or target.is_in_group(&"launchable"):
 		return
 	if target is Node3D:

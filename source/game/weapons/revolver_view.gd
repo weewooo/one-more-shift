@@ -13,7 +13,12 @@ const HIP_POS := Vector3(0.17, -0.157, -0.61)
 ## Per style: glb, model scale + offset inside the view (scale is relative to real size: the glbs are authored in real metres,
 ## revolver.glb ~10 % oversized vs. a 6" .44 magnum (295 x 155 mm), pump_v2.glb uses real metres; keep both near real size so
 ## the revolver never reads bigger than the shotgun), camera distance of the sight when aiming, flash size, and tints for materials whose base-colour texture is missing.
+const KilnView := preload("res://game/weapons/kiln_view.gd")
+const PistolAnim := preload("res://game/weapons/pistol_anim.gd")
 const MODELS := {
+	&"pistol": {"path": "res://assets/models/oms_pistol/pistol.glb", "scale": 1.0, "offset": Vector3(0, 0, 0.05), "ads_dist": 0.45, "flash": 0.025, "tints": {},
+		"motion": "res://game/weapons/pistol_motion.tres", "interval": 0.175,
+		"hands": {"grip_r": Vector3.ZERO, "l_home": Vector3(-0.039, -0.005, 0.006), "well": Vector3(0, -0.061, 0.012), "handle": Vector3(-0.018, 0.056, 0.005)}},
 	&"dmr": {"path": "res://assets/models/oms_arsenal/dmr.glb", "tints": {}, "flash": 0.047},
 	&"lmg": {"path": "res://assets/models/oms_arsenal/lmg.glb", "tints": {}, "flash": 0.043},
 	&"carbine": {"path": "res://assets/models/oms_carbine/carbine.glb", "tints": {}},
@@ -33,16 +38,18 @@ const MODELS := {
 		"tints": {}, "motion": "res://game/anim/profiles/sniper.tres", "interval": 1.25,
 		"hands": {"grip_r": Vector3(0, 0.0, 0.0), "l_home": Vector3(-0.045, 0.075, -0.25), "port": Vector3(-0.02, 0.16, -0.05), "bolt": Vector3(0.05, 0.14, 0.03)}},
 }
-const ADS_SECONDS := {&"smg": 0.082, &"revolver": 0.10, &"ar": 0.115, &"pump": 0.132, &"sniper": 0.155,
-	&"dmr": 0.145, &"lmg": 0.175}
+const ADS_SECONDS := {&"pistol": 0.085, &"smg": 0.082, &"revolver": 0.10, &"ar": 0.115, &"pump": 0.132, &"sniper": 0.155,
+	&"dmr": 0.145, &"lmg": 0.175, &"kiln_arc": 0.145}
 const POUCH := Vector3(-0.13, -0.16, 0.06)   ## view space: below the frame, where the next magazine / round is fetched
 const SCOPE_FADE := 10.0                     ## 1/s: ~0.1 s fade of the scope overlay
 const INSPECT_ACTION := &"inspect"
 
 var style: StringName = &"revolver"
+var kiln_tier := 0  ## Holder recreates the view on upgrade.
+var _kiln: KilnView
 var model_id: StringName = &""  ## Different receivers can share the same animation rig.
 var attachment_ids: Array[String] = []
-var optic: StringName = &"iron"     ## iron | red_dot | scope (sniper); optic parts of the model are hidden unless chosen
+var optic: StringName = &"iron"     ## iron | red_dot | holo | scope (sniper); optic parts of the model are hidden unless chosen
 var fire_interval := -1.0           ## s between shots (holder may set it); < 0 = the style default (MODELS "interval")
 var reload_events: Array[StringName] = []  ## per plan slot: open/insert/close (revolver, pump), mag_out/mag_in/charge (smg, ar), bolt_open/insert/bolt_close (sniper)
 var kick_scale := 2.2               ## WeaponDef.view_kick; recoil impulses scale with kick_scale / 2.2
@@ -112,6 +119,12 @@ func _ready() -> void:
 	if style in [&"carbine", &"dmr", &"lmg"]:
 		model_id = style
 		style = &"ar"
+	if KilnView.RIG.has(style):
+		model_id = style
+	if KilnView.RIG.has(model_id):
+		style = KilnView.RIG[model_id]
+		optic = &"iron"
+		attachment_ids = []
 	motion = load(String(MODELS.get(style, MODELS[&"revolver"])["motion"])) as ViewMotion
 	if motion == null:
 		motion = ViewMotion.new()
@@ -137,8 +150,14 @@ func _ready() -> void:
 		InputMap.action_add_event(INSPECT_ACTION, ev)
 
 static func weapon_model(id: StringName) -> Node3D:
+	if KilnView.PATH.has(id):
+		var receiver := (load(KilnView.PATH[id]) as PackedScene).instantiate() as Node3D
+		apply_sights(receiver, KilnView.RIG[id], &"iron")
+		return receiver
 	var def: Dictionary = MODELS[id]
 	var inst := (load(def["path"]) as PackedScene).instantiate() as Node3D
+	if id == &"pistol":
+		return inst
 	if id == &"revolver":
 		Reflex.barrel_details(inst)
 		Reflex.mount(inst)
@@ -151,6 +170,7 @@ static func weapon_model(id: StringName) -> Node3D:
 		Reflex.mount_long(inst, Vector3(0.0, 0.1733, -0.067), 2.4)
 	if id not in [&"revolver", &"carbine", &"dmr", &"lmg"]:
 		preload("res://game/weapons/long_gun_detail.gd").fit(inst, id)
+	preload("res://game/weapons/holo.gd").mount(inst)
 	return inst
 
 func _build() -> void:
@@ -160,7 +180,10 @@ func _build() -> void:
 	model.scale = Vector3.ONE * float(def["scale"])
 	model.position = def["offset"]
 	add_child(model)
-	var inst := weapon_model(model_id if MODELS.has(model_id) else (style if MODELS.has(style) else &"revolver"))
+	var receiver := style if MODELS.has(style) else &"revolver"
+	if MODELS.has(model_id) or KilnView.RIG.has(model_id):
+		receiver = model_id
+	var inst := weapon_model(receiver)
 	model.add_child(inst)
 	_inst = inst
 	if not attachment_ids.is_empty():
@@ -175,7 +198,7 @@ func _build() -> void:
 	var iron := inst.find_child("SightPoint", true, false) as Node3D
 	if iron == null:
 		iron = inst.find_child("SightPoint_Iron", true, false) as Node3D
-	if iron:
+	if iron and style != &"pistol":
 		var post: Vector2 = {&"ar": Vector2(0.166, -0.54), &"smg": Vector2(0.177, -0.33),
 			&"pump": Vector2(0.081, -0.63), &"revolver": Vector2(0.133, -0.265),
 			&"sniper": Vector2(0.177, -0.61)}[style]
@@ -207,6 +230,8 @@ func _build() -> void:
 	set_optic(optic)
 	var interval := _interval()
 	match style:
+		&"pistol":
+			anim = PistolAnim.new(inst, interval)
 		&"pump":
 			anim = PumpAnim.new(inst, 0.85)
 		&"smg", &"ar":
@@ -242,6 +267,9 @@ func _build() -> void:
 	_flash_light.position = mpos + Vector3(0, 0, -0.03)
 	_flash_light.visible = false
 	add_child(_flash_light)
+	if kiln_tier > 0 or KilnView.RIG.has(model_id):
+		_kiln = KilnView.new()
+		_kiln.fit(self, inst, model_id, style, clampi(kiln_tier, 0, 2), _mats, _flash_material, _flash_light)
 
 func _interval() -> float:
 	return fire_interval if fire_interval > 0.0 else float(MODELS.get(style, MODELS[&"revolver"]).get("interval", 0.55))
@@ -252,10 +280,9 @@ func set_optic(o: StringName) -> void:
 	if _inst == null:
 		return
 	apply_sights(_inst, style, o)
-	var want := "SightPoint_RedDot" if o == &"red_dot" else ("SightPoint_Scope" if o == &"scope" else "SightPoint_Iron")
+	var want: String = {&"red_dot": "SightPoint_RedDot", &"holo": "SightPoint_Holo",
+		&"scope": "SightPoint_Scope"}.get(o, "SightPoint_Iron")
 	var n := _inst.find_child(want, true, false) as Node3D
-	if n == null and o != &"red_dot":
-		n = _inst.find_child("SightPoint", true, false) as Node3D
 	if n == null:
 		n = _inst.find_child("SightPoint", true, false) as Node3D
 	_sight_node = n
@@ -264,6 +291,10 @@ func set_optic(o: StringName) -> void:
 			scope = ScopeOverlay.new()
 			add_child(scope)
 	elif scope != null:
+		scope.apply(0.0, _scope_t)
+		model.visible = true
+		if arms != null:
+			arms.set_shown(true)
 		scope.queue_free()
 		scope = null
 		_scope_a = 0.0
@@ -273,6 +304,7 @@ static func apply_sights(inst: Node3D, id: StringName, o: StringName) -> void:
 	var dot := "RedDotSight" if inst.find_child("RedDotSight", true, false) != null else "RedDot"
 	var parts := {
 		dot: o == &"red_dot",
+		"Holo": o == &"holo",
 		"Scope": o == &"scope",
 		"ScopeMount": o == &"scope",
 		"FrontInsert": o == &"iron",
@@ -379,6 +411,8 @@ func start_draw() -> void:
 		spring.snap(Vector3.ZERO)
 	_lag = Vector3.ZERO
 	_air = 0.0
+	if _kiln != null and _kiln.shell != null:
+		_kiln.shell.hide()
 	# Skip the holstered bolt, pump or magazine cycle without replaying its sound window.
 	anim.action_rate = 1.0
 	anim.update(maxf(1.0, anim.fire_interval), 1.0, false, 0.0)
@@ -450,6 +484,12 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	var m := motion
 	var p := _player()
 	_hook_signals(p)
+	var phase := p.grenade.throw_phase if p != null and p.grenade != null else -1.0
+	_throwing = phase >= 0.0
+	if _throwing:
+		ads = false
+		reloading = false
+		inspect_t = -1.0
 	var fx := float(GameSettings.get_value(&"motion_scale"))
 	var bobfx := fx * float(GameSettings.get_value(&"bob_scale"))
 	for s in [_rec_pos, _rec_rot, _sway, _land, _settle]:
@@ -502,7 +542,7 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	_pose_wall = lerpf(_pose_wall, wall, k)
 	_pose_mantle = lerpf(_pose_mantle, 1.0 if st == Locomotion.State.MANTLE else 0.0, 1.0 - exp(-14.0 * dt))
 	# --- inspect (interrupted by fire, ADS, reload, sprint, swap)
-	if inspect_t < 0.0 and visible and _draw < 0.05 and not reloading and not ads and _pose_sprint < 0.2 \
+	if not _throwing and inspect_t < 0.0 and visible and _draw < 0.05 and not reloading and not ads and _pose_sprint < 0.2 \
 			and ToggleState.input_live() and InputMap.has_action(INSPECT_ACTION) and Input.is_action_just_pressed(INSPECT_ACTION):
 		inspect_t = 0.0
 	if inspect_t >= 0.0:
@@ -518,6 +558,8 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 				_reload_event(ev[1], ev[0] == "close", m)
 		_reload_t = t
 		match style:
+			&"pistol":
+				reload_pose = [m.reload_pos, Vector3(m.reload_pitch, 8.0, m.reload_roll)]
 			&"pump", &"sniper":
 				reload_pose = ViewChoreo.pump_reload(t, _plan, m)
 			&"smg", &"ar":
@@ -629,8 +671,6 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	# Short sight housing dip. Collimator projection below keeps the dot on the shot ray.
 	var tail := 1.0 - _entry_age
 	pos += _entry_offset * (9.48148 * _entry_age * tail * tail * tail * lock * fx)
-	var phase := p.grenade.throw_phase if p != null and p.grenade != null else -1.0
-	_throwing = phase >= 0.0
 	if _throwing:
 		var lower := smoothstep(0.0, 0.28, phase) * (1.0 - smoothstep(0.52, 1.0, phase))
 		pos += Vector3(0.052, -0.108, 0.024) * lower * fx
@@ -641,7 +681,9 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		var optic_frame := transform * model.transform * _inst.transform * mount.transform
 		Reflex.project(_collimator, optic_frame.affine_inverse().origin)
 	arms.pose(self, anim, dt, reload_p * reload_time if reloading else -1.0, p)
-	var holding := _throwing and phase < 0.48
+	if _kiln != null and _kiln.shell != null:
+		_kiln.feed(_reload_t, _plan, arms.left, model)
+	var holding := _throwing and phase < p.grenade.RELEASE
 	if holding and _throw_model == null:
 		_throw_model = preload("res://game/fx/grenade_visual.gd").held(arms.left)
 	if _throw_model != null:

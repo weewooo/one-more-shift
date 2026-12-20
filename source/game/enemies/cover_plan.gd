@@ -10,6 +10,99 @@ var last_delta := Vector3.ZERO
 var _probe := 0.0
 var _side_lock := 0.0
 
+# A shared one-tick snapshot keeps group traversal out of the marker and
+# shoulder loops. Store geometry only, never streamed nodes or reservations.
+class DangerMap:
+	var zones: Array[AABB] = []
+	var blasts: Array[Vector4] = []
+	var barrels: Array[Vector3] = []
+
+	func add_zone(xf: Transform3D, size: Vector3, center: Vector3) -> void:
+		# Expand the transformed kill zone by the space a standing shooter
+		# occupies above the foot path, including a half-step safety margin.
+		var box := xf * AABB(center - size * 0.5, size)
+		zones.append(AABB(box.position - Vector3(0.65, 1.8, 0.65), box.size + Vector3(1.3, 1.95, 1.3)))
+
+	func add_blast(at: Vector3, radius: float) -> void:
+		blasts.append(Vector4(at.x, at.y, at.z, radius))
+
+	func unsafe(hide: Vector3, peek: Vector3, target: Vector3) -> bool:
+		for box in zones:
+			if box.has_point(hide) or box.intersects_segment(hide, peek) != null:
+				return true
+		for blast in blasts:
+			var center := Vector3(blast.x, blast.y, blast.z)
+			var closest := Geometry3D.get_closest_point_to_segment(center, hide, peek)
+			closest.y += clampf(center.y - closest.y, 0.0, 1.7)
+			if closest.distance_squared_to(center) <= blast.w * blast.w:
+				return true
+		# An idle barrel is not a blast. Keep away from its casing and avoid
+		# shooting past it at a distance where a stray shot endangers us.
+		var muzzle := peek + Vector3.UP * 1.24
+		for center in barrels:
+			if peek.distance_squared_to(center) > 36.0:
+				continue
+			if Geometry3D.get_closest_point_to_segment(center, hide, peek).distance_squared_to(center) < 2.25:
+				return true
+			if Geometry3D.get_closest_point_to_segment(center, muzzle, target).distance_squared_to(center) < 0.81:
+				return true
+		return false
+
+static var _danger: DangerMap
+static var _danger_world := RID()
+static var _danger_frame := -1
+
+static func _snapshot(e: Rifleman) -> DangerMap:
+	var world := e.get_world_3d().space
+	var frame := Engine.get_physics_frames()
+	if frame == _danger_frame and world == _danger_world:
+		return _danger
+	_danger_frame = frame
+	_danger_world = world
+	_danger = DangerMap.new()
+	# Separate budgets reserve space for live fuses even in a trap-heavy room.
+	# The hazard group excludes inactive cabinets and retracted spike carriers.
+	const LIMITS := {&"hazard": 64, &"explosive": 32, &"enemy_grenade": 12, &"player": 4}
+	for group: StringName in LIMITS:
+		var nodes := e.get_tree().get_nodes_in_group(group)
+		for i in mini(nodes.size(), LIMITS[group]):
+			var n := nodes[i] as Node3D
+			if n == null or n.is_queued_for_deletion() or n.get_world_3d().space != world:
+				continue
+			match group:
+				&"hazard":
+					if n is EnvHazard and not n.active:
+						continue
+					if n is EnvHazard and n.kill_zone_size != Vector3.ZERO:
+						_danger.add_zone(n.global_transform, n.kill_zone_size, n.kill_zone_offset)
+					elif n.has_meta(&"hazard_owner"):
+						# The press ram joins this group only during the lethal stroke.
+						var press := n.get_meta(&"hazard_owner") as Node3D
+						if is_instance_valid(press):
+							_danger.add_zone(press.global_transform, Vector3(2.3, 3.0, 1.3), Vector3.UP * 2.1)
+					else:
+						_danger.add_zone(n.global_transform, Vector3.ONE, Vector3.ZERO)
+				&"explosive":
+					if n is ExplosiveBarrel and n.collision_layer != 0:
+						var center := n.global_position + Vector3.UP * 0.5
+						if n.is_launched():
+							_danger.add_blast(center, n.tuning.explosion_radius)
+						else:
+							_danger.barrels.append(center)
+				&"enemy_grenade":
+					if n is EnemyGrenade:
+						_danger.add_blast(n.global_position, n.tuning.explosion_radius)
+				&"player":
+					# Some player proxies have no grenade ability. Keep the local
+					# input and view scripts out of the enemy bootstrap path.
+					var grenade: Variant = n.get(&"grenade")
+					if not is_instance_valid(grenade):
+						continue
+					var projectile: Variant = grenade.get(&"projectile")
+					if is_instance_valid(projectile) and projectile.is_physics_processing() and not projectile.is_queued_for_deletion():
+						_danger.add_blast(projectile.global_position, projectile.BLAST_RADIUS)
+	return _danger
+
 func reset() -> void:
 	phase = Phase.APPROACH
 	offset = Vector3.ZERO
@@ -32,9 +125,28 @@ static func _floor(e: Rifleman, point: Vector3) -> bool:
 	var hit := e.get_world_3d().direct_space_state.intersect_ray(ray)
 	return not hit.is_empty() and (hit.normal as Vector3).y > 0.75
 
+## Test the entire lateral lane, including the other actor's reservation.
+## Peeking on opposite sides of the same doorway is unsafe if the paths cross.
+static func crowded(a: Vector3, b: Vector3, other: Vector3, other_end: Vector3) -> bool:
+	var nearest := Geometry3D.get_closest_points_between_segments(a, b, other, other_end)
+	return nearest[0].distance_squared_to(nearest[1]) < 0.81
+
+static func _occupied(e: Rifleman, point: Vector3, edge: Vector3) -> bool:
+	for slot in Rifleman._claimed:
+		if not is_instance_valid(slot):
+			continue
+		var other := Rifleman._claimed[slot] as Rifleman
+		if not is_instance_valid(other) or other == e or other.is_dead():
+			continue
+		var base := (slot as Node3D).global_position
+		if point.distance_squared_to(base) < 1.44 or crowded(point, edge, base, base + other._cover_plan.offset):
+			return true
+	return false
+
 ## A real capsule sweep guards against thin posts and walls. A clear eye alone is
 ## insufficient at a doorway, so check the lower firing line and its shoulder margin.
 static func exit_step(e: Rifleman, point: Vector3, target: Vector3, previous := Vector3.ZERO) -> Vector3:
+	var dangers := _snapshot(e)
 	var across := (target - point).cross(Vector3.UP).normalized()
 	var pose := Transform3D(Basis.IDENTITY, point + Vector3.UP * 0.065)
 	var first := -1.0 if previous.dot(across) > 0.0 else 1.0
@@ -42,12 +154,14 @@ static func exit_step(e: Rifleman, point: Vector3, target: Vector3, previous := 
 		for reach: float in [0.94, 1.53, 2.12]:
 			var step := across * side * reach
 			var edge := point + step
+			if dangers.unsafe(point, edge, target):
+				continue
 			if not e.los(edge + Vector3.UP * 1.6, target):
 				continue
 			var shoulder := edge + Vector3.UP * 1.24 - across * side * 0.21
 			if not e.los(shoulder, target - Vector3.UP * 0.37):
 				continue
-			if e.test_move(pose, step) or not _floor(e, edge) or not _floor(e, point + step * 0.5):
+			if _occupied(e, point, edge) or e.test_move(pose, step) or not _floor(e, edge) or not _floor(e, point + step * 0.5):
 				continue
 			return step
 	return Vector3.ZERO
@@ -104,19 +218,10 @@ func acquire(e: Rifleman, claims: Dictionary, flank := false) -> bool:
 		var route := origin.distance_to(point)
 		if route > 0.36:
 			route = e._route_length(point, reach + 3.0, true)
-		var occupied := false
-		for slot in claims:
-			if is_instance_valid(slot) and is_instance_valid(claims[slot]):
-				var other := (slot as Node3D).global_position
-				if point.distance_squared_to(other) < 1.44 or (point + step).distance_squared_to(other) < 0.81:
-					occupied = true
-					break
-		if occupied:
-			continue
 		var cost := float(choices[i][0]) + route * 0.41 + step.length() * 0.58
 		if cost < best:
 			pick = marker
-			offset = Vector3.ZERO
+			offset = step
 			travel = route
 			best = cost
 	if pick == null:
@@ -177,6 +282,10 @@ func move(e: Rifleman, dt: float) -> Array:
 	_probe -= dt
 	if _probe <= 0.0:
 		_probe = 0.42
+		if _snapshot(e).unsafe(hide, hide + offset, target):
+			e._stop_burst()
+			_abandon(e)
+			return [Vector3.ZERO, face]
 		if not shields(e, hide, target):
 			_abandon(e)
 			return [Vector3.ZERO, face]

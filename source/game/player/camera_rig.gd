@@ -60,11 +60,19 @@ func _ready() -> void:
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	_sync_view_distance()
+	GameSettings.changed.connect(_sync_view_distance)
 	_ML.capture()
 	locomotion.landed.connect(_on_landed)
 	assist = AimAssist.new()
 	assist.rig = self
 	add_child(assist)
+
+## Hip fire and magnified optics share this projection. Leave the separate
+## menu and weapon preview cameras alone.
+func _sync_view_distance(key: StringName = &"gfx_view_distance") -> void:
+	if key == &"gfx_view_distance":
+		camera.far = float(GameSettings.get_value(key))
 
 func _on_landed(impact: float) -> void:
 	var t := locomotion.tuning
@@ -81,8 +89,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var s := RAD_PER_PIXEL * float(GameSettings.get_value(&"sensitivity"))
 		if ads:
 			s *= float(GameSettings.get_value(&"ads_sensitivity")) * scope_sens
+			if scope_sens != 1.0:
+				s *= float(GameSettings.get_value(&"scope_sensitivity"))
 		s *= assist.sens_scale   # aim assist friction (1.0 when off)
-		var rel: Vector2 = event.relative  # raw relative motion, no frame-delta scaling
+		# Mouse counts must not change with viewport stretch. Synthetic inputs
+		# and some devices populate only relative.
+		var rel: Vector2 = event.screen_relative if event.screen_relative != Vector2.ZERO else event.relative
 		var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
 		yaw -= rel.x * s
 		pitch = clampf(pitch - rel.y * s * inv, -PITCH_LIMIT, PITCH_LIMIT)
@@ -234,6 +246,8 @@ func _pad_look(delta: float) -> void:
 	var s := float(_setting_or(&"pad_sensitivity", 1.0))
 	if ads:
 		s *= float(_setting_or(&"pad_ads_sensitivity", 0.8)) * scope_sens
+		if scope_sens != 1.0:
+			s *= float(_setting_or(&"pad_scope_sensitivity", 1.0))
 	s *= assist.sens_scale
 	var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
 	yaw -= deg_to_rad(t.pad_yaw_deg) * v.x * s * delta

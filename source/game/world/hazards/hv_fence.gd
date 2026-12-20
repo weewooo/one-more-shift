@@ -6,9 +6,45 @@ extends ElectricHazard
 const MODEL := "res://assets/models/hazards/hv_fence.glb"
 const WIRES := [0.35, 0.7, 1.05, 1.4, 1.75, 2.1]
 
-# The live wires sag between posts. Reuse their exact static geometry, including
-# the angled warning plate, while keeping the electrical kill zone independent.
+# The live wires sag between posts. Preserve their exact static geometry and
+# separate the thin warning plate from the concave mesh for projectile sweeps.
 static var _fence_shape: ConcavePolygonShape3D
+const PLATE := Vector3(0.3, 1.22, 0.185)
+const ANGLE := -4.0
+const RIM := Vector3(0.434, 0.314, 0.006)
+
+static func _wire_mesh(mesh: Mesh) -> ConcavePolygonShape3D:
+	# Only the plate occupies the 182–188 mm band within its local bounds.
+	# Wire vertices stop at 175 mm here. Keep the original triangle winding.
+	var panel := AABB(Vector3(0.079, 1.055, 0.181), Vector3(0.442, 0.33, 0.008))
+	var all := mesh.get_faces()
+	var faces := PackedVector3Array()
+	for i in range(0, all.size(), 3):
+		if panel.has_point(all[i]) and panel.has_point(all[i + 1]) and panel.has_point(all[i + 2]):
+			continue
+		faces.append(all[i])
+		faces.append(all[i + 1])
+		faces.append(all[i + 2])
+	var result := ConcavePolygonShape3D.new()
+	result.set_faces(faces)
+	result.backface_collision = true
+	return result
+
+func _plate(frame: Transform3D) -> void:
+	# The old corner at x=0.08005 grazed an 80 mm half-width grenade by
+	# less than a motion margin, masking the wire behind it. A visible
+	# 7 mm folded steel border and one convex box give a definite contact.
+	var plate := frame * Transform3D(Basis(Vector3.BACK, deg_to_rad(ANGLE)), PLATE)
+	var lip := MeshInstance3D.new()
+	lip.name = "WarningPlateRim"
+	var mesh := BoxMesh.new()
+	mesh.size = RIM
+	mesh.material = HazardMats.get_mat(&"steel_dark")
+	lip.mesh = mesh
+	lip.transform = plate.translated_local(Vector3.FORWARD * 0.005)
+	add_child(lip)
+	var box := add_box_shape(Vector3(RIM.x, RIM.y, 0.011), plate.origin - plate.basis.z * 0.0025, plate.basis)
+	box.name = "WarningPlateCollision"
 
 func _build() -> void:
 	super()
@@ -18,12 +54,17 @@ func _build() -> void:
 		add_box_shape(Vector3(3.0, 2.45, 0.24), Vector3(0, 1.225, 0.06))
 		return
 	if _fence_shape == null:
-		_fence_shape = body.mesh.create_trimesh_shape()
-		_fence_shape.backface_collision = true
+		_fence_shape = _wire_mesh(body.mesh)
 	var shape := CollisionShape3D.new()
 	shape.shape = _fence_shape
 	shape.transform = model.transform * body.transform
 	add_child(shape)
+	_plate(shape.transform)
+	# At the sag minimum two shallow wire segments share an edge. A box
+	# swept squarely into this seam can miss both triangles. Bridge it with
+	# a convex core inside the 10 mm wire, leaving the openings unchanged.
+	for height: float in WIRES:
+		add_box_shape(Vector3(0.18, 0.005, 0.005), Vector3(0, height - 0.035, 0.17))
 
 func _init() -> void:
 	hazard_type = "live_wire"

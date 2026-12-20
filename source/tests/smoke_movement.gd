@@ -61,6 +61,7 @@ func _ready() -> void:
 	await _test_toggle_crouch_slide()
 	await _test_chain()
 	await _test_omni()
+	await _scripted_chain()
 	if fails.is_empty():
 		print("MOVEMENT SMOKE PASSED")
 		get_node("/root/AudioDirector").quit_game(0)
@@ -397,3 +398,75 @@ func _test_chain() -> void:
 	_check(jumped_wall, "chain never reached the walljump")
 	_check(max_h < t.soft_cap_speed * 1.1, "chain exceeded the soft speed cap: %.2f" % max_h)
 	await _wait(30)
+
+## All transitions below are driven by player commands. No velocity injection,
+## simulated button handlers or forced ability state inside either route.
+func _feed(src: ScriptedInputSource, count: int, buttons: int, aim := Vector3.INF) -> void:
+	var c := InputCmd.new()
+	c.move = Vector2.UP
+	c.buttons = buttons
+	if aim.is_finite():
+		var ray := (aim - player.global_position - Vector3.UP * loco.eye_height).normalized()
+		c.yaw = atan2(-ray.x, -ray.z)
+		c.pitch = asin(clampf(ray.y, -1.0, 1.0))
+	for i in count:
+		src.push(c)
+	await _wait(count)
+
+func _scripted_chain() -> void:
+	print("-- scripted movement, live contacts and reload")
+	var local := player.input
+	var src := ScriptedInputSource.new()
+	const RUN := InputCmd.B.SPRINT
+	const SLIDE := RUN | InputCmd.B.CROUCH
+	player.reset_traversal()
+	await _place(Vector3(_wall_edge_x(), 0.1, 15.6))
+	player.input = src
+	await _feed(src, 18, RUN)
+	_check(loco.state == Locomotion.State.SPRINT, "scripted sprint")
+	await _feed(src, 16, SLIDE)
+	_check(loco.is_sliding(), "scripted slide")
+	await _feed(src, 1, SLIDE | InputCmd.B.JUMP)
+	for i in 42:
+		if loco.is_wallrunning():
+			break
+		await _feed(src, 1, RUN)
+	_check(loco.is_wallrunning(), "scripted slide hop to wall")
+	var pillar := Vector3(-3.0, 5.0, 0.0)
+	for i in 32:
+		await _feed(src, 1, RUN | InputCmd.B.GRAPPLE, pillar)
+		if player.grapple.is_attached():
+			break
+	_check(player.grapple.is_attached() and not loco.is_wallrunning(), "scripted wall to rope")
+	_check(loco._wall_lock_t > 0.0 and loco._wall_coyote <= 0.0, "wall charge retained on rope")
+	var before := _hs()
+	await _feed(src, 1, RUN | InputCmd.B.GRAPPLE | InputCmd.B.JUMP, pillar)
+	_check(not loco.is_grappling() and not loco.is_wallrunning() and player.velocity.y > 0, "rope dismount")
+	_check(_hs() >= before * 0.9, "rope dismount lost momentum")
+	player.input = local
+	player.reset_traversal()
+	await _place(Vector3(0, 0.1, 18))
+	player.input = src
+	var gun := player.weapon_holder.state()
+	gun.mag = 0
+	var total := player.weapon_holder.total_ammo()
+	await _feed(src, 24, RUN)
+	await _feed(src, 8, SLIDE | InputCmd.B.RELOAD)
+	_check(gun.reloading and loco.is_sliding(), "slide reload never began")
+	await _feed(src, 1, SLIDE | InputCmd.B.KICK)
+	_check(player.kick.cooldown > 0.0, "kick unavailable during slide")
+	await _feed(src, 1, RUN | InputCmd.B.ROLL)
+	_check(loco.is_rolling() and not loco.is_sliding(), "dash lost on crouch release")
+	_check(not player.kick.leg.visible and player.kick._contact_left <= 0.0, "dash left a pending kick")
+	_check(not gun.reloading and gun.mag > 0 and player.weapon_holder.total_ammo() == total, "dash reload transfer")
+	await _feed(src, 1, RUN | InputCmd.B.KICK)
+	_check(not player.kick.leg.visible, "strike overlapped dash")
+	await _feed(src, 51, RUN)
+	_check(not loco.is_rolling() and _hs() >= t.sprint_speed * 0.9, "dash exit lost sprint")
+	await _feed(src, 1, RUN | InputCmd.B.ROLL)
+	_check(not loco.is_rolling() and loco.roll_cooldown > 0, "second dash bypassed cooldown")
+	await _feed(src, ceili(player.kick.cooldown * Engine.physics_ticks_per_second) + 2, RUN)
+	await _feed(src, 1, RUN | InputCmd.B.KICK)
+	_check(player.kick.cooldown > 0.0, "kick failed to recover after dash")
+	_check(src.misses == 0, "missing scripted commands")
+	player.input = local

@@ -1,7 +1,7 @@
 extends Node
 ## GFX-1 look capture (GUI, via tools\bg.ps1): res://tests/gfx1_shots.tscn --resolution 2560x1440 -- <tag> <seed>
 ## Same cameras every run (before/after): room views along the route, two biome transitions walked in 2 m steps,
-## combat (muzzle + impacts + blast), sky view. PNGs to docs/reports/GFX-1/<tag>/s<seed>_<name>.png.
+## combat (muzzle + impacts + blast), sky view. PNGs to captures/GFX-1/<tag>/s<seed>_<name>.png.
 var world: Node3D
 var st: ChunkStreamer
 var rig: Node
@@ -89,7 +89,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var tag := OS.get_environment("GFX1_TAG") if OS.has_environment("GFX1_TAG") else (args[0] if args.size() > 0 else "x")
 	seed_v = int(OS.get_environment("GFX1_SEED")) if OS.has_environment("GFX1_SEED") else (int(args[1]) if args.size() > 1 else 42)
-	out = ProjectSettings.globalize_path("res://docs/reports/GFX-1/" + tag)
+	out = ProjectSettings.globalize_path("res://captures/GFX-1/" + tag)
 	DirAccess.make_dir_recursive_absolute(out)
 	world = (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate() as Node3D
 	world.enemies = false

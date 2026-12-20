@@ -57,10 +57,13 @@ static func achievement(cfg: ConfigFile, id: String) -> int:
 				value += 1
 	return mini(value, ACHIEVEMENTS[id][2])
 
-static func credit(cfg: ConfigFile, weapon: StringName, headshot: bool, forced: bool) -> bool:
+static func credit(cfg: ConfigFile, weapon: StringName, headshot: bool, forced: bool, overclocked := false) -> bool:
 	var goals := {}
-	if weapon in Mods.WEAPONS:
+	if weapon in Mods.WEAPONS and not overclocked:
 		goals[String(weapon)] = 30
+	# A real direct kill can earn a universal milestone. Exclusive receivers
+	# and run-only upgrades must never unlock mastery for a bench weapon.
+	if weapon in Mods.WEAPONS or weapon in [&"pistol", &"kiln_arc", &"kiln_scatter"]:
 		goals["dispatch"] = ACHIEVEMENTS.dispatch[2]
 		if headshot:
 			goals["sightline"] = ACHIEVEMENTS.sightline[2]
@@ -163,7 +166,7 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	if net != null and net.get("active") == true:
 		return
 	var source := str(info.get("source", ""))
-	if source == "enemy":
+	if source == "enemy" or info.get("kiln_secondary", false):
 		return
 	var tags: Array = info.get("tags", []) if info.get("tags") is Array else []
 	var shot: bool = info.get("player_shot") == true
@@ -191,7 +194,8 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	if cfg == null:
 		return
 	var gun := info.get("weapon") as WeaponDef
-	var changed := credit(cfg, gun.id if shot and gun else &"", tags.has("headshot"), forced or trapped)
+	var overclocked := gun != null and int(gun.get_meta(&"kiln_tier", 0)) > 0
+	var changed := credit(cfg, gun.id if shot and gun else &"", tags.has("headshot"), forced or trapped, overclocked)
 	for id in gains:
 		var n := _count(cfg, id)
 		var next := 2 if pair else 1

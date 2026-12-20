@@ -56,6 +56,10 @@ extends Resource
 @export var melee_damage := 14.0
 @export var melee_windup := 0.5            ## s of visible telegraph before the stab lands
 @export var melee_cooldown := 1.1
+@export var vault_time := 1.26
+@export var attack_arc := 57.0
+@export var melee_lunge := 0.0  ## m/s committed to the warned direction, runners only
+@export var gait_rate := 5.7
 
 @export_group("Protection")
 @export var helmet := false                ## a headshot knocks the helmet off first
@@ -120,6 +124,10 @@ extends Resource
 @export var launch_timeout := 8.0         ## alive and still tumbling after this: get up anyway
 @export var getup_speed := 2.0            ## playback speed of the (8 s) getup clips
 @export var getup_blend := 0.4            ## s blending from the ragdoll pose into the getup clip
+@export var trauma_threshold := 76.0      ## visual progression per limb, across life and death
+@export var fatal_impulse := 17.5          ## impulse budget at unit weapon force
+@export var impact_speed_limit := 6.5     ## cap added speed on lightweight physical bones
+@export var corpse_impulse := 5.8          ## smaller follow-up impulses on a downed actor
 @export var death_blend := 0.45           ## s a stationary death plays its death clip before the ragdoll takes over
 @export var flail_torque := 4.0
 @export var lash_hold_scale := 0.2

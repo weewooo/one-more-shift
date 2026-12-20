@@ -47,8 +47,8 @@ const HOW := {
 	&"drop_kick": "Kick an enemy while airborne.",
 	&"pendulum": "Land a kick while swinging from your hook.",
 	&"live_wire": "Kick an enemy into an electrical hazard.",
-	&"meat_grinder": "Use a fan, press, conveyor or saw.",
-	&"yard_sale": "Hit an enemy with a flying prop.",
+	&"meat_grinder": "Kick an enemy straight into a fan without pulling them first.",
+	&"yard_sale": "Kill an enemy with a flying prop.",
 	&"hat_trick": "Get three kills within 2.5 seconds.",
 	&"point_blank": "Shoot an enemy from under 2.5 m away.",
 	&"second_wind": "Get a direct kill while your health is below 30%.",
@@ -84,7 +84,12 @@ static func category(d: SkillshotDef) -> String:
 			return "Movement"
 	return "Shooting"
 
-static func describe(d: SkillshotDef) -> String:
+static func describe(d: SkillshotDef, timing: SkillshotSet = null) -> String:
+	if timing != null:
+		match d.id:
+			&"two_fer": return "Get two kills within %s seconds." % timing.double_kill_window
+			&"hat_trick": return "Get three kills within %s seconds." % timing.triple_kill_window
+			&"chain_reaction": return "Chain two explosive kills within %s seconds." % timing.blast_window
 	return d.how_to if not d.how_to.is_empty() else HOW.get(d.id, d.display_name)
 
 ## Pure: rows sorted earned-first then by points. Each {id, name, points, how, run, ever, group}.
@@ -92,7 +97,7 @@ static func entries(set: SkillshotSet, run_seen: Dictionary, codex: Dictionary) 
 	var out: Array = []
 	for d in set.defs:
 		var id := str(d.id)
-		out.append({"id": id, "name": d.display_name, "points": d.points, "how": describe(d), "group": category(d),
+		out.append({"id": id, "name": d.display_name, "points": d.points, "how": describe(d, set), "group": category(d),
 			"launch": d.launch_points, "run": int(run_seen.get(id, 0)), "ever": int(codex.get(id, 0)) + int(run_seen.get(id, 0))})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if (a["ever"] > 0) != (b["ever"] > 0):

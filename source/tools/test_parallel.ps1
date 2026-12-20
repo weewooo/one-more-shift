@@ -2,11 +2,11 @@
 # Same pass rules as tools\test.ps1 (exit code, SCRIPT ERROR lines, PASSED marker, weapon smoke must play sounds).
 # -Jobs defaults to half the logical cores, with a minimum of 1 and a maximum of 5. -SkipImport reuses the current import.
 # Run the generator frame budget alone. Never hide a failed check behind a retry.
-# Logs: _work\testlogs\<name>.log
+# Logs: captures\testlogs\<name>.log
 param([ValidateRange(1,64)][int]$Jobs = [Math]::Min(5, [Math]::Max(1, [int]([Environment]::ProcessorCount / 2))), [switch]$SkipImport)
 . "$PSScriptRoot\env.ps1"
 $ErrorActionPreference = 'Continue'
-$logDir = Join-Path $env:FPS_ROOT '_work\testlogs'
+$logDir = Join-Path $env:FPS_ROOT 'captures\testlogs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 Get-ChildItem $logDir -Filter *.log -ErrorAction SilentlyContinue | Remove-Item -Force
 

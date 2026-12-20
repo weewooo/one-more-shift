@@ -19,6 +19,7 @@ var active: Array = []   ## {target, t, pull, held, dest, forward, beam, yank (t
 var _flights := {}       ## target instance id -> lashes since it last stood (anti-abuse)
 
 const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
+const ARRIVAL_GRACE := 0.06
 func _m() -> RefCounted:
 	return RUN_MODS.of(get_tree())
 
@@ -38,12 +39,14 @@ func _physics_process(dt: float) -> void:
 			continue
 		if e["t"] >= e["pull"] and not e["held"]:
 			# Drag can leave long pulls short. Allow up to 60 ms to enter the hold zone.
-			if e["t"] < e["pull"] + 0.06:
+			if e["t"] < e["pull"] + ARRIVAL_GRACE:
 				var remaining := Launch.point_of(tgt) - Vector3(e["dest"])
 				if remaining.dot(e["forward"]) > 0.3:
 					continue
 			e["held"] = true
 			e["yank"] = Launch.lash_velocity(tgt)
+			if tgt is Rifleman:
+				tgt.physical.end_reel()
 			e["until"] = e["t"] + _t().lash_hold_time * _m().slowmo_window_mult
 			Launch.suspend(tgt, _t().lash_hold_time * _m().slowmo_window_mult)
 		if e["t"] >= e["pull"] + 0.15:
@@ -83,6 +86,10 @@ func arriving(window: float) -> Node3D:
 func cancel_pull(target: Node3D) -> void:
 	for e in active:
 		if e["target"] == target:
+			# Preserve a brief overlap for the next impulse. Never carry the
+			# cable's world velocity over a kick, slide or second launch.
+			if target is Rifleman and target.local_time.is_slowed() and _t().lash_pull_time_min > 0.0:
+				target.local_time.push(&"lash_follow", target.local_time.target_scale(), _t().lash_pull_time_min)
 			_end(e)
 			return
 
@@ -98,6 +105,8 @@ func rebase(shift: Vector3) -> void:
 func interrupt() -> void:
 	for e in active:
 		var target: Variant = e["target"]
+		if is_instance_valid(target) and target is Rifleman:
+			target.physical.end_reel()
 		if e["held"] and is_instance_valid(target) and live_target(target):
 			_release(e)
 			Launch.clear_slowmo(target, &"suspend")
@@ -113,6 +122,9 @@ func _finish_beam(e: Dictionary) -> void:
 	e["beam"] = null
 
 func _end(e: Dictionary) -> void:
+	var target: Variant = e["target"]
+	if is_instance_valid(target) and target is Rifleman:
+		target.physical.end_reel()
 	_finish_beam(e)
 	active.erase(e)
 
@@ -195,7 +207,10 @@ func try_fire(tgt: Node3D = null) -> bool:
 	var pull := clampf(origin.distance_to(from) / _t().lash_pull_speed, _t().lash_pull_time_min, _t().lash_pull_time_max)
 	var g := Launch.effective_gravity(tgt, _t().ragdoll_gravity)
 	var vel := Launch.arc_velocity(from, dest, pull, g)
+	var airborne: bool = tgt is Rifleman and (Launch.is_launched(tgt) or not tgt.is_on_floor() or tgt.local_time.is_slowed())
 	Launch.launch(tgt, vel, {"tags": Launch.merge_tags(["lash"], Launch.player_tags(player)), "source": "lash"})
+	if airborne and tgt is Rifleman:
+		tgt.physical.begin_reel(vel, tgt.config.lash_hold_scale, pull + ARRIVAL_GRACE + tgt.local_time.ease_time)
 	active.append({"target": tgt, "t": 0.0, "pull": pull, "held": false, "dest": dest, "forward": fwd, "beam": _beam(tgt)})
 	Sfx.play_or(&"lash_fire", &"grapple_fire", 0.06, 2.0)
 	lashed.emit(tgt)

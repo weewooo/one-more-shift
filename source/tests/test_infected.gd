@@ -6,7 +6,10 @@ func run() -> Array:
 	var elite := preload("res://game/data/enemies/infected_elite.tres")
 	if elite.max_health <= common.max_health or elite.melee_damage <= common.melee_damage or elite.melee_windup <= common.melee_windup:
 		failures.append("elite must telegraph its stronger attack for longer")
-	for cfg: EnemyConfig in [common, elite]:
+	var runner := preload("res://game/data/enemies/infected_runner.tres")
+	if runner.run_speed <= common.run_speed or runner.melee_windup >= common.melee_windup or runner.max_health >= common.max_health:
+		failures.append("runner lost speed or fragility")
+	for cfg: EnemyConfig in [common, runner, elite]:
 		if cfg.weapon != &"claws" or cfg.drop_weapon or cfg.fire_range > 0 or cfg.melee_range <= 0 or cfg.grenade_cooldown > 0:
 			failures.append("infected carried ranged equipment")
 		var brain := EnemyBrain.new(cfg, 23)
@@ -19,10 +22,10 @@ func run() -> Array:
 		brain.tick(0.6, false, Vector3.RIGHT, 0.1)
 		if brain.state != EnemyBrain.State.ENGAGE or brain.last_known != seen or not brain.ready_to_pursue():
 			failures.append("infected lost pursuit or tracked a hidden target")
-	var small := EnemySkin.bloom(false)
-	var large := EnemySkin.bloom(true)
-	if small.get_surface_count() != 1 or small.get_aabb().size.length() >= large.get_aabb().size.length() or large != EnemySkin.bloom(true):
-		failures.append("missing or uncached elite silhouette")
+		brain.tick(cfg.reaction_max, true, seen, 1.0)
+		brain.tick(cfg.reaction_max, true, seen, 1.0)
+		if brain.wants_fire(true):
+			failures.append("melee brain granted firearm permission")
 	return failures
 
 func run_rig(parent: Node) -> Array:
@@ -32,7 +35,8 @@ func run_rig(parent: Node) -> Array:
 	health.name = "Damageable"
 	target.add_child(health)
 	parent.add_child(target)
-	for variant in [&"infected", &"infected_elite"]:
+	var meshes := {}
+	for variant in [&"infected", &"infected_runner", &"infected_elite"]:
 		var actor = load("res://game/enemies/rifleman.tscn").instantiate()
 		actor.variant = variant
 		actor.ai_enabled = false
@@ -42,6 +46,13 @@ func run_rig(parent: Node) -> Array:
 		actor.sees_player = true
 		if actor.config.role != variant or actor._gear.name != "Bloom" or not actor._may_advance():
 			failures.append("wrong infected spawn")
+		if not actor._mesh.visible or actor._mesh.mesh == null or actor._mesh.mesh in EnemySkin.MESH.values():
+			failures.append("missing dedicated creature mesh")
+		meshes[actor._mesh.mesh] = true
+		actor._fire_once()
+		actor._drop_weapon({})
+		if actor._gear.get_child_count() or actor._drop != null or actor.shots_fired or actor.config.drop_weapon:
+			failures.append("infected produced a prop, gun, drop or shot")
 		var before := health.health
 		actor._rush(0.01)
 		actor.look.infected_reach(0.2, 0.9)
@@ -52,8 +63,8 @@ func run_rig(parent: Node) -> Array:
 		var after_reach := sk.get_bone_global_pose(wrist).origin
 		if not after_reach.is_finite() or after_reach.distance_to(before_reach) < 0.2:
 			failures.append("claw did not reach after windup")
-		if not actor._mark.visible or actor._melee_t <= 0.0 or before != health.health:
-			failures.append("strike lacked a visible warning")
+		if actor._mark.visible or actor._melee_t <= 0.0 or before != health.health:
+			failures.append("infected must telegraph with its windup before damage, without a HUD marker")
 		actor.sees_player = false
 		actor._rush(1.0)
 		actor.sees_player = true
@@ -62,9 +73,25 @@ func run_rig(parent: Node) -> Array:
 			failures.append("strike hit through cover or from too far away")
 		actor._melee_cd = 0.0
 		actor._rush(0.01)
+		target.position = Vector3.RIGHT
+		actor._rush(1.0)
+		if before != health.health:
+			failures.append("attack followed a player who dodged out of its arc")
+		target.position = Vector3.FORWARD
+		actor._melee_cd = 0.0
+		actor._rush(0.01)
 		actor._rush(1.0)
 		if not is_equal_approx(before - health.health, actor.config.melee_damage) or actor.melee_strikes != 1:
 			failures.append("unobstructed strike did not land exactly once")
 		actor.free()
+	var stale = load("res://game/enemies/rifleman.tscn").instantiate()
+	stale.variant = &"infected_unknown_variant"
+	stale.config = EnemyConfig.new()
+	parent.add_child(stale)
+	if stale.config.weapon != &"claws" or stale.config.melee_range <= 0.0 or stale.config.drop_weapon:
+		failures.append("unknown infected variant fell through to a soldier")
+	stale.free()
+	if meshes.size() != 3:
+		failures.append("creature roles must have distinct meshes")
 	target.free()
 	return failures

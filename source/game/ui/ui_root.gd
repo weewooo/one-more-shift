@@ -26,6 +26,8 @@ var _stats_label: Label
 var _combo_label: Label
 var _style_label: Label
 var _first_btn: Button
+var _arena_button: Button
+var _network_session := false
 var _return_focus: Button
 var _ending := false
 var _pause_box: Control
@@ -34,6 +36,8 @@ var _theme := UiStyle.make_theme()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().node_added.connect(_wire_sfx)
+	var net := get_node_or_null("/root/Net")
+	_network_session = net != null and net.active
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
@@ -47,6 +51,8 @@ func _ready() -> void:
 	add_child(stats)
 	var arena := get_parent() as EnemyArena
 	stats.begin(arena.room_number if arena != null else 1)
+	if _network_session or arena != null or get_tree().get_meta(&"training_mode", false):
+		stats.data["ranked"] = false
 	kill_feed = KillFeed.new()
 	add_child(kill_feed)
 	feedback = (load("res://game/ui/hud_feedback.gd") as GDScript).new()
@@ -61,6 +67,11 @@ func _ready() -> void:
 	hints = HintFeed.new()
 	hints.run_time_source = stats
 	add_child(hints)
+	if hud.survival != null:
+		hints.hide()
+		hints.set_process(false)
+		best_watch.hide()
+		best_watch.set_process(false)
 	Events.player_died.connect(_on_player_died)
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 10
@@ -93,12 +104,13 @@ func _online() -> bool:
 
 func _leave_online() -> void:
 	if _online():
+		_network_session = true
 		get_node("/root/Net").shutdown()
 
 func _mute_local_input(muted: bool) -> void:
-	if not _online():
-		return
-	var source := InputSource.source_of(get_node("/root/Net").local)
+	var net := get_node_or_null("/root/Net")
+	var local: Node = net.local_player() if net != null else get_tree().get_first_node_in_group(&"player")
+	var source := InputSource.source_of(local)
 	if source is NetLocalSource:
 		source = source.inner
 	if source is LocalInputSource:
@@ -147,14 +159,15 @@ func _build_pause() -> void:
 			continue
 		var text := "LEAVE SESSION" if _online() and item[0] == "Title" else String(item[0]).to_upper()
 		var b := UiStyle.big_button(text, item[1], 50.0)
+		if item[0] == "Restart" and hud.survival != null:
+			b.text = "RESTART ZOMBIE"
 		if item[0] == "Title":
 			box.add_child(HSeparator.new())
 		box.add_child(b)
 		if item[0] == "Arena":
-			ArenaUnlock.apply_lock(b, ArenaUnlock.is_arena_unlocked(), ArenaUnlock.hint())
-			if b.disabled:
-				b.focus_mode = Control.FOCUS_NONE
-				b.text = "ARENA   /   REACH HALL %02d" % ArenaUnlock.ROOMS_NEEDED
+			_arena_button = b
+			_refresh_arena()
+			Events.push_hall_reached.connect(_on_push_hall)
 		if _first_btn == null:
 			b.custom_minimum_size.y = 66
 			b.add_theme_font_size_override("font_size", 36)
@@ -181,10 +194,27 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_gameplay(on: bool) -> void:
 	for hud_layer in [hud, feed, combo, kill_feed, feedback, damage, hints]:
-		hud_layer.visible = on
+		hud_layer.visible = on and (hud_layer != hints or hud.survival == null)
+	if hud.survival != null:
+		bounty.visible = on
 	var push := get_parent().get_node_or_null("Push") as PushRun
 	if push != null and push.meter != null:
 		push.meter.visible = on
+
+func _arena_available() -> bool:
+	var push := get_parent().get_node_or_null("Push") as PushRun
+	return (push != null and push.arena_reached) or ArenaUnlock.is_arena_unlocked()
+
+func _on_push_hall(hall: int, _score: int) -> void:
+	if hall >= ArenaUnlock.ROOMS_NEEDED and _arena_button.disabled:
+		_refresh_arena()
+
+func _refresh_arena() -> void:
+	var unlocked := _arena_available()
+	ArenaUnlock.apply_lock(_arena_button, unlocked, "Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED)
+	_arena_button.focus_mode = Control.FOCUS_ALL if unlocked else Control.FOCUS_NONE
+	if not unlocked:
+		_arena_button.text = "ARENA   /   REACH HALL %02d" % ArenaUnlock.ROOMS_NEEDED
 
 func open_pause() -> void:
 	_return_focus = _first_btn
@@ -202,12 +232,38 @@ func open_pause() -> void:
 		_stats_label.text += "     ·     %d style" % feed.total
 	var last := RunStats.last_combo(data)
 	_combo_label.text = "" if last.is_empty() else "Last combo     " + RunStats.combo_text(last)
-	var rec := RunRecords.load_records()
+	if _arena_button != null and _arena_button.disabled:
+		_refresh_arena()
+	var rec := RunRecords.load_records() if push != null and push.solo_progress else {}
 	if int(rec.get("runs", 0)) > 0:
 		if not _combo_label.text.is_empty():
 			_combo_label.text += "\n"
 		_combo_label.text += "Personal best     %s points  /  %s  /  hall %s" % [RunRecords.format_value("score", rec["best"]["score"]),
 			RunRecords.format_value("distance", rec["best"]["distance"]), RunRecords.format_value("room", rec["best"]["room"])]
+	if _online():
+		var net := get_node("/root/Net")
+		var session_mode := "ONLINE TRAINING"
+		if net.deathmatch:
+			session_mode = "1V1 DEATHMATCH"
+		elif net.cooperative:
+			session_mode = "ENDLESS CO-OP" if net.endless_coop else "CO-OP"
+			if net.coop_game != null and net.coop_game.wave > 0:
+				session_mode += "     /     WAVE %02d" % net.coop_game.wave
+		_style_label.text = session_mode
+		_stats_label.text = "Match continues while this menu is open."
+		_combo_label.text = ""
+	elif hud.survival != null and is_instance_valid(hud.survival.run):
+		var run: Node = hud.survival.run
+		_style_label.text = "ZOMBIE     /     ROUND %02d     /     %s" % [run.wave, RunStats.format_time(data.time)]
+		_stats_label.text = "%d points available     ·     %d kills" % [run.points, run.total_kills]
+		_combo_label.text = "Score    %d     ·     Personal best    %d" % [run.score, run.best_score]
+	elif get_parent() is EnemyArena and get_parent().rogue != null:
+		var arena_run: Node = get_parent().rogue
+		_style_label.text = "ARENA     /     WAVE %02d     /     %s" % [arena_run.wave, RunStats.format_time(data.time)]
+		_stats_label.text = "%d points     ·     %d kills     ·     %d goals" % [arena_run.score, arena_run.total_kills, arena_run.progress.completed]
+		_combo_label.text = "Personal best    %d" % arena_run.best_score
+	elif push == null and not get_parent() is EnemyArena:
+		_style_label.text = "TRAINING     /     %s" % RunStats.format_time(data.time)
 	_mute_local_input(true)
 	get_tree().paused = not _online()
 	_ML.release()
@@ -239,17 +295,21 @@ func resume() -> void:
 	get_tree().paused = false
 	_ML.capture()
 
-## Folds the current run into the personal records once (death, restart or title all end a run). Training rooms count too.
+## Only solo Push can set personal bests. Practice still counts toward the skillshot codex.
 func finish_run() -> void:
 	if bool(stats.data.get("recorded", false)):
 		return
 	stats.data["recorded"] = true
+	if _network_session or _online():
+		return
 	records = RunRecords.load_records()
 	var daily := DailySeed.active(get_tree())
 	var run := stats.data.duplicate()
-	var push := get_parent().get_node_or_null("Push")
-	if push != null:
-		run["ranked"] = push.get("ranked") != false
+	var push := get_parent().get_node_or_null("Push") as PushRun
+	var eligible := push != null and push.solo_progress
+	run["ranked"] = eligible and push.ranked
+	if not eligible:
+		run.erase("room")
 	run["date"] = Time.get_datetime_string_from_system(false, true)
 	if not daily.is_empty():
 		run["daily"] = str(daily["key"])
@@ -270,7 +330,7 @@ func restart() -> void:
 
 func _switch_room() -> void:
 	var training := get_parent() is EnemyArena
-	if not training and not ArenaUnlock.is_arena_unlocked():
+	if _network_session or (not training and not _arena_available()):
 		return
 	_leave_online()
 	finish_run()
@@ -325,10 +385,20 @@ func show_summary() -> void:
 	options.visible = false
 	skill_list.hide()
 	_show_gameplay(false)
-	summary = SummaryScreen.new()
-	summary.theme = _theme
+	var run: Node = get_parent().rogue if get_parent() is EnemyArena else null
 	finish_run()
-	summary.setup(stats.data, records, record_news)
+	if run != null and run.survival:
+		summary = preload("res://game/ui/survival_summary.gd").new()
+		summary.theme = _theme
+		summary.setup_survival(run, stats.data.time)
+	elif run != null:
+		summary = load("res://game/ui/arena_summary.gd").new()
+		summary.theme = _theme
+		summary.setup_arena(run, stats.data.time)
+	else:
+		summary = SummaryScreen.new()
+		summary.theme = _theme
+		summary.setup(stats.data, records if get_parent().has_node("Push") else {}, record_news)
 	summary.restart_pressed.connect(restart)
 	summary.title_pressed.connect(go_title)
 	menu_layer.add_child(summary)

@@ -24,6 +24,50 @@ static func apply(scene: Node, profile: FxProfile, q: FxQuality, post_enabled :=
 	_apply_engine_quality(q)
 	return info
 
+## Arena waves reuse one WorldEnvironment. Save the original indoor sky and
+## light direction, then restore both when the next hall is enclosed.
+static func daylight(world: WorldEnvironment, outside: bool, q: FxQuality) -> void:
+	world.set_meta(&"daylight", outside)
+	if not outside and not world.has_meta(&"indoor_air"):
+		return
+	var env := world.environment
+	var sun: DirectionalLight3D
+	for node in world.get_parent().get_children():
+		if node is DirectionalLight3D:
+			sun = node
+			break
+	if sun == null:
+		return
+	if not world.has_meta(&"indoor_air"):
+		world.set_meta(&"indoor_air", [env.background_mode, env.sky, sun.rotation_degrees, sun.has_meta(&"fx_casts_shadows")])
+	var base: Array = world.get_meta(&"indoor_air")
+	var hall := preload("res://game/fx/data/profile_hall.tres")
+	env.ambient_light_energy = float(env.get_meta(&"fx_ambient_base")) * hall.ambient_scale * (0.90 if outside else 1.0)
+	env.fog_light_color = Color("70939e") if outside else hall.fog_color
+	env.fog_sky_affect = 0.12 if outside else 0.35
+	sun.rotation_degrees = Vector3(-41, -29, 0) if outside else base[2]
+	sun.shadow_enabled = (outside or bool(base[3])) and q.shadow_filter > 0
+	sun.shadow_contact_shadows_allow = q.contact_shadows and sun.shadow_enabled
+	if not outside:
+		env.background_mode = base[0]
+		env.sky = base[1]
+		return
+	env.background_mode = Environment.BG_SKY
+	if world.has_meta(&"outdoor_sky"):
+		env.sky = world.get_meta(&"outdoor_sky")
+		return
+	var sky := Sky.new()
+	var air := ProceduralSkyMaterial.new()
+	air.sky_top_color = Color("57739b")
+	air.sky_horizon_color = Color("d5e4e6")
+	air.sky_curve = 0.38
+	air.ground_horizon_color = air.sky_horizon_color
+	air.ground_bottom_color = Color("516a72")
+	air.sun_angle_max = 8.0
+	sky.sky_material = air
+	world.set_meta(&"outdoor_sky", sky)
+	env.sky = sky
+
 static func _find_world(scene: Node) -> WorldEnvironment:
 	if scene == null:
 		return null

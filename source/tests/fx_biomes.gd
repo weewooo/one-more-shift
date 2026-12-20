@@ -3,7 +3,7 @@ extends Node
 var entered := 0
 func _shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
 	get_viewport().get_texture().get_image().save_png("%sfx_biome_%s.png" % [dir, n])
 func _ready() -> void:
 	var a: Node = (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate()

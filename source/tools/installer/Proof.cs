@@ -97,6 +97,8 @@ namespace OneMoreShift {
                 Check(p.Shortcut(item.Key, item.Value, false), "Rollback failed for " + item.Key);
             Operation.Perform(p, false, delegate(int value) { });
             Check(File.ReadAllText(note) == "unrelated-or-saved", "Upgrade touched foreign data.");
+            foreach (var item in Payload.Files)
+                Check(item.Hash == Profile.Sha(Profile.Child(p.Root, item.Name)), "Upgrade from " + version + " failed for " + item.Name);
             Profile.RemoveFile(note);
             report.Add("PASS upgrade from " + version + ", " + previous.Count +
                        " published hashes, modified file refusal, rollback, private registry and foreign sentinel");
@@ -113,6 +115,11 @@ namespace OneMoreShift {
 
             var report = new List<string> { "One More Shift " + Profile.Version, "PASS private profile, root, traversal and junction defenses" };
             string[] fixtures = {
+                "player_card.cfg", "player_card.cfg.tmp", "player_card.cfg.bak", "player_card.cfg.bak.tmp",
+                "player_card.cfg.corrupt.1797779856.123",
+                "arena_best.cfg", "survival.cfg", "last_patch_notes.txt",
+                "custom_course.json", "custom_course.json.bak", "custom_route.json", "custom_route.json.bak",
+                "custom_route.json.bak.tmp", "custom_course.json.tmp",
                 "settings.cfg", "records.cfg", "loadout.cfg", "push_board.cfg", "attachments.cfg", "attachments.cfg.tmp",
                 @"shader_cache\CanvasShader\variant\42.cache", @"cache\shader.bin",
                 @"logs\godot.log", @"logs\godot.2026-12-17_21-20-00.log", @"crashes\crash_42.dmp",
@@ -124,6 +131,8 @@ namespace OneMoreShift {
             foreach (var name in fixtures) Fixture(Profile.Child(p.Data, name));
             string neighbour = Profile.Child(Path.GetDirectoryName(p.Data), @"Other Project\settings.cfg");
             string unrelated = Profile.Child(p.Data, "personal-note.txt");
+            string foreignCard = Profile.Child(p.Data, "player_card.cfg.corrupt.personal");
+            Fixture(foreignCard);
             Fixture(neighbour);
             Fixture(unrelated);
 
@@ -131,6 +140,7 @@ namespace OneMoreShift {
                 Operation.Perform(p, !full, delegate(int value) { });
                 Check(p.Registered(), "Uninstall record missing.");
                 var installed = Profile.Child(p.Root, Profile.Game);
+                if (!full) VerifyUpgrade(p, "0.3.4.1", report);
                 VerifyUpgrade(p, full ? "0.3.3" : "0.3.4", report);
                 var stamp = File.GetLastWriteTimeUtc(installed);
                 Operation.Perform(p, false, delegate(int value) { });
@@ -152,12 +162,13 @@ namespace OneMoreShift {
                 if (full) Fixture(extra);
                 CheckRemoval(p, full);
                 foreach (var name in fixtures) Check(File.Exists(Profile.Child(p.Data, name)) == !full, "Save policy: " + name);
-                foreach (var sentinel in new string[] { neighbour, unrelated })
+                foreach (var sentinel in new string[] { neighbour, unrelated, foreignCard })
                     Check(File.ReadAllText(sentinel) == "unrelated-or-saved", "Foreign file changed.");
                 if (full) {
                     Check(File.ReadAllText(extra) == "unrelated-or-saved", "Foreign installation file changed.");
                     Profile.RemoveFile(extra);
                     Profile.RemoveFile(unrelated);
+                    Profile.RemoveFile(foreignCard);
                     Profile.RemoveEmpty(p.Root);
                     Profile.RemoveEmpty(p.Data);
                     Check(!Directory.Exists(p.Data), "Known app data residue.");

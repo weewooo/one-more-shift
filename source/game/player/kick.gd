@@ -14,7 +14,7 @@ var tuning: CombatTuning
 var cooldown := 0.0
 var leg: KickLeg
 var lash: Lash
-const CONTACT_WINDOW := 0.12
+const CONTACT_WINDOW := ViewChoreo.KICK_CONTACT
 var _incoming: Node3D
 var _contact_left := 0.0
 var overdrive := 0.0   ## seconds left of the adrenaline kick (charged by a maxed style chain, consumed by the next kick)
@@ -33,6 +33,9 @@ func _ready() -> void:
 	leg = KickLeg.new()
 	leg.locomotion = locomotion
 	camera.add_child(leg)
+	if locomotion != null:
+		locomotion.roll_started.connect(_cancel_strike)
+		locomotion.mantled.connect(_cancel_strike)
 	get_node("/root/Events").skillshot.connect(_on_skillshot)
 
 func _physics_process(dt: float) -> void:
@@ -101,7 +104,7 @@ func targets_in_cone(origin: Vector3, fwd: Vector3, reach_mul := 1.0, cone_add :
 ## A press begins the animation immediately. Its strike can meet an incoming
 ## lash during the 120 ms it takes the boot to extend. No other target inherits it.
 func try_kick() -> bool:
-	if cooldown > 0.0:
+	if cooldown > 0.0 or (locomotion != null and (locomotion.is_rolling() or locomotion.is_mantling())):
 		return false
 	cooldown = _t().kick_cooldown
 	_contact_left = 0.0
@@ -150,11 +153,16 @@ func _tick_contact(dt: float) -> void:
 	_incoming = null
 	kicked.emit([])
 
-func interrupt() -> void:
+## A traversal owns both legs. Clear pending lash contacts immediately, without
+## refunding the strike or resetting recent slide victims on a quick dash.
+func _cancel_strike() -> void:
 	_incoming = null
 	_contact_left = 0.0
-	_slid.clear()
 	leg.interrupt()
+
+func interrupt() -> void:
+	_cancel_strike()
+	_slid.clear()
 
 ## Aim at the surface under the reticle. Correct only for the off-axis body
 ## and the drop during the flight. There is no search for nearby hazards.
@@ -196,6 +204,8 @@ func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
 		tags.append("super_kick")
 	var force: float = mods.kick_force_mult * sup
 	var speed: float = _t().kick_speed * (OVERDRIVE_SPEED if od else 1.0) * mods.kick_distance_mult * force
+	# Event subscribers see the contacting sole on this same simulation tick.
+	leg.contact()
 	for n in hit:
 		var vel := dir * speed + carry
 		var combo := lash != null and lash.is_pulling(n, true)
@@ -203,7 +213,6 @@ func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
 			# Keep forward momentum. Strafing must not bend a deliberate throw.
 			vel = _throw(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
 		_hit(n, vel, Launch.merge_tags(tags, ["lash", "pull_kick"]) if combo else tags, _t().kick_damage * force, vel.normalized())
-	leg.contact()
 	Sfx.play_or(&"kick_impact", &"hit_body", 0.08, 4.0)
 	var rig: Variant = player.get("camera_rig")
 	if rig != null:

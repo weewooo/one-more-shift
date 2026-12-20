@@ -39,14 +39,22 @@ var strafe_hit := false
 var driving := false
 var verified := false
 var finishing := false
+var rematch := false
+var completed_at := -1
+var restart_checked := false
+var original_session: NetSession
 func _ready() -> void:
 	await get_tree().process_frame
 	# Keep this test runner on the root across the real lobby-to-game transition.
 	get_tree().current_scene = null
 	var args := OS.get_cmdline_user_args()
+	if args.has("--check-queue"):
+		_finish(_check_pending(), "initial state queue")
+		return
 	host = args[0] == "host"
 	capture = args.has("--capture") and DisplayServer.get_name() != "headless"
 	client_wins = args.has("--client-wins")
+	rematch = args.has("--rematch")
 	if host:
 		Net.lobby_ready.connect(func(key: String):
 			var file := FileAccess.open(args[1], FileAccess.WRITE)
@@ -66,6 +74,40 @@ func _ready() -> void:
 	if is_instance_valid(Net.duel_game):
 		print("DUEL timeout tick=", Net.tick, " score=", Net.duel_game.score, " hp=", Net.duel_game.hp, " ammo=", Net.duel_game.ammo)
 	_finish(false, "Timed out waiting for gameplay")
+
+# While the scene loads, later events must never replace the first spawn state.
+func _check_pending() -> bool:
+	var probe: Node = Net.get_script().new()
+	var ok := true
+	const Coop := preload("res://game/net/coop.gd")
+	for size in [21, Coop.STATE_BYTES + 1, Coop.ENDLESS_BYTES + 1]:
+		probe.deathmatch = size == 21
+		probe.cooperative = size != 21
+		probe.endless_coop = size == Coop.ENDLESS_BYTES + 1
+		probe._pending_match.clear()
+		var msg := PackedByteArray()
+		msg.resize(size)
+		msg[0] = Wire.Msg.DUEL if size == 21 else Wire.Msg.COOP
+		var event := 1 if size == 21 else 5
+		if size == 21:
+			msg.encode_u32(3, Duel.READY)
+		else:
+			msg.encode_u32(1, 1)
+			msg.encode_u32(7, 1)
+		msg[event] = Duel.Event.FIRE
+		probe._on_message(1, msg[0], msg)
+		probe._on_message(1, msg[0], msg.slice(0, 1))
+		ok = ok and probe._pending_match.is_empty()
+		msg[event] = Duel.Event.START
+		probe._on_message(1, msg[0], msg)
+		var initial := msg.slice(1)
+		msg[-1] = 1
+		probe._on_message(1, msg[0], msg)
+		msg[event] = Duel.Event.HIT
+		probe._on_message(1, msg[0], msg)
+		ok = ok and probe._pending_match == initial
+	probe.free()
+	return ok
 
 func _physics_process(_dt: float) -> void:
 	if finishing or verified or not is_instance_valid(Net.duel_game):
@@ -101,13 +143,48 @@ func _physics_process(_dt: float) -> void:
 			Net.local.input = stream
 		else:
 			Net.player_net.source.set_inner(stream)
+	if rematch and completed_at >= 0 and d.winner < 0:
+		if not restart_checked:
+			if d.score != [0, 0] or d.hp != [100, 100] or d.ammo != [Duel.GUN.mag_size, Duel.GUN.mag_size] or d.ready_at <= completed_at or d.rematch_ready or d.rival_ready or Net.session != original_session:
+				_finish(false, "rematch reset or session identity")
+				return
+			restart_checked = true
+			print("DUEL reset score=", d.score, " hp=", d.hp, " same_session=true")
+		if d.score[0] + d.score[1] == 1:
+			verified = true
+			print("DUEL replay point ", d.score)
+			if not host:
+				_finish(true, "rematch played")
+		return
+	if rematch and completed_at >= 0:
+		if host and d.rival_ready and Net.tick >= completed_at + 90:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ENTER
+			key.pressed = true
+			d._unhandled_input(key)
+		return
 	if d.winner != -1:
 		var expected := 1 if client_wins else 0
 		verified = d.winner == expected and d.score[expected] == 5 and d.score[1-expected] == 0 and d.hp[1-expected] == 0
 		if host and client_wins and not strafe_hit:
 			verified = false
 		print("DUEL role=%s score=%s winner=%s" % [OS.get_cmdline_user_args()[0], d.score, d.winner])
-		if not host:
+		if rematch and verified:
+			original_session = Net.session
+			completed_at = Net.tick
+			verified = false
+			d.receive_rematch(d.ready_at - 1)
+			if d.rival_ready:
+				_finish(false, "stale vote accepted")
+				return
+			if not host:
+				var button := InputEventJoypadButton.new()
+				button.button_index = JOY_BUTTON_A
+				button.pressed = true
+				d._unhandled_input(button)
+				d._unhandled_input(button)
+			return
+		if not host or not verified:
 			_finish(verified, "match complete")
 
 # Check the authoritative hit at the instant damage is applied. The same ray
@@ -136,7 +213,7 @@ func _finish(ok: bool, reason: String) -> void:
 
 func _save_frame(tag: String) -> void:
 	await RenderingServer.frame_post_draw
-	var folder := ProjectSettings.globalize_path("res://docs/reports/online")
+	var folder := ProjectSettings.globalize_path("res://captures/online")
 	DirAccess.make_dir_recursive_absolute(folder)
 	var image := get_viewport().get_texture().get_image()
 	if image.save_png(folder.path_join(tag + ".png")) != OK:

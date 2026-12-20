@@ -8,6 +8,8 @@ var _root: Control
 var _box: HBoxContainer
 var _buttons: Array[Button] = []
 var _ids: Array[StringName] = []
+var _result: Label
+var _resource_line: Label
 var _prev_captured := true
 
 func _ready() -> void:
@@ -29,7 +31,11 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 24)
 	center.add_child(column)
+	_result = UiStyle.heading("", 28, UiStyle.VITAL)
+	column.add_child(_result)
 	column.add_child(UiStyle.masthead("CHOOSE AN UPGRADE", 44))
+	_resource_line = UiStyle.label("", true, 21)
+	column.add_child(_resource_line)
 	_box = HBoxContainer.new()
 	_box.add_theme_constant_override("separation", 20)
 	_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -40,14 +46,25 @@ func is_open() -> bool:
 	return _root != null and _root.visible
 
 func show_offer(options: Array) -> void:
+	var run := get_parent().get_node_or_null("ArenaRun") as ArenaRun
+	_result.visible = run != null
+	_resource_line.visible = run != null
+	if run != null:
+		var result := "GOAL COMPLETE" if run.progress.goal_met() else "GOAL MISSED"
+		_result.text = "WAVE %02d CLEARED   /   +%d PTS   /   %s" % [run.wave, run.progress.wave_score, result]
+		var health: Damageable = run._player.health.damageable
+		_resource_line.text = "%d / %d HP     ·     %d ROUNDS     ·     %d TOTAL PTS" % [ceili(health.health), ceili(health.max_health), run._player.weapon_holder.total_ammo(), run.score]
+		if not run._notice.is_empty():
+			_resource_line.text += "     ·     " + run._notice
 	for c in _box.get_children():
 		c.queue_free()
 	_buttons.clear()
 	_ids.clear()
 	for o in options:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(332, 200)
+		b.custom_minimum_size = Vector2(332, 244)
 		b.text = "%02d    %s\n\n%s" % [_buttons.size() + 1, str(o["name"]).to_upper(), o["desc"]]
+		b.add_theme_font_size_override("font_size", 20)
 		b.add_theme_stylebox_override("normal", UiStyle.box(UiStyle.PANEL, UiStyle.EDGE, 1, 2, 20))
 		b.add_theme_stylebox_override("focus", UiStyle.box(Color(UiStyle.ACCENT, 0.08), UiStyle.ACCENT, 3, 2, 20))
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -3,14 +3,12 @@ extends RefCounted
 ## Pure kill -> awards logic (no nodes, no clock: callers pass `now` in seconds). Several awards can stack on one kill; the
 ## same award repeated inside its window pays less (SkillshotDef.points_for). Fully headless-testable.
 
-const DOUBLE_KILL_WINDOW := 1.5
-const TRIPLE_KILL_WINDOW := 2.5   ## three kills inside this many seconds = triple_kill
 const POINT_BLANK_M := 2.5
 const LOW_HEALTH := 0.3   ## kills below this player health fraction earn the low_health tag (Second Wind)
 const LONG_RANGE_M := 35.0
-const CHAIN_WINDOW := 4.0
+const CHAIN_WINDOW := SkillshotSet.DEFAULT_STYLE_WINDOW # fallback for older HUD payloads
 const TRAP_TAGS := ["environment:spikes", "environment:press", "environment:electric", "environment:live_wire",
-	"environment:fan", "environment:void", "environment:hook"]
+	"environment:fan", "environment:void", "environment:hook", "environment:cargo_drop", "environment:wall"]
 const MAX_CHAIN := 5            ## chain multiplier = 1 + CHAIN_STEP * (chain - 1): x2.0 at the cap
 const CHAIN_STEP := 0.25
 const META_AWARDS: Array[StringName] = [&"two_fer", &"chain_reaction", &"hat_trick", &"bounty_hunter"]   ## never count as the kill's style
@@ -38,9 +36,24 @@ func kill_tags(info: Dictionary, now: float) -> Array:
 	if shot:
 		tags.append("shot")
 	var src := str(info.get("source", ""))
+	# A thrown prop can leave prop_impact on a surviving enemy. Only a
+	# lethal prop hit counts here. A later trap contact is a Bank Shot.
+	if src == "prop" and tags.has("prop_impact") and not tags.has("environment:prop"):
+		tags.append("environment:prop")
+	# The physics response shares the press profile, but a hanging load has
+	# its own scoring family. Preserve the source dictionary for other listeners.
+	if tags.has("cargo_drop") and tags.has("environment:press"):
+		tags[tags.find("environment:press")] = "environment:cargo_drop"
+		if tags.has("plate_first") and tags.has("plate_shot"):
+			tags.erase("plate_shot")
+			tags.push_front("plate_shot")
+	# Some launchers report the kick first but explicitly mark a completed pull.
+	if tags.has("pull_kick") and tags.count("kick") == 1 and tags.count("lash") == 1 and tags.find("kick") < tags.find("lash"):
+		tags.erase("lash")
+		tags.insert(tags.find("kick"), "lash")
 	# Launch tags retain their original order. A later pull alone cannot turn an earlier kick into a finisher.
 	if src == "hazard" and tags.has("kick") and tags.find("kick") < tags.find("lash") and not tags.has("pull_kick"):
-		tags.erase("kick")
+		tags[tags.find("kick")] = "prior_kick"
 	if shot or src == "kick" or src == "slide_kick":
 		tags.append("direct")
 	if shot and bool(info.get("last_bullet", false)):
@@ -53,9 +66,9 @@ func kill_tags(info: Dictionary, now: float) -> Array:
 		tags.append("long_range")
 	if shot and float(info.get("distance", 99.0)) < POINT_BLANK_M:
 		tags.append("point_blank")
-	if _recent(_kills, now, DOUBLE_KILL_WINDOW) > 0:
+	if _recent(_kills, now, set.double_kill_window) > 0:
 		tags.append("double_kill")
-	if _recent(_kills, now, TRIPLE_KILL_WINDOW) > 1:
+	if _recent(_kills, now, set.triple_kill_window) > 1:
 		tags.append("triple_kill")
 	if tags.has("environment:explosion") and _recent(_blasts, now, set.blast_window) > 0:
 		tags.append("multi_blast")
@@ -76,10 +89,10 @@ static func with_context(info: Dictionary, target: Node, hp_frac: float) -> Dict
 ## Generic tag-only awards without a contact or player impulse retain ordinary style stacking.
 func _trap_finish(tags: Array, info: Dictionary) -> SkillshotDef:
 	if not (info.has("hazard_id") or info.get("source") == "hazard" or info.has("environment")
-			or tags.has("lash") or tags.has("kick") or tags.has("slide_kick") or tags.has("dummy_collision") or tags.has("roller") or tags.has("prop_impact")):
+			or tags.has("steam_jet") or tags.has("lash") or tags.has("kick") or tags.has("slide_kick") or tags.has("dummy_collision") or tags.has("roller") or tags.has("prop_impact")):
 		return null
 	for tag in TRAP_TAGS:
-		if not tags.has(tag):
+		if not tags.has(tag) or (tag == "environment:wall" and not tags.has("steam_jet")):
 			continue
 		var best: SkillshotDef
 		for d in set.defs:
@@ -136,7 +149,7 @@ func score(info: Dictionary, now: float) -> Array[Dictionary]:
 		_chain = 0
 	else:
 		_chain = mini(MAX_CHAIN, _chain + 1) if now <= _deadline and style != _last_style else 1
-		_deadline = now + CHAIN_WINDOW
+		_deadline = now + set.style_window
 	_last_style = style
 	if _chain > 1:
 		for a in out:
@@ -146,17 +159,18 @@ func score(info: Dictionary, now: float) -> Array[Dictionary]:
 		out.back()["chain"] = _chain
 	if _chain > 0 and not out.is_empty():
 		out.back()["combo"] = _chain          # combo window HUD: level + seconds left to extend it
-		out.back()["window"] = CHAIN_WINDOW
+		out.back()["window"] = set.style_window
 	_kills.append(now)
-	if tags.has("environment:explosion"):
+	if finish == null and tags.has("environment:explosion"):
 		_blasts.append(now)
 	_prune(now)
 	return out
 
 ## The HUD receives the actual factors. One award feeds ammo and Push, even during a multi-kill.
 static func _finish_points(award: Dictionary, d: SkillshotDef, tags: Array, repeats: int) -> void:
-	var pair := d.tags_all.has("lash") and d.tags_all.has("kick")
-	var stage := 3 if pair or tags.has("dummy_collision") else (2 if tags.has("lash") or tags.has("kick") or tags.has("slide_kick") else 1)
+	var pair := tags.has("lash") and (tags.has("kick") or tags.has("slide_kick"))
+	var transfer := tags.has("steam_jet") or tags.has("dummy_collision") or tags.has("prop_impact") or tags.has("environment:explosion")
+	var stage := 3 if pair or transfer else (2 if tags.has("lash") or tags.has("kick") or tags.has("slide_kick") else 1)
 	var base := d.launch_points if stage == 2 and d.launch_points > 0 else d.points
 	var multi := 3 if tags.has("triple_kill") else (2 if tags.has("double_kill") else 1)
 	var factor := d.repeat_factor(repeats)
@@ -166,6 +180,8 @@ static func _finish_points(award: Dictionary, d: SkillshotDef, tags: Array, repe
 			break
 	award.feedback = d.feedback
 	award.actions = actions(tags)
+	if tags.has("press_timed") and award.environment == "press":
+		award.actions.append("timed")
 	award.stage = stage
 	award.base = base
 	award.trap_repeats = repeats
@@ -182,8 +198,17 @@ static func actions(tags: Array) -> PackedStringArray:
 			steps.append(movement)
 			break
 	for tag in tags:
-		if tag in ["lash", "kick", "slide_kick", "prop_impact", "dummy_collision", "barrel_kick", "player_grenade"] and not steps.has(tag):
-			steps.append(tag)
+		var step := str(tag)
+		if step == "prior_kick":
+			step = "kick"
+		if step == "environment:explosion":
+			step = "explosion"
+		if step in ["lash", "kick", "slide_kick"]:
+			if steps.is_empty() or steps[-1] != step:
+				steps.append(step)
+		elif step in ["prop_impact", "dummy_collision", "barrel_kick",
+				"player_grenade", "explosion", "valve_shot", "steam_jet", "plate_shot"] and not steps.has(step):
+			steps.append(step)
 	return steps
 
 ## A style chain at the cap charges the adrenaline kick (Kick.overdrive).
@@ -217,8 +242,9 @@ func _prune(now: float) -> void:
 	for key in _given.keys():
 		if key is int and now - float(_given[key].back()) > set.trap_window:
 			_given.erase(key)
-	_kills = _kills.filter(func(t: float) -> bool: return now - t <= 30.0)
-	_blasts = _blasts.filter(func(t: float) -> bool: return now - t <= 30.0)
+	var kill_window := maxf(set.double_kill_window, set.triple_kill_window)
+	_kills = _kills.filter(func(t: float) -> bool: return now - t <= kill_window)
+	_blasts = _blasts.filter(func(t: float) -> bool: return now - t <= set.blast_window)
 
 static func cause(award: Dictionary) -> String:
 	var kind := str(award.get("environment", award.get("impact_kind", "")))
@@ -227,7 +253,9 @@ static func cause(award: Dictionary) -> String:
 	var steps := PackedStringArray()
 	for action in award.get("actions", []):
 		match action:
-			"dummy_collision": steps.append("DOMINO")
+			"plate_shot": steps.append("SHOOT LATCH")
+			"valve_shot": steps.append("SHOOT VALVE")
+			"dummy_collision": steps.append("ENEMY HIT")
 			"prop_impact": steps.append("PROP")
 			"airborne": steps.append("AIR")
 			"player_grenade": steps.append("GRENADE")
@@ -237,6 +265,11 @@ static func cause(award: Dictionary) -> String:
 				steps.append("BARREL")
 			_: steps.append(str(action).replace("_", " ").to_upper())
 	var end := kind.replace("_", " ").to_upper()
+	if end == "WALL" and steps.has("STEAM JET"):
+		end = "IMPACT"
+	if end == "PRESS" and not steps.is_empty() and steps[-1] == "TIMED":
+		steps.remove_at(steps.size() - 1)
+		end = "TIMED PRESS"
 	if steps.is_empty() or steps[-1] != end:
 		steps.append(end)
 	return " > ".join(steps)

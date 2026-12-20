@@ -4,10 +4,9 @@ extends RefCounted
 ## reader/writer. Nothing here uses Variant object decoding; every read is checked against the packet length.
 
 const MAGIC := 0x4F4D          ## "OM"
-## Lobby and peer HELLO compatibility shared with 0.3.4. Packaging-only
-## revisions keep this value and the protocol and schema checks unchanged.
-const MATCH_VERSION := "0.3.4"
-const PROTOCOL := 2            ## Gameplay wire only. WSS signaling has its own version.
+## Gameplay only. V6 adds the second Zombie weapon and host-confirmed secondary damage.
+## Signaling has a separate compatibility version in webrtc_transport.gd.
+const PROTOCOL := 6
 const TICK_RATE := 120
 const MAX_CMD_PACKET := 512    ## client -> host command packet cap (architecture section 8)
 const MAX_REQ_PACKET := 2048   ## any other client -> host packet
@@ -25,7 +24,7 @@ static func display_name(raw: String) -> String:
 		clean += ch
 	return clean.strip_edges() if not clean.strip_edges().is_empty() else "Player"
 
-enum Msg { HELLO = 1, WELCOME = 2, REFUSE = 3, BYE = 4, SPAWN = 5, DESPAWN = 6, PING = 7, PONG = 8, CMDS = 9, SNAP = 10, DUEL = 11, COOP = 12 }
+enum Msg { HELLO = 1, WELCOME = 2, REFUSE = 3, BYE = 4, SPAWN = 5, DESPAWN = 6, PING = 7, PONG = 8, CMDS = 9, SNAP = 10, DUEL = 11, COOP = 12, REMATCH = 13 }
 enum Refuse { VERSION = 1, PROTOCOL = 2, FULL = 3, SCHEMA = 4, BAD_HELLO = 5, KICKED = 6, NO_WORLD = 7, TIMEOUT = 8 }
 
 ## Quality bits of a remote player entry (`flags` u16): low 4 bits are Locomotion.State.

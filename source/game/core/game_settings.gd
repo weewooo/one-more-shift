@@ -24,6 +24,10 @@ const DEFAULTS := {
 	# mouse / camera
 	&"sensitivity": 0.7,        ## multiplier on RAD_PER_PIXEL
 	&"ads_sensitivity": 0.8,    ## mouse ADS multiplier
+	&"scope_sensitivity": 1.0,
+	&"pad_scope_sensitivity": 1.0,
+	&"pad_vibration": 0.0,
+	&"unbuffered_mouse": false,
 	&"invert_y": false,
 	&"fov": 90.0,               ## horizontal degrees
 	&"viewmodel_fov": 70.0,     ## weapon model FOV
@@ -47,7 +51,7 @@ const DEFAULTS := {
 	&"crouch_toggle": true,
 	&"auto_sprint": false,      ## sprint whenever moving forward without holding the key
 	# crosshair editor
-	&"crosshair_style": 0,      ## 0 cross, 1 dot, 2 circle, 3 T, 4 cross + dot
+	&"crosshair_style": 0,      ## 0 cross, 1 dot, 2 circle, 3 T, 4 cross + dot, 5 off
 	&"crosshair_size": 8.0,
 	&"crosshair_gap": 4.0,
 	&"crosshair_thickness": 2.0,
@@ -72,6 +76,9 @@ const DEFAULTS := {
 	&"vol_master": 0.35,        ## linear -> dB (0.35 = -9 dB); old default 0.8 migrated in v4
 	&"vol_weapons": 1.0,
 	&"vol_enemies": 1.0,
+	&"vol_ambience": 1.0,
+	&"background_audio": false,
+	&"mono_audio": false,
 	&"vol_sfx": 0.8,
 	&"vol_ui": 1.0,
 	&"vol_music": 0.8,
@@ -111,7 +118,7 @@ const DEFAULTS := {
 	&"gfx_sdfgi": false,        ## real-time global illumination
 	&"gfx_motion_blur_strength": 0.5,
 	&"gfx_dof": false,          ## depth of field while aiming / far blur
-	&"gfx_shadow_distance": 120.0,
+	&"gfx_shadow_distance": 120.0, &"gfx_view_distance": 400.0,
 	&"gfx_fog_quality": 1,      ## 0..2
 	&"gfx_ssao_quality": 1,     ## 0..3
 	&"gfx_ssr_quality": 1,      ## 0..3
@@ -120,8 +127,9 @@ const DEFAULTS := {
 	&"gfx_light_shafts": true,
 	&"gfx_brightness": 0.0,     ## -0.5..0.5 (calibration, not part of presets)
 	&"gfx_gamma": 1.0,          ## 0.8..1.2 (calibration, not part of presets)
-	# gameplay placeholder
+	# Local visual preferences, independent of graphics presets.
 	&"gore": 1.0,
+	&"gore_pro_max": true,
 }
 const RANGES := {
 	&"difficulty_density": Vector2(0.5, 1.5),
@@ -132,28 +140,29 @@ const RANGES := {
 	&"difficulty_regen": Vector2(0.5, 1.5),
 	&"difficulty_ammo": Vector2(0.5, 1.5),
 	&"sensitivity": Vector2(0.05, 5.0), &"ads_sensitivity": Vector2(0.1, 2.0), &"fov": Vector2(60.0, 120.0),
+	&"scope_sensitivity": Vector2(0.1, 2.0), &"pad_scope_sensitivity": Vector2(0.1, 2.0), &"pad_vibration": Vector2(0.0, 1.0),
 	&"viewmodel_fov": Vector2(40.0, 100.0), &"aim_assist_strength": Vector2(0.0, 1.0), &"motion_scale": Vector2(0.0, 1.0),
 	&"pad_curve_mode": Vector2(0, 1), &"pad_sensitivity": Vector2(0.2, 3.0),
 	&"pad_ads_sensitivity": Vector2(0.1, 2.0), &"pad_deadzone": Vector2(0.0, 0.5), &"pad_move_deadzone": Vector2(0.0, 0.5),
 	&"bob_scale": Vector2(0.0, 1.0), &"tilt_scale": Vector2(0.0, 1.0), &"shake_scale": Vector2(0.0, 1.0), &"fov_kick_scale": Vector2(0.0, 1.0),
-	&"crosshair_style": Vector2(0, 4), &"crosshair_size": Vector2(1.0, 40.0), &"crosshair_gap": Vector2(0.0, 24.0),
+	&"crosshair_style": Vector2(0, CrosshairPainter.Style.OFF), &"crosshair_size": Vector2(1.0, 40.0), &"crosshair_gap": Vector2(0.0, 24.0),
 	&"crosshair_thickness": Vector2(1.0, 8.0), &"crosshair_opacity": Vector2(0.1, 1.0),
 	&"hitmarker_size": Vector2(0.5, 2.0), &"hitmarker_opacity": Vector2(0.1, 1.0), &"hud_scale": Vector2(0.7, 1.6),
 	&"colorblind": Vector2(0, 3), &"hints_seen": Vector2(0, 65535),
 	&"vol_master": Vector2(0.0, 1.0), &"vol_weapons": Vector2(0.0, 1.0), &"vol_enemies": Vector2(0.0, 1.0), &"vol_sfx": Vector2(0.0, 1.0),
-	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0),
+	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0), &"vol_ambience": Vector2(0.0, 1.0),
 	&"render_scale": Vector2(0.25, 1.0), &"gore": Vector2(0.0, 1.0), &"window_mode": Vector2(0, 2), &"monitor": Vector2(0, 16),
 	&"gfx_preset": Vector2(0, 6), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
 	&"gfx_sharpen": Vector2(0.0, 1.0), &"gfx_aa": Vector2(0, 4), &"gfx_grain": Vector2(0.0, 0.1),
 	&"gfx_upscaler": Vector2(0, 2), &"gfx_msaa": Vector2(0, 3), &"gfx_anisotropy": Vector2(0, 4), &"gfx_lod_bias": Vector2(0.5, 2.0),
-	&"gfx_texture_quality": Vector2(0, 2), &"gfx_motion_blur_strength": Vector2(0.0, 1.0), &"gfx_shadow_distance": Vector2(30.0, 250.0),
+	&"gfx_texture_quality": Vector2(0, 2), &"gfx_motion_blur_strength": Vector2(0.0, 1.0), &"gfx_shadow_distance": Vector2(30.0, 250.0), &"gfx_view_distance": Vector2(160.0, 640.0),
 	&"gfx_fog_quality": Vector2(0, 2), &"gfx_ssao_quality": Vector2(0, 3), &"gfx_ssr_quality": Vector2(0, 3),
 	&"gfx_chromatic": Vector2(0.0, 1.0), &"gfx_vignette": Vector2(0.0, 1.0), &"gfx_brightness": Vector2(-0.5, 0.5), &"gfx_gamma": Vector2(0.8, 1.2),
 }
 const DISPLAY_KEYS: Array[StringName] = [&"window_mode", &"monitor", &"resolution", &"vsync"]
 const RISKY_KEYS: Array[StringName] = [&"window_mode", &"monitor", &"resolution"]
 ## Keys that make up a graphics preset. Changing one by hand switches the preset to Custom.
-const GFX_KEYS: Array[StringName] = [&"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals", &"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx", &"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi", &"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality", &"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts"]
+const GFX_KEYS: Array[StringName] = [&"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals", &"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx", &"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi", &"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_view_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality", &"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts"]
 ## Preset ids are stable (saved files keep them); PRESET_ORDER is the order the menu lists them in.
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Custom", "Ultra", "Competitive", "Laptop"]
 const PRESET_ORDER: Array[int] = [5, 6, 0, 1, 2, 4, 3]
@@ -164,13 +173,13 @@ const PRESETS := {
 		&"gfx_sharpen": 0.0, &"gfx_aa": 0, &"gfx_reflections": false, &"gfx_contact_shadows": false,
 		&"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 0.75, &"gfx_upscaler": 0, &"gfx_msaa": 0,
 		&"gfx_anisotropy": 0, &"gfx_lod_bias": 2.0, &"gfx_texture_quality": 0, &"gfx_sdfgi": false,
-		&"gfx_motion_blur_strength": 0.0, &"gfx_dof": false, &"gfx_shadow_distance": 30.0, &"gfx_fog_quality": 0,
+		&"gfx_motion_blur_strength": 0.0, &"gfx_dof": false, &"gfx_shadow_distance": 30.0, &"gfx_view_distance": 160.0, &"gfx_fog_quality": 0,
 		&"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
-	0: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 1.5, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 60.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
-	1: {&"gfx_shadows": 2, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 0.75, &"gfx_decals": 128, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 3, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 120.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 1, &"gfx_ssr_quality": 1, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	2: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	4: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 384, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 0.75, &"gfx_texture_quality": 2, &"gfx_sdfgi": true, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": true, &"gfx_shadow_distance": 200.0, &"gfx_fog_quality": 2, &"gfx_ssao_quality": 3, &"gfx_ssr_quality": 3, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	5: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.35, &"gfx_decals": 48, &"gfx_bloom": false, &"gfx_motion_blur": false, &"gfx_sharpen": 0.5, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.25, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 50.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
+	0: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 1.5, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 60.0, &"gfx_view_distance": 220.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
+	1: {&"gfx_shadows": 2, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 0.75, &"gfx_decals": 128, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 3, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 120.0, &"gfx_view_distance": 400.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 1, &"gfx_ssr_quality": 1, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	2: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_view_distance": 500.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	4: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 384, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 0.75, &"gfx_texture_quality": 2, &"gfx_sdfgi": true, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": true, &"gfx_shadow_distance": 200.0, &"gfx_view_distance": 640.0, &"gfx_fog_quality": 2, &"gfx_ssao_quality": 3, &"gfx_ssr_quality": 3, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	5: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.35, &"gfx_decals": 48, &"gfx_bloom": false, &"gfx_motion_blur": false, &"gfx_sharpen": 0.5, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.25, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 50.0, &"gfx_view_distance": 260.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
 }
 ## Reset-per-category groups (Options tabs).
 const CATEGORIES := {
@@ -178,18 +187,19 @@ const CATEGORIES := {
 		&"difficulty_damage", &"difficulty_regen", &"difficulty_ammo"],
 	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hints"],
 	&"camera": [&"sensitivity", &"ads_sensitivity", &"invert_y", &"fov", &"viewmodel_fov", &"motion_scale", &"bob_scale", &"tilt_scale",
+		&"scope_sensitivity", &"pad_scope_sensitivity", &"pad_vibration", &"unbuffered_mouse",
 		&"shake_scale", &"fov_kick_scale", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
 		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"pad_move_deadzone", &"aim_assist_pad"],
 	&"hud": [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness", &"crosshair_opacity", &"crosshair_outline",
 		&"crosshair_color", &"hitmarker", &"hitmarker_size", &"hitmarker_opacity", &"hitmarker_kill_color", &"hud_scale",
-		&"flash_reduction", &"colorblind", &"gore", &"kill_feed", &"damage_indicator", &"fps_counter"],
+		&"flash_reduction", &"colorblind", &"gore", &"gore_pro_max", &"kill_feed", &"damage_indicator", &"fps_counter"],
 	&"video": [&"window_mode", &"monitor", &"resolution", &"post_processing", &"fps_cap", &"vsync"],
 	&"graphics": [&"gfx_preset", &"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals",
 		&"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx",
 		&"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi",
-		&"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality",
+		&"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_view_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality",
 		&"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts", &"gfx_brightness", &"gfx_gamma"],
-	&"audio": [&"vol_master", &"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ui", &"vol_music", &"night_mode"],
+	&"audio": [&"vol_master", &"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ambience", &"vol_ui", &"vol_music", &"night_mode", &"background_audio", &"mono_audio"],
 }
 
 const DIFFICULTY_NAMES := ["Relaxed", "Standard", "Veteran", "Custom"]
@@ -204,6 +214,22 @@ var path := SETTINGS_PATH
 var _values: Dictionary = DEFAULTS.duplicate()
 var _toggle: ToggleState
 var _bulk := false   ## true while presets / resets write many keys (no auto switch to Custom)
+var _saved_display := {}
+
+func laptop_session() -> bool:
+	return not _saved_display.is_empty()
+
+## Applied before the first window change. Keep the saved native-resolution
+## sentinel intact even when another option triggers a save during the session.
+func start_laptop_session() -> void:
+	if laptop_session():
+		return
+	for key in CATEGORIES.graphics + CATEGORIES.video:
+		_saved_display[key] = _values[key]
+	for key in PRESETS[6]:
+		_values[key] = PRESETS[6][key]
+	_values[&"gfx_preset"] = 6
+	_values[&"resolution"] = Vector2i(1280, 720)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -212,18 +238,57 @@ func _ready() -> void:
 	add_child(_toggle)
 	DisplayApplier.ensure_buses()
 	load_settings()
+	if OS.get_cmdline_user_args().has("--laptop") or OS.get_cmdline_args().has("--laptop"):
+		start_laptop_session()
 	apply_all()
-	# window changes land asynchronously; report what the OS actually gave us
-	for i in 45:
-		await get_tree().process_frame
-	print("[settings] effective: ", DisplayApplier.effective_report(), " render_scale=", get_value(&"render_scale"),
-		" requested mode=", get_value(&"window_mode"), " res=", get_value(&"resolution"), " cap=", get_value(&"fps_cap"))
 
 func get_value(key: StringName) -> Variant:
 	var v: Variant = _values.get(key, DEFAULTS.get(key))
+	if key in DisplayApplier.GL_UNAVAILABLE and DisplayApplier.compatibility():
+		return DisplayApplier.GL_UNAVAILABLE[key]
 	if key == &"resolution" and v == Vector2i.ZERO:
 		return DisplayApplier.native_size(int(_values.get(&"monitor", 0)))
 	return v
+
+## Capture the actual preferences, including native resolution and effects
+## temporarily unavailable on the active renderer. Never replace the separate
+## desktop profile retained by a laptop session.
+func options_snapshot() -> Dictionary:
+	return {"values": _values.duplicate(true), "bindings": Keybinds.serialize()}
+
+## Only the display is staged. Timeout cancels the entire undo, including
+## non-display changes and bindings which haven't been touched yet.
+func preview_options_display(snapshot: Dictionary) -> Dictionary:
+	var before := {}
+	var preview := {}
+	for key in RISKY_KEYS:
+		if _values[key] != snapshot["values"][key]:
+			before[key] = _values[key]
+			preview[key] = snapshot["values"][key]
+	restore_option_values(preview)
+	return before
+
+func restore_options(snapshot: Dictionary) -> void:
+	if Keybinds.serialize() != snapshot.bindings:
+		Keybinds.deserialize(snapshot.bindings)
+	restore_option_values(snapshot["values"])
+
+## Only accepts in-memory snapshots from this visit. Install the entire set
+## before notifying listeners, so a preset never briefly becomes Custom and
+## the window only changes once for a multi-key display rollback.
+func restore_option_values(previous: Dictionary) -> void:
+	var keys: Array[StringName] = []
+	for key in previous:
+		if _values[key] != previous[key]:
+			_values[key] = previous[key]
+			keys.append(key)
+	var applied_display := false
+	for key in keys:
+		if key not in DISPLAY_KEYS or not applied_display:
+			_apply_key(key)
+		if key in DISPLAY_KEYS:
+			applied_display = true
+		changed.emit(key)
 
 ## persist=false for pending risky display changes (confirm dialog saves or reverts).
 func set_value(key: StringName, value: Variant, persist := true) -> void:
@@ -327,7 +392,7 @@ func save_settings() -> Error:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "version", SETTINGS_VERSION)
 	for k in DEFAULTS:
-		cfg.set_value("settings", String(k), _values.get(k, DEFAULTS[k]))
+		cfg.set_value("settings", String(k), _saved_display.get(k, _values.get(k, DEFAULTS[k])))
 	var binds := Keybinds.serialize()
 	for a in binds:
 		cfg.set_value("input", a, binds[a])
@@ -342,6 +407,10 @@ func load_settings() -> bool:
 			var v: Variant = cfg.get_value("settings", String(k))
 			if typeof(v) == typeof(DEFAULTS[k]):
 				_values[k] = _sanitize(k, v)
+	# Older profiles stored the preset but had no independent camera cutoff.
+	if not cfg.has_section_key("settings", "gfx_view_distance"):
+		var preset: Dictionary = PRESETS.get(_values[&"gfx_preset"], DEFAULTS)
+		_values[&"gfx_view_distance"] = preset[&"gfx_view_distance"]
 	var version := int(cfg.get_value("meta", "version", 1))
 	var migrated := version < SETTINGS_VERSION
 	if migrated:
@@ -355,6 +424,13 @@ func load_settings() -> bool:
 		save_settings()
 	return true
 
+var _audio_focused := true
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_audio_focused = what == NOTIFICATION_APPLICATION_FOCUS_IN
+		_apply_key(&"vol_master")
+
 func apply_all() -> void:
 	for k in DEFAULTS:
 		_apply_key(k)
@@ -363,19 +439,27 @@ func _apply_key(key: StringName) -> void:
 	if not is_inside_tree():
 		return
 	match key:
+		&"unbuffered_mouse":
+			Input.use_accumulated_input = not get_value(key)
 		&"pad_move_deadzone":
 			# Input.get_vector averages the movement actions' deadzones. Keep
 			# individual movement checks (including auto-sprint) in sync.
 			for action in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
 				InputMap.action_set_deadzone(action, float(get_value(key)))
 		&"window_mode", &"monitor", &"resolution", &"vsync":
-			DisplayApplier.apply_window(get_value(&"window_mode"), get_value(&"monitor"), get_value(&"resolution"), get_value(&"vsync"))
+			DisplayApplier.apply_window(get_value(&"window_mode"), get_value(&"monitor"), get_value(&"resolution"), get_value(&"vsync"), laptop_session())
 		&"render_scale", &"fps_cap", &"gfx_aa", &"gfx_sharpen", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality":
 			DisplayApplier.apply_render_settings(get_viewport(), self)
-		&"vol_master", &"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ui", &"vol_music":
+		&"vol_master", &"background_audio":
+			# Focus changes must never overwrite the saved slider or unmute a zero level.
+			var audible: bool = _audio_focused or get_value(&"background_audio") == true
+			DisplayApplier.set_bus_volume(&"Master", get_value(&"vol_master") if audible else 0.0)
+		&"vol_weapons", &"vol_enemies", &"vol_sfx", &"vol_ui", &"vol_music", &"vol_ambience":
 			DisplayApplier.set_bus_volume(DisplayApplier.BUS_FOR_KEY[key], get_value(key))
 		&"night_mode":
 			DisplayApplier.set_night_mode(get_value(key) == true)
+		&"mono_audio":
+			AudioBuses.set_mono(get_value(key) == true)
 
 ## One-time upgrade of values written by older versions (only runs on load when the file's version is older).
 ## v1 -> v2: the old default 1280x720 is replaced by "native". If the window mode was also still the old default

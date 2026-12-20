@@ -10,6 +10,7 @@ const MODES := {
 	"res://game/world/enemy_arena.tscn": "arena",
 	"res://game/world/gen/endless.tscn": "endless",
 	"res://game/main.tscn": "training",
+	"res://game/world/editor/course.tscn": "custom map",
 	TITLE: "main menu",
 }
 const SKIES := [Color("c47246"), Color("568697"), Color("927691")]
@@ -21,6 +22,7 @@ var _sky := 0
 var _elapsed := 0.0
 var _progress := 0.0
 var _failed := false
+var _cover_only := false
 var _buttons: HBoxContainer
 
 static func go(tree: SceneTree, path: String, transition := "") -> Error:
@@ -35,7 +37,7 @@ static func go(tree: SceneTree, path: String, transition := "") -> Error:
 	return result
 
 static func format_tip(raw: String) -> String:
-	for key in Keybinds.ACTIONS:
+	for key in Keybinds.ACTIONS + [&"weapon_pickup"]:
 		var token := "{%s}" % key
 		if raw.contains(token):
 			raw = raw.replace(token, "[%s]" % Keybinds.prompt(key))
@@ -45,14 +47,24 @@ static func pick_tip(mode: String, history: Array) -> String:
 	# Use an independent RNG so loading never changes a seeded run.
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var choices: Array = TIPS.data.all.duplicate()
+	var menu := mode in ["startup", "main menu"]
+	var choices: Array = TIPS.data["interface" if menu else "all"].duplicate()
 	if mode in ["arena", "endless"]:
 		choices.append_array(TIPS.data.combat)
 	var local: Array = TIPS.data.get(mode, []).duplicate()
 	for recent in history:
 		choices.erase(recent)
 		local.erase(recent)
-	if not local.is_empty() and rng.randf() < 0.5:
+	# Online and Zombie rules differ from ordinary solo runs. Recycle the
+	# oldest relevant tip instead of showing an unrelated weapon mechanic.
+	if mode in ["private session", "zombie"]:
+		if local.is_empty():
+			var oldest := history.size()
+			for tip in TIPS.data[mode]:
+				oldest = mini(oldest, history.rfind(tip))
+			local.append(history[oldest])
+		choices = local
+	elif not local.is_empty() and rng.randf() < 0.65:
 		choices = local
 	var picked: String = choices[rng.randi_range(0, choices.size() - 1)]
 	history.append(picked)
@@ -60,7 +72,24 @@ static func pick_tip(mode: String, history: Array) -> String:
 		history.pop_front()
 	return picked
 
+# The packaged game has a fixed main scene. The optional LAN host uses that
+# same executable, without entering the title, update lookup or player flow.
+func _start_friends_host() -> void:
+	if get_tree().change_scene_to_file("res://game/net/dedicated/friends_server.tscn") != OK:
+		get_tree().quit(2)
+
 func _ready() -> void:
+	if _cover_only:
+		set_process(false)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return
+	if DisplayServer.get_name() == "headless" and OS.get_cmdline_user_args().has("--friends-host"):
+		set_process(false)
+		if AudioServer.get_driver_name() != "Dummy" or not OS.has_environment("OMS_FRIENDS_TOKEN"):
+			get_tree().quit(2)
+			return
+		_start_friends_host.call_deferred()
+		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var tree := get_tree()
 	var request: Array = tree.get_meta(TARGET, [])
@@ -68,6 +97,8 @@ func _ready() -> void:
 		tree.remove_meta(TARGET)
 		_path = request[0]
 		_mode = "private session" if request[1] == "online" else MODES.get(_path, "shift")
+		if _mode == "arena" and tree.get_meta(&"oms_survival", false):
+			_mode = "zombie"
 		_caption = "RESTARTING" if request[1] == "restart" else "LOADING"
 	else:
 		_caption = "STARTING UP"
@@ -99,10 +130,49 @@ func _process(delta: float) -> void:
 		ResourceLoader.THREAD_LOAD_LOADED:
 			set_process(false)
 			var packed := ResourceLoader.load_threaded_get(_path) as PackedScene
-			if packed == null or get_tree().change_scene_to_packed(packed) != OK:
+			if packed == null:
+				_error()
+				return
+			var cover := _offline_cover()
+			if get_tree().change_scene_to_packed(packed) != OK:
+				if cover != null:
+					cover.queue_free()
 				_error()
 		_:
 			_error()
+
+# Hold a drawing-only copy over deferred offline level construction.
+func _offline_cover() -> CanvasLayer:
+	if _mode not in ["arena", "zombie", "endless", "training", "custom map"] or DisplayServer.get_name() == "headless":
+		return null
+	var net := get_node_or_null("/root/Net")
+	if net != null and net.active:
+		return null
+	var layer := CanvasLayer.new()
+	layer.layer = 120
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var cover = get_script().new()
+	cover._cover_only = true
+	cover._sky = _sky
+	cover._mode = _mode
+	cover._caption = _caption
+	cover._tip = _tip
+	cover._elapsed = _elapsed
+	cover._progress = 1.0
+	get_tree().root.add_child(layer)
+	layer.add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().scene_changed.connect(cover._reveal, CONNECT_ONE_SHOT)
+	return layer
+
+func _reveal() -> void:
+	# Push installs its material prewarm on the first frame and removes it
+	# four process steps later. Never wait for a particular streamer state.
+	var frames := 5 if _mode == "endless" else 1
+	for i in frames:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	get_parent().queue_free()
 
 func _error() -> void:
 	set_process(false)
@@ -110,6 +180,7 @@ func _error() -> void:
 	push_warning("Scene load failed for " + _path)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not _buttons:
+		theme = UiStyle.make_theme()
 		_buttons = HBoxContainer.new()
 		add_child(_buttons)
 		_buttons.set_anchors_preset(Control.PRESET_CENTER)
@@ -117,10 +188,15 @@ func _error() -> void:
 		_buttons.add_child(UiStyle.big_button("RETRY", _retry))
 		if _path != TITLE:
 			_buttons.add_child(UiStyle.big_button("MAIN MENU", _menu))
-		_buttons.add_child(UiStyle.big_button("QUIT", get_tree().quit))
+		_buttons.add_child(UiStyle.big_button("QUIT", func() -> void: get_node("/root/AudioDirector").quit_game(1)))
 	_buttons.show()
 	_buttons.get_child(0).grab_focus()
 	queue_redraw()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _failed and _path != TITLE and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		get_viewport().set_input_as_handled()
+		_menu()
 
 func _retry() -> void:
 	_buttons.hide()
@@ -156,7 +232,7 @@ func _draw() -> void:
 		label += "    /    " + _mode.to_upper()
 	draw_string(head, Vector2(left, bottom - 100), label, 0, -1, 26, white)
 	for i in 3:
-		var opacity := 0.55 + 0.4 * sin(_elapsed * 5 - i)
+		var opacity := 0.85 if get_node("/root/GameSettings").get_value(&"flash_reduction") else 0.55 + 0.4 * sin(_elapsed * 5 - i)
 		var x := bounds.x - left - 36 + i * 14
 		draw_line(Vector2(x, bottom - 100), Vector2(x + 8, bottom - 119), Color(amber, opacity), 7, true)
 	draw_rect(Rect2(left, bottom - 80, width, 3), UiStyle.EDGE)

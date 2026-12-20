@@ -23,6 +23,8 @@ var _spawned := false
 var _route: ChunkGenerator
 var _spent := {}                ## entered or engaged: never replenish this location on the same run
 var _encounter_frame := -1
+# A local combat history keeps pacing independent of the audio settings.
+var _recent := CombatIntensity.new()
 var _alive := 0
 var _alive_heavy := 0
 var _spawn_body := CapsuleShape3D.new()
@@ -43,6 +45,7 @@ func _ready() -> void:
 	_spawn_body.radius = 0.3
 	Events.killed.connect(_on_killed)
 	Events.hit.connect(_on_hit)
+	Events.player_damaged.connect(_on_player_damaged)
 	streamer.player_entered_chunk.connect(_on_entered)
 	streamer.chunk_releasing.connect(_on_releasing)
 	_prewarm()
@@ -65,9 +68,40 @@ func want_for(depth: int) -> int:
 func room_for(depth: int) -> int:
 	return EncounterPlan.hall_for(depth, depth_per_room)
 
+func _on_player_damaged(amount: float, _info: Dictionary) -> void:
+	_recent.add_heat(clampf(amount / 20.0, 0.3, 1.5))
+
+func _recovery(depth: int) -> bool:
+	var tree := get_tree()
+	var net := tree.root.get_node_or_null("Net")
+	var settings := tree.root.get_node_or_null("GameSettings")
+	if settings == null or not EncounterPlan.adaptive_allowed(tree.has_meta(DailySeed.META),
+			tree.has_meta(&"training_mode"), net != null and net.active, settings.difficulty_preset()):
+		return false
+	# Both halves of a fork must share a snapshot, even if armed on different ticks.
+	for group: Dictionary in armed.values():
+		if group.get("depth", -1) == depth:
+			return group.recovery
+	var player := streamer.player as Player
+	if player == null or player.health == null or player.weapon_holder == null:
+		return false
+	var body := player.health.damageable
+	if body == null or body.max_health <= 0.0:
+		return false
+	var capacity := 0
+	for slot: WeaponState in player.weapon_holder.states:
+		if slot == null or slot.def == null:
+			return false
+		capacity += slot.mag_cap() + slot.def.reserve_max
+	if capacity <= 0:
+		return false
+	var ammo := float(player.weapon_holder.total_ammo()) / capacity
+	return EncounterPlan.needs_recovery(body.health / body.max_health, ammo, _recent.level() == CombatIntensity.PEAK)
+
 func _physics_process(dt: float) -> void:
 	if not enabled or streamer == null or streamer.gen == null or streamer.player == null:
 		return
+	_recent.step(dt)
 	_t += dt
 	var frame := Engine.get_process_frames()
 	if frame == _encounter_frame:
@@ -103,8 +137,10 @@ func _physics_process(dt: float) -> void:
 			var _tn := GenProf.t()
 			var r := RandomNumberGenerator.new()
 			r.seed = hash([streamer.gen.seed_, idx])
-			var plan := EncounterPlan.plan(streamer.gen.seed_, idx, p.depth, depth_per_room, p.lane, DIFFICULTY.scale(get_tree(), &"density"))
-			armed[idx] = {"container": container, "want": plan["want"], "plan": plan, "spawned": 0, "kills": 0, "goal": 0, "rng": r, "used": {}}
+			var recovery := _recovery(p.depth)
+			var plan := EncounterPlan.plan(streamer.gen.seed_, idx, p.depth, depth_per_room, p.lane,
+					DIFFICULTY.scale(get_tree(), &"density"), recovery)
+			armed[idx] = {"depth": p.depth, "recovery": recovery, "container": container, "want": plan["want"], "plan": plan, "spawned": 0, "kills": 0, "goal": 0, "rng": r, "used": {}}
 		_fill(idx)
 		if _spawned:
 			break
@@ -322,6 +358,7 @@ func _on_entered(idx: int, _room: Node3D) -> void:
 	if _route != streamer.gen:
 		_route = streamer.gen
 		_spent.clear()
+		_recent.reset()
 	_spent[idx] = true
 
 func _on_hit(target: Node, _info: Dictionary) -> void:
@@ -329,6 +366,7 @@ func _on_hit(target: Node, _info: Dictionary) -> void:
 		return
 	for idx in armed:
 		if (armed[idx].container as Node).is_ancestor_of(target):
+			_recent.add_heat(0.3)
 			_spent[idx] = true
 			return
 
@@ -341,6 +379,7 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 		var a: Dictionary = armed[idx]
 		var c := a["container"] as Node
 		if is_instance_valid(c) and c.is_ancestor_of(target):
+			_recent.on_kill()
 			a["kills"] += 1
 			if a["kills"] >= a["goal"] and a["goal"] > 0 and not a.get("done", false):
 				a["done"] = true
@@ -398,6 +437,4 @@ func _prewarm() -> void:
 	GenProf.mark("enc.prewarm", t0, 0.0)
 
 func _exit_tree() -> void:
-	if total_spawned > 0:
-		print("ENC_STATS hall=%d tier=%d spawned=%d per_hall=%s" % [hall_index(), tier(), total_spawned, JSON.stringify(hall_stats)])
 	EnemyModelPool.shutdown()

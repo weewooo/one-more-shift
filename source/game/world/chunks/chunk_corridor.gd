@@ -42,20 +42,33 @@ func _layout() -> void:
 	_lights()
 	reverb(Vector3(0, 2, -6), Vector3(6, 4.4, L), &"tunnel" if tunnel else &"small")
 
-## Stepped passage over a service trench. Opposing maintenance bays leave a clear line through both doors.
+## Repair line on the east wall. A level return lane runs behind the shoulder of the central ramp.
 func _corridor() -> void:
-	floor_(-2.5, 2.5, -6.8, -5.2, WALK_Y, &"steel_light", WALK_Y)
+	floor_(-0.88, 2.5, -6.8, -5.2, WALK_Y, &"steel_light", WALK_Y)
 	for s in [-1.0, 1.0]:
 		var low := Vector3(0, 0, -6.0 - s * 2.0)
 		var high := Vector3(0, WALK_Y, -6.0 - s * 0.8)
-		ramp(low, high, 5.0, &"concrete", 0.3)
-		for edge in [-0.95, 0.95]:
-			var offset := Vector3(edge, 0.006, 0)
-			vbar(low + offset, high + offset, 0.075, &"paint_white", 0.008)
-		ChunkDress.lane_x(self, high.z + s * 0.08, -0.93, 0.93, 0.075, WALK_Y)
-		_service_bay(s, -6.0 - s * 3.25)
+		ramp(low + Vector3.RIGHT * 0.81, high + Vector3.RIGHT * 0.81, 3.38, &"concrete", 0.3)
+		for edge in [-0.73, 0.95]:
+			var offset := Vector3(edge, 0.008, 0)
+			vbar(low + offset, high + offset, 0.145, &"trim", 0.011)
+			vbar(low + offset + Vector3.UP * 0.01, high + offset + Vector3.UP * 0.01, 0.07, &"paint_white", 0.008)
+		# A broken amber sill differs from the continuous white ramp borders.
+		ChunkDress.lane_x(self, high.z + s * 0.12, -0.72, 0.93, 0.19, WALK_Y, &"trim")
+		for j in 4:
+			var x := -0.68 + j * 0.41
+			ChunkDress.lane_x(self, high.z + s * 0.12, x, x + 0.32, 0.10, WALK_Y + 0.009)
+		_service_bay(1.0, -6.0 - s * 3.25, s < 0)
 		DressD.grille(self, Vector3(s * 2.5, 2.16, -6.0), -s, 2.1, 0.82)
-		ChunkDress.bay_window(self, Vector3(s * 2.5, 2.15, -6 + s * 3.25), 1.85, 1.15, Vector3(-s, 0, 0))
+		ChunkDress.bay_window_cool(self, Vector3(-2.5, 2.15, -6 + s * 3.25), 1.85, 1.15, Vector3.RIGHT)
+		var turn := Vector3(-1.68, 0.013, -6 + s * 3.15)
+		vbar(turn, Vector3(-0.84, 0.013, -6 + s * 4.65), 0.10, &"paint_yellow", 0.012)
+		vbar(turn, Vector3(-1.68, 0.013, -6), 0.10, &"paint_yellow", 0.012)
+	# Crouch behind the insulated duct or take the direct line over the bright sill.
+	box(Vector3(-0.77, WALK_Y, -6), Vector3(0.20, 0.75, 1.54), &"panel_blue")
+	vbox(Vector3(-0.77, 1.19, -6), Vector3(0.22, 0.045, 1.56), &"paint_yellow")
+	vbox(Vector3(-0.89, 0.8, -6), Vector3(0.04, 0.09, 1.32), &"lamp_cool_dim")
+	alt("level maintenance aisle")
 	for z in [-1.15, -4.35, -7.65, -10.85]:
 		ChunkDress.ceiling_beam(self, -2.5, 2.5, z, H, 0.32, 0.22)
 	ChunkDress.wall_pipe(self, -2.5, 1, 3.47, -11.5, -0.5, 0.11, &"steel_light")
@@ -69,12 +82,12 @@ func _corridor() -> void:
 	ChunkDress.stain(self, 1.25, -9.2, 1.6, 1.85)
 	ChunkDress.ceiling_beam(self, -2.5, 2.5, -6, H, 0.4, 0.24)
 	anchor(Vector3(0, H - 0.4, -6))
-	slot(Vector3(1.2, 0, -3), &"ground")
+	slot(Vector3(0.62, 0, -3), &"ground")
 	slot(Vector3(-1.2, 0, -9), &"ground")
 	slot(Vector3(0, WALK_Y, -5.8), &"ground")
 
 ## Splayed jambs and a lintel form a recessed work area on either side of the ramp.
-func _service_bay(s: float, z: float) -> void:
+func _service_bay(s: float, z: float, tool_cart: bool) -> void:
 	for end in [-1.0, 1.0]:
 		var outer := Vector3(s * 2.45, 0, z + end * 0.9)
 		var inner := Vector3(s * 1.38, 0, z + end * 1.35)
@@ -84,9 +97,9 @@ func _service_bay(s: float, z: float) -> void:
 		box(inner, Vector3(0.19, 3.0, 0.19), &"paint_green")
 		vbox(inner + Vector3.UP * 0.15, Vector3(0.2, 0.65, 0.2), &"hazard")
 	box(Vector3(s * 1.94, 3, z), Vector3(1.12, 0.28, 2.9), &"steel")
-	ChunkDress.cage_light(self, Vector3(s * 1.9, 2.9, z), PI * 0.5, &"lamp_warm" if s < 0 else &"lamp_cool")
-	if s < 0:
-		_prop_cover(Vector3(-1.92, 0, z), &"tool_cart", Vector3(0.75, 0.97, 1.27), 0.0, true)
+	ChunkDress.cage_light(self, Vector3(s * 1.9, 2.9, z), PI * 0.5, &"lamp_warm" if tool_cart else &"lamp_cool")
+	if tool_cart:
+		_prop_cover(Vector3(1.92, 0, z), &"tool_cart", Vector3(0.75, 0.97, 1.27), PI, true)
 	else:
 		_wall_kit(s, z, &"electrical_cabinet_wide", 0.43, 0.92, 1.12)
 		for dz in [-0.16, 0.16]:
@@ -271,7 +284,29 @@ func _build_extra_dynamic() -> void:
 		window.size = Vector3(0.1, 2.64, a.distance_to(b) - 0.22)
 		window.position = (a + b) * 0.5 + Vector3.UP * 1.49
 		window.rotation.y = atan2(b.x - a.x, b.z - a.z)
+		window.ready.connect(_safety_film.bind(window), CONNECT_ONE_SHOT)
 		_dyn.add_child(window)
+
+## One batch of frosted slashes on both sides. Parenting to the pane itself
+## removes the film at the same instant as the glass, leaving open lanes clear.
+func _safety_film(window: BreakableGlass) -> void:
+	var film := MultiMeshInstance3D.new()
+	film.name = "SafetyFilm"
+	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var stripe := BoxMesh.new()
+	stripe.size = Vector3(0.004, 0.11, 0.16)
+	stripe.material = ChunkMats.get_mat(&"paint_white")
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = stripe
+	batch.instance_count = 12
+	for i in 12:
+		var side := 1.0 if i < 6 else -1.0
+		var z := (float(i % 6) - 2.5) * window.size.z * 0.156
+		var p := Vector3(side * (window.size.x * 0.5 + 0.006), -0.28, z)
+		batch.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -0.34), p))
+	film.multimesh = batch
+	window._mesh.add_child(film)
 
 ## Cover block drawn from a real prop at its natural proportions (collision = prop envelope).
 func _prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0, sideways := false) -> void:

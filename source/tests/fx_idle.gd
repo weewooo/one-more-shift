@@ -1,9 +1,9 @@
 extends Node
 ## Idle + first-blast capture of the arena (run via tools\bg.ps1 res://tests/fx_idle.tscn -- [--fx-nowarm]):
-## docs/reports/qa-shots/fx_idle.png, fx_blast.png and a "FX FIRST BLAST max_ms" line (worst frame in the 12 frames after the first blast).
+## captures/qa-shots/fx_idle.png, fx_blast.png and a "FX FIRST BLAST max_ms" line (worst frame in the 12 frames after the first blast).
 func _shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
 	get_viewport().get_texture().get_image().save_png("%sfx_%s.png" % [dir, n])
 func _ready() -> void:
 	var a: Node = (load("res://game/world/enemy_arena.tscn") as PackedScene).instantiate()

@@ -12,7 +12,7 @@ func _shot(id: String) -> void:
 	await RenderingServer.frame_post_draw
 	var frame := get_viewport().get_texture().get_image()
 	frame.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
-	assert(frame.save_png("res://docs/reports/qa-shots/T3.3x-room-%s.png" % id) == OK)
+	assert(frame.save_png("res://captures/qa-shots/T3.3x-room-%s.png" % id) == OK)
 
 func _run() -> void:
 	var tree := get_tree()

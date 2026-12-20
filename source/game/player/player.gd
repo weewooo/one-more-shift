@@ -61,11 +61,6 @@ func _ready() -> void:
 	add_child(grenade)
 	health.damageable.damaged.connect(_on_damaged)
 	health.damageable.died.connect(_on_died)
-	if OS.is_debug_build() and net_role != 2:
-		var dbg := DebugOverlay.new()
-		dbg.player = self
-		dbg.locomotion = locomotion
-		add_child(dbg)
 
 func _on_landed(speed: float) -> void:
 	var surface := &"concrete"

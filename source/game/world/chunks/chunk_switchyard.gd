@@ -21,6 +21,7 @@ func _layout() -> void:
 	_inspection_pit()
 	_perimeter()
 	_siding()
+	_sand_hopper()
 	_freight_car()
 	_signal_bridge()
 	_crane()
@@ -56,6 +57,18 @@ func _inspection_pit() -> void:
 		var z := -26.0 + side * 2.3
 		ChunkDress.ceiling_beam(self, -7, -3, z, -0.42, 0.24)
 		DB.strip(self, Vector3(-5, -0.49, z - side * 0.5), 2.7, true, &"lamp_cool")
+	# A raised maintenance ledge runs along the west side. Keep both ramps and the drain clear.
+	box(Vector3(-6.61, PIT, -26), Vector3(0.78, 0.32, 16), &"steel")
+	for side: float in [-1, 1]:
+		var z := -26 + side * 8
+		ramp(Vector3(-6.61, PIT, z + side * 1.3), Vector3(-6.61, PIT + 0.32, z), 0.78, &"steel", 0.18)
+		for y in [-2.7, -2.35]:
+			ChunkDress.pipe_collars(self, Vector3(-3.16, y, z), Vector3(-3.16, y, -26), 0.105, &"pipe_brass")
+		for i in 3:
+			var joint := -26 + side * (1.5 + i * 3)
+			vbox(Vector3(-3.07, PIT, joint), Vector3(0.15, 2.86, 0.18), &"trim")
+			vbox(Vector3(-3.16, -1.58, joint), Vector3(0.05, 0.52, 0.09), &"lamp_cool")
+			vbox(Vector3(-6.3, PIT + 0.32, joint), Vector3(0.14, 0.008, 1.8), &"paint_yellow")
 	ChunkDress.hung_pipe(self, Vector3(-6.64, -0.91, -28.9), Vector3(-6.64, -0.91, -23.1), 0.12, &"rust", -0.42)
 	ChunkDress.puddle(self, -4.35, -24, 1.5, 3.3, PIT)
 	light(Vector3(-5, -1.1, -26), 8, 2.8, Color("a8dcff"))
@@ -64,7 +77,27 @@ func _perimeter() -> void:
 	skyline(-5.4, 23)
 	for side: float in [-1, 1]:
 		var x := side * 15.5
-		wall_x(side * 15.75, -L, 0, 0, 12, [], &"brick_dark" if side < 0 else &"panel_blue")
+		if side > 0:
+			# Cut the east corners back at different angles, leaving the full stair width clear.
+			wall_x(15.75, -39, -10, 0, 10.8, [], &"panel_blue")
+			for ends in [[Vector3(13.45, 0, -0.25), Vector3(15.75, 0, -10), 7.6],
+					[Vector3(15.75, 0, -39), Vector3(13.9, 0, -51.75), 9.2]]:
+				var a: Vector3 = ends[0]
+				var b: Vector3 = ends[1]
+				var h: float = ends[2]
+				var axis := a.direction_to(b)
+				var frame := Basis(axis, Vector3.UP, axis.cross(Vector3.UP))
+				boxx(Transform3D(frame, a.lerp(b, 0.5) + Vector3.UP * h * 0.5),
+					Vector3(a.distance_to(b) + 0.08, h, 0.5), &"corrugated_rust", true)
+				for y in [0.55, h - 0.23]:
+					vbar(a + Vector3.UP * y, b + Vector3.UP * y, 0.59, &"trim", 0.25)
+			for z in [-13.5, -20.5, -27.5, -34.5]:
+				ChunkDress.bay_window_cool(self, Vector3(15.5, 8.6, z), 5.65, 2.7, Vector3.LEFT)
+			ChunkDress.wall_pipe(self, 15.5, -1, 6.7, -39, -10, 0.14, &"rust")
+			box(Vector3(10.75, 0, -0.25), Vector3(5.5, 7.6, 0.5), &"corrugated", true)
+			box(Vector3(11, 0, -51.75), Vector3(6, 9.2, 0.5), &"corrugated", true)
+			continue
+		wall_x(side * 15.75, -L, 0, 0, 12, [], &"brick_dark")
 		for end: float in [-0.25, -51.75]:
 			box(Vector3(side * 11.75, 0, end), Vector3(7.5, 11.8, 0.5), &"corrugated", true)
 			var face := 0.5 if end < -26 else -0.5
@@ -75,10 +108,14 @@ func _perimeter() -> void:
 			vbox(Vector3(x - side * 0.12, 6.9, z), Vector3(0.25, 4.8, 0.24), &"steel")
 		ChunkDress.wall_pipe(self, x, -side, 7.3, -51.5, -0.5, 0.12, &"rust")
 		vbox(Vector3(x - side * 0.13, 11.68, -26), Vector3(0.27, 0.24, 51), &"trim")
-	# Low chevrons identify the clear west wall without protruding collision.
+	# Reflective inset strips keep direction visible under the crane frames.
 	for z in range(-6, -47, -5):
+		var tip := Vector3(-15.462, 2.9, z - 1.0)
 		for dy: float in [-0.62, 0.62]:
-			vbar(Vector3(-15.47, 2.9 + dy, z), Vector3(-15.47, 2.9, z - 1.0), 0.035, &"paint_yellow", 0.2)
+			var tail := Vector3(-15.462, 2.9 + dy, z)
+			vbar(tail, tip, 0.062, &"trim", 0.36)
+			vbar(tail + Vector3.RIGHT * 0.039, tip + Vector3.RIGHT * 0.039, 0.024, &"paint_yellow", 0.26)
+			vbar(tail + Vector3.RIGHT * 0.057, tip + Vector3.RIGHT * 0.057, 0.016, &"lamp_dim", 0.108)
 	ChunkDress.lane(self, -14.1, -48, -4, 0.12, 0, &"paint_white")
 
 func _siding() -> void:
@@ -193,3 +230,24 @@ func _freight() -> void:
 	var tank := Vector3(11, 0, -30)
 	cover_col(tank, Vector3(2.2, 2.5, 2.2))
 	ChunkDress.tank_caged(self, tank, 2.2, 2.5)
+
+## Siding sand tower with a tapered discharge cone, a banded drum and a vent cap.
+func _sand_hopper() -> void:
+	var p := Vector3(6.6, 0, -6.3)
+	for dx: float in [-1, 1]:
+		for dz: float in [-1, 1]:
+			var foot := p + Vector3(dx, 0, dz)
+			box(foot, Vector3(0.23, 3.8, 0.23), &"steel")
+			vbox(foot + Vector3.UP * 0.36, Vector3(0.26, 0.58, 0.26), &"hazard")
+	vcyl(p + Vector3.UP * 2.3, 0.34, 1.5, &"steel", 24, Basis.IDENTITY, 1.62)
+	vcyl(p + Vector3.UP * 3.8, 1.62, 4.9, &"corrugated_rust", 24)
+	for y in [3.8, 5.25, 7.7, 8.6]:
+		vcyl(p + Vector3.UP * y, 1.67, 0.12, &"trim", 24)
+	vcyl(p + Vector3.UP * 6.9, 1.63, 0.8, &"paint_yellow", 24)
+	vcyl(p + Vector3.UP * 8.7, 1.66, 0.85, &"steel_light", 24, Basis.IDENTITY, 0.37)
+	vcyl(p + Vector3.UP * 9.55, 0.3, 0.28, &"lamp_red", 12)
+	for k in 4:
+		_col_xf(Transform3D(Basis(Vector3.UP, k * PI / 4), p + Vector3.UP * 6.25), Vector3(3.12, 4.9, 1.22), true)
+	colbox(p + Vector3.UP * 2.3, Vector3(1.05, 0.75, 1.05))
+	colbox(p + Vector3.UP * 3.05, Vector3(1.98, 0.75, 1.98))
+	colbox(p + Vector3.UP * 8.7, Vector3(1.56, 0.85, 1.56))

@@ -35,9 +35,6 @@ func restore(amount: float) -> void:
 	damageable.heal(amount)
 	_publish()
 
-func take_debug_damage() -> void:
-	damageable.take_damage(tuning.debug_damage, {"source": "debug"})
-
 func _on_damaged(amount: float, info: Dictionary) -> void:
 	since_damage = 0.0
 	_events().player_damaged.emit(amount, info)

@@ -6,6 +6,8 @@ extends Node3D
 const Attachments := preload("res://game/weapons/attachment_catalog.gd")
 const Progress := preload("res://game/progress/attachment_progress.gd")
 const Volley := preload("res://game/weapons/pellet_volley.gd")
+const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
+const KilnHits := preload("res://game/combat/kiln_hits.gd")
 const WeaponDrop := preload("res://game/combat/weapon_drop.gd")
 const DIFFICULTY := preload("res://game/settings/difficulty.gd")
 const IMPACT_MAX := 48
@@ -38,14 +40,54 @@ var _reward_carry: Array[float] = []   ## fractional ammo owed per weapon (skill
 var _impacts: Array[MeshInstance3D] = []
 var _impact_mesh: CylinderMesh
 var _impact_mat: StandardMaterial3D
+var _survival := false
+
+const GrenadeAbility := preload("res://game/player/grenade_ability.gd")
+var _grenade: GrenadeAbility
+
+func _bind_grenade() -> void:
+	_grenade = player.get_node_or_null("Grenade") as GrenadeAbility
+	if _grenade != null:
+		_grenade.thrown.connect(_prepare_throw)
+		# Resolve the grenade command before weapon edges in the same scripted frame.
+		process_physics_priority = maxi(process_physics_priority, _grenade.process_physics_priority + 1)
+
+func _throw_locked() -> bool:
+	return is_instance_valid(_grenade) and _grenade.throw_phase >= 0.0
+
+func _prepare_throw() -> void:
+	var s := state()
+	_fire_buffer = 0.0
+	_dry_latched = false
+	s.interrupt_burst()
+	_rl_times.clear()
+	_rl_names.clear()
+	if rig != null:
+		rig.set_ads(false, 1.0)
+	if s.reloading:
+		s.cancel_reload()
+		_mag_was_empty = s.mag == 0
+		_publish_ammo()
 
 func _ready() -> void:
+	# Player creates its ability in its own _ready, after the holder.
+	if player != null:
+		if player.is_node_ready():
+			_bind_grenade()
+		else:
+			player.ready.connect(_bind_grenade, CONNECT_ONE_SHOT)
 	Events.player_died.connect(func() -> void:
 		state().interrupt_burst()
 		_fire_buffer = 0.0
 		_rl_times.clear()
 		_rl_names.clear())
 	# Fit once at spawn. Holstering or changing a bench preset cannot stack bonuses.
+	# A stale mode flag must never replace a network player's loadout.
+	var network := get_node_or_null("/root/Net")
+	_survival = bool(get_tree().get_meta(&"oms_survival", false)) and (network == null or not network.get(&"active"))
+	if _survival:
+		# Wall purchases are run-local. Never read or overwrite a bench profile.
+		defs = [Kiln.stock(&"pistol")]
 	var selected := defs.is_empty()
 	var source := Loadout.defs() if selected else defs
 	if selected and source.size() < 2:
@@ -80,6 +122,7 @@ func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 	var v := RevolverView.new()
 	v.style = d.view_style
 	v.model_id = d.id
+	v.kiln_tier = Kiln.tier(d) if _survival else 0
 	v.fire_interval = d.fire_interval
 	v.kick_scale = d.view_kick
 	v.snap.feel = d.feel
@@ -92,6 +135,8 @@ func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 
 ## Resolve the equipped slot synchronously. A later swap cannot redirect a refill.
 func _on_roll_started() -> void:
+	if _throw_locked():
+		return
 	var s := state()
 	s.set_mods(_mods(get_tree()))
 	var moved := s.roll_reload()
@@ -111,7 +156,7 @@ func _on_landed(speed: float) -> void:
 
 func _announce() -> void:
 	_bus().weapon_changed.emit(defs[current])
-	_bus().loadout_changed.emit(defs[current], defs[(current + 1) % defs.size()])
+	_bus().loadout_changed.emit(defs[current], defs[1 - current] if defs.size() == 2 else null)
 
 func state() -> WeaponState:
 	return states[current]
@@ -180,10 +225,78 @@ func _damage_mult(zone: int) -> float:
 	return m.damage_mult * (m.headshot_mult if zone == WeaponDef.Zone.HEAD else 1.0)
 
 func _publish_ammo() -> void:
+	if view != null and view.anim is RevolverView.PistolAnim:
+		(view.anim as RevolverView.PistolAnim).slide_locked = state().mag == 0
 	_bus().ammo_changed.emit(state().mag, state().reserve)
 
 func pickup_candidate() -> WeaponDef:
 	return _pickup.weapon if is_instance_valid(_pickup) and not _pickup.is_queued_for_deletion() else null
+
+func survival_tier(slot: int = -1) -> int:
+	var index := current if slot == -1 else slot
+	return Kiln.tier(defs[index]) if _survival and index >= 0 and index < defs.size() else 0
+
+func survival_upgrade_quote() -> Dictionary:
+	if not _survival or _throw_locked() or current < 0 or current >= states.size():
+		return {}
+	return Kiln.quote(current_def(), current)
+
+## The station owns payment. A stale offer cannot upgrade a swapped weapon.
+func survival_upgrade(expected: Dictionary = {}) -> bool:
+	var offer := survival_upgrade_quote()
+	if offer.is_empty():
+		return false
+	if not expected.is_empty() and (expected.get("slot") != current or expected.get("gun") != current_def() or expected.get("tier") != offer.tier):
+		return false
+	var upgraded := Kiln.upgrade(current_def())
+	var s := state()
+	s.set_mods(_mods(get_tree()))
+	if not Kiln.install(s, upgraded):
+		return false
+	var replacement := _make_view(upgraded, false)
+	view.queue_free()
+	defs[current] = upgraded
+	views[current] = replacement
+	_mag_was_empty = false
+	_select(current)
+	return true
+
+## The vendor handles refills of owned guns. A new purchase equips immediately.
+func survival_buy(gun: WeaponDef) -> void:
+	if not _survival or gun == null:
+		return
+	for owned in defs:
+		if owned.id == gun.id:
+			return
+	# A replacement starts at stock even if the vendor was handed a modified
+	# resource. No saved optic, mastery attachment or previous tier transfers.
+	var d := Kiln.stock(gun.id)
+	if d == null:
+		return
+	var fresh := WeaponState.new(d)
+	fresh.set_mods(_mods(get_tree()))
+	fresh.mag = fresh.mag_cap()
+	var replacement := _make_view(d, false)
+	if defs.size() == 1:
+		defs.append(d)
+		states.append(fresh)
+		views.append(replacement)
+		_reward_carry.append(0.0)
+		_swap(1)
+	else:
+		view.queue_free()
+		defs[current] = d
+		states[current] = fresh
+		views[current] = replacement
+		_reward_carry[current] = 0.0
+		_select(current)
+
+## The cache replenishes reserves only. In-progress reloads keep their original
+## insert plan, while a live burst keeps its rounds, cooldown and cadence.
+func grant_max_ammo() -> void:
+	for slot in states:
+		slot.reserve = slot.def.reserve_max
+	_publish_ammo()
 
 func _check_pickup() -> void:
 	_pickup = null
@@ -193,6 +306,8 @@ func _check_pickup() -> void:
 	for node in get_tree().get_nodes_in_group(WeaponDrop.GROUP):
 		var drop := node as WeaponDrop
 		if drop == null or drop.weapon == null or drop.weapon.id == defs[0].id or drop.weapon.id == defs[1].id:
+			continue
+		if drop.weapon.id in Kiln.SPECIAL or Kiln.tier(drop.weapon) > 0:
 			continue
 		var score := drop.alignment(rig.camera)
 		if score > best:
@@ -246,12 +361,14 @@ func _physics_process(dt: float) -> void:
 	if carry > 0.0 and shots_fired > before:
 		s.cooldown = maxf(0.0, s.cooldown - carry)
 	_fire_buffer = maxf(0.0, _fire_buffer - dt)
-	var ads := InputSource.cmd_of(player).held(InputCmd.B.ADS)
+	var ads := not _throw_locked() and InputSource.cmd_of(player).held(InputCmd.B.ADS)
 	rig.set_ads(ads, s.def.ads_fov())
 	rig.scope_sens = s.def.scope_sens_scale if s.def.is_scoped() else 1.0
 
 ## Only explicit presses may queue a shot across a cooldown after trigger release.
 func _hold_fire(s: WeaponState) -> void:
+	if _throw_locked():
+		return
 	var c := InputSource.cmd_of(player)
 	if not c.live:
 		s.interrupt_burst()
@@ -266,6 +383,9 @@ func _hold_fire(s: WeaponState) -> void:
 
 ## Shoots if a trigger press is buffered and the weapon is ready (called at input time, every physics tick and every frame).
 func _try_fire() -> void:
+	if _throw_locked():
+		_fire_buffer = 0.0
+		return
 	if _fire_buffer <= 0.0:
 		return
 	var s := state()
@@ -388,10 +508,14 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 		var info := {"weapon": def, "point": hit["position"], "normal": hit["normal"],
 				"player_shot": true, "dir": dir, "impulse": def.hit_impulse, "tags": tags,
 				"distance": distance, "last_bullet": state().mag == 0}
+		if _survival:
+			Kiln.mark_hit(def, info)
 		if volley != null and tgt != null:
 			volley.add(tgt, col, zone, amount, info)
 		else:
 			col.apply_hit(amount, info)
+			if _survival and volley == null and info.has("kiln_effect") and is_instance_valid(tgt):
+				KilnHits.after_hit(tgt, info)
 	else:
 		_add_impact(hit["position"], hit["normal"])
 		EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
@@ -415,6 +539,8 @@ static func reload_plan(reload_time: float, n: int) -> Array[float]:
 	return WeaponState.reload_plan(reload_time, n)
 ## Starts a reload and schedules its sounds (per reload_kind).
 func _start_reload() -> bool:
+	if _throw_locked():
+		return false
 	var s := state()
 	var was_empty := s.mag == 0
 	if not s.start_reload():
@@ -442,7 +568,7 @@ func _start_reload() -> bool:
 			else:
 				events.append(&"insert_round" if sniper else &"insert")
 	for k in plan.size():
-		_rl_times.append(plan[k] + (PumpAnim.BACK_START if s.def.sound == &"pump" and events[k] == &"close" else 0.0))
+		_rl_times.append(plan[k] + (PumpAnim.BACK_START if s.def.view_style == &"pump" and events[k] == &"close" else 0.0))
 		_rl_names.append(WeaponState.reload_sound(s.def.sound, events[k]))
 	if "reload_events" in view:
 		view.set("reload_events", events)

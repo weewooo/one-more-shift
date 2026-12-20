@@ -13,6 +13,9 @@ const IDS: Array[StringName] = [
 	&"split_fork_up", &"split_fork_down", &"split_merge_up", &"split_merge_down", &"skybridge", &"underpass",
 	&"pumphouse", &"turbine_hall", &"freight_terminal",
 	&"works_crossing", &"bunker_exchange",
+	&"tram_depot", &"signal_tower", &"roof_helipad", &"quarry_edge",
+	&"drydock", &"press_foundry", &"pumping_station", &"water_treatment",
+	&"dispatch_sorter", &"dispatch_control",
 ]
 
 static var _defs: Dictionary = {}

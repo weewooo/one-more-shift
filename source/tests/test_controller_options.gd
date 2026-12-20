@@ -27,11 +27,15 @@ func run() -> Array:
 	s.set_value(&"pad_deadzone", 0.11, false)
 	s.set_value(&"pad_sensitivity", 1.35, false)
 	s.set_value(&"pad_ads_sensitivity", 0.65, false)
+	s.set_value(&"pad_scope_sensitivity", 1.35, false)
+	s.set_value(&"scope_sensitivity", 0.55, false)
+	s.set_value(&"pad_vibration", 0.4, false)
+	s.set_value(&"unbuffered_mouse", true, false)
 	var fresh := Settings.new()
 	fresh.path = s.path
 	if s.save_settings() != OK or not fresh.load_settings():
 		failures.append("controller settings round trip")
-	for key in [&"pad_move_deadzone", &"pad_deadzone", &"pad_sensitivity", &"pad_ads_sensitivity"]:
+	for key in [&"pad_move_deadzone", &"pad_deadzone", &"pad_sensitivity", &"pad_ads_sensitivity", &"scope_sensitivity", &"pad_scope_sensitivity", &"pad_vibration"]:
 		if not is_equal_approx(fresh.get_value(key), s.get_value(key)):
 			failures.append("lost " + key)
 	if Keybinds.get_pad_binding(&"jump") != code or Keybinds.get_pad_binding(&"fire") != "joy:0":
@@ -40,6 +44,8 @@ func run() -> Array:
 	if fresh.get_value(&"pad_move_deadzone") != 0.5:
 		failures.append("movement deadzone out of range")
 	fresh.reset_category(&"camera", false)
+	if fresh.get_value(&"unbuffered_mouse") or fresh.get_value(&"pad_vibration") != 0.0 or fresh.get_value(&"scope_sensitivity") != 1.0 or fresh.get_value(&"pad_scope_sensitivity") != 1.0:
+		failures.append("scope or input defaults")
 	if not is_equal_approx(fresh.get_value(&"pad_move_deadzone"), 0.2) or not is_equal_approx(fresh.get_value(&"pad_deadzone"), 0.14):
 		failures.append("independent deadzone reset")
 	for suffix in ["", ".bak"]:

@@ -1,6 +1,6 @@
 extends Node
 ## QA-M4a Endless capture (non-headless via tools\bg.ps1): res://tests/qa_m4a_endless.tscn -- --seed=N
-## Teleports the player through generated chunks and saves docs/reports/qa-shots/m4a_<name>.png.
+## Teleports the player through generated chunks and saves captures/qa-shots/m4a_<name>.png.
 var player: Player
 var rig: CameraRig
 var endless: Node
@@ -11,7 +11,7 @@ func _wait(n: int) -> void:
 
 func _shot(nm: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
 	DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_png("%s%s_%s.png" % [dir, _arg("--prefix", "m4a"), nm])
 	print("QA SHOT ", nm)

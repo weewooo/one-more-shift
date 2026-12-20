@@ -32,3 +32,29 @@ func is_merge() -> bool:
 ## Y change between the primary entry and the primary exit.
 func rise() -> float:
 	return (exits[0] as ConnectorDef).pos.y - (entries[0] as ConnectorDef).pos.y if not exits.is_empty() and not entries.is_empty() else 0.0
+
+## Structural variants share a floor plan even if they lead to another storey
+## or reverse a turn. Per-room overrides are useful for future authored sets.
+@export var layout_group: StringName = &""
+
+func layout_key() -> StringName:
+	if layout_group != &"":
+		return layout_group
+	match id:
+		&"atrium_hall", &"atrium_rise", &"atrium_sink": return &"atrium_ring"
+		&"garage_deck", &"garage_climb": return &"parking_ramp"
+		&"rooftop_run_a", &"rooftop_run_b": return &"roof_bridge"
+		&"lab_corridor", &"lab_relay": return &"lab_passage"
+		&"corridor_elbow_l", &"corridor_elbow_r": return &"elbow"
+		&"stairwell_up", &"stairwell_down": return &"stairwell"
+		&"split_fork_up", &"split_fork_down": return &"split_fork"
+		&"split_merge_up", &"split_merge_down": return &"split_merge"
+	return id
+
+## Optional glass must have a walkable bypass. Both ends are checked when
+## linking, so a clipped or broken side cannot become the only way forward.
+func has_walkable_exit() -> bool:
+	for port: ConnectorDef in exits:
+		if not port.is_entry and port.movement == &"walk" and port.usable():
+			return true
+	return false

@@ -141,7 +141,7 @@ func _approach() -> void:
 		var b: Vector2 = profile[i + 1]
 		var start := Vector3(0, a.y, a.x)
 		var finish := Vector3(0, b.y, b.x)
-		ramp(start, finish, 8, &"concrete_wet" if i == 1 else &"concrete", 0.4)
+		ramp(start, finish, 8, &"concrete_wet" if i == 1 else &"concrete_dark", 0.4)
 		for x in [-3.15, -1.35, 1.35, 3.15]:
 			var off := Vector3(x, 0.005, 0)
 			vbar(start + off, finish + off, 0.022, &"trim", 0.004)
@@ -218,6 +218,16 @@ func _wing(s: float) -> void:
 		vbox(Vector3(xc, 4.0, z), Vector3(1.86, 0.008, 0.08), &"paint_yellow")
 	for z in [-18.08, -35.08]:
 		vbox(Vector3(xc, 8.0, z), Vector3(1.86, 0.008, 0.08), &"paint_yellow")
+	# Light slots in the landing aprons locate the two gallery levels from
+	# the court. The shaded stair flights and open balustrades stay clear.
+	for pad: Vector2 in [Vector2(4, -9.5), Vector2(4, -27.5), Vector2(8, -19.5), Vector2(8, -36.25)]:
+		var apron := Vector3(s * (WX - 0.022), pad.x - 0.22, pad.y)
+		vboxc(apron, Vector3(0.052, 0.29, 2.13), &"trim")
+		var slots := 1 if pad.x == 4 else 2
+		for j in slots:
+			var offset := (j - (slots - 1) * 0.5) * 0.87
+			vboxc(apron + Vector3(-s * 0.036, 0, offset), Vector3(0.025, 0.085, 0.69),
+				&"lamp_dim" if slots == 1 else &"lamp_cool_dim")
 	ChunkDress.cage_light(self, Vector3(xc, 7.6, -11.9))
 	light(Vector3(xc, 7.32, -11.9), 5.2, 1.5, Color(1.0, 0.82, 0.62))
 	# walkway rails along the strip edge (gaps: stair pads, bridges, drop edge)
@@ -477,7 +487,7 @@ func _footbridges() -> void:
 	for deck in [[4.0, WX, -11.0, -8.0], [8.0, WALK, -13.2, -10.8]]:
 		var y: float = deck[0]
 		var span: float = deck[1]
-		floor_(-span, span, deck[2], deck[3], y, &"steel_light", 0.3)
+		floor_(-span, span, deck[2], deck[3], y, &"steel" if y == 4.0 else &"steel_light", 0.3)
 		for z in [deck[2], deck[3]]:
 			if y == 8.0 and z == -13.2:
 				railing(Vector3(-span, y, z), Vector3(-6.15, y, z))
@@ -505,7 +515,7 @@ func _footbridges() -> void:
 		vbar(start + Vector3.DOWN * 0.42, end + Vector3.DOWN * 0.42, 0.12, &"steel_light", 0.24)
 	for x in [-5.5, 5.5]:
 		ChunkDress.cage_light(self, Vector3(x, 3.6, -9.5))
-		light(Vector3(x, 3.35, -9.5), 7.0, 1.35, Color(1.0, 0.8, 0.55))
+		light(Vector3(x, 3.35, -9.5), 7.0, 1.0, Color(1.0, 0.8, 0.55))
 
 func _court_dress() -> void:
 	# parked van (collision matches the visual), trees in planters, benches, hydrant, bins

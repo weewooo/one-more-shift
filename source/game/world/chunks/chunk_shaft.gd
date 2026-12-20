@@ -42,8 +42,39 @@ func _shaft_walls(face: float, x_end: float, zf0: float, zf1: float, y0: float, 
 func _layout() -> void:
 	if variant == "top":
 		_top()
+		# The split can be read before the player reaches the crosswalk.
+		_turn(Vector3(-2.6, 0, -6.95), Vector3.FORWARD, &"paint_white")
+		_turn(Vector3(-4.38, -6, -23.44), Vector3.LEFT, &"paint_yellow")
+		_turn(Vector3(-0.82, -6, -23.44), Vector3.RIGHT, &"paint_white")
+		_turn(Vector3(-8, -6, -25.10), Vector3.FORWARD, &"paint_yellow")
+		_turn(Vector3(2.6, -6, -25.10), Vector3.FORWARD, &"paint_white")
 	else:
 		_up()
+		# The first flight is offset from the centred door, then doubles back.
+		_turn(Vector3(-1.28, 0, -1.45), Vector3.LEFT, &"paint_yellow")
+		_turn(Vector3(-2.17, 4, -11.85), Vector3.RIGHT, &"paint_yellow")
+		_turn(Vector3(2.03, 8, -1.40), Vector3.LEFT, &"paint_yellow")
+		_turn(Vector3(0, 12, -12.64), Vector3.FORWARD, &"paint_yellow")
+	for flight in stair_runs:
+		_flight_ends(flight.a, flight.b, flight.width)
+
+func _turn(tip: Vector3, direction: Vector3, paint: StringName) -> void:
+	var side := direction.cross(Vector3.UP)
+	for step in 2:
+		var p := tip - direction * (0.46 * step) + Vector3.UP * 0.016
+		for sign_x: float in [-1, 1]:
+			vbar(p, p - direction * 0.3 + side * sign_x * 0.38, 0.105, paint, 0.009)
+
+## Match the end posts of ChunkBase._open_stairs, including the reversed
+## middle flight. The paired sleeves are visible from below a landing.
+func _flight_ends(a: Vector3, b: Vector3, width: float) -> void:
+	var half_rise := (b.y - a.y) / (2 * maxi(2, int(absf(b.y - a.y) / 0.22)))
+	var warm := b.y > a.y or a.x < -5.0
+	for end: Vector3 in [a + Vector3.UP * half_rise, b - Vector3.UP * half_rise]:
+		for side: float in [-1, 1]:
+			var post := end + Vector3(side * (width * 0.5 - 0.035), 0.73, 0)
+			vboxc(post, Vector3(0.09, 0.33, 0.09), &"trim")
+			vboxc(post, Vector3(0.10, 0.18, 0.10), &"lamp_dim" if warm else &"lamp_cool_dim")
 
 func _up() -> void:
 	set_bounds(-7, 7, -0.5, 17.5, -28, 0)

@@ -51,7 +51,7 @@ func _frames(n: int) -> void:
 func _capture(stage: String) -> void:
 	await RenderingServer.frame_post_draw
 	var frame := get_viewport().get_texture().get_image()
-	var dir := ProjectSettings.globalize_path("res://docs/reports/SWARM/blast")
+	var dir := ProjectSettings.globalize_path("res://captures/SWARM/blast")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var tag := "before" if OS.get_cmdline_user_args().has("before") else "after"
 	var file := dir.path_join(tag + "_" + stage + ".jpg")

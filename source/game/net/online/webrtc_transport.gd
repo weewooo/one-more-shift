@@ -3,6 +3,8 @@ extends PeerTransport
 signal lobby_ready(code: String)
 signal failed(reason: String)
 
+## The shared signaling service has its own version. NetSession still checks the exact game version and Wire.PROTOCOL.
+const LOBBY_VERSION := "0.3.4"
 const ENDPOINT := "wss://dashboard.relicstech.site/oms/ws"
 const CHANNEL_CONFIG := [MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, MultiplayerPeer.TRANSFER_MODE_RELIABLE]
 const ERRORS := {
@@ -15,7 +17,7 @@ const ERRORS := {
 }
 var code := ""
 var _host := false
-var _version := Wire.MATCH_VERSION
+var _version := LOBBY_VERSION
 var _ws := WebSocketPeer.new()
 var _rtc := WebRTCMultiplayerPeer.new()
 var _request := {}
@@ -28,10 +30,79 @@ var _remote_sdp := {}
 var _candidates := {}
 var _opening := {}
 
+# Resume only the guest's signaling socket, never a different WebRTC connection.
+# The lobby reserves a disconnected guest ID for 30 s. Use a smaller local
+# deadline so a lost guest cannot keep a persistent host lobby full.
+const RESUME_MS := 12000
+const RETRY_MS := [400, 1300, 2500]
+var _resume_token := ""
+var _resume_until := 0
+var _resume_retry := 0
+var _resume_attempts := 0
+var _highest_guest := 1
+var _reserved := {} # Host. Guest peer ID -> local expiry time.
+
+func is_resuming() -> bool:
+	return _resume_until != 0 or not _reserved.is_empty()
+
+func _connected(id: int) -> bool:
+	return mp != null and _rtc.has_peer(id) and _rtc.get_peer(id).connected
+
+func _lost_signaling(now: int) -> void:
+	if _closed or _resume_retry != 0:
+		return
+	if _host or _resume_token.is_empty() or not _connected(1):
+		_fail("Lost contact with lobby service.")
+		return
+	if _resume_until == 0:
+		_resume_until = now + RESUME_MS
+		_resume_attempts = 0
+	if _resume_attempts >= RETRY_MS.size() or now >= _resume_until:
+		_fail("Could not reconnect to the lobby. Ask the host for an active invite.")
+		return
+	_resume_retry = now + RETRY_MS[_resume_attempts]
+	_ws.close()
+
+func _poll_resume(now: int) -> void:
+	if _resume_until != 0:
+		if now >= _resume_until or not _connected(1):
+			_fail("Connection lost. Join again with an active invite to start a new match.")
+			return
+		if _resume_retry != 0 and now >= _resume_retry:
+			_resume_retry = 0
+			_resume_attempts += 1
+			_ws = WebSocketPeer.new()
+			_sent_hello = false
+			if _open() != OK:
+				_lost_signaling(now)
+	for id: int in _reserved.keys():
+		if now >= _reserved[id] or not _connected(id):
+			disconnect_peer(id)
+
+func _resumed(msg: Dictionary) -> void:
+	if msg.get("t") != "joined" or msg.get("code") != code or msg.get("peer") != local_id or msg.get("host") != 1 or msg.get("token") != _resume_token or not _connected(1):
+		_fail("The previous lobby session could not be restored.")
+		return
+	_resume_until = 0
+	_resume_retry = 0
+	_resume_attempts = 0
+	_next_ping = Time.get_ticks_msec() + 60000
+
 func open_host(cfg: Dictionary) -> Error:
 	_host = true
+	peer_disconnected.connect(_rtc_lost)
 	_request = {"t": "create", "max": int(cfg.get("max_players", 2))}
 	return _open()
+
+# If RTC goes away before the socket, release the seat. A fresh match gets
+# a fresh server ID and goes through the normal admission path.
+func _rtc_lost(id: int) -> void:
+	if not _closed and _candidates.has(id):
+		_reserved.erase(id)
+		_candidates.erase(id)
+		_remote_sdp.erase(id)
+		_opening.erase(id)
+		_write({"t": "kick", "peer": id})
 
 func open_client(cfg: Dictionary) -> Error:
 	var key := str(cfg.get("code", "")).strip_edges().to_upper()
@@ -49,7 +120,7 @@ func _open() -> Error:
 
 func _write(msg: Dictionary) -> void:
 	if not _closed and _ws.send_text(JSON.stringify(msg)) != OK:
-		_fail("Lobby connection lost.")
+		_lost_signaling(Time.get_ticks_msec())
 
 func _fail(reason: String) -> void:
 	if _closed:
@@ -64,11 +135,18 @@ func set_locked(locked: bool) -> void:
 func poll() -> void:
 	if _closed:
 		return
+	var now := Time.get_ticks_msec()
+	_poll_resume(now)
+	if _closed:
+		return
+	if _resume_retry != 0:
+		super.poll()
+		return
 	_ws.poll()
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and not _sent_hello:
 		_sent_hello = true
 		_write({"t": "hello", "game": "oms", "proto": 1, "v": _version})
-	while not _closed and _ws.get_available_packet_count() > 0:
+	while not _closed and _resume_retry == 0 and _ws.get_available_packet_count() > 0:
 		var frame := _ws.get_packet()
 		if frame.size() > 16384:
 			_fail("Invalid lobby response.")
@@ -81,10 +159,11 @@ func poll() -> void:
 	if _closed:
 		return
 	if _ws.get_ready_state() >= WebSocketPeer.STATE_CLOSING:
-		_fail("Lost contact with lobby service.")
+		_lost_signaling(now)
+		if not _closed:
+			super.poll()
 		return
-	var now := Time.get_ticks_msec()
-	if now >= _next_ping:
+	if _resume_until == 0 and now >= _next_ping:
 		if _ice.is_empty():
 			_fail("Lobby connection timed out.")
 			return
@@ -100,9 +179,24 @@ func poll() -> void:
 func _handle(msg: Dictionary) -> void:
 	match msg.get("t", ""):
 		"hello_ok":
-			_write(_request)
+			if _resume_until != 0:
+				_write({"t": "resume", "code": code, "peer": local_id, "token": _resume_token})
+			else:
+				_write(_request)
 		"created", "joined":
+			if _resume_until != 0:
+				_resumed(msg)
+				return
+			if mp != null or (_host and msg.t != "created") or (not _host and msg.t != "joined"):
+				_fail("Unexpected lobby response.")
+				return
 			code = str(msg.code)
+			if not _host:
+				var token: Variant = msg.get("token")
+				if code != _request.code or msg.get("host") != 1 or not token is String or token.length() != 32 or not token.is_valid_hex_number(false):
+					_fail("Invalid lobby response.")
+					return
+				_resume_token = token
 			var err := _rtc.create_server(CHANNEL_CONFIG) if _host else _rtc.create_client(int(msg.peer), CHANNEL_CONFIG)
 			if err != OK:
 				_fail("Could not start WebRTC.")
@@ -136,11 +230,32 @@ func _handle(msg: Dictionary) -> void:
 			elif msg.t == "sig":
 				_signal_from(int(msg.from), msg.kind, msg.data)
 			elif _host and msg.t == "peer_joined":
-				_add(int(msg.peer))
+				var id := int(msg.peer)
+				if _reserved.has(id):
+					# Only server-authenticated resume reuses a peer ID. Never
+					# regenerate the SDP or reset a live player's game state.
+					if _connected(id) and Time.get_ticks_msec() < _reserved[id]:
+						_reserved.erase(id)
+					else:
+						disconnect_peer(id)
+				elif id > _highest_guest:
+					_highest_guest = id
+					_add(id)
+				elif not _connected(id):
+					disconnect_peer(id)
 			elif msg.t == "peer_left":
-				_remove(int(msg.peer))
+				var id := int(msg.peer)
+				if _host and msg.reason == "dropped":
+					if _connected(id):
+						_reserved[id] = Time.get_ticks_msec() + RESUME_MS + 3000
+					else:
+						disconnect_peer(id)
+				else:
+					_remove(id)
 		"error":
-			if msg.code != "no_such_peer":
+			if _resume_until != 0:
+				_fail("The previous lobby session expired or was refused.")
+			elif msg.code != "no_such_peer":
 				_fail(ERRORS.get(msg.code, "Lobby request failed."))
 		"kicked":
 			_fail("The host removed you from the lobby.")
@@ -172,7 +287,7 @@ func _description(kind: String, data: String, id: int) -> void:
 	_send_signal(id, kind, data)
 
 func _candidate(mid: String, index: int, candidate: String, id: int) -> void:
-	if not _closed and _rtc.has_peer(id):
+	if not _closed and _opening.has(id) and _rtc.has_peer(id):
 		_send_signal(id, "ice", JSON.stringify([mid, index, candidate]))
 
 func _send_signal(id: int, kind: String, data: String) -> void:
@@ -208,6 +323,7 @@ func _reject(id: int) -> void:
 		_fail("Could not connect to the host.")
 
 func _remove(id: int) -> void:
+	_reserved.erase(id)
 	_opening.erase(id)
 	_candidates.erase(id)
 	_remote_sdp.erase(id)
@@ -223,6 +339,10 @@ func close() -> void:
 	if _closed:
 		return
 	_closed = true
+	_reserved.clear()
+	_resume_token = ""
+	_resume_until = 0
+	_resume_retry = 0
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		_ws.send_text('{"t":"leave"}')
 		_ws.poll()

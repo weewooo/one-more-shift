@@ -108,7 +108,7 @@ func _finish(ok: bool, reason: String) -> void:
 
 func _save_frame(tag: String) -> void:
 	await RenderingServer.frame_post_draw
-	var folder := ProjectSettings.globalize_path("res://docs/reports/online")
+	var folder := ProjectSettings.globalize_path("res://captures/online")
 	DirAccess.make_dir_recursive_absolute(folder)
 	var image := get_viewport().get_texture().get_image()
 	if image.save_png(folder.path_join(tag + ".png")) != OK:

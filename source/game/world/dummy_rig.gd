@@ -1,4 +1,4 @@
-﻿class_name DummyRig
+class_name DummyRig
 extends RefCounted
 ## Builds the 11-piece jointed ragdoll of a TargetDummy: pelvis, torso, head, upper/lower arms and legs. Parts are RagPart
 ## rigid bodies (layer 16, collide with world 1, standing dummies 8, other ragdolls 16) joined by cone-twist joints.

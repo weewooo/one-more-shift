@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.021
+snap_up = 0.003
+snap_pitch = 3.8
+snap_recover = 0.109
+snap_roll = 1.15
+cam_snap_pitch = 0.12
+cam_roll = 0.15
+body_jolt = 0.003
+snap_yaw = 0.36
+snap_rise = 0.012
+snap_stack = 1.25
+snap_ads = 0.35
+cam_snap_freq = 7.1
+snap_wobble = 0.064
+seed = 9
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"pistol"
+display_name = "Gale P9"
+view_style = &"pistol"
+optic = &"iron"
+sound = &"pistol"
+auto = false
+damage = 26.0
+head_multiplier = 2.0
+fire_interval = 0.175
+mag_size = 12
+reserve_max = 36
+reload_time = 1.25
+reload_kind = &"mag"
+reload_empty_extra = 0.26
+recoil_pitch = 0.7
+recoil_yaw = 0.04
+recoil_recovery = 16.0
+recoil_ads_mult = 0.6
+range_m = 120.0
+spread_hip = 0.35
+spread_ads = 0.0
+spread_move = 0.4
+spread_bloom = 0.08
+bloom_recovery = 2.0
+ads_fov_scale = 0.85
+shake_trauma = 0.03
+hit_impulse = 0.65
+view_kick = 1.55
+sprint_raise_time = 0.065

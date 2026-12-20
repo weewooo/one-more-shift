@@ -29,6 +29,10 @@ func run() -> Array:
 		["roller", [], "scrap_feed", 95, 1],
 		["roller", ["kick"], "scrap_feed", 155, 2],
 		["roller", pair + ["press_timed", "slide_kick"], "scrap_finish", 380, 3],
+		["fan", [], "cross_breeze", 100, 1],
+		["fan", ["lash"], "cross_breeze", 145, 2],
+		["fan", ["kick"], "meat_grinder", 165, 2],
+		["fan", ["kick", "prop_impact"], "bank_shot", 130, 3],
 		["fan", pair, "air_mail", 330, 3],
 	]:
 		scorer.reset()

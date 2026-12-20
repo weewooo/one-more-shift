@@ -9,6 +9,7 @@ static var latched := {}   ## action -> currently toggled on
 static var using_pad := false
 static var auto_sprint := false   ## sprint is on while moving forward (setting `auto_sprint`)
 var settings: Node
+var _last_pad := -1
 
 ## Hold/toggle aware query. Static so gameplay scripts need no autoload identifier (keeps them headless-testable).
 static func active(action: StringName) -> bool:
@@ -23,6 +24,16 @@ func _ready() -> void:
 	# The built-in UI actions can have keyboard events only at startup.
 	_ensure_menu_button(&"ui_accept", JOY_BUTTON_A)
 	_ensure_menu_button(&"ui_cancel", JOY_BUTTON_B)
+	var events := get_node_or_null("/root/Events")
+	if events != null and not DisplayApplier.headless():
+		events.shot_fired.connect(_on_shot)
+
+func _on_shot(_weapon: Resource) -> void:
+	if not using_pad or not input_live() or _last_pad < 0 or get_tree().paused:
+		return
+	var strength := float(settings.get_value(&"pad_vibration"))
+	if strength > 0.0 and _last_pad in Input.get_connected_joypads():
+		Input.start_joy_vibration(_last_pad, strength * 0.75, strength * 0.35, 0.075)
 
 static func _ensure_menu_button(action: StringName, button: JoyButton) -> void:
 	for binding in InputMap.action_get_events(action):
@@ -37,6 +48,7 @@ static func _ensure_menu_button(action: StringName, button: JoyButton) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed or event is InputEventJoypadMotion and absf(event.axis_value) > 0.25:
 		using_pad = true
+		_last_pad = event.device
 	elif event is InputEventKey and event.pressed or event is InputEventMouseButton and event.pressed:
 		using_pad = false
 	elif event is InputEventMouseMotion and event.relative.length_squared() > 4.0:

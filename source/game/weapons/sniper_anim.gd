@@ -55,6 +55,10 @@ static func lift_of(s: float) -> float:
 static func back_of(s: float) -> float:
 	return smooth(0.45, 1.0, s)
 
+## Model-space hand anchor follows both the lift arc and the rear stroke.
+func handle_position(rest: Vector3) -> Vector3:
+	return bolt.transform * (rest - _bolt_home)
+
 func bolt_amount() -> float:
 	return _amount
 

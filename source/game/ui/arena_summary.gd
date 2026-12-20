@@ -1,0 +1,42 @@
+extends SummaryScreen
+
+func setup_arena(run: Node, duration: float) -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	process_mode = PROCESS_MODE_ALWAYS
+	var shade := ColorRect.new()
+	shade.color = Color(UiStyle.INK, 0.83)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	UiStyle.menu_surface(self, Vector2(1100, 700)).add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = 960
+	panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PANEL, UiStyle.EDGE, 1, 0, 34))
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 20)
+	panel.add_child(column)
+	column.add_child(UiStyle.masthead("ARENA    /    WAVE %02d    /    %s" % [run.wave, RunStats.format_time(duration)], 32))
+	column.add_child(UiStyle.heading("%d   POINTS" % run.score, 72, UiStyle.TEXT))
+	column.add_child(UiStyle.heading("PERSONAL BEST    %d PTS     /     WAVE %02d" % [run.best_score, run.best_wave], 24))
+	column.add_child(HSeparator.new())
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	for tile in [["KILLS", run.total_kills], ["HEADSHOTS", run.headshots], ["GOALS", run.progress.completed], ["WAVES CLEARED", run.progress.cleared]]:
+		var stat := VBoxContainer.new()
+		stat.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(stat)
+		stat.add_child(UiStyle.heading(str(tile[0]), 22, UiStyle.TEXT_DIM))
+		stat.add_child(UiStyle.heading(str(tile[1]), 44, UiStyle.TEXT))
+	column.add_child(HSeparator.new())
+	column.add_child(UiStyle.label("Skillshot points   %d     /     Upgrades   %d" % [run.progress.skill_score, run.mods.taken.size()]))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 20)
+	column.add_child(actions)
+	restart_button = _button("Retry Arena", func() -> void: restart_pressed.emit())
+	title_button = _button("Main menu", func() -> void: title_pressed.emit())
+	UiStyle.primary(restart_button)
+	actions.add_child(restart_button)
+	actions.add_child(title_button)
+	restart_button.grab_focus.call_deferred()

@@ -1,7 +1,7 @@
 extends Node
 ## Silent GUI-only review via tools/bg.ps1 with a clean, temporary APPDATA.
 var tag := OS.get_environment("UI_POLISH_TAG")
-var output := ProjectSettings.globalize_path("res://docs/reports/UI-POLISH")
+var output := ProjectSettings.globalize_path("res://captures/UI-POLISH")
 var fails := 0
 
 func frames(count: int) -> void:

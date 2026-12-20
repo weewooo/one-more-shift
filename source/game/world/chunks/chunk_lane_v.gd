@@ -40,9 +40,12 @@ func _bridge() -> void:
 		vbar(Vector3(sx, -1.5, -0.2), Vector3(sx, -1.5, -L + 0.2), 0.16, &"steel", 0.16)
 		vbar(Vector3(sx, -0.4, -0.2), Vector3(sx, -0.4, -L + 0.2), 0.14, &"steel", 0.2)
 		for k in 8:
-			var z0 := -0.4 - k * 1.5
-			vbar(Vector3(sx, -1.5, z0), Vector3(sx, -0.4, z0 - 0.75), 0.09, &"steel", 0.09)
-			vbar(Vector3(sx, -0.4, z0 - 0.75), Vector3(sx, -1.5, z0 - 1.5), 0.09, &"steel", 0.09)
+			# Terminate both diagonals on the chords, inside the connector planes.
+			var pitch := (L - 0.4) / 8.0
+			var z0 := -0.2 - k * pitch
+			var joint := Vector3(sx, -0.4, z0 - pitch * 0.5)
+			vbar(Vector3(sx, -1.5, z0), joint, 0.09, &"steel", 0.09)
+			vbar(joint, Vector3(sx, -1.5, z0 - pitch), 0.09, &"steel", 0.09)
 	for z in [-1.0, -3.5, -6.0, -8.5, -11.0]:
 		vbar(Vector3(-2.7, -1.45, z), Vector3(2.7, -1.45, z), 0.2, &"steel", 0.12)
 	# parapet (collision) + glazing with mullions up to the roof frame
@@ -71,13 +74,26 @@ func _bridge() -> void:
 	vbox(Vector3(0, H - 0.1, -L * 0.5), Vector3(0.16, 0.12, L - 0.5), &"steel")
 	for z in [-3.0, -9.0]:
 		vbox(Vector3(0, H + 0.2, z), Vector3(4.0, 0.04, 1.7), &"glass_dark")
-	# cover: kiosk + planter, utility pier with a lash target
+	# Cable inspection hatch opposite the live junction. The sill stays below the glazing.
+	for z: float in [-5.0, -6.68]:
+		var panel := Vector3(2.518, 0.56, z)
+		vboxc(panel, Vector3(0.068, 0.83, 1.54), &"trim")
+		vboxc(panel + Vector3.LEFT * 0.045, Vector3(0.04, 0.74, 1.44), &"panel_blue")
+		for i in 5:
+			vboxc(panel + Vector3(-0.078, -0.18 + i * 0.085, 0.21), Vector3(0.044, 0.046, 0.69), &"steel_light", Basis(Vector3.BACK, -0.28))
+		vboxc(panel + Vector3(-0.08, 0.05, -0.43), Vector3(0.055, 0.18, 0.08), &"paint_yellow")
+	# Upper lane power route follows the sill, leaving the glass breakable.
+	for side: float in [-1, 1]:
+		vboxc(Vector3(side * 2.53, 0.99, -6), Vector3(0.07, 0.08, 11.4), &"trim")
+		for z: float in [-2.4, -6.0, -9.6]:
+			vboxc(Vector3(side * 2.49, 0.99, z), Vector3(0.022, 0.048, 1.14), &"lamp_cool_dim")
+	# Tool chest and long crate flank the utility pier.
 	_crate_like(Vector3(-1.3, 0, -4.2), Vector3(1.3, 1.1, 0.8), &"tool_chest")
 	_crate_like(Vector3(1.4, 0, -8.3), Vector3(1.8, 0.95, 0.8), &"crate_wood_long")
 	box(Vector3(-2.35, 0, -7.0), Vector3(0.3, 3.0, 2.2), &"concrete_dark")
 	hazard_scene(&"electric", Vector3(-2.0 + 0.225, 0, -7.0), PI * 0.5)
 	for z in [-3.0, -6.0, -9.0]:
-		vbox(Vector3(0, 0.04, z), Vector3(1.6, 0.01, 0.12), &"paint_yellow")
+		vbox(Vector3(0, 0.002, z), Vector3(1.6, 0.01, 0.12), &"paint_yellow")
 		light(Vector3(0, H - 0.6, z), 7.0, 1.2, Color(0.8, 0.9, 1.0))
 		ChunkDress.cage_light(self, Vector3(0, H - 0.3, z), 0.0, &"lamp_white")
 	for a in [-3.5, -8.5]:
@@ -99,6 +115,13 @@ func _underpass() -> void:
 	wall_z(-L + 0.25, -3, 3, 0, H, [0.0], &"concrete")
 	wall_x(-2.75, -L, 0, 0, H, [], &"concrete_wet")
 	wall_x(2.75, -L, 0, 0, H, [], &"concrete_wet")
+	# Close the exposed side below street level. The two flights end at
+	# x = 2.4, leaving a 10 cm slot to the old wall. Stay outside both runs.
+	box(Vector3(2.75, TY, -6.0), Vector3(0.5, -TY, 8.0), &"concrete_dark")
+	for z: float in [-3.2, -8.8]:
+		box(Vector3(2.45, TY, z), Vector3(0.1, -TY, 2.4), &"steel")
+	for z: float in [-3.15, -8.85]:
+		box(Vector3(-0.55, TY, z), Vector3(0.3, -TY - 0.5, 2.3), &"concrete_dark")
 	# entry / exit plateaus at y 0, walkway (west) at y 0, trench (east) at y -1.2 with step-down / step-up flights
 	floor_(-3, 3, -2.0, 0, 0, &"concrete")
 	floor_(-3, 3, -L, -10.0, 0, &"concrete")
@@ -113,10 +136,9 @@ func _underpass() -> void:
 	railing(Vector3(-0.4, 0, -6.9), Vector3(-0.4, 0, -7.6))
 	for z in [-5.55, -6.45]:
 		vbox(Vector3(-0.4, 0.0, z), Vector3(0.14, 0.7, 0.14), &"paint_yellow")
-	vbox(Vector3(1.2, TY + 0.08, -6.0), Vector3(3.4, 0.05, 3.4), &"puddle")
-	vbox(Vector3(1.2, TY - 0.02, -6.0), Vector3(0.8, 0.04, 3.4), &"puddle")
-	for sx in [0.2, 2.2]:
-		vbox(Vector3(sx, TY, -6.0), Vector3(0.12, 0.05, 3.4), &"concrete_dark")
+	_sump(TY)
+	alt("dry walkway")
+	alt("drainage channel")
 	ChunkDress.puddle(self, -1.7, -3.2, 1.6, 1.4, 0.0, 0.3)
 	ChunkDress.puddle(self, -1.6, -9.0, 1.4, 1.2, 0.0, 0.6)
 	# ribbed ceiling, pipes, trays, lights
@@ -142,3 +164,31 @@ func _underpass() -> void:
 	slot(Vector3(-1.5, 0, -10.6), &"flank")
 	slot(Vector3(0.9, 0, -10.8), &"ground")
 	reverb(Vector3(0, 2, -6), Vector3(6, 4.4, L), &"tunnel")
+
+## Keep the trench floor readable from the upper route. The drain, wet
+## patches and tread inserts sit flush with the existing collision surfaces.
+func _sump(bottom: float) -> void:
+	var count := maxi(2, int(absf(bottom) / 0.22)) # same subdivision as ChunkBase.stairs
+	for side: float in [-1, 1]:
+		var lip := -6.0 + side * 4.0
+		ChunkDress.hazard_edge(self, -0.36, 2.35, lip + side * 0.14, 0)
+		for i in count:
+			var y := bottom * (i + 0.5) / count
+			var z := lip - side * (i * 2.4 / count + 0.075)
+			vboxc(Vector3(1.0, y + 0.005, z), Vector3(2.66, 0.01, 0.082), &"paint_yellow")
+			vboxc(Vector3(2.08, y + 0.008, z), Vector3(0.29, 0.015, 0.09), &"lamp_cool_dim")
+		var at := Vector3(2.47, bottom, -6 + 1.1 * side)
+		vbox(at, Vector3(0.06, -bottom, 0.32), &"trim")
+		for j in 6:
+			vbox(at + Vector3(-0.038, j * 0.2 + 0.04, 0), Vector3(0.022, 0.12, 0.245 if j % 2 == 0 else 0.12), &"paint_white")
+	# Stained floor and a narrow removable screen replace a floating blue slab.
+	ChunkDress.puddle(self, 0.13, -5.3, 0.62, 1.11, bottom)
+	ChunkDress.puddle(self, 1.41, -6.89, 0.48, 0.74, bottom)
+	var drain := Vector3(0.82, bottom, -6.0)
+	vbox(drain, Vector3(0.67, 0.008, 3.14), &"trim")
+	for dx: float in [-0.31, 0.31]:
+		vbox(drain + Vector3.RIGHT * dx, Vector3(0.044, 0.026, 3.16), &"steel_light")
+	for i in 21:
+		vbox(drain + Vector3.BACK * (i - 10) * 0.15, Vector3(0.59, 0.022, 0.059), &"steel")
+	# Keep the west bypass legible even when the lower stair is out of frame.
+	vbox(Vector3(-0.86, 0.001, -6.0), Vector3(0.09, 0.01, 8.32), &"paint_white")

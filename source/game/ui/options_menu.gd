@@ -30,10 +30,17 @@ var _confirm: Control
 var _confirm_label: Label
 var _confirm_left := 0.0
 var _pending_old := {}           ## key -> previous value, set while a confirm is pending
+var _visit := {}
+var _undo_pending := false
+var _refresh_label: Label
+var _next_refresh := 0
 var _pages := {}                 ## tab name -> {box: VBoxContainer, build: Callable}
 var preview: CrosshairPreview
 var _desc: Label                 ## description of the hovered / focused option
 var _credits: Control
+var _save_warning: CenterContainer
+var _retry: Button
+var _close_after_save := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -44,12 +51,18 @@ func _ready() -> void:
 	add_child(dim)
 	_content = CenterContainer.new()
 	_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_content)
+	var frame := Control.new()
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(frame)
+	frame.add_child(_content)
 	var panel := PanelContainer.new()
 	_content.add_child(panel)
 	var fit := func() -> void:
 		var vs := get_viewport_rect().size
-		panel.custom_minimum_size = Vector2(clampf(vs.x * 0.82, 640.0, 1200.0), clampf(vs.y * 0.91, 480.0, 1000.0))
+		var scale_factor := clampf(minf(vs.x / 1040.0, vs.y / 600.0), 0.01, 1.0)
+		frame.scale = Vector2.ONE * scale_factor
+		frame.size = vs / scale_factor
+		panel.custom_minimum_size = Vector2(clampf(frame.size.x * 0.82, 990.0, 1200.0), clampf(frame.size.y * 0.91, 540.0, 1000.0))
 	fit.call()
 	get_viewport().size_changed.connect(fit)
 	var col := VBoxContainer.new()
@@ -59,6 +72,7 @@ func _ready() -> void:
 	_status = UiStyle.label("", false, 18)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override("font_color", UiStyle.ACCENT)
 	title.add_child(_status)
 	col.add_child(title)
@@ -82,14 +96,27 @@ func _ready() -> void:
 	_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_child(_desc)
+	var undo := Button.new()
+	undo.name = "RevertChanges"
+	undo.text = "Revert changes"
+	undo.custom_minimum_size = Vector2(192, 46)
+	undo.tooltip_text = "Restore all settings and bindings from when you opened Options. Display changes require confirmation."
+	undo.accessibility_description = undo.tooltip_text
+	undo.mouse_entered.connect(_describe.bind(undo.tooltip_text))
+	undo.focus_entered.connect(_describe.bind(undo.tooltip_text))
+	undo.pressed.connect(_revert_visit)
+	footer.add_child(undo)
 	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(160, 46)
+	back.text = "Apply and back"
+	back.custom_minimum_size = Vector2(192, 46)
+	back.tooltip_text = "Keep your changes and return to the previous menu."
+	back.accessibility_description = back.tooltip_text
 	back.pressed.connect(request_close)
 	footer.add_child(back)
 	_tabs.tab_changed.connect(_page_help)
 	GameSettings.changed.connect(_sync_preset)
 	_build_confirm()
+	_build_save_warning(frame)
 
 func _page_help(index: int) -> void:
 	if _listening != "":
@@ -104,20 +131,100 @@ func _sync_preset(key: StringName) -> void:
 			preset.select(preset.get_item_index(int(GameSettings.get_value(key))))
 
 func open() -> void:
+	_visit = GameSettings.options_snapshot()
+	_next_refresh = 0
 	visible = true
 	_page_help(_tabs.current_tab)
 	_tabs.get_tab_bar().grab_focus()
 
+func _revert_visit() -> void:
+	if _visit.is_empty() or _confirm.visible or _save_warning.visible or not _listening.is_empty():
+		return
+	if GameSettings.options_snapshot() == _visit:
+		_status.text = "No changes since opening Options."
+		return
+	_pending_old = GameSettings.preview_options_display(_visit)
+	if not _pending_old.is_empty():
+		_undo_pending = true
+		_confirm_display()
+		return
+	_restore_visit()
+
+func _restore_visit() -> void:
+	_undo_pending = false
+	GameSettings.restore_options(_visit)
+	for page in _pages:
+		if page != "About":
+			_rebuild(page)
+	_close_after_save = false
+	_retry_save()
+	if not _save_warning.visible:
+		_status.text = "Settings and bindings restored."
+
+func _build_save_warning(frame: Control) -> void:
+	_save_warning = CenterContainer.new()
+	_save_warning.name = "SaveWarning"
+	_save_warning.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	frame.add_child(_save_warning)
+	var panel := PanelContainer.new()
+	_save_warning.add_child(panel)
+	var rows := VBoxContainer.new()
+	rows.custom_minimum_size.x = 630
+	rows.add_theme_constant_override("separation", 18)
+	panel.add_child(rows)
+	rows.add_child(UiStyle.masthead("SETTINGS NOT SAVED", 32, UiStyle.DANGER))
+	var message := UiStyle.label("Your changes are active for this session. Check free space and write access to your profile, then retry.", true, 22)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(message)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 16)
+	rows.add_child(actions)
+	_retry = UiStyle.big_button("RETRY", _retry_save)
+	UiStyle.primary(_retry)
+	var skip := UiStyle.big_button("CLOSE WITHOUT SAVING", _close_options)
+	for button in [_retry, skip]:
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		actions.add_child(button)
+	_save_warning.hide()
+
+func _retry_save() -> void:
+	if GameSettings.save_settings() != OK:
+		_content.hide()
+		_save_warning.show()
+		_retry.text = "RETRY SAVE" if _retry.has_focus() else "RETRY"
+		_retry.grab_focus()
+		return
+	_save_warning.hide()
+	_content.show()
+	if _close_after_save:
+		_close_options()
+	else:
+		_status.text = "Settings saved."
+		_tabs.get_tab_bar().grab_focus()
+
+func _close_options() -> void:
+	_visit.clear()
+	_save_warning.hide()
+	_content.show()
+	visible = false
+	closed.emit()
+
 func request_close() -> void:
+	if _save_warning.visible:
+		_save_warning.hide()
+		_content.show()
+		_status.text = "Changes active for this session only."
+		_tabs.get_tab_bar().grab_focus()
+		return
 	if _confirm.visible:
 		_revert_display()
 		return
 	if _listening != "":
 		_stop_listening()
 		return
-	GameSettings.save_settings()
-	visible = false
-	closed.emit()
+	_close_after_save = true
+	_retry_save()
 
 # ---------- page scaffolding ----------
 func _add_page(tab_name: String, builder: Callable) -> void:
@@ -185,6 +292,8 @@ func _row(parent: Control, text: String, control: Control, tip := "") -> void:
 	l.custom_minimum_size = Vector2(LABEL_W, 0)
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(l)
+	control.accessibility_name = text
+	control.accessibility_description = tip
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(control)
 	if tip != "":
@@ -226,6 +335,10 @@ func _check(parent: Control, text: String, key: StringName, tip := "") -> CheckB
 	var c := CheckButton.new()
 	c.button_pressed = GameSettings.get_value(key) == true
 	c.text = "On" if c.button_pressed else "Off"
+	if key in DisplayApplier.GL_UNAVAILABLE and DisplayApplier.compatibility():
+		c.disabled = true
+		c.text = "Unavailable"
+		tip = "Unavailable in Compatibility mode. Your saved setting is preserved."
 	c.toggled.connect(func(on: bool) -> void:
 		c.text = "On" if on else "Off"
 		GameSettings.set_value(key, on))
@@ -238,6 +351,9 @@ func _choice(parent: Control, text: String, key: StringName, items: Array, tip :
 	for n in items:
 		o.add_item(str(n))
 	o.selected = clampi(int(GameSettings.get_value(key)), 0, items.size() - 1)
+	if key in DisplayApplier.GL_UNAVAILABLE and DisplayApplier.compatibility():
+		o.disabled = true
+		tip = "Unavailable in Compatibility mode. Your saved setting is preserved."
 	o.item_selected.connect(func(i: int) -> void:
 		GameSettings.set_value(key, i)
 		if after.is_valid():
@@ -435,12 +551,16 @@ func _build_camera(v: VBoxContainer) -> void:
 	v.add_child(help)
 	_slider(v, "Controller look speed", &"pad_sensitivity", 0.05, "%.2fx", "Turn speed for the right stick. Applies to both response curves.").name = "PadSpeed"
 	_slider(v, "Controller ADS multiplier", &"pad_ads_sensitivity", 0.01, "%.2fx", "Right-stick speed while aiming. A value of 1 keeps the base look speed before scope zoom.").name = "PadADS"
+	_slider(v, "Controller scope multiplier", &"pad_scope_sensitivity", 0.05, "%.2fx", "Adjust right-stick speed through magnified optics only. Stacks with ADS and the scope's zoom.").name = "PadScope"
+	_slider(v, "Controller vibration", &"pad_vibration", 0.05, "%.2f", "Shot feedback on the last controller used. Set to zero for no vibration.")
 	_slider(v, "Right-stick deadzone", &"pad_deadzone", 0.01, "%.2f", "Radial deadzone. Increase only until the camera stops drifting. 0.14 ignores the inner 14 percent.").name = "PadDeadzone"
 	_slider(v, "Movement deadzone", &"pad_move_deadzone", 0.01, "%.2f", "Raise this if you walk while the left stick is centred. A value of 0.20 ignores the inner 20 percent.").name = "PadMoveDeadzone"
 	_check(v, "Controller aim assist", &"aim_assist_pad", "Help tracking nearby targets. Independent of controller response.")
 	_section(v, "MOUSE AND VIEW")
 	_slider(v, "Mouse sensitivity", &"sensitivity", 0.01, "%.2f", "How far the view turns per mouse movement.")
 	_slider(v, "Mouse ADS multiplier", &"ads_sensitivity", 0.01, "%.2fx", "Extra mouse sensitivity multiplier while aiming down sights.")
+	_slider(v, "Mouse scope multiplier", &"scope_sensitivity", 0.05, "%.2fx", "Adjust mouse speed through magnified optics only. Stacks with ADS and the scope's zoom.").name = "MouseScope"
+	_check(v, "Unbuffered mouse input", &"unbuffered_mouse", "Process individual motion events instead of combining them each frame. Can increase CPU use at high polling rates.")
 	_check(v, "Invert Y axis", &"invert_y", "Reverse vertical looking for both mouse and controller.")
 	_slider(v, "Field of view", &"fov", 1.0, "%.0f", "Horizontal field of view in degrees. Higher sees more but shrinks distant targets.")
 	_slider(v, "Viewmodel FOV", &"viewmodel_fov", 1.0, "%.0f", "Field of view of the weapon and hands only. Higher pushes the weapon away from the camera.")
@@ -464,7 +584,8 @@ func _build_hud(v: VBoxContainer) -> void:
 	preview.tooltip_text = "Live preview on a bright and a dark background."
 	v.add_child(preview)
 	_section(v, "CROSSHAIR")
-	_choice(v, "Crosshair style", &"crosshair_style", CrosshairPainter.STYLE_NAMES, "Shape of the crosshair.")
+	_choice(v, "Crosshair style", &"crosshair_style", CrosshairPainter.STYLE_NAMES,
+		"Off hides the hip-fire crosshair. Scopes and hitmarkers keep their own settings.")
 	_slider(v, "Size", &"crosshair_size", 1.0, "%.0f", "Length of each arm (or circle radius).")
 	_slider(v, "Gap", &"crosshair_gap", 1.0, "%.0f", "Empty space around the centre.")
 	_slider(v, "Thickness", &"crosshair_thickness", 1.0, "%.0f", "Line thickness in pixels.")
@@ -477,7 +598,7 @@ func _build_hud(v: VBoxContainer) -> void:
 	cp.color_changed.connect(func(c: Color) -> void: GameSettings.set_value(&"crosshair_color", c))
 	_row(v, "Color", cp, "Crosshair colour.")
 	_section(v, "HITMARKER")
-	_check(v, "Hitmarker", &"hitmarker", "Show an X on the crosshair when your shot hits.")
+	_check(v, "Hitmarker", &"hitmarker", "Show an X on hit, even when the crosshair is off.")
 	_slider(v, "Hitmarker size", &"hitmarker_size", 0.05, "%.2f", "Scale of the hitmarker.")
 	_slider(v, "Hitmarker opacity", &"hitmarker_opacity", 0.01, "%.2f", "Transparency of the hitmarker.")
 	_check(v, "Coloured head / kill markers", &"hitmarker_kill_color", "Orange for headshots, red for kills. Off keeps every hitmarker white.")
@@ -490,7 +611,17 @@ func _build_hud(v: VBoxContainer) -> void:
 	_choice(v, "Colorblind filter", &"colorblind", ["Off", "Deuteranopia (green)", "Protanopia (red)", "Tritanopia (blue)"],
 		"Shifts game colours so red/green or blue/yellow differences stay visible.")
 	_section(v, "ACCESSIBILITY AND CONTENT")
-	_slider(v, "Gore intensity", &"gore", 0.01, "%.2f", "Blood, impact effects and dismemberment. Set to 0 to turn gore off.")
+	var intensity := _slider(v, "Gore intensity", &"gore", 0.01, "%.2f", "Blood, impact effects and dismemberment. Set to 0 to turn all gore off.")
+	var pro := _check(v, "Gore Pro Max", &"gore_pro_max",
+		"At 0.75 or higher, adds directional spray and trails. Laptop and crowds reduce effects. In multiplayer only you see your setting. Damage stays the same.")
+	pro.name = "GoreProMax"
+	var sync_gore := func(_value: Variant) -> void:
+		pro.text = "Off"
+		if pro.button_pressed:
+			pro.text = "On" if intensity.value >= 0.75 else "On  ·  Inactive below 0.75"
+	intensity.value_changed.connect(sync_gore)
+	pro.toggled.connect(sync_gore)
+	sync_gore.call(intensity.value)
 	_reset_button(v, "Crosshair and HUD", &"hud")
 
 func _build_difficulty(v: VBoxContainer) -> void:
@@ -520,7 +651,7 @@ func _build_difficulty(v: VBoxContainer) -> void:
 	]
 	for i in rows.size():
 		if i == 4:
-			_section(v, "SURVIVAL")
+			_section(v, "PLAYER HEALTH AND SUPPLIES")
 		var slider := _slider(v, rows[i][0], GameSettings.CATEGORIES.difficulty[i], 0.05, "%.2fx", rows[i][1])
 		slider.value_changed.connect(func(_value: float) -> void: preset.select(GameSettings.difficulty_preset()))
 	_reset_button(v, "Difficulty", &"difficulty")
@@ -538,6 +669,15 @@ func _build_about(v: VBoxContainer) -> void:
 	cr.mouse_entered.connect(_describe.bind("Credits and licences: authors and licences of the third-party art, audio and fonts."))
 	cr.focus_entered.connect(_describe.bind("Credits and licences: authors and licences of the third-party art, audio and fonts."))
 	v.add_child(cr)
+	_section(v, "NETWORK AND PRIVACY")
+	for text in [
+		"Each session checks public releases on GitHub once in the background. GitHub receives your IP address. This request sends no saved progress or player name. Open the release page yourself to download an update.",
+		"Private matches use an invite code. The lobby and connection services receive network addresses. Your partner sees your display name and may see your IP address over a direct connection. Share codes only with trusted players.",
+		"Solo modes work offline. Settings, custom routes and progress are stored on this PC."
+	]:
+		var description := UiStyle.label(text, true, 20)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(description)
 
 ## Shows the credits as an overlay inside the options (created on first use).
 func open_credits() -> void:
@@ -557,14 +697,18 @@ func _build_audio(v: VBoxContainer) -> void:
 	_slider(v, "Weapons", &"vol_weapons", 0.01, "%.2f", "Gunshots, reloads and weapon handling.")
 	_slider(v, "Enemies", &"vol_enemies", 0.01, "%.2f", "Voices, footsteps and weapons of enemies.")
 	_slider(v, "Effects (SFX)", &"vol_sfx", 0.01, "%.2f", "Explosions, impacts, movement and environment.")
+	_slider(v, "Environment", &"vol_ambience", 0.01, "%.2f", "Room tone, distant machinery, drips and wind.")
 	_slider(v, "Interface", &"vol_ui", 0.01, "%.2f", "Menu clicks and skillshot chimes.")
 	if AudioDirector.music.enabled:
 		_slider(v, "Music", &"vol_music", 0.01, "%.2f", "Music volume.")
+	_check(v, "Mono audio", &"mono_audio", "Send the same audio to both ears. Directional stereo cues are disabled.")
 	_check(v, "Night mode", &"night_mode", "Compresses the sound: explosions get quieter, quiet cues louder. Good for late sessions.")
+	_check(v, "Background audio", &"background_audio", "Keep game audio playing when another window has focus.")
 	_reset_button(v, "Audio", &"audio")
 
 # ---------- video ----------
 func _build_video(v: VBoxContainer) -> void:
+	_session_notice(v)
 	_section(v, "DISPLAY")
 	var mode := OptionButton.new()
 	for n in ["Windowed", "Borderless", "Exclusive fullscreen"]:
@@ -579,6 +723,10 @@ func _build_video(v: VBoxContainer) -> void:
 	mon.selected = clampi(int(GameSettings.get_value(&"monitor")), 0, n_screens - 1)
 	mon.item_selected.connect(func(i: int) -> void: _risky(&"monitor", i))
 	_row(v, "Monitor", mon, "Which screen the game uses. Needs confirmation.")
+	_refresh_label = UiStyle.label("", true, 20)
+	_refresh_label.name = "MonitorRefresh"
+	_row(v, "Current refresh rate", _refresh_label, "Reported by the screen currently displaying the game. The FPS cap is separate.")
+	_update_refresh()
 	var res := OptionButton.new()
 	var list := DisplayApplier.resolutions(int(GameSettings.get_value(&"monitor")))
 	var cur: Vector2i = GameSettings.get_value(&"resolution")
@@ -600,8 +748,24 @@ func _build_video(v: VBoxContainer) -> void:
 	_check(v, "VSync", &"vsync", "Locks frames to the monitor refresh. Removes tearing, adds some input delay.")
 	_reset_button(v, "Video", &"video")
 
+func _update_refresh() -> void:
+	_next_refresh = Time.get_ticks_msec() + 1000
+	var hz := -1.0
+	if not DisplayApplier.headless():
+		var monitor := DisplayServer.window_get_current_screen()
+		if monitor >= 0 and monitor < DisplayServer.get_screen_count():
+			hz = DisplayServer.screen_get_refresh_rate(monitor)
+	_refresh_label.text = "%.2f Hz" % hz if is_finite(hz) and hz > 0 else "Unavailable"
+
 # ---------- graphics ----------
+func _session_notice(v: VBoxContainer) -> void:
+	if GameSettings.laptop_session():
+		v.add_child(UiStyle.heading("LAPTOP SESSION    /    Video and graphics changes last until exit.", 21))
+
 func _build_graphics(v: VBoxContainer) -> void:
+	_session_notice(v)
+	if DisplayApplier.compatibility():
+		v.add_child(UiStyle.label("Compatibility renderer   /   Use MSAA for edge smoothing. Unsupported effects are disabled.", true, 17))
 	var pre := OptionButton.new()
 	pre.name = "GraphicsPreset"
 	for id in GameSettings.PRESET_ORDER:
@@ -621,7 +785,7 @@ func _build_graphics(v: VBoxContainer) -> void:
 		up.set_item_disabled(up.item_count - 1, true)
 	up.select(int(GameSettings.get_value(&"gfx_upscaler")))
 	up.item_selected.connect(func(i: int) -> void: GameSettings.set_value(&"gfx_upscaler", i))
-	_row(v, "Upscaler", up, "Renders 3D at the render scale below and upscales. FSR 2 looks best. DLSS and XeSS are not supported by the Godot engine.")
+	_row(v, "Upscaler", up, "Compatibility mode uses bilinear scaling." if DisplayApplier.compatibility() else "Upscale a lower 3D resolution. FSR 2 also smooths edges.")
 	_slider(v, "Render scale (3D)", &"render_scale", 0.05, "%.2f", "Resolution of the 3D image relative to the window. Lower is faster; combine with an upscaler.")
 	var aa := _choice(v, "Anti-aliasing", &"gfx_aa", ["Off", "FXAA", "TAA", "FSR 2 native", "SMAA"],
 		"FXAA: cheapest. SMAA: sharper edge smoothing. TAA: smoothest, slightly soft. FSR 2 native: FSR 2 as AA at full resolution.")
@@ -650,6 +814,8 @@ func _build_graphics(v: VBoxContainer) -> void:
 	_choice(v, "Texture quality", &"gfx_texture_quality", ["Low", "Medium", "High"], "Sharpness of textures at a distance.")
 	_choice(v, "Anisotropic filtering", &"gfx_anisotropy", ["Off", "2x", "4x", "8x", "16x"], "Keeps floors and walls sharp at steep angles. Nearly free.")
 	_slider(v, "Level of detail bias", &"gfx_lod_bias", 0.05, "%.2f", "Lower keeps full detail further away. Higher is faster.")
+	_slider(v, "View distance", &"gfx_view_distance", 20.0, "%.0f m",
+		"How far the camera draws the world, including through scopes. Lower values can hide distant targets. Weapon range is unchanged.")
 	_slider(v, "Particle density", &"gfx_particles", 0.05, "%.2f", "Amount of sparks, dust and smoke.")
 	_slider(v, "Decal budget", &"gfx_decals", 8.0, "%.0f", "How many bullet holes and scorch marks stay visible.")
 	v.add_child(UiStyle.heading("POST-PROCESSING", 22, UiStyle.TEXT_DIM))
@@ -664,20 +830,22 @@ func _build_graphics(v: VBoxContainer) -> void:
 	v.add_child(UiStyle.heading("CALIBRATION", 22, UiStyle.TEXT_DIM))
 	var strip := _gamma_strip()
 	v.add_child(strip)
-	var brightness := _slider(v, "Brightness", &"gfx_brightness", 0.01, "%.2f", "Raise until the left patch is barely visible.")
-	var gamma := _slider(v, "Gamma", &"gfx_gamma", 0.01, "%.2f", "Mid-tone brightness.")
+	var brightness := _slider(v, "Brightness", &"gfx_brightness", 0.01, "%.2f", "Keep the last two bright patches distinct. Enable post-processing on the Video page to apply brightness.")
+	var gamma := _slider(v, "Gamma", &"gfx_gamma", 0.01, "%.2f", "Adjust mid-tones until the first grey patch is just visible against black.")
 	for control in [brightness, gamma]:
 		control.value_changed.connect(_paint_strip.bind(strip))
 	_reset_button(v, "Graphics", &"graphics")
 
-## Eight grey steps from black; the darkest should be barely visible after calibration. Follows brightness / gamma live.
+## Fixed black and white references surround the calibrated steps.
+const GREY_STEPS := [0.0, 0.035, 0.075, 0.15, 0.3, 0.5, 0.75, 0.93, 1.0]
 func _gamma_strip() -> Control:
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 2)
 
-	for i in 8:
+	for i in GREY_STEPS.size():
 		var r := ColorRect.new()
-		r.custom_minimum_size = Vector2(56, 40)
+		r.custom_minimum_size = Vector2(24, 40)
+		r.size_flags_horizontal = SIZE_EXPAND_FILL
 		strip.add_child(r)
 	_paint_strip(0.0, strip)
 	return strip
@@ -686,7 +854,9 @@ func _paint_strip(_value: float, strip: Control) -> void:
 	var b := float(GameSettings.get_value(&"gfx_brightness"))
 	var g := float(GameSettings.get_value(&"gfx_gamma"))
 	for i in strip.get_child_count():
-		var x := clampf(pow(float(i) / 14.0, 1.0 / g) + b * 0.25, 0.0, 1.0)
+		var x: float = GREY_STEPS[i]
+		if i > 0 and i < GREY_STEPS.size() - 1:
+			x = pow(clampf(x * (1.0 + b), 0.0, 1.0), 1.0 / g)
 		(strip.get_child(i) as ColorRect).color = Color(x, x, x)
 
 ## Applies a risky display change unsaved and starts the confirm countdown.
@@ -701,7 +871,11 @@ func _confirm_display() -> void:
 	_content.hide()
 	_confirm.visible = true
 	tick(0.0)
-	_confirm.find_child("Keep", true, false).grab_focus()
+	var keep := _confirm.find_child("Keep", true, false) as Button
+	var revert := _confirm.find_child("Revert", true, false) as Button
+	keep.text = "Undo all changes" if _undo_pending else "Keep changes"
+	revert.text = "Cancel undo" if _undo_pending else "Revert"
+	keep.grab_focus()
 
 func _build_confirm() -> void:
 	_confirm = Control.new()
@@ -729,6 +903,7 @@ func _build_confirm() -> void:
 	UiStyle.primary(keep)
 	keep.pressed.connect(_keep_display)
 	var rev := Button.new()
+	rev.name = "Revert"
 	rev.text = "Revert"
 	rev.pressed.connect(_revert_display)
 	for b in [keep, rev]:
@@ -740,13 +915,18 @@ func _build_confirm() -> void:
 
 func _process(delta: float) -> void:
 	tick(delta)
+	if _refresh_label.is_visible_in_tree() and Time.get_ticks_msec() >= _next_refresh:
+		_update_refresh()
 
 ## Advances the confirm countdown (also driven by tests).
 func tick(delta: float) -> void:
 	if not _confirm.visible:
 		return
 	_confirm_left -= delta
-	_confirm_label.text = "Keep these display settings?\nReverting in %d s" % ceili(maxf(_confirm_left, 0.0))
+	var question := "Keep these display settings?"
+	if _undo_pending:
+		question = "Keep this display and undo all changes\nmade since opening Options?"
+	_confirm_label.text = "%s\nReverting display in %d s" % [question, ceili(maxf(_confirm_left, 0.0))]
 	if _confirm_left <= 0.0:
 		_revert_display()
 
@@ -754,13 +934,20 @@ func _keep_display() -> void:
 	_pending_old.clear()
 	_confirm.visible = false
 	_content.show()
-	GameSettings.save_settings()
+	if _undo_pending:
+		_restore_visit()
+		return
 	_rebuild("Video")
 	_tabs.get_tab_bar().grab_focus()
-	_status.text = "Display settings saved."
+	_close_after_save = false
+	_retry_save()
+	if not _save_warning.visible:
+		_status.text = "Display settings kept for this session." if GameSettings.laptop_session() else "Display settings saved."
 
 func _revert_display() -> void:
-	for k in _pending_old:
-		GameSettings.set_value(k, _pending_old[k], false)
+	var canceled_undo := _undo_pending
+	_undo_pending = false
+	GameSettings.restore_option_values(_pending_old)
 	_keep_display()
-	_status.text = "Display settings reverted."
+	if not _save_warning.visible:
+		_status.text = "Undo canceled. Your edits are still active." if canceled_undo else "Display settings reverted."

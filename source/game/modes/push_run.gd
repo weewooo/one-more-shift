@@ -12,6 +12,8 @@ var tuning: PushTuning
 var scorer: PushScorer
 var board: Dictionary = {}
 var ranked := true
+var solo_progress := false
+var arena_reached := false
 var best := 0              ## all-time best push score before this run (meter delta)
 var day_key := ""          ## DailySeed key when this is a Daily Push run
 var meter: PushMeter
@@ -29,7 +31,14 @@ func _ready() -> void:
 	best = PushBoard.best_score(board)
 	var daily := DailySeed.active(get_tree())
 	day_key = str(daily.get("key", ""))
-	if daily.is_empty():
+	var net := get_node_or_null("/root/Net")
+	solo_progress = not get_tree().get_meta(&"training_mode", false) and (net == null or not net.active)
+	if not solo_progress:
+		ranked = false
+		var st := _stats()
+		if st != null:
+			st.data["ranked"] = false
+	elif daily.is_empty():
 		get_node("/root/GameSettings").changed.connect(_check_ranked)
 		_check_ranked()
 	_ev = get_node("/root/Events")
@@ -80,6 +89,14 @@ func _reach(hall: int) -> void:
 	if _ended or not scorer.reach_hall(hall):
 		return
 	_sync_stats()
+	# Checkpoint only the unlock. A run in progress has no final score or rank.
+	if solo_progress and not arena_reached and scorer.halls >= ArenaUnlock.ROOMS_NEEDED:
+		arena_reached = true
+		var records := RunRecords.load_records()
+		if not ArenaUnlock.is_unlocked_in(records):
+			records.arena_room = scorer.halls
+			if RunRecords.save_records(records) != OK:
+				push_warning("Arena unlocked for this run, but could not save " + RunRecords.PATH)
 	meter.hall_flash()
 	_ev.push_hall_reached.emit(scorer.halls, scorer.score)
 	_ev.push_multiplier_changed.emit(scorer.mult, scorer.decay01())

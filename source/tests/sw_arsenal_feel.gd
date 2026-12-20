@@ -1,7 +1,7 @@
 extends "res://tests/sw_arsenal.gd"
 ## Fixed 60 FPS. Compare all five at the same player position before and after the handling pass.
 
-const REPORT := "res://docs/reports/SWARM/arsenal"
+const REPORT := "res://captures/SWARM/arsenal"
 var stage := "cubic" if OS.get_environment("ARSENAL_STAGE") == "cubic" else (
 		"before" if OS.get_environment("ARSENAL_STAGE") == "before" else "after")
 

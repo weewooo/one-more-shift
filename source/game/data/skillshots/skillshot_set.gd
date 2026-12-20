@@ -5,7 +5,11 @@ extends Resource
 @export var defs: Array[SkillshotDef] = []
 
 
+const DEFAULT_STYLE_WINDOW := 4.0
 @export_group("Timing")
+@export_range(0.1, 30.0) var double_kill_window := 1.5
+@export_range(0.1, 30.0) var triple_kill_window := 2.5
+@export_range(0.1, 30.0) var style_window := DEFAULT_STYLE_WINDOW
 @export_range(0.1, 10.0) var blast_window := 0.6
 @export_range(0.1, 30.0) var trap_window := 8.0
 @export_group("Highlight")

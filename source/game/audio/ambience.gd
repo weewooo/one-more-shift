@@ -19,6 +19,7 @@ var _beds: Array[AudioStreamPlayer] = []
 var _active := 0
 var _x := 1.0
 var _bed_db := -80.0
+var _outgoing_db := -80.0
 var _detail_t := 6.0
 var _details: Array[AudioStreamPlayer3D] = []
 var _rng := RandomNumberGenerator.new()
@@ -54,6 +55,9 @@ func set_biome(b: StringName) -> bool:
 	biome = b
 	_bed_db = float(BED_DB.get(b, -15.0))
 	if had:
+		# Preserve the actual outgoing level, even when crossing a second zone
+		# before the previous transition has completed.
+		_outgoing_db = _beds[_active].volume_db
 		_active = 1 - _active
 		_x = 0.0
 	var p := _beds[_active]
@@ -76,7 +80,7 @@ func _process(dt: float) -> void:
 	if _x < 1.0:
 		_x = minf(_x + dt / XFADE, 1.0)
 		_beds[_active].volume_db = _bed_db + linear_to_db(maxf(_x, 0.0001))
-		_beds[1 - _active].volume_db = _bed_db + linear_to_db(maxf(1.0 - _x, 0.0001))
+		_beds[1 - _active].volume_db = _outgoing_db + linear_to_db(maxf(1.0 - _x, 0.0001))
 		if _x >= 1.0:
 			_beds[1 - _active].stop()
 	_detail_t -= dt
@@ -92,6 +96,15 @@ func _play_detail() -> void:
 		return
 	var scene := get_tree().current_scene
 	if scene == null or not (scene is Node3D or scene.get_child_count() > 0):
+		return
+	if get_tree().get_meta(&"oms_survival", false):
+		# Overhead pipes and settling sheet metal share the world occlusion and
+		# voice budget. No phantom footsteps or additional looping channels.
+		var angle := _rng.randf() * TAU
+		var offset := Vector3(cos(angle), 0.32, sin(angle)) * _rng.randf_range(6.0, 13.0)
+		var cue := &"amb_pipe_leak" if _rng.randf() < 0.55 else &"amb_outbreak_echo"
+		if Sfx.play_at(cam, cam.global_position + offset, cue, &"", 0.11):
+			detail_plays += 1
 		return
 	var voice: AudioStreamPlayer3D
 	for v in _details:

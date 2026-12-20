@@ -95,6 +95,25 @@ func _lashed_headshot(player: Player, room: Node, h: WeaponHolder) -> void:
 func _feed(main: Node) -> void:
 	var feed: SkillshotFeed = main.get_node("UI").feed
 	feed.entries.clear()
+	var scorer := SkillshotScorer.new()
+	var result := scorer.score({"source": "hazard", "hazard_id": 25,
+			"tags": ["kick", "valve_shot", "steam_jet", "environment:electric"]}, 0.0)
+	for award in result:
+		feed.push(award)
+	_check(feed.entries.size() == 1, "Valve chain must occupy one HUD entry")
+	if feed.entries.size() == 1:
+		var entry: Dictionary = feed.entries[0]
+		_check(entry.points == 465 and entry.name == "DOUBLE BOILER" and entry.kind == "electric"
+				and entry.cause == "KICK > SHOOT VALVE > STEAM JET > ELECTRIC", "HUD must show the exact chain and payout")
+		feed.push({"name": "Second", "sound": &"kill_confirm"})
+		var queued := feed.entries.back() as Dictionary
+		_check(queued.delay > 0.0 and SkillshotFeed.take_cue(queued) == &"", "Queued award played before its caption")
+		queued.age = queued.delay
+		_check(SkillshotFeed.take_cue(queued) == &"kill_confirm", "Missing cue on first visible frame")
+		_check(SkillshotFeed.take_cue(queued) == &"", "Award sound repeated")
+		entry.age = entry.delay + entry.life
+		_check(SkillshotFeed.take_cue(entry) == &"", "Expired award played late")
+	feed.entries.clear()
 	for i in 5:
 		feed.push({"name": "Test %d" % i, "points": 10, "ammo": 1, "total": 100})
 	_check(feed.visible_count() == 3, "feed shows at most 3 entries (%d)" % feed.visible_count())

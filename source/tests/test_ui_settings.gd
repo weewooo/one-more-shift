@@ -120,6 +120,18 @@ func run() -> Array:
 	var after_n: int = pv.shape_lists()[0].size()
 	if before != 8 or after_n != 4: f.append("preview does not follow settings (%d -> %d)" % [before, after_n])
 	if pv.shape_lists().size() != 2: f.append("preview needs two backgrounds")
+	ps.set_value(&"crosshair_style", CrosshairPainter.Style.OFF, false)
+	if CrosshairPainter.STYLE_NAMES[CrosshairPainter.Style.OFF] != "Off" or pv.shape_lists() != [[], []]:
+		f.append("Off should clear both halves of the crosshair preview")
+	var restored = _new_settings()
+	if ps.save_settings() != OK or not restored.load_settings() or restored.get_value(&"crosshair_style") != CrosshairPainter.Style.OFF:
+		f.append("Crosshair Off must survive profile reload")
+	if restored.get_value(&"hitmarker") != true or restored.get_value(&"crosshair_outline") != false:
+		f.append("Crosshair Off must preserve hitmarker and appearance settings")
+	restored.reset_category(&"hud", false)
+	if restored.get_value(&"crosshair_style") != CrosshairPainter.Style.CROSS:
+		f.append("HUD reset must restore the default crosshair")
+	restored.free()
 	pv.free()
 	ps.free()
 

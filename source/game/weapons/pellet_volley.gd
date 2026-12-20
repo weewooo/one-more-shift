@@ -66,4 +66,6 @@ func resolve() -> void:
 		info["pellet_body_damage"] = batch.body
 		if is_instance_valid(contact.collider):
 			contact.collider.apply_hit(batch.head + batch.body, info)
+			if info.get("kiln_effect") == &"hot_pellets":
+				preload("res://game/combat/kiln_hits.gd").after_hit(target, info)
 	targets.clear()

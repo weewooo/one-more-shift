@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Skitter"
+role = &"infected_runner"
+weapon = &"claws"
+tint = Color(0.55, 0.79, 0.59, 1)
+max_health = 55.0
+run_speed = 6.35
+walk_speed = 4.0
+turn_speed = 8.0
+melee_range = 1.65
+melee_damage = 9.0
+melee_windup = 0.44
+melee_cooldown = 0.95
+fire_range = 0.0
+fov_deg = 230.0
+peripheral_fov_deg = 280.0
+sight_range = 70.0
+lose_sight_time = 5.0
+search_time = 12.0
+aggression = 1.0
+preferred_min = 0.0
+preferred_max = 2.0
+cover_health_frac = 0.0
+retreat_fraction = 0.0
+reaction_min = 0.15
+reaction_max = 0.28
+stagger_threshold = 32.0
+suppression_resist = 1.0
+drop_weapon = false
+step_sound = &"enemy_step_runner"
+vault_time = 0.88
+attack_arc = 42.0
+melee_lunge = 2.45
+gait_rate = 9.4

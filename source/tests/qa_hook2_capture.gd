@@ -2,8 +2,8 @@ extends Node
 ## HOOK-2 visual + numeric capture (non-headless via tools\bg.ps1):
 ##   .\tools\bg.ps1 res://tests/qa_hook2_capture.tscn --audio-driver Dummy --resolution 1280x720 -- --prefix=before
 ## Per scenario: a contact sheet of frames every ~50 ms (sim time), a few full-size key frames and a CSV of the enemy
-## (observed point / speed, LocalTime) and player (position / velocity) every physics tick. Output: docs/reports/HOOK-2/.
-const OUT := "res://docs/reports/HOOK-2/"
+## (observed point / speed, LocalTime) and player (position / velocity) every physics tick. Output: captures/HOOK-2/.
+const OUT := "res://captures/HOOK-2/"
 const FRAME_TICKS := 6          ## 6 ticks at 120 Hz = 50 ms
 const THUMB := Vector2i(426, 240)
 const COLS := 6

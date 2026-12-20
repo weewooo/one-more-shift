@@ -56,6 +56,8 @@ extends Resource
 @export var wallrun_stick := 2.0         ## m/s toward the wall so contact is kept
 @export_range(0.0, 1.0) var wallrun_redirect := 0.7  ## fraction of lost speed redirected on entry
 @export var wallrun_same_wall_lock := 1.2 ## s before the wall just left can be run again (cleared on landing)
+@export_range(0.0, 0.25) var wallrun_contact_grace := 0.10 ## seconds to bridge seams before losing contact
+@export_range(0.5, 1.0) var wallrun_match_cos := 0.985 ## normal match after network reconciliation
 @export var wallrun_tilt_deg := 7.0
 @export var wallrun_end_push := 1.5      ## m/s away from the wall when the run times out
 @export var walljump_push := 7.6         ## m/s away from the wall

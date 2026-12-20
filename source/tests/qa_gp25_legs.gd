@@ -1,7 +1,7 @@
 extends Node
 ## GP-2.5 leg capture (GUI, background). Deterministic: drives KickLeg poses directly.
 ##   .\tools\bg.ps1 res://tests/qa_gp25_legs.tscn --audio-driver Dummy --resolution 1920x1080 -- <tag>
-## Writes docs/reports/GP-2.5/legs_<tag>_<kick|slide|slidekick>.jpg
+## Writes captures/GP-2.5/legs_<tag>_<kick|slide|slidekick>.jpg
 const TILE := Vector2i(640, 360)
 const COLS := 4
 var _frames: Array[Image] = []
@@ -27,8 +27,8 @@ func _sheet(tag: String, nm: String) -> void:
 		out.blit_rect(_frames[i], Rect2i(Vector2i.ZERO, TILE), Vector2i(i % COLS * TILE.x, i / COLS * TILE.y))
 		for k in i + 1:
 			out.fill_rect(Rect2i(i % COLS * TILE.x + 4 + k * 7, i / COLS * TILE.y + 4, 5, 5), Color.WHITE)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/reports/GP-2.5"))
-	out.save_jpg(ProjectSettings.globalize_path("res://docs/reports/GP-2.5/legs_%s_%s.jpg" % [tag, nm]), 0.85)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/GP-2.5"))
+	out.save_jpg(ProjectSettings.globalize_path("res://captures/GP-2.5/legs_%s_%s.jpg" % [tag, nm]), 0.85)
 	_frames.clear()
 
 func _pose(since: float, slide: float) -> void:

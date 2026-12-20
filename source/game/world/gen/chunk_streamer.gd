@@ -17,6 +17,8 @@ signal player_entered_chunk(idx: int, chunk: Node3D)   ## the chunk the player s
 @export var kill_margin := 14.0
 @export var rebase_distance := 2500.0
 @export var placeholder_dummies := false
+const Budget := preload("res://game/data/chunks/streaming_budget.gd")
+@export var budget: Budget = Budget.new()
 
 const START_LOCAL := Vector3(0, 0.2, -4)
 const MAX_PENDING := 2
@@ -29,6 +31,12 @@ var _dyn_queue: Array = []
 var _last_us := 0
 var pending := {}                          ## idx -> {task, node}
 var pool := {}                             ## def id -> Array[ChunkBase]
+var _pool_size := 0
+var _pool_limit := 0
+var _low_profile := false
+var _pressure := false
+var _recovered := 0
+var _sample_at := 0
 var cur := 0
 var _entered_once := false
 var last_regen_ms := 0.0
@@ -53,6 +61,7 @@ var _lookahead_tail: ChunkGenerator.Placed
 var _lookahead_depth := -1
 var _lookahead_ahead := -1
 var _lookahead_target := 0
+var _lookahead_bonus := 0
 var _requested_through := -1
 var _attached_tick := false                ## a chunk was attached this tick: no other heavy work on the same tick
 var _dyn_cur := -1                         ## idx whose interactive nodes are being built a few per tick
@@ -63,6 +72,7 @@ const LOOKAHEAD_M := 132.0                 ## LVL-2: keep at least this much rou
 const MAX_AHEAD := 6
 const MAX_LIVE := 16
 const MIN_BEHIND := 2
+const MAX_BEHIND := 3
 const RouteSeal := preload("res://game/world/chunks/route_seal.gd")
 var _safe_depth := 0                       ## Furthest supported depth on this run.
 var _rear_depth := 0                       ## First traversable depth, after all its rear shutters have been placed.
@@ -70,16 +80,18 @@ var _first_idx := 0                        ## Skip retired generation records; w
 var _seals := {}                           ## idx -> temporary seals, never carried into pooled room instances.
 
 func _ready() -> void:
+	_sample_budget()
 	ChunkMats.warm()
 	preload("res://game/world/dress/vegetation.gd").warm()   # load + tune every plant mesh now: the first street chunk would parse glTF mid-run (~196 ms)
 	ChunkBase.hold_resources()
 	ChunkLvl.warm_hazards()
 	if GenProf.on:
-		Events.shot_fired.connect(func(_w) -> void: GenProf.note("shot"))
-		Events.hit.connect(func(_t, _i) -> void: GenProf.note("hit"))
-		Events.killed.connect(func(_t, _i) -> void: GenProf.note("killed"))
-		Events.skillshot.connect(func(_a) -> void: GenProf.note("skillshot"))
-		Events.noise_made.connect(func(_p, _l) -> void: GenProf.note("noise"))
+		var events := get_node("/root/Events")
+		events.shot_fired.connect(func(_w) -> void: GenProf.note("shot"))
+		events.hit.connect(func(_t, _i) -> void: GenProf.note("hit"))
+		events.killed.connect(func(_t, _i) -> void: GenProf.note("killed"))
+		events.skillshot.connect(func(_a) -> void: GenProf.note("skillshot"))
+		events.noise_made.connect(func(_p, _l) -> void: GenProf.note("noise"))
 	for id in ChunkLibrary.IDS:
 		_scenes[id] = load(ChunkLibrary.scene_path(id))
 	if ChunkLibrary.all(_retain_static).size() != ChunkLibrary.IDS.size():
@@ -208,11 +220,14 @@ func _physics_process(dt: float) -> void:
 ## Catch-up physics ticks share one render-frame budget. Fall checks still run every tick.
 func _stream_step() -> void:
 	_attached_tick = false
+	if Time.get_ticks_msec() >= _sample_at:
+		_sample_budget()
 	var target := _target_depth()
 	# Post the closest missing rooms first. Jobs also prepare an extra depth
 	# off-tree, so reaching a doorway does not trigger a cold static build.
 	var tr := GenProf.t()
-	_request_loads(mini(target + 1, maxi(cur_depth(), _safe_depth) + MAX_AHEAD))
+	var speculative := 0 if _pressure or _low_profile else 1
+	_request_loads(mini(target + speculative, maxi(cur_depth(), _safe_depth) + MAX_AHEAD))
 	GenProf.mark("request_loads", tr)
 	_unload_t += 1
 	_poll_pending(target)
@@ -227,10 +242,15 @@ func _stream_step() -> void:
 		GenProf.mark("unload_far", tu)
 		if live.size() != count:
 			return
-	if gen.max_depth() < target + 3:
+		if _pool_size > _pool_limit and _dyn_cur < 0 and _dyn_queue.is_empty():
+			_trim_one_cached_room()
+			return
+	if gen.max_depth() < target + 3 or gen.request_ceiling() < target:
 		var tg := GenProf.t()
-		gen.ensure_depth(gen.max_depth() + 1)
+		var advanced := gen.ensure_depth(gen.max_depth() + 1)
 		GenProf.mark("gen.ensure_depth", tg)
+		if not advanced:
+			_stop_run("Cannot safely extend seed %d beyond depth %d." % [gen.seed_, gen.max_depth()])
 		return
 	_build_dynamic_next()
 
@@ -269,7 +289,36 @@ func _update_current() -> void:
 			_sync_rim()
 			player_entered_chunk.emit(best, live[best])
 
+## Only change scheduling. Velocity must never consume the layout RNG or
+## select a different socket. Nearest depth remains the primary priority.
+static func motion_bonus(speed: float) -> int:
+	return 32 if speed >= 18.0 else (16 if speed >= 8.0 else 0)
+
+func _travel() -> Vector3:
+	var body := player as CharacterBody3D
+	return body.velocity if body != null and body.velocity.is_finite() else Vector3.ZERO
+
+static func prefer_room(a: ChunkGenerator.Placed, b: ChunkGenerator.Placed, prediction: Vector3) -> bool:
+	if a.depth != b.depth:
+		return a.depth < b.depth
+	if prediction.is_finite():
+		var da := _entry_distance_squared(a, prediction)
+		var db := _entry_distance_squared(b, prediction)
+		if da != db:
+			return da < db
+	return a.id < b.id
+
+static func _entry_distance_squared(room: ChunkGenerator.Placed, prediction: Vector3) -> float:
+	if room.def == null or room.def.entries.is_empty():
+		return room.aabb.get_center().distance_squared_to(prediction)
+	var best := INF
+	for port: ConnectorDef in room.def.entries:
+		var entrance := room.origin + GenMath.rot(port.pos, room.q)
+		best = minf(best, entrance.distance_squared_to(prediction))
+	return best
+
 func _request_loads(target: int) -> void:
+	target = mini(target, gen.request_ceiling())
 	# A pending room becomes live without opening a gap. Only a new depth,
 	# cancellation or removal inside the active window needs another scan.
 	if target <= _requested_through:
@@ -292,10 +341,12 @@ func _request_loads(target: int) -> void:
 		_requested_through = mini(target, gen.max_depth())
 	if candidates.is_empty():
 		return
+	var travel := _travel()
+	var prediction := Vector3.INF
+	if player != null:
+		prediction = player.global_position + offset + travel * 0.85
 	candidates.sort_custom(func(i: int, j: int) -> bool:
-		var a := gen.placed[i] as ChunkGenerator.Placed
-		var b := gen.placed[j] as ChunkGenerator.Placed
-		return a.depth < b.depth or (a.depth == b.depth and i < j))
+		return prefer_room(gen.placed[i], gen.placed[j], prediction))
 	for i in mini(capacity, candidates.size()):
 		var idx := candidates[i]
 		gen.commit_depth((gen.placed[idx] as ChunkGenerator.Placed).depth)
@@ -374,9 +425,10 @@ func _acquire(idx: int) -> ChunkBase:
 ## The registry, regular unloads and cancelled workers transfer ownership through this cap.
 func _retain_static(id: StringName, node: ChunkBase) -> bool:
 	var stock: Array = pool.get(id, [])
-	if stock.size() >= pool_cap:
+	if stock.size() >= pool_cap or _pool_size >= _pool_limit:
 		return false
 	stock.append(node)
+	_pool_size += 1
 	pool[id] = stock
 	return true
 
@@ -384,10 +436,48 @@ func _take_pool(id: StringName) -> ChunkBase:
 	var arr: Array = pool.get(id, [])
 	while not arr.is_empty():
 		var n := arr.pop_back() as ChunkBase
+		_pool_size -= 1
 		if is_instance_valid(n):
 			stats["pooled"] += 1
 			return n
 	return null
+
+func _sample_budget() -> void:
+	_sample_at = Time.get_ticks_msec() + 1000
+	var available := int(OS.get_memory_info().get("available", -1))
+	var mib := available >> 20 if available >= 0 else -1
+	_recovered = budget.recovery_count(mib, _recovered)
+	_pressure = budget.under_pressure(mib, _pressure, _recovered)
+	_low_profile = FxQuality.preset_key() == "low"
+	_pool_limit = budget.reserve_limit(_low_profile, _pressure)
+	stats["pressure"] = _pressure
+	stats["pool_limit"] = _pool_limit
+
+## Detached nodes only. Prefer trimming a duplicate, then an ID with no near use.
+## Trim just one on an otherwise idle frame when a settings or RAM change lowers the cap.
+func _trim_one_cached_room() -> void:
+	var upcoming := {}
+	var limit := maxi(cur_depth(), _safe_depth) + MAX_AHEAD
+	for idx in range(_first_idx, gen.placed.size()):
+		var p := gen.placed[idx] as ChunkGenerator.Placed
+		if p.depth >= limit + ChunkGenerator.LANE_MAX:
+			break
+		if p.depth <= limit and not live.has(idx) and not pending.has(idx):
+			upcoming[p.def.id] = true
+	var selected := &""
+	var score := -1
+	for id in pool:
+		var stock: Array = pool[id]
+		if stock.is_empty():
+			continue
+		var priority := (2 if stock.size() > 1 else 0) + (0 if upcoming.has(id) else 1)
+		if priority > score:
+			score = priority
+			selected = id
+	if score >= 0:
+		var old := (pool[selected] as Array).pop_front() as ChunkBase
+		_pool_size -= 1
+		old.queue_free()
 
 func _attach(idx: int, node: ChunkBase) -> void:
 	if node == null:
@@ -529,10 +619,31 @@ func _remember_ground() -> void:
 	_safe_pos = spot
 	_safe_depth = maxi(_safe_depth, cur_depth())
 
+## Backtracking from a three-room merge should also reach the first pair of bays.
+## Prefer putting the shutter one floor farther back over sealing an exposed deck.
+func _return_depth() -> int:
+	var keep := clampi(behind, MIN_BEHIND, MAX_BEHIND)
+	var goal := _safe_depth - keep
+	if goal <= _rear_depth or keep == MAX_BEHIND or _pressure or live.size() + pending.size() > MAX_LIVE - MAX_PENDING:
+		return goal
+	for idx in live:
+		var placed := gen.placed[idx] as ChunkGenerator.Placed
+		if placed.depth != goal:
+			continue
+		if not placed.lane.is_empty():
+			for prev in placed.prevs:
+				if (gen.placed[prev] as ChunkGenerator.Placed).lane == placed.lane:
+					return goal - 1
+		else:
+			for port: ConnectorDef in placed.def.entries:
+				if port.stream_boundary != &"door":
+					return goal - 1
+	return goal
+
 ## Keep both lanes through a fork, including the previous two complete depths.
 ## Close every entry of the new rear boundary before releasing anything behind it.
 func _advance_rear() -> bool:
-	var goal := _safe_depth - maxi(behind, MIN_BEHIND)
+	var goal := _return_depth()
 	if goal <= _rear_depth or cur_depth() < _safe_depth:
 		return false
 	var cam := player.get_node_or_null("CameraRig/Camera3D") as Camera3D if player else null
@@ -541,6 +652,8 @@ func _advance_rear() -> bool:
 		var ready := true
 		for idx in range(_first_idx, gen.placed.size()):
 			var p := gen.placed[idx] as ChunkGenerator.Placed
+			if p.depth >= depth + ChunkGenerator.LANE_MAX:
+				break
 			if p.depth != depth:
 				continue
 			var room := live.get(idx) as ChunkBase
@@ -872,6 +985,7 @@ func _exit_tree() -> void:
 		for node in stock:
 			node.free()
 	pool.clear()
+	_pool_size = 0
 
 # ---- LVL-2 route lookahead           -----------------------------------------------------------------------------------------
 ## Route depth to keep loaded: `ahead` depths minimum, more while the next depths are short (keeps >= LOOKAHEAD_M of route in front,
@@ -881,11 +995,22 @@ func _target_depth() -> int:
 	# The generator only appends rooms or replaces an uncommitted suffix.
 	# A new tail object also invalidates this result after backtracking or a restart.
 	var tail := gen.placed.back() as ChunkGenerator.Placed
-	if tail == _lookahead_tail and d0 == _lookahead_depth and ahead == _lookahead_ahead:
+	var travel := _travel()
+	var bonus := 0
+	if player != null and cur_depth() == d0:
+		var room := gen.placed[cur] as ChunkGenerator.Placed
+		var pos := player.global_position + offset
+		for port: ConnectorDef in room.def.exits:
+			var toward := room.origin + GenMath.rot(port.pos, room.q) - pos
+			var closing := travel.dot(toward.normalized())
+			var extra := budget.port_bonus(toward.length(), closing, port.prefetch_m)
+			bonus = maxi(bonus, motion_bonus(closing) + extra)
+	if tail == _lookahead_tail and d0 == _lookahead_depth and ahead == _lookahead_ahead and bonus == _lookahead_bonus:
 		return _lookahead_target
 	_lookahead_tail = tail
 	_lookahead_depth = d0
 	_lookahead_ahead = ahead
+	_lookahead_bonus = bonus
 	var lens := {}
 	for i in range(gen.placed.size() - 1, -1, -1):
 		var p := gen.placed[i] as ChunkGenerator.Placed
@@ -896,7 +1021,7 @@ func _target_depth() -> int:
 		lens[p.depth] = minf(lens.get(p.depth, INF), ChunkGenerator.route_len(p.def))
 	var t := d0
 	var dist := 0.0
-	while t < d0 + MAX_AHEAD and (t < d0 + ahead or dist < LOOKAHEAD_M):
+	while t < d0 + MAX_AHEAD and (t < d0 + ahead or dist < LOOKAHEAD_M + bonus):
 		t += 1
 		dist += lens.get(t, 12.0)
 	_lookahead_target = t

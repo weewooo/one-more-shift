@@ -4,6 +4,8 @@ const Seeds := preload("res://tests/seedcheck_gen.gd")
 const NEW_ROOMS := [&"pumphouse", &"turbine_hall", &"freight_terminal", &"works_crossing", &"bunker_exchange"]
 const OPENING_SEEDS := {28: &"works_crossing", 29: &"bunker_exchange"}
 const MIN_LENGTH := {
+	&"tram_depot": 48.0, &"signal_tower": 50.0, &"pumping_station": 42.0, &"water_treatment": 42.0,
+	&"drydock": 52.0, &"press_foundry": 52.0, &"roof_helipad": 52.0, &"quarry_edge": 52.0,
 	&"warehouse_hall": 36.0, &"warehouse_fork": 36.0, &"warehouse_merge": 36.0,
 	&"factory_floor": 40.0, &"factory_fork": 40.0, &"factory_merge": 40.0,
 	&"garage_deck": 48.0, &"garage_climb": 48.0, &"loading_dock": 36.0,
@@ -24,7 +26,7 @@ func _init() -> void:
 		seen[d.id] = true
 		if d.has_tag("lane") and (not ChunkGenerator._is_fork_lane(d) or d.bounds.size.z != 12.0):
 			errors.append("Invalid 12 m lane " + d.id)
-	if seen.size() != ChunkLibrary.IDS.size() or seen.size() < 40:
+	if seen.size() != ChunkLibrary.IDS.size() or seen.size() < 51:
 		errors.append("Registered variants: %d" % seen.size())
 	for id in MIN_LENGTH.keys() + NEW_ROOMS:
 		var d := ChunkLibrary.get_def(id)
@@ -95,7 +97,7 @@ func _init() -> void:
 		var gap := 0
 		for p: ChunkGenerator.Placed in g.placed:
 			played[p.def.id] = true
-			if p.def.id in [&"street_segment", &"street_courtyard", &"switchyard", &"rooftop_run_a", &"rooftop_run_b", &"shaft_top"]:
+			if p.def.id in [&"street_segment", &"street_courtyard", &"switchyard", &"tram_depot", &"signal_tower", &"rooftop_run_a", &"rooftop_run_b", &"roof_helipad", &"shaft_top"]:
 				trips[p.def.id] = trips.get(p.def.id, 0) + 1
 			var direction: float = p.def.exits[0].facing.x
 			if direction != 0.0:
@@ -140,13 +142,13 @@ func _check_trips(g: ChunkGenerator) -> void:
 		var ok := true
 		if a.biome == &"street" or b.biome == &"street":
 			ok = (b.id == &"loading_dock" and a.is_merge()) \
-				or (a.id == &"loading_dock" and b.id in [&"street_segment", &"street_courtyard", &"switchyard"]) \
-				or (a.id in [&"street_segment", &"street_courtyard", &"switchyard"] and b.id == &"street_gate") \
+				or (a.id == &"loading_dock" and b.id in [&"street_segment", &"street_courtyard", &"switchyard", &"tram_depot", &"signal_tower"]) \
+				or (a.id in [&"street_segment", &"street_courtyard", &"switchyard", &"tram_depot", &"signal_tower"] and b.id == &"street_gate") \
 				or (a.id == &"street_gate" and b.is_fork())
 		elif a.biome == &"rooftop" or b.biome == &"rooftop":
 			ok = (b.id == &"roof_access" and a.is_merge()) \
-				or (a.id == &"roof_access" and b.id in [&"rooftop_run_a", &"rooftop_run_b"]) \
-				or (a.id in [&"rooftop_run_a", &"rooftop_run_b"] and b.id == &"roof_descent") \
+				or (a.id == &"roof_access" and b.id in [&"rooftop_run_a", &"rooftop_run_b", &"roof_helipad"]) \
+				or (a.id in [&"rooftop_run_a", &"rooftop_run_b", &"roof_helipad"] and b.id == &"roof_descent") \
 				or (a.id == &"roof_descent" and b.is_fork())
 		elif a.id == &"shaft_up" or b.id == &"shaft_top":
 			ok = a.id == &"shaft_up" and b.id == &"shaft_top"

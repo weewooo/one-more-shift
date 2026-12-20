@@ -6,6 +6,8 @@ func _ready() -> void:
 	var t = load("res://tests/test_viewmodels_m5.gd").new()
 	var f: Array = t.run_pure()
 	f.append_array(t.run_views())
+	for suite in ["test_holo", "test_survival_inventory", "test_throw_lock"]:
+		f.append_array(load("res://tests/" + suite + ".gd").new().run())
 	if f.is_empty():
 		print("SMOKE VIEWMODELS M5 PASSED")
 		get_node("/root/AudioDirector").quit_game(0)

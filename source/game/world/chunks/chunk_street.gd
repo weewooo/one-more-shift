@@ -123,6 +123,20 @@ func _layout() -> void:
 	_landing(-19, -15, 6.0)
 	stairs(Vector3(6.6, 6.0, -19.0), Vector3(6.6, 11.0, -31.0), 2.2, &"steel")
 	_landing(-33, -31, 11.0)
+	# Oxide-red stringers pick out the continuous fire escape from the road.
+	# Match the half-step offsets used by the existing open stair meshes.
+	for ends in [[Vector3(5.49, 0.15, -3), Vector3(5.49, 6, -15)],
+			[Vector3(5.49, 6, -19), Vector3(5.49, 11, -31)]]:
+		var foot: Vector3 = ends[0]
+		var head: Vector3 = ends[1]
+		var rise := head.y - foot.y
+		var half_step := rise * 0.5 / maxi(2, int(rise / 0.22))
+		foot.y += half_step - 0.17
+		head.y -= half_step + 0.17
+		vbar(foot, head, 0.037, &"paint_red", 0.29)
+		for t: float in [0.05, 0.49, 0.93]:
+			var edge := Vector3.LEFT * 0.024
+			vbar(foot.lerp(head, t) + edge, foot.lerp(head, t + 0.035) + edge, 0.013, &"paint_white", 0.22)
 	cover_col(Vector3(12, 11, -8), Vector3(2.5, 1.4, 2.5))
 	DC.plant(self, Vector3(12, 11, -8), Vector3(2.5, 1.4, 2.5), &"paint_white")
 	cover_col(Vector3(13, 11, -20), Vector3(2.5, 1.4, 2.5))
@@ -450,6 +464,15 @@ func _gate_facades() -> void:
 func _workshop(z: float, open: bool) -> void:
 	var roof := Vector3(-7.3, 3.94, z)
 	ChunkDress.bevel_box(self, roof, Vector3(1.55, 0.18, 5.2), &"paint_blue", 0.055)
+	if open:
+		# One or two illuminated slots identify the paired repair bays in profile.
+		var fascia := roof + Vector3(0.65, 0.35, 1.53)
+		vboxc(fascia, Vector3(0.18, 0.57, 1.19), &"trim")
+		var marks := 1 if z > -20 else 2
+		for i in marks:
+			var dz := (i - (marks - 1) * 0.5) * 0.33
+			vboxc(fascia + Vector3(0.098, 0, dz), Vector3(0.03, 0.36, 0.14), &"lamp_dim")
+		vboxc(roof + Vector3(0.777, 0, 0), Vector3(0.024, 0.095, 4.94), &"lamp_cool_dim")
 	colbox(roof - Vector3.UP * 0.09, Vector3(1.55, 0.18, 5.2))
 	vpipe(Vector3(-7.94, 3.66, z - 2.15), Vector3(-7.94, 3.66, z + 2.15), 0.19, &"steel_light", 14)
 	for side: int in [-1, 1]:

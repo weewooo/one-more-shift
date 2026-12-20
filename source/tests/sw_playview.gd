@@ -3,7 +3,7 @@ extends Node
 ## SW_PLAYVIEW_OPENING requests a short transfer preview. SW_PLAYVIEW_SEED can also pin the seed.
 ## The observer never moves the player, changes difficulty or takes control of the camera.
 
-const OUTPUT := "res://docs/reports/SWARM/playview"
+const OUTPUT := "res://captures/SWARM/playview"
 var player: Player
 var stream: ChunkStreamer
 var hud: Hud

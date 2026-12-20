@@ -16,9 +16,67 @@ const CALLOUT_GAP := 1.1
 const PRIORITY_GAP := 0.3                ## grenade, retreat, man down and incoming calls interrupt chatter
 const PRIORITY := [&"grenade", &"retreat", &"man_down", &"incoming"]
 
+# Door discovery is shared across all rooms, including newly streamed ones.
+# A one-shot connection reports the position when the collision really clears.
+static var _gate_probe_at := 0
+
+static func watch_gates(tree: SceneTree) -> void:
+	var frame := Engine.get_physics_frames()
+	if frame < _gate_probe_at:
+		return
+	_gate_probe_at = frame + maxi(1, roundi(PLAN_INTERVAL * Engine.physics_ticks_per_second))
+	for fixture in tree.get_nodes_in_group(&"hanging_fixtures"):
+		if fixture is RollerDoor and fixture.collision_layer != 0:
+			var callback := _gate_opened.bind(fixture)
+			if not fixture.opened.is_connected(callback):
+				fixture.opened.connect(callback, Object.CONNECT_ONE_SHOT)
+
+static func _gate_opened(door: RollerDoor) -> void:
+	var point := door.global_position - Vector3.UP * door.size.y * 0.5
+	for actor in door.get_tree().get_nodes_in_group(&"enemy"):
+		if actor.has_method("hear_open_gate"):
+			actor.call("hear_open_gate", point)
+
 static var _boards := {}
 static var _firing := {}                 ## member -> token expiry (ms)
 const MAX_SHOOTERS := 2
+# Shared across the loaded rooms. A tactical decision already has a bounded
+# shortlist of path probes. Keep agent goal changes on a separate allowance.
+const MAX_DECISIONS := 2
+const MAX_GOALS := 4
+static var _budget_frame := -1
+static var _decisions := 0
+static var _goals := 0
+static var _knife := {}  # target instance ID -> [owner instance ID, expiry frame]
+
+static func navigation_slot(frame: int, decision: bool) -> bool:
+	if frame != _budget_frame:
+		_budget_frame = frame
+		_decisions = 0
+		_goals = 0
+	if decision:
+		if _decisions >= MAX_DECISIONS:
+			return false
+		_decisions += 1
+	else:
+		if _goals >= MAX_GOALS:
+			return false
+		_goals += 1
+	return true
+
+## Keep the telegraph exclusive per victim even across a streamed room seam.
+## Physics ticks pause with play. The actor renews while in local slow motion.
+static func reserve_knife(owner: int, victim: int, frame: int, hold: int) -> bool:
+	var active: Array = _knife.get(victim, [])
+	if not active.is_empty() and active[0] != owner and frame < active[1]:
+		return false
+	_knife[victim] = [owner, frame + maxi(1, hold)]
+	return true
+
+static func release_knife(owner: int) -> void:
+	for victim in _knife.keys():
+		if _knife[victim][0] == owner:
+			_knife.erase(victim)
 
 var members: Array = []
 var peak := 0
@@ -48,6 +106,9 @@ static func rebase_world(d: Vector3) -> void:
 static func reset_all() -> void:
 	_boards.clear()
 	_firing.clear()
+	_knife.clear()
+	_budget_frame = -1
+	_gate_probe_at = 0
 
 ## Fairness: at most MAX_SHOOTERS enemies (all rooms) shoot at the player at the same time. A member asks before each
 ## burst and holds the token for `hold` seconds (renewed by asking again); `now_ms` is injectable for tests.
@@ -143,6 +204,10 @@ static func choose_lead(entries: Array, plan_: Dictionary, incumbent: int = 0) -
 		if assignment == Order.RETREAT or assignment == Order.SUPPRESS:
 			continue
 		var cost := float(entry.dist) - float(entry.aggression) * 5.0
+		if entry.get("pinned", false):
+			cost += 24.0
+		elif entry.get("healing", false):
+			cost -= 6.0
 		if assignment == Order.RUSH:
 			cost -= 18.0
 		elif assignment == Order.FLANK:
@@ -177,7 +242,7 @@ static func plan(entries: Array, strength_frac: float, peak_count: int, retreat_
 		out[e["id"]] = Order.NONE
 		if e.get("role", &"rifleman") == &"rusher":
 			out[e["id"]] = Order.RUSH
-		elif e.get("hostile", false):
+		elif e.get("hostile", false) and not e.get("pinned", false):
 			hostile.append(e)
 	if peak_count >= 3 and strength_frac < retreat_below and not hostile.is_empty():
 		for e in hostile:

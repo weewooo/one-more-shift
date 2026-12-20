@@ -177,17 +177,24 @@ func _ready() -> void:
 	# --- 6. aim assist: off = nothing, on = friction near/over the target + slow pull, never a snap
 	var assist := rig.assist
 	_look_at(rig, dummy_center)
+	# Friction reads the camera basis in physics. Several catch-up ticks may
+	# run before the render loop copies a scripted yaw into the camera.
+	rig.sync_aim(rig.global_position, rig.yaw, rig.pitch)
 	await _wait(4)
 	_check(assist.sens_scale == 1.0, "aim assist must be off by default")
 	GameSettings.set_value(&"aim_assist", true, false)
 	GameSettings.set_value(&"aim_assist_strength", 0.35, false)
 	await _wait(4)
 	_check(assist.sens_scale < 0.85 and assist.sens_scale >= AimAssist.MIN_SENS, "no friction on the target (%.2f)" % assist.sens_scale)
-	rig.yaw += 0.3
+	# Use the actual input path for the flick. Compensate for friction already
+	# applied to this event so the camera still turns exactly 0.3 radians.
+	var far_yaw := rig.yaw + 0.3
+	_mouse(-0.3 / (px.yaw_per_px() * assist.sens_scale))
+	_check(absf(angle_difference(rig.camera.global_rotation.y, far_yaw)) < 0.001, "off-target flick did not rotate the camera at input time")
 	await _wait(4)
 	_check(assist.sens_scale == 1.0, "friction must not act far from a target")
 	_look_at(rig, dummy_center)
-	rig.yaw += deg_to_rad(1.8)
+	rig.sync_aim(rig.global_position, rig.yaw + deg_to_rad(1.8), rig.pitch)
 	await _wait(2)
 	var before := absf(angle_difference(rig.yaw, atan2(-(dummy_center - rig.camera.global_position).x, -(dummy_center - rig.camera.global_position).z)))
 	var yaw_start := rig.yaw

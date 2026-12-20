@@ -112,7 +112,7 @@ func _access() -> void:
 	slot(Vector3(-1, 10, -20), &"elevated")
 	slot(Vector3(0, 3, -6), &"ground")
 	alt("rooftop")
-	light(Vector3(0, 6, -9), 10.0, 1.4)
+	_stair_guides(Vector3(0, 0, -2), Vector3(0, 10, -18))
 	_vegetate_access()
 
 func _descent() -> void:
@@ -147,8 +147,41 @@ func _descent() -> void:
 	slot(Vector3(-1.5, 0, -2), &"elevated")
 	slot(Vector3(0, -10, -20), &"ground")
 	alt("rooftop")
-	light(Vector3(0, -6, -16), 10.0, 1.4)
+	_stair_guides(Vector3(0, 0, -6.5), Vector3(0, -10, -22))
+	ChunkDress.door_surround(self, 0, -23.5, 1, -10, DOOR_W, DOOR_H)
 	_vegetate_descent()
+
+## Flags follow the actual tread spacing, including the descending flight's negative rise.
+func _stair_guides(a: Vector3, b: Vector3) -> void:
+	var up := b.y > a.y
+	var lamp := &"lamp_warm" if up else &"lamp_cool"
+	var finish := &"paint_yellow" if up else &"paint_white"
+	var n := int(absf(b.y - a.y) / 0.22)
+	for i in n:
+		if i >= 4 and i < n - 4 and i % 5 != 0:
+			continue
+		# The exposed nose is on the far edge when traversing downwards.
+		var front := a.lerp(b, float(i if up else i + 1) / n)
+		front.y = lerpf(a.y, b.y, (i + 0.5) / n)
+		vboxc(front, Vector3(2.84, 0.035, 0.085), finish)
+	# Place the approach warning on the level deck as well. A descending
+	# first tread is below the sightline until the player reaches the edge.
+	for lip: Vector3 in [a + Vector3.BACK * 0.21, b + Vector3.FORWARD * 0.21]:
+		vboxc(lip + Vector3.UP * 0.016, Vector3(2.92, 0.038, 0.31), &"trim")
+		vboxc(lip + Vector3.UP * 0.041, Vector3(2.13, 0.012, 0.106), finish)
+		for x: float in [-1.25, 1.25]:
+			vboxc(lip + Vector3(x, 0.041, 0), Vector3(0.20, 0.012, 0.17), &"lamp_dim" if up else &"lamp_cool_dim")
+	for s: float in [-1, 1]:
+		var offset := Vector3(s * 1.465, 0.95, 0)
+		var rise := Vector3.UP * ((b.y - a.y) / (2 * n))
+		vbar(a + offset + rise, b + offset - rise, 0.068, finish)
+		for i in 5:
+			var p := a.lerp(b, (i + 0.5) / 5.0) + Vector3(s * 3.42, 0.65, 0)
+			vboxc(p, Vector3(0.16, 0.58, 1.63), &"trim")
+			vboxc(p - Vector3.RIGHT * s * 0.092, Vector3(0.04, 0.16, 1.32), lamp)
+	# Illuminate the entry, where the roof masks the sun, and the distant landing.
+	light(a.lerp(b, 0.09) + Vector3.UP * 1.6, 6.7, 2.15, Color("ffd093") if up else Color("8fd9ff"))
+	light(a.lerp(b, 0.79) + Vector3.UP * 1.85, 7.2, 1.6, Color("b8e4ff") if up else Color("ffcb83"))
 
 ## A stepped stair head masks the low door and the bare roof of its neighbour.
 ## The central flight, upper deck and grapple crossbeam remain open.
@@ -231,6 +264,7 @@ func _run(b: bool) -> void:
 			box(Vector3(sx, -8, -2.5), Vector3(6, 3.2, 5), &"corrugated_rust")
 		ramp(Vector3(-7, -4.8, -5.5), Vector3(-7, 0, z_gap1), 2.0, &"steel")
 	_service_edges(z_gap1, L, -4.8 if b else -5.0)
+	_return_marking(b, z_gap1)
 	# deck furniture
 	var zc := (z_gap1 + wing_start) * 0.5
 	cover_col(Vector3(-5, 0, zc + 3), Vector3(2.6, 1.4, 2.0))
@@ -245,6 +279,12 @@ func _run(b: bool) -> void:
 	DC.deck_wear(self, -9.5, 9.5, z_gap1 + 0.2, -4.7, (-4.8 if b else -5.0) - 0.02, 11.0, 0.7)
 	_gap_edges(z_gap1, -7.0 if b else 8.0)
 	DC.bridge(self, z_gap1, -7.0 if b else 8.0, -4.8 if b else -5.0)
+	# Paired edge reflectors two metres apart give a distance cue from either
+	# deck. The cold set echoes the signal board, the warm set the plant room.
+	for i in int(gap / 2.0):
+		for x: float in [-0.73, 0.73]:
+			vboxc(Vector3(x, 0.022, -6.0 - i * 2.0), Vector3(0.108, 0.012, 0.28),
+					&"lamp_cool_dim" if b else &"lamp_dim")
 	DC.window_life(self, Vector3(0, 0, 1), z_gap1, -7.5, 3.0, 6, [-2.4], [0.0])
 	DC.window_life(self, Vector3(0, 0, -1), -5.0, -2.0, 4.0, 2, [-2.4], [0.0])
 	cover_col(Vector3(5.5, 0, zc - 2), Vector3(2.0, 1.2, 2.4))
@@ -286,6 +326,23 @@ func _run(b: bool) -> void:
 	_workshop(1.0 if b else -1.0, wing_start)
 	_vegetate_run(b, zc, z_gap1, L, condenser)
 
+## The lower terrace can be reached from both sides of the plank. Point back to the
+## recovery ramp on the opposite wall, with a matching line on the actual slope.
+func _return_marking(b: bool, far_z: float) -> void:
+	var foot := Vector3(-7 if b else 8, -4.8 if b else -5, -5.5)
+	var crest := Vector3(foot.x, 0, far_z)
+	var sign_x := signf(foot.x)
+	var paint := &"paint_white" if b else &"paint_yellow"
+	for side: float in [-1, 1]:
+		var shift := Vector3(side * 0.86, 0.024, 0)
+		vbar(foot + shift, crest + shift, 0.13, paint, 0.014)
+		var board := Vector3(side * 4.93, foot.y + 1.65, far_z + 0.07)
+		vboxc(board, Vector3(2.36, 1.04, 0.14), &"trim")
+		for k in [-0.39, 0.39]:
+			var tip := board + Vector3(k + sign_x * 0.27, 0, 0.1)
+			for y in [-0.36, 0.36]:
+				vbar(tip, tip + Vector3(-sign_x * 0.49, y, 0), 0.04, &"lamp_cool" if b else &"lamp_warm", 0.13)
+
 ## A two-level service room on the far deck. The open centre remains the fastest
 ## route. The two shorter sides open onto the lower walkway, with a window across it.
 func _workshop(s: float, z: float) -> void:
@@ -314,6 +371,7 @@ func _workshop(s: float, z: float) -> void:
 	light(Vector3(cx, 3.35, z - 6), 5.5, 1.3, Color(1.0, 0.85, 0.72))
 	floor_(cx - 2.1, cx + 2.1, far_z, near_z, 4.5, &"concrete")
 	_membrane(cx - 2.0, cx + 2.0, far_z + 0.1, near_z - 0.1, 4.5)
+	_workshop_beacon(cx, near_z, s)
 	stairs(Vector3(s * 7.55, 0, z - 1), Vector3(s * 7.55, 4.5, z - 8), 1.9, &"steel_light")
 	var inside := s * 6.4
 	var edge := s * 8.65
@@ -352,6 +410,27 @@ func _workshop(s: float, z: float) -> void:
 	slot(Vector3(cx, 4.5, z - 8.5), &"elevated")
 	alt("interior")
 	alt("catwalk")
+
+## Distant silhouettes distinguish the plant room from the radio room before the jump.
+func _workshop_beacon(cx: float, z: float, s: float) -> void:
+	var base := Vector3(cx, 4.5, z - 0.38)
+	if s < 0:
+		for i in 2:
+			var p := base + Vector3.RIGHT * (0.82 + 0.74 * i)
+			var h := 3.68 - i * 0.75
+			colbox(p, Vector3(0.54, h, 0.54))
+			vcyl(p, 0.27, h, &"paint_red", 12)
+			for j in 3:
+				vcyl(p + Vector3.UP * (h - 0.6 - j * 0.68), 0.28, 0.32, &"paint_white", 12)
+			vcyl(p + Vector3.UP * (h - 0.14), 0.32, 0.14, &"trim", 12)
+			vcyl(p + Vector3.UP * h, 0.12, 0.15, &"lamp_red", 8)
+	else:
+		for x in [-1.4, 1.4]:
+			box(base + Vector3.RIGHT * x, Vector3(0.16, 2.1, 0.22), &"steel")
+		box(base + Vector3.UP * 2.1, Vector3(3.83, 1.28, 0.33), &"paint_blue")
+		for j in 8:
+			var face := base + Vector3(-1.54 + 0.44 * j, 2.26, 0.185)
+			vbox(face, Vector3(0.28, 0.96, 0.055), &"lamp_cool_dim" if j % 3 else &"glass_dark")
 
 ## Overgrowth (ART-OUT): weeds in membrane cracks, edge tufts at the parapets, planters + rubble. Lanes (plank bridge, landing past
 ## the gap, stair heads, exit) stay clear; plants are visual only.

@@ -8,7 +8,7 @@ func _wait(n: int) -> void:
 		await get_tree().physics_frame
 
 func _ready() -> void:
-	var out := "res://docs/reports/qa-shots"
+	var out := "res://captures/qa-shots"
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]

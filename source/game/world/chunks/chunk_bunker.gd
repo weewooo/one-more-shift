@@ -27,6 +27,7 @@ func _layout() -> void:
 	_shelter(1.0)
 	_ring()
 	_bridge()
+	preload("res://game/world/chunks/bunker_rest.gd").build(self, DECK)
 	alt("bunker_ring")
 	alt("catwalk")
 	alt("drop")

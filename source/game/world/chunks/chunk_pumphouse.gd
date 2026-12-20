@@ -23,6 +23,9 @@ func _layout() -> void:
 	_shell()
 	_pump_line()
 	_gallery()
+	_switchboard()
+	# Across the exposed deck, clear of the enclosed switchgear room.
+	_dyn_specs.append({"kind": &"steam_jet", "pos": Vector3(13.45, DECK + 1.1, -16), "yaw": -PI * 0.5})
 	_haul_road()
 	alt("gallery")
 	alt("pump_trench")
@@ -39,6 +42,12 @@ func _layout() -> void:
 	hazard(Vector3(-4.75, 0, -50.95), &"spikes")
 	fixture(Vector3(2.75, 11.55, -36), 0, 4)
 	reverb(Vector3(0, 5.8, -26), Vector3(28, 15, L), &"hall")
+
+func _build_spec(s: Dictionary) -> void:
+	if s.kind == &"steam_jet":
+		preload("res://game/world/hazards/steam_jet.gd").mount(_dyn, s.pos, s.yaw)
+	else:
+		super._build_spec(s)
 
 func _shell() -> void:
 	floor_(-14, 14, -10, 0, 0, &"concrete_dark", 1.2)
@@ -159,7 +168,52 @@ func _gallery() -> void:
 		DressD.strip_light(self, Vector3(7.65, 3.6, z), &"lamp_warm")
 		light(Vector3(7.65, 3.15, z), 9.5, 1.9, WARM)
 
+## The stair opposite the steam outlet leads to the dry switchgear bank.
+## Three feed rails enter the existing control room below the clerestory.
+func _switchboard() -> void:
+	var panel := Vector3(13.415, DECK + 1.65, -35.6)
+	vboxc(panel, Vector3(0.17, 2.67, 5.36), &"steel")
+	for i in 3:
+		var z := panel.z + (i - 1) * 1.71
+		var cell := Vector3(panel.x - 0.1, panel.y, z)
+		vboxc(cell, Vector3(0.07, 2.43, 1.56), &"panel_blue")
+		var dial := cell + Vector3(-0.06, 0.49, 0)
+		vboxc(dial, Vector3(0.08, 0.69, 1.19), &"trim")
+		vboxc(dial + Vector3.LEFT * 0.054, Vector3(0.03, 0.45, 0.92), &"lamp_cool_dim")
+		var pin := dial + Vector3(-0.08, -0.22, 0)
+		vbar(pin, pin + Vector3(0, 0.38, (i - 1) * 0.29), 0.026, &"trim", 0.047)
+		for j in 4:
+			vboxc(cell + Vector3(-0.048, -0.83 + j * 0.095, 0), Vector3(0.055, 0.05, 0.98), &"steel_light", Basis(Vector3.BACK, -0.32))
+		for j in i + 1:
+			vboxc(cell + Vector3(-0.042, -0.14, 0.36 - 0.15 * j), Vector3(0.034, 0.21, 0.075), &"paint_white")
+		var bend := Vector3(13.04, 7.59 - i * 0.25, z)
+		var lug := Vector3(bend.x, 6.78, z)
+		vpipe(lug, Vector3(13.34, lug.y, z), 0.09, &"pipe_brass")
+		vpipe(lug, bend, 0.066, &"pipe_brass")
+		vpipe(bend, Vector3(bend.x, bend.y, -30.0), 0.066, &"pipe_brass")
+	# Ceramic standoffs at the wall penetration, away from the deck and glass.
+	for z: float in [-31.9, -30.48]:
+		vboxc(Vector3(13.42, 7.34, z), Vector3(0.16, 0.86, 0.21), &"trim")
+		for i in 3:
+			var joint := Vector3(13.04, 7.59 - i * 0.25, z)
+			vpipe(joint, joint + Vector3.RIGHT * 0.33, 0.07, &"paint_white")
+			vcyl(joint + Vector3.FORWARD * 0.045, 0.104, 0.09, &"steel", 8, Basis(Vector3.RIGHT, PI * 0.5))
+
 func _haul_road() -> void:
+	# Diverge at the eastern stair and again at the western trench, from either end.
+	# Keep the middle of the road clear for a slide and both hook approaches.
+	for end_sign: float in [-1, 1]:
+		var threshold := -L if end_sign < 0 else 0.0
+		for side: float in [-1, 1]:
+			var high := side > 0
+			var start := Vector3(side * 1.72, 0.006, threshold - end_sign * (1.3 if high else 6.3))
+			var tip := Vector3(7.7 if high else -5.8, 0.006, threshold - end_sign * (2.58 if high else 9.5))
+			var paint := &"paint_blue" if high else &"paint_yellow"
+			var axis := start.direction_to(tip)
+			vbar(start, tip - axis * 0.16, 0.13, paint, 0.008)
+			for wing: float in [-1, 1]:
+				vbar(tip, tip - axis.rotated(Vector3.UP, wing * 0.56) * 0.76, 0.13, paint, 0.012)
+
 	for x in [-1.65, 1.65]:
 		ChunkDress.lane(self, x, -49, -3, 0.08, 0, &"paint_white")
 	for z in [-6, -16, -26, -36, -46]:

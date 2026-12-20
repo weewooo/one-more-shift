@@ -25,6 +25,16 @@ func run() -> Array:
 			for other in ["training", "arena", "endless"]:
 				if other != mode and text in Loading.TIPS.data[other]:
 					failures.append("Tip for wrong mode " + mode)
+	for mode in ["private session", "zombie"]:
+		history.clear()
+		var pool: Array = Loading.TIPS.data[mode]
+		for i in 30:
+			var recent := history.slice(maxi(0, history.size() - pool.size() + 1))
+			var tip := Loading.pick_tip(mode, history)
+			if not tip in pool or tip in recent:
+				failures.append("Unrelated or repeated hint in " + mode)
+			if mode == "zombie" and (tip.to_lower().contains("revolver") or tip.to_lower().contains("survival")):
+				failures.append("Stale Zombie hint")
 	var pad := ToggleState.using_pad
 	var old := Keybinds.get_bindings(&"jump")
 	ToggleState.using_pad = false
@@ -35,5 +45,7 @@ func run() -> Array:
 	ToggleState.using_pad = true
 	if Loading.format_tip("{jump}") != "[" + Keybinds.prompt(&"jump") + "]":
 		failures.append("Controller prompt ignored")
+	if Loading.format_tip("{weapon_pickup}") != "[" + Keybinds.prompt(&"weapon_pickup") + "]":
+		failures.append("Zombie purchase controller prompt ignored")
 	ToggleState.using_pad = pad
 	return failures

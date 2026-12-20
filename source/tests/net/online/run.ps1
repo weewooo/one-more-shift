@@ -1,7 +1,11 @@
 param([string]$Version, [switch]$Relay)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../../../tools/env.ps1"
-if (!$Version) { $Version=(Select-String '^config/version="(.+)"' "$env:FPS_ROOT/project.godot").Matches.Groups[1].Value }
+if (!$Version) {
+    $source=Join-Path $env:FPS_ROOT 'game/net/online/webrtc_transport.gd'
+    $Version=(Select-String '^const LOBBY_VERSION := "([0-9.]+)"$' $source).Matches.Groups[1].Value
+    if (!$Version) { throw 'No signaling version declared.' }
+}
 $dir=New-Item -ItemType Directory -Path "$env:TEMP/oms-rtc-$([guid]::NewGuid())"
 $base=@('--headless','--audio-driver','Dummy','--path',('"' + $env:FPS_ROOT + '"'),'-s','res://tests/net/online/probe.gd','--')
 $original=$env:APPDATA

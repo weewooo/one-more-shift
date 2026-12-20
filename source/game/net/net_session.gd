@@ -24,8 +24,11 @@ const MAX_STRIKES := 3
 const STRIKE_DECAY := 10.0      ## seconds of clean traffic that remove one strike
 const KICK_DELAY := 0.3
 
+const Cards := preload("res://game/net/player_card_data.gd")
+
 class PeerInfo extends RefCounted:
 	var id := 0
+	var card := {}
 	var admitted := false
 	var welcomed := false
 	var name := ""
@@ -45,13 +48,17 @@ var peers := {}                  ## peer id -> PeerInfo (host); the host peer 1 
 var max_players := 4
 var seed := -1                   ## world seed, set by the host world and sent in WELCOME
 var world_key := ""
-var game_version := Wire.MATCH_VERSION
+var game_version := ""
 var player_name := "player"
+var player_card := {}
 var refuse_reason := ""
 var counters := {"strikes": 0, "rate_drops": 0, "size_drops": 0, "bad_packets": 0, "kicks": 0}
 var _t_open := 0.0
 var _t_hello_sent := -1.0
 var _kick_at := {}              ## peer -> time its link is cut after a REFUSE
+
+func _init() -> void:
+	game_version = str(ProjectSettings.get_setting("application/config/version", "0"))
 
 func set_state(s: int) -> void:
 	if state != s:
@@ -129,9 +136,18 @@ func _on_disconnected(id: int) -> void:
 				disconnected.emit("Host left the game.")
 		set_state(State.ENDED)
 
+static func write_card(w: Wire.Writer, profile: Dictionary) -> void:
+	var card := Cards.sanitize(profile)
+	w.text(card.badge, 4).text(card.callsign, 10).text(card.accent, 6)
+
+static func read_card(r: Wire.Reader, nickname: String) -> Dictionary:
+	return Cards.sanitize({"name": nickname, "badge": r.text(), "callsign": r.text(), "accent": r.text()})
+
 func hello_packet() -> PackedByteArray:
-	return Wire.Writer.new().u8(Wire.Msg.HELLO).u16(Wire.MAGIC).u16(Wire.PROTOCOL).text(game_version, 24) \
-		.u32(SimCodec.schema_hash()).text(player_name, 24).data()
+	var w := Wire.Writer.new().u8(Wire.Msg.HELLO).u16(Wire.MAGIC).u16(Wire.PROTOCOL).text(game_version, 24) \
+		.u32(SimCodec.schema_hash()).text(player_name, 24)
+	write_card(w, player_card)
+	return w.data()
 
 func _send_hello(now: float) -> void:
 	_t_hello_sent = now
@@ -140,10 +156,10 @@ func _send_hello(now: float) -> void:
 
 static func refusal_text(code: int, detail := "") -> String:
 	match code:
-		Wire.Refuse.VERSION: return "Host runs v%s, you run another version. Update to play together." % detail
-		Wire.Refuse.PROTOCOL: return "Host uses network protocol %s; your game uses %d. Update to play together." % [detail, Wire.PROTOCOL]
+		Wire.Refuse.VERSION: return "Host runs v%s. Install the same game version on both computers." % detail
+		Wire.Refuse.PROTOCOL: return "Network versions differ (host protocol %s, yours %d). Install the same game release." % [detail, Wire.PROTOCOL]
 		Wire.Refuse.FULL: return "Lobby is full."
-		Wire.Refuse.SCHEMA: return "Your game build differs from the host (state layout). Update to play together."
+		Wire.Refuse.SCHEMA: return "Game data differs. Install the same build as the host and reconnect."
 		Wire.Refuse.BAD_HELLO: return "The host could not understand the connection request."
 		Wire.Refuse.KICKED: return "You were removed by the host (too many invalid messages)."
 		Wire.Refuse.NO_WORLD: return "The host has no match running."
@@ -315,7 +331,8 @@ func _host_hello(p: PeerInfo, data: PackedByteArray, _now: float) -> void:
 	var version := r.text()
 	var schema := r.u32()
 	var pname := r.text()
-	if r.bad:
+	p.card = read_card(r, pname)
+	if r.bad or r.left() != 0:
 		refuse(p.id, Wire.Refuse.BAD_HELLO)
 		return
 	if version != game_version:

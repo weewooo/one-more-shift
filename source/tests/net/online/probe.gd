@@ -2,17 +2,17 @@ extends SceneTree
 ## WSS + WebRTC integration probe. Each role runs in a separate process.
 
 class Probe extends "res://game/net/online/webrtc_transport.gd":
-	# Restrict outbound ICE to relay candidates on the host and mapped
-	# addresses on the client. This does not prove which pair ICE selects.
+	# Exchange only TURN candidates on both peers. Confirm actual relay traffic
+	# separately with the dedicated packet counter on the server.
 	var relay_only := false
 	var relay_sent := 0
 
 	func _send_signal(id: int, kind: String, data: String) -> void:
 		if relay_only:
 			if kind == "ice":
-				if not (" typ relay " if _host else " typ srflx ") in data:
+				if not " typ relay " in data:
 					return
-				if _host: relay_sent += 1
+				relay_sent += 1
 			else:
 				var filtered := PackedStringArray()
 				for line in data.split("\n"):
@@ -63,7 +63,7 @@ func _run() -> void:
 		if done and Time.get_ticks_msec() >= finish_at:
 			break
 		OS.delay_msec(4)
-	if link.relay_only and host and link.relay_sent < 1:
+	if not failure.is_empty() or (link.relay_only and link.relay_sent < 1):
 		done = false
 	print("RTC ", "PASS" if done else "FAIL", " channels=", seen.keys(), " relay_candidates=", link.relay_sent, " reason=", failure, " err=", err)
 	link.close()

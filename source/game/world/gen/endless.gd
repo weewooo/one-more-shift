@@ -53,9 +53,6 @@ func _ready() -> void:
 	encounters.enabled = enemies
 	add_child(encounters)
 	var s := seed_override
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--seed="):
-			s = int(a.substr(7))
 	var daily := DailySeed.active(get_tree())
 	if not daily.is_empty():
 		s = int(daily["seed"])   # a ranked Daily always takes precedence over debug seed overrides
@@ -72,7 +69,8 @@ func _ready() -> void:
 			s = int(route.seed)
 			rooms = route.rooms
 	var ms := streamer.regenerate(s, rooms)
-	print("ENDLESS seed %d regenerate %.1f ms" % [s, ms])
+	if OS.is_debug_build():
+		print("ENDLESS seed %d regenerate %.1f ms" % [s, ms])
 	player.get_node("CameraRig").yaw = 0.0   # face -Z
 	if net != null and net.active:
 		net.world_ready.call_deferred(self, player, "endless", s)

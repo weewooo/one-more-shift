@@ -1,6 +1,6 @@
 extends Node
 ## QA-M3c visual capture (non-headless via tools\bg.ps1): res://tests/qa_m3c.tscn
-## Saves docs/reports/qa-shots/m3c_<name>.png at the window resolution.
+## Saves captures/qa-shots/m3c_<name>.png at the window resolution.
 var player: Player
 var rig: CameraRig
 var arena: Node
@@ -11,7 +11,7 @@ func _wait(n: int) -> void:
 
 func _shot(nm: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s%s_%s.png" % [dir, _prefix(), nm])

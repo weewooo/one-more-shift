@@ -61,6 +61,7 @@ func _ready() -> void:
 func add_mode(id: String, title: String, category: String, description: String, action: Callable) -> void:
 	var button := UiStyle.big_button(title.to_upper(), action, 62)
 	button.name = id
+	button.accessibility_description = description
 	button.focus_entered.connect(func() -> void:
 		selected = id
 		_kind.text = category.to_upper()
@@ -69,6 +70,25 @@ func add_mode(id: String, title: String, category: String, description: String, 
 		_art.queue_redraw())
 	_list.add_child(button)
 	choices[id] = button
+
+func finish_list(arena_locked: bool) -> void:
+	if arena_locked:
+		var hint := UiStyle.label("Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED, true, 22)
+		hint.name = "ArenaHint"
+		hint.custom_minimum_size.y = 56
+		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_list.add_child(hint)
+	var order := choices.values()
+	order.append(_back)
+	for i in order.size():
+		var current: Button = order[i]
+		var below := current.get_path_to(order[(i + 1) % order.size()])
+		var above := current.get_path_to(order[i - 1])
+		current.focus_neighbor_top = above
+		current.focus_previous = above
+		current.focus_neighbor_bottom = below
+		current.focus_next = below
 
 func open() -> void:
 	show()

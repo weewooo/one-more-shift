@@ -38,6 +38,9 @@ func _ready() -> void:
 	if not run.is_empty():
 		room_number = run.room
 		get_tree().remove_meta(&"next_arena")
+	# A Zombie launch must never fall back to the firearm training roster.
+	if spawn_on_start and get_tree().get_meta(&"oms_survival", false) and not ArenaRun.active(get_tree()):
+		ArenaRun.begin(get_tree(), randi())
 	if spawn_on_start and ArenaRun.active(get_tree()):
 		_ready_rogue()
 		return
@@ -149,6 +152,8 @@ static func mix_for(room: int) -> Array:
 	return [&"rifleman", &"heavy", &"rusher", &"grenadier", &"shotgunner", &"flanker"]
 
 func spawn_at(spot: Node3D, skin_b := false) -> Rifleman:
+	if (rogue != null and rogue.survival) or get_tree().get_meta(&"oms_survival", false):
+		return null
 	var e := RIFLEMAN.instantiate() as Rifleman
 	var mix := mix_for(room_number)
 	var kind: StringName = mix[_spawn_count % mix.size()]

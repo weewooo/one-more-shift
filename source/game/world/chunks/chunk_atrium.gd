@@ -608,6 +608,7 @@ func _dispatch_exit() -> void:
 		var strip := Vector3(edge + side * 0.26, _dy, face + 0.08)
 		vbox(strip, Vector3(0.52, 3.8, 0.16), enamel)
 		vbox(strip + Vector3(0, 0.32, 0.09), Vector3(0.44, 0.86, 0.035), &"hazard")
+	_route_badges(face)
 	if rising:
 		# The crane operator's two observation windows overlook the hoist.
 		for x: float in [-5.62, -0.46]:
@@ -617,6 +618,14 @@ func _dispatch_exit() -> void:
 		for x: float in [-7.96, -3.04, 1.88]:
 			vbar(Vector3(x, YG + 4.21, face), Vector3(x, YG + 3.66, face + 0.6), 0.065, &"steel")
 		ChunkDress.truss_span(self, -8.55, 8.55, face + 0.18, 10.96, 1.28)
+		# The parcel desk's blue canopy, warm underside and slashes repeat above the exit.
+		var hood := Vector3(_exit_x, YG + 4.27, face + 0.51)
+		ChunkDress.bevel_box(self, hood, Vector3(5.0, 0.34, 1.02), &"panel_blue", 0.07)
+		vboxc(hood + Vector3(0, -0.18, 0.26), Vector3(3.84, 0.036, 0.14), &"lamp_warm")
+		for dx: float in [-1.98, 1.98]:
+			vbar(hood + Vector3(dx, 0.16, 0.32), hood + Vector3(dx, 1.1, -0.49), 0.07, &"steel")
+		for dx: float in [-1.94, -1.6, -1.26]:
+			vbar(hood + Vector3(dx, -0.1, 0.525), hood + Vector3(dx + 0.12, 0.1, 0.525), 0.084, &"paint_white", 0.035)
 	else:
 		# Three isolation valves and the return header in the plant room.
 		var main := Vector3(0, YB + 3.18, face + 0.26)
@@ -628,11 +637,89 @@ func _dispatch_exit() -> void:
 			ChunkDress.valve(self, base + Vector3.UP * 1.55, Vector3.BACK, 0.39)
 			vcyl(base, 0.27, 0.18, &"trim", 12)
 			vcyl(base + Vector3.UP * 2.61, 0.15, 0.18, &"paint_yellow", 12)
+			_pressure_dial(base + Vector3.UP * 2.32, x * 0.51)
 		for x: float in [4.24, 6.62]:
 			var panel := Vector3(x, YB + 1.94, face + 0.08)
 			vboxc(panel, Vector3(2.16, 1.4, 0.16), &"trim")
 			for j in 7:
 				vboxc(panel + Vector3(0, j * 0.17 - 0.51, 0.11), Vector3(1.95, 0.06, 0.13), &"steel_light", Basis(Vector3.RIGHT, 0.36))
+
+## Repeat the same enamel badge at the landings and on the destination wall.
+## Local +Z faces the viewer. Keep all symbols in the static material batches.
+func _route_badges(face: float) -> void:
+	var rising := _dy == YG
+	var side := 1.0 if rising else -1.0
+	_floor_badge(Vector3(side * 11.59, _dy + 2.32, face), Basis.IDENTITY, 1.16)
+	# Opposite side walls above the foot of the north flight and the lobby access.
+	var wall_basis := Basis(Vector3.UP, -side * PI * 0.5)
+	_floor_badge(Vector3(side * 14.5, 2.42, -32.22 if rising else -27.82), wall_basis, 0.69)
+	if rising:
+		# Guide the west approach around the hoist rather than toward its open well.
+		_floor_badge(Vector3(-5.4, YG + 0.56, -37.38), Basis.IDENTITY, 0.48)
+		var arrow := Vector3(-3.76, YG + 0.56, -37.29)
+		vboxc(arrow - Vector3.BACK * 0.045, Vector3(1.34, 0.82, 0.1), &"trim")
+		for side_y: float in [-1, 1]:
+			vbar(arrow + Vector3(0.43, 0, 0.03), arrow + Vector3(0.08, side_y * 0.27, 0.03), 0.06, &"lamp_cool_dim", 0.1)
+		vboxc(arrow + Vector3(-0.09, 0, 0.03), Vector3(0.84, 0.105, 0.068), &"lamp_cool_dim")
+		_floor_badge(Vector3(14.5, 2.76, -3.72), wall_basis, 0.69)
+		_floor_badge(Vector3(-14.5, 2.76, -3.72), Basis(Vector3.UP, PI * 0.5), 0.69)
+	else:
+		# A double-sided board hangs from the slab just before the east stair.
+		# Keep it above head height and behind the apron beam.
+		var plaque := Vector3(5.76, 3.34, -1.63)
+		for dx: float in [-0.42, 0.72]:
+			vbox(plaque + Vector3(dx, 0.39, 0), Vector3(0.048, 0.87, 0.048), &"steel")
+		_floor_badge(plaque, Basis.IDENTITY, 0.56)
+		_floor_badge(plaque, Basis(Vector3.UP, PI), 0.56)
+		# Reassure a player descending here before the west plant comes into view.
+		_floor_badge(Vector3(3.5, YB + 2.1, -12.56), Basis(Vector3.UP, PI * 0.5), 0.61)
+		# The service corridor has an uninterrupted view of this suspended marker.
+		var header := Vector3(0.0, YB + 3.26, -35.6)
+		for dx: float in [-0.83, 0.83]:
+			vbox(header + Vector3(dx, 0.42, 0.05), Vector3(0.045, 0.32, 0.045), &"steel")
+		_floor_badge(header, Basis.IDENTITY, 0.61)
+
+func _floor_badge(at: Vector3, axes: Basis, size: float) -> void:
+	var rising := _dy == YG
+	var trim := &"paint_red" if rising else &"panel_blue"
+	var front := at + axes.z * 0.12
+	vboxc(at + axes.z * 0.05, Vector3(3.72 * size, 1.72 * size, 0.1), &"trim", axes)
+	vboxc(front, Vector3(1.63 * size, 1.56 * size, 0.05), trim, axes) # backing for the level
+	var ink := front + axes.z * 0.047
+	var u := axes.x * size
+	var v := axes.y * size
+	# Signed level, with a foot and flag so the numeral remains legible from the side.
+	var one := ink + u * 0.38
+	vboxc(one, Vector3(0.14 * size, 1.1 * size, 0.062), &"lamp_cool_dim", axes)
+	vbar(one + v * 0.5, one - u * 0.24 + v * 0.29, 0.05, &"lamp_cool_dim", size * 0.135)
+	vbar(one - v * 0.53 - u * 0.25, one - v * 0.53 + u * 0.25, 0.05, &"lamp_cool_dim", size * 0.126)
+	var sign_center := ink - u * 0.36
+	vbar(sign_center - u * 0.275, sign_center + u * 0.275, 0.047, &"lamp_cool_dim", size * 0.125)
+	if rising:
+		vboxc(sign_center, Vector3(0.125 * size, 0.56 * size, 0.06), &"lamp_cool_dim", axes)
+	# A shipping carton or a gauge identifies the function without relying on colour.
+	var symbol := at + axes.z * 0.122 - u * 1.31
+	if rising:
+		vboxc(symbol, Vector3(0.76 * size, 0.64 * size, 0.05), &"paint_white", axes)
+		vboxc(symbol + axes.z * 0.034 + v * 0.16, Vector3(0.15 * size, 0.32 * size, 0.026), &"trim", axes)
+	else:
+		vpipe(symbol - axes.z * 0.03, symbol + axes.z * 0.025, size * 0.39, &"paint_white", 12)
+		var pin := symbol + axes.z * 0.04
+		vbar(pin - v * 0.12, pin + u * 0.2 + v * 0.2, 0.038, &"trim", size * 0.082)
+	for i in 3:
+		var chevron := at + axes.z * 0.12 + u * (1.04 + 0.23 * i)
+		vbar(chevron - v * 0.2, chevron + u * 0.13 + v * 0.2, 0.044, &"paint_white", size * 0.1)
+
+func _pressure_dial(at: Vector3, angle: float) -> void:
+	var face := at + Vector3.BACK * 0.34
+	vpipe(at, face, 0.074, &"pipe_brass")
+	vpipe(face - Vector3.BACK * 0.1, face, 0.215, &"trim", 16)
+	vpipe(face, face + Vector3.BACK * 0.02, 0.18, &"paint_white", 16)
+	var hub := face + Vector3.BACK * 0.034
+	for i in 5:
+		var ray := Vector3.UP.rotated(Vector3.BACK, (i - 2) * 0.81)
+		vbar(hub + ray * 0.124, hub + ray * 0.17, 0.018, &"trim")
+	vbar(hub, hub + Vector3.UP.rotated(Vector3.BACK, angle) * 0.132, 0.024, &"paint_red")
 
 # ---- dressing: wall trims, windows, skylights, ceiling ----------------------------------------------------------------
 func _dress() -> void:

@@ -156,7 +156,33 @@ func _on_kill(target: Node, info: Dictionary) -> void:
 	if not bool(FxQuality.read_setting(&"flash_reduction")):
 		HazardKit.fx(get_tree(), "spark", p, normal, 0.6)
 	if is_instance_valid(target) and target.has_method("pin_to_surface"):
-		if bool(target.call("pin_to_surface", self, p, normal, minf(size.z * 0.2, 0.12))):
-			return
+		var local_hit := to_local(p)
+		if not _catch(target, local_hit):
+			# Some victims finish entering simulation after the damage signal.
+			# Retry the attachment once, without replaying damage or feedback.
+			_retry_catch.call_deferred(weakref(target), local_hit)
+		return
 	for b in HazardKit.bodies_of(target):
 		b.linear_velocity *= 0.15
+
+func _retry_catch(victim: WeakRef, local_hit: Vector3) -> void:
+	var actor := victim.get_ref() as Node
+	if is_inside_tree() and is_instance_valid(actor) and actor.is_inside_tree() and not actor.is_queued_for_deletion():
+		_catch(actor, local_hit)
+
+func _catch(actor: Node, local_hit: Vector3) -> bool:
+	var point := to_global(local_hit)
+	if not bool(actor.call("pin_to_surface", self, point, global_basis.z.normalized(), minf(size.z * 0.1, 0.07))):
+		return false
+	# A fixed keeper remains at the measured contact while the surrounding
+	# tines retract. This visual part has no collider and dies with the victim.
+	var keeper := MeshInstance3D.new()
+	keeper.name = "CaughtBarb"
+	var profile := Profiles.new()
+	profile.shaft(Vector3.FORWARD * size.z * 0.94, Vector3.ZERO, 0.029, &"steel", 8)
+	profile.shaft(Vector3.FORWARD * 0.024, Vector3.UP * 0.046, 0.018, &"galv", 6)
+	keeper.mesh = profile.mesh()
+	keeper.position = local_hit
+	add_child(keeper)
+	actor.tree_exiting.connect(keeper.queue_free, CONNECT_ONE_SHOT)
+	return true

@@ -3,10 +3,10 @@ extends RefCounted
 ## Crosshair geometry from a settings dictionary, shared by the HUD and the options-menu live preview.
 ## shapes() is pure (headless-testable); paint() draws those shapes on any CanvasItem.
 
-enum Style { CROSS, DOT, CIRCLE, T, CROSS_DOT }
+enum Style { CROSS, DOT, CIRCLE, T, CROSS_DOT, OFF }
 ## 0..1, set by the weapon holder: how far the crosshair is faded out for aiming down sights (hipfire = 0).
 static var ads_fade := 0.0
-const STYLE_NAMES: Array[String] = ["Cross", "Dot", "Circle", "T (no top)", "Cross + dot"]
+const STYLE_NAMES: Array[String] = ["Cross", "Dot", "Circle", "T (no top)", "Cross + dot", "Off"]
 const KEYS: Array[StringName] = [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness",
 	&"crosshair_opacity", &"crosshair_outline", &"crosshair_color"]
 
@@ -20,9 +20,9 @@ static func config_from(settings: Object) -> Dictionary:
 ## Primitive list: {kind: "line"|"circle"|"dot", ...}. `scale` multiplies all lengths (HUD scale).
 static func shapes(cfg: Dictionary, center: Vector2, scale := 1.0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if ads_fade >= 0.999:
-		return out
 	var style := int(cfg.get(&"crosshair_style", 0))
+	if style == Style.OFF or ads_fade >= 0.999:
+		return out
 	var arm := float(cfg.get(&"crosshair_size", 8.0)) * scale
 	var gap := float(cfg.get(&"crosshair_gap", 4.0)) * scale
 	var th := float(cfg.get(&"crosshair_thickness", 2.0)) * maxf(scale, 0.6)

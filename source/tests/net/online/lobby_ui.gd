@@ -27,7 +27,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--capture") and title.background:
 		await RenderingServer.frame_post_draw
-		var folder := ProjectSettings.globalize_path("res://docs/reports/online")
+		var folder := ProjectSettings.globalize_path("res://captures/online")
 		DirAccess.make_dir_recursive_absolute(folder)
 		if get_viewport().get_texture().get_image().save_png(folder.path_join("lobby.png")) != OK:
 			failures.append("lobby screenshot")

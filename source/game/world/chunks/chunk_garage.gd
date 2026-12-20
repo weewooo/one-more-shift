@@ -45,6 +45,18 @@ func _ramp(x0: float, x1: float, za: float, ya: float, zb: float, yb: float, mat
 	for k in n:
 		var zz := za + (zb - za) * (float(k) + 0.5) / n
 		vboxc(Vector3(xm, _sy(za, ya, zb, yb, zz) + 0.008, zz), Vector3(0.14, 0.012, 1.2 / cos(phi)), &"paint_yellow", tilt)
+	if _climb and x0 > 0 and yb > ya:
+		# The blue wall band climbs with the two east ramps. At each landing
+		# the number of short white bars corresponds to the deck reached.
+		var low := Vector3(WX - 0.014, ya + 1.22, za)
+		var high := Vector3(WX - 0.014, yb + 1.22, zb)
+		vbar(low, high, 0.024, &"paint_blue", 0.88)
+		for t: float in [0.14, 0.64]:
+			var plate := low.lerp(high, t) + Vector3.LEFT * 0.022
+			for index in (1 if yb == YU else 2):
+				var tip := plate + Vector3(0, 0.08, -0.31 * index)
+				for arm: float in [-0.25, 0.25]:
+					vbar(tip, tip + Vector3(0, arm - 0.08, 0.26), 0.026, &"lamp_cool_dim", 0.1)
 
 ## The sloped coping covers the joints between the short retaining-wall segments.
 func _slope_wall(x: float, thick: float, za: float, ya: float, zb: float, yb: float, bottom: float, extra: float, mat: StringName = &"concrete") -> void:
@@ -256,13 +268,18 @@ func _layout() -> void:
 
 	# ---- hall dressing: barriers, ticket machine, concrete barrier props ------------------------------------------------------
 	for sx in [-1.0, 1.0]:
-		var bx: float = sx * 3.6
-		colbox(Vector3(bx, 0, -2.4), Vector3(0.6, 1.1, 0.7))
-		vbox(Vector3(bx, 0, -2.4), Vector3(0.6, 1.1, 0.7), &"paint_yellow")
-		vbox(Vector3(bx, 1.1, -2.4), Vector3(0.66, 0.07, 0.76), &"steel")
-		vbox(Vector3(bx, 0.7, -2.4 - 0.36), Vector3(0.3, 0.12, 0.02), &"lamp_red")
-		# raised boom arm
-		vbar(Vector3(bx, 1.15, -2.4), Vector3(bx - sx * 0.4, 3.1, -2.4), 0.07, &"paint_white", 0.07)
+		var base := Vector3(sx * 2.86, 0, -4.34)
+		_prop_cols[_cols.size()] = true
+		colbox(base, Vector3(0.58, 1.24, 0.62))
+		prop("res://assets/models/oms_transit/parking_gate.glb", base)
+		ChunkDress.contact(self, base, Vector3(0.62, 1.24, 0.67))
+		var pivot := base + Vector3(0, 1.082, 0.416)
+		var boom := Vector3(-sx * 0.21, 1, 0).normalized()
+		for j in 9:
+			vbar(pivot + boom * (0.095 + j * 0.232), pivot + boom * (0.327 + j * 0.232),
+				0.115, &"paint_red" if j % 2 else &"paint_white", 0.077)
+		vboxc(pivot, Vector3(0.13, 0.13, 0.065), &"steel")
+		vboxc(base + Vector3(0, 0.71, 0.341), Vector3(0.194, 0.042, 0.01), &"lamp_cool_dim")
 	vbox(Vector3(0, 0, -0.7), Vector3(0.9, 0.012, 0.5), &"paint_yellow")
 	# Channel drains at the threshold and a pair of white arrows through the split.
 	for x in [-2.4, 2.4]:
@@ -340,7 +357,7 @@ func _layout() -> void:
 		slot(Vector3(8.5, _sy(ZC, YU, ZD, YT, -33.25), -33.25), &"elevated")
 		slot(Vector3(-9.0, YL, -30.0), &"flank")
 		slot(Vector3(-10.5, YL, -36.0), &"flank")
-		slot(Vector3(2.5, _sy(ZC, 0.0, ZD, YT, -33.0), -33.0), &"elevated")
+		slot(Vector3(2.5, YT, (ZD + CHECK_IN) * 0.5), &"elevated")   # flat landing beside the grand stair
 	else:
 		slot(Vector3(0, 0, -30.0), &"ground")
 		slot(Vector3(-8.5, _sy(ZC, YL, ZD, 0.0, -33.25), -33.25), &"flank")
@@ -352,6 +369,15 @@ func _layout() -> void:
 ## Both decks feed into a brake inspection lane. Service aisles pass the hoist and the angled test station.
 func _inspection_bay(y: float) -> void:
 	_car(4.5, y, -44.8, PI, &"car_b", 3)                 # waiting bay at the inspection entrance
+	# Charging stands flank the inspection lane without occupying the ramps or roller beds.
+	for base: Vector3 in [Vector3(-4.52, y, -44.26), Vector3(6.88, y, -45.2)]:
+		_prop_cols[_cols.size()] = true
+		colbox(base, Vector3(0.84, 2.05, 0.61))
+		prop("res://assets/models/oms_transit/charge_arch.glb", base)
+		ChunkDress.contact(self, base, Vector3(1.09, 2.05, 0.8))
+		for edge in [-0.338, 0.338]:
+			vboxc(base + Vector3(edge, 1.763, 0.328), Vector3(0.066, 0.18, 0.013), &"lamp_cool_dim")
+		ChunkDress.lane_x(self, base.z + 0.67, base.x - 0.83, base.x + 0.83, 0.115, y)
 	var lift := Vector3(-6.5, y, -47.5)
 	cover_col(lift, Vector3(1.9, 1.34, 4.4))
 	Vehicle.place(self, lift + Vector3.UP * 0.44, PI, &"paint_green", 1)

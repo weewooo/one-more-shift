@@ -2,7 +2,7 @@ extends Node
 ## WFEEL weapon-feel capture (GUI, silent, background; PowerShell drops "--", so pass the args via env WFEEL_TAG="<tag> [weapon ...]"):
 ##   .\tools\bg.ps1 res://tests/qa_wfeel_capture.tscn --audio-driver Dummy --fixed-fps 60 --resolution 1280x720 -- <tag> [weapon ...]
 ## Per weapon and mode (hip, ads): 1 s of fire through the real input path at a fixed 60 fps, then 0.4 s of recovery.
-## Writes docs/reports/WFEEL/<tag>_<weapon>_<mode>.jpg (60 frames, 6 columns), <tag>_<weapon>.csv (per-frame curves) and,
+## Writes captures/WFEEL/<tag>_<weapon>_<mode>.jpg (60 frames, 6 columns), <tag>_<weapon>.csv (per-frame curves) and,
 ## when a "before" csv exists, <weapon>_curve.png: camera aim offset (pitch/yaw), camera roll, FOV pop, viewmodel kick,
 ## before (thin) vs this run (thick). The loadout file is restored at the end.
 
@@ -11,7 +11,7 @@ const FIRE_S := 1.0
 const TAIL_S := 0.4
 const TILE := Vector2i(400, 225)
 const COLS := 6
-const OUT := "res://docs/reports/WFEEL"
+const OUT := "res://captures/WFEEL"
 
 var tag := "cap"
 var _frames: Array[Image] = []

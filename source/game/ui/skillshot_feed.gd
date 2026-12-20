@@ -32,12 +32,22 @@ func push(award: Dictionary) -> void:
 	entries.append({"name": str(award.get("name", "")).to_upper(), "kind": symbol(award),
 		"points": points, "detail": detail(award), "cause": caption,
 		"life": SINGLE_LINE_LIFE if caption.is_empty() else LIFE,
-		"highlight": award.get("highlight", false), "age": 0.0, "delay": delay})
+		"highlight": award.get("highlight", false), "age": 0.0, "delay": delay,
+		"cue": award.get("sound", &"skillshot")})
 	total = int(award.get("total", total + points))
 	while entries.size() > MAX_VISIBLE:
 		entries.pop_front()
 	_draw_ctl.queue_redraw()
-	Sfx.play_or(award.get("sound", &"skillshot"), &"skillshot", 0.03, 2.0)
+
+## A queued award can be evicted before it becomes visible. Consume its cue
+## only once, on the same frame the caption becomes eligible to draw.
+static func take_cue(entry: Dictionary) -> StringName:
+	var elapsed := float(entry.age) - float(entry.delay)
+	if elapsed < 0.0 or elapsed >= float(entry.life):
+		return &""
+	var sound := StringName(entry.get("cue", &""))
+	entry.erase("cue")
+	return sound
 
 static func detail(award: Dictionary) -> String:
 	var tags: PackedStringArray = []
@@ -62,7 +72,7 @@ static func symbol(award: Dictionary) -> String:
 		"flat_pack", "clockwork", "press_finish": return "press"
 		"ground_fault", "short_circuit", "live_wire": return "electric"
 		"line_check": return "live_wire"
-		"air_mail", "cross_breeze": return "fan"
+		"air_mail", "cross_breeze", "meat_grinder": return "fan"
 		"gravity_check", "shove_off": return "void"
 		"hung_out_to_dry", "tether_kill", "reel_and_deal": return "hook"
 	return "shot"
@@ -75,6 +85,10 @@ func _process(dt: float) -> void:
 		return
 	for e in entries:
 		e["age"] += dt
+		if visible and e.has("cue"):
+			var cue := take_cue(e)
+			if cue != &"":
+				Sfx.play_or(cue, &"skillshot", 0.03, 2.0)
 	entries = entries.filter(func(e: Dictionary) -> bool: return e.age < e.life + e.delay)
 	_draw_ctl.queue_redraw()
 
@@ -102,7 +116,7 @@ func _draw_feed() -> void:
 		var a := clampf((float(e.life) - elapsed) / FADE, 0.0, 1.0)
 		var travel := 0.0 if reduced else 1.0 - clampf(elapsed / SLIDE, 0.0, 1.0)
 		var nm := str(e.name)
-		var pts := "+%d" % int(e.points)
+		var pts := "+%d PTS" % int(e.points) if not str(e.cause).is_empty() else "+%d" % int(e.points)
 		var extra := str(e.detail)
 		var name_w := UiStyle.text_width(nm, name_size)
 		var points_w := UiStyle.text_width(pts, pts_size, UiStyle.head_font())
@@ -114,17 +128,31 @@ func _draw_feed() -> void:
 			w += sub_w
 		var caption := str(e.cause)
 		var row_h := h
+		var lines := PackedStringArray()
 		if not caption.is_empty():
-			row_h += caption_size + pad
-			w = maxf(w, UiStyle.text_width(caption, caption_size) + pad * 2.0)
+			# Wrap at action boundaries, leaving the central sightline clear.
+			var limit := maxf(w, _draw_ctl.size.x * 0.41) - 2.0 * pad
+			var line := ""
+			for step in caption.split(" > "):
+				var candidate: String = step if line.is_empty() else line + " > " + step
+				if not line.is_empty() and UiStyle.text_width(candidate, caption_size) > limit:
+					lines.append(line)
+					line = "> " + step
+				else:
+					line = candidate
+			lines.append(line)
+			for part in lines:
+				row_h += caption_size + pad
+				w = maxf(w, UiStyle.text_width(part, caption_size) + pad * 2.0)
 		var r := Rect2(anchor.x - w + travel * travel * 14.0 * k, row_y, w, row_h)
 		row_y += row_h + 3.0 * k
 		UiStyle.hud_plate(_draw_ctl, r, k, a * (0.72 if caption.is_empty() else 0.94))
 		var cy := r.position.y + h * 0.5
 		var x := r.position.x + pad
 		var col := Color(UiStyle.ACCENT, a)
-		if not caption.is_empty():
-			UiStyle.hud_text(_draw_ctl, caption, Vector2(x, r.end.y - pad), caption_size, Color(UiStyle.TEXT, a))
+		for j in lines.size():
+			var baseline := r.position.y + h + caption_size + j * (caption_size + pad)
+			UiStyle.hud_text(_draw_ctl, lines[j], Vector2(x, baseline), caption_size, Color(UiStyle.TEXT, a))
 		if e.highlight:
 			_draw_ctl.draw_line(r.position, Vector2(r.position.x, r.end.y), col, 2.0 * k)
 		_symbol(str(e.kind), Vector2(x + radius, cy), radius, col)
@@ -149,6 +177,15 @@ func _symbol(kind: String, center: Vector2, radius: float, col: Color) -> void:
 				var c := Vector2(0, i * 0.52)
 				_draw_ctl.draw_arc(c, 0.38, 0, TAU, 12, col, 0.20, true)
 				_draw_ctl.draw_circle(c, 0.12, col)
+		"wall":
+			_draw_ctl.draw_line(Vector2(0.82, -0.96), Vector2(0.82, 0.96), col, 0.22)
+			_draw_ctl.draw_line(Vector2(-1, 0), Vector2(0.4, 0), col, 0.22)
+			_draw_ctl.draw_polyline(PackedVector2Array([Vector2(-0.2, -0.57), Vector2(0.4, 0), Vector2(-0.2, 0.57)]), col, 0.22, true)
+		"cargo_drop":
+			_draw_ctl.draw_line(Vector2(0, -1), Vector2(0, -0.5), col, 0.18)
+			_draw_ctl.draw_rect(Rect2(-0.88, -0.5, 1.76, 1.36), col, false, 0.18)
+			_draw_ctl.draw_line(Vector2(-0.78, -0.42), Vector2(0.78, 0.78), col, 0.16)
+			_draw_ctl.draw_line(Vector2(0.78, -0.42), Vector2(-0.78, 0.78), col, 0.16)
 		"press":
 			_draw_ctl.draw_rect(Rect2(-0.2, -1, 0.4, 0.6), col)
 			_draw_ctl.draw_rect(Rect2(-0.86, -0.43, 1.72, 0.5), col)

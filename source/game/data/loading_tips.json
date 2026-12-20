@@ -1,51 +1,73 @@
 {
   "all": [
-    "Build speed with {sprint} before you hit {crouch} to slide.",
-    "Jump alongside a wall at speed. Keep pressing {move_forward} to start a wallrun.",
+    "Build speed with {sprint} before pressing {crouch} to slide.",
+    "Jump alongside a wall at speed and keep pressing {move_forward} to start a wallrun.",
     "Press {jump} during a wallrun to push off toward the opposite wall.",
-    "Save your second {jump} for a landing that looks just out of reach.",
+    "Save your second {jump} until you can see your landing.",
     "Aim above the gap and use {grapple} to swing across.",
     "Release {grapple} on the upswing to turn speed into height.",
     "A reload dash {combat_roll} fills your magazine from your reserve.",
     "Sprint into a reload dash {combat_roll} to cover more ground.",
     "Choose your direction before pressing {combat_roll}. The dash follows a straight line.",
-    "Use {reload} on the move. Sprinting keeps the reload going.",
+    "Press {reload} on the move. Sprinting keeps the reload going.",
     "Press {fire} to interrupt a reload if you still have a round chambered.",
-    "Switching weapons cancels your reload. Check the magazine when you switch back.",
-    "Use {ads} for distant targets and leave yourself room to dodge.",
-    "The ported brake cuts recoil at the cost of range.",
-    "A quick grip speeds up reloads but shortens your effective range.",
-    "The light rail trades extra recoil for faster reloads.",
-    "You can fit two attachments per weapon. Choose parts from different slots."
+    "Switching weapons cancels your reload. Check the magazine when you switch back."
+  ],
+  "interface": [
+    "Choose Play and then Training to try your weapons on moving targets.",
+    "Open Options and select Controls to change keyboard, mouse or controller bindings.",
+    "Open Crosshair and HUD in Options to preview a new reticle before playing.",
+    "Reduce flashes in Options under Crosshair and HUD.",
+    "Adjust camera motion separately from aim sensitivity in Options.",
+    "Select Progression on the main menu to see the requirements for weapon upgrades.",
+    "Use the workbench in Loadout to compare attachments before equipping them.",
+    "Choose the Laptop preset under Graphics to reduce the rendering load.",
+    "If you cannot see a new display mode, wait ten seconds for the previous one to return.",
+    "Find the game credits and network privacy details in Options under About.",
+    "Use the Route editor under Play to choose three stops for an Endless run."
   ],
   "combat": [
     "Pull a rifleman out of cover with {grapple}, then send him flying with {kick}.",
     "Line up an enemy with a spike trap before you press {kick}.",
     "Shoot a red barrel when enemies crowd around it.",
-    "Use {kick} to drive a red barrel into a wall. Stay clear of the blast.",
     "Throw a grenade {grenade} into a group before they spread out.",
-    "Break a window with {fire} before jumping through it.",
-    "A narrow doorway makes a good ambush spot for the pump shotgun.",
-    "Move between bursts. A rifleman has an easier shot at a stationary target."
+    "Break a window with {fire} before jumping through it."
   ],
   "endless": [
+    "Reach hall five in Push to unlock Arena.",
     "Look up before crossing open ground. A catwalk can give you a second route.",
-    "Check the side passages before charging through the middle of a hall.",
-    "Look for anchors above cover. A swing can take you past a crowded doorway.",
     "A broken window can open a shortcut. Check the landing first."
   ],
   "arena": [
+    "Complete optional wave goals for extra score and ammo.",
     "Pair Power Slide with Speed Loader to reload faster on long slides.",
-    "Scavenger increases the ammo you get from kills. Resupply gives you rounds immediately.",
+    "Scavenger increases ammo from kills. Resupply gives you rounds immediately.",
     "Glass Cannon boosts your damage and makes enemy hits hurt more.",
-    "Pick Long Boots when your kicks fall just short of the traps.",
-    "Patch Up restores health now. Thick Skin raises your maximum health.",
-    "Choose Scrap Dealer to earn super kicks from trap kills."
+    "Patch Up restores health now. Thick Skin raises your maximum health."
   ],
   "training": [
     "Practice sliding past a target while keeping your crosshair on it.",
     "Compare a standing reload dash {combat_roll} with a sprinting one.",
     "Fire a burst at a wall to see how far your weapon climbs.",
     "Try the same shot from the hip and with {ads} to compare your aim."
+  ],
+  "zombie": [
+    "The Gale P9 is semi-automatic. Tap {fire} once per shot.",
+    "Watch the windows. Zombies climb through the openings into the yard.",
+    "Stand close to a chalk weapon and aim at it. Hold {weapon_pickup} to buy it.",
+    "Aim at chalk bullets and hold {weapon_pickup} to refill the weapon in your hands.",
+    "Look for chalk bullets when ammo runs low. Aim at the mark up close to see the price.",
+    "Keep enough points to open a new room before the next wave.",
+    "Face a broken window up close and hold {weapon_pickup} to replace its boards. Repairs delay the next breach.",
+    "At the salvage machine, hold {weapon_pickup} to draw. Release and hold again to claim the weapon before time runs out.",
+    "At the Foundry forge, hold {weapon_pickup} to overclock your equipped weapon. Tier 1 costs 2500 points and Tier 2 costs 5000.",
+    "Look for the Rivet Arc on the east gallery and the Furnace 8 below the west gallery.",
+    "Jump over the Bloom Tyrant’s shockwave with {jump}, or move behind solid cover."
+  ],
+  "private session": [
+    "Share your invitation code only with people you trust.",
+    "Your partner can see your display name. Direct connections may reveal your IP address.",
+    "Private Training is for movement practice. Choose a duel for live fire.",
+    "In Endless co-op, both players must reach the exit to continue."
   ]
 }

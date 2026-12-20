@@ -3,6 +3,15 @@ extends SceneTree
 ## Discovers tests/test_*.gd; each exposes `func run() -> Array` returning failure strings (empty = pass).
 
 func _init() -> void:
+	# In -s mode SceneTree construction precedes autoload registration and
+	# Engine.get_main_loop(). Load test dependencies only after startup.
+	_run.call_deferred()
+
+func _run() -> void:
+	if Engine.get_main_loop() != self or not root.has_node("Events") or not root.has_node("GameSettings"):
+		printerr("FAIL test runner started without the project SceneTree and autoloads")
+		quit(1)
+		return
 	var failures: Array = []
 	var count := 0
 	var dir := DirAccess.open("res://tests")

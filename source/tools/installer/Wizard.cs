@@ -55,7 +55,7 @@ namespace OneMoreShift {
             Copy(Profile.Title + (removing ? " uninstall" : " setup"),26,51,590,53,22,TextColor,true);
             string summary = removing
                 ? "The game and its shortcuts are removed from this Windows account. Your personal game data is kept by default."
-                : "For this Windows account. Afterwards the game, the guide and the uninstaller are in the Start menu.";
+                : "This installation replaces an existing installation for this Windows account. Find the game and guide in the Start menu.";
             Copy(summary,29,111,580,55,11,TextColor,false);
             var pathTitle = removing ? "INSTALL FOLDER" :
                 "INSTALL FOLDER     /     " + ((Operation.Bytes + 1048575) / 1048576) + " MiB";
@@ -67,7 +67,7 @@ namespace OneMoreShift {
                 ForeColor = TextColor, Bounds = new Rectangle(30,236,580,29), Checked = false, TabIndex = 0 };
             Controls.Add(choice);
             status = Copy(removing
-                ? "Complete removal also deletes local saves, leaderboards, settings, caches and logs of all versions of this game."
+                ? "Complete removal deletes the player profile, saves, custom maps and routes, scores, settings, caches and logs for all versions."
                 : "Saves and settings stay unchanged. The game only starts when you open it yourself.",
                 30,275,580,68,10,Dim,false);
             progress = new ProgressBar { Bounds = new Rectangle(30,355,580,8), Visible = false, Style = ProgressBarStyle.Continuous };
@@ -104,7 +104,7 @@ namespace OneMoreShift {
         void BeginOperation() {
             bool optional = choice.Checked;
             if (Operation.Removal && optional &&
-                MessageBox.Show(this, "Permanently delete all local saves, settings, caches and logs of One More Shift?\r\n\r\n"
+                MessageBox.Show(this, "Permanently delete your One More Shift player profile, saves, custom maps and routes, scores, settings, caches and logs?\r\n\r\n"
                     + profile.Data + "\r\n\r\nOlder versions use this folder too. This cannot be undone.",
                     "Confirm complete removal", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;

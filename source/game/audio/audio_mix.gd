@@ -46,7 +46,8 @@ func _apply_reverb(k: float) -> void:
 	rv.predelay_msec = lerpf(rv.predelay_msec, _reverb_target["pre_delay_ms"], k)
 	rv.spread = lerpf(rv.spread, _reverb_target["spread"], k)
 
-## power 0..1 (distance based). Music and effects dip, the explosion itself (Weapons bus) does not.
+## Avoid ducking Enemies twice through its SFX parent. Leave threat cues clear
+## while reducing room tone and the sustained weapon/explosion layer.
 func duck(power := 1.0) -> void:
 	ducks += 1
 	_duck_target = maxf(_duck_target, clampf(power, 0.0, 1.0))
@@ -62,7 +63,7 @@ func suppress(seconds := -1.0) -> void:
 func target_cutoff() -> float:
 	var open := tuning.lowpass_open_hz
 	var hp := 1.0 - clampf(_hp_fraction / tuning.lowpass_hp, 0.0, 1.0)
-	var c := lerpf(log(open), log(tuning.lowpass_closed_hz), hp)
+	var c := lerpf(log(open), log(tuning.lowpass_closed_hz), hp * hp)
 	if _suppress > 0.0:
 		c = minf(c, log(tuning.suppress_cutoff_hz))
 	return exp(c)
@@ -82,7 +83,8 @@ func _process(dt: float) -> void:
 	for b in AudioBuses.DUCKED:
 		var amp := AudioBuses.effect(b, "AudioEffectAmplify") as AudioEffectAmplify
 		if amp:
-			amp.volume_db = tuning.duck_db * _duck_state * (1.5 if b == &"Music" else 1.0)
+			var amount := 1.5 if b == &"Music" else (0.45 if b == &"Weapons" else 1.0)
+			amp.volume_db = tuning.duck_db * _duck_state * amount
 	_suppress = maxf(_suppress - dt, 0.0)
 	var goal := target_cutoff()
 	_cutoff = exp(lerpf(log(_cutoff), log(goal), minf(dt * 8.0, 1.0)))

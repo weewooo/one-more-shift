@@ -1,18 +1,39 @@
 extends Button
-## One silent lookup per session. The server supplies version numbers only.
+## Public builds check once. Manual requests share a root-owned cooldown across title reloads.
 const API := "https://api.github.com/repos/weewooo/one-more-shift/releases?per_page=100"
 const PAGE := "https://github.com/weewooo/one-more-shift/releases/tag/v"
 const INSTALLER := "OneMoreShift-Setup.exe"
 const LIMIT := 2 * 1024 * 1024
+const COOLDOWN_MS := 60000
 
 var installed := ""
 var _session: Session
 var title_visible := true
+var _refresh_button: Button
+var _status: Label
+var _shown_seconds := -1
 
 # Owned by the root window for the session, independent of title scene lifetime.
 class Session extends HTTPRequest:
 	signal resolved
 	var version := ""
+	var busy := false
+	var attempted := false
+	var retry_at := 0
+	var feedback := "Not checked"
+
+	func remaining(now: int) -> int:
+		return maxi(0, ceili((retry_at - now) / 1000.0))
+
+	func begin(manual: bool, now: int) -> bool:
+		if busy or (not manual and attempted) or now < retry_at:
+			return false
+		busy = true
+		attempted = true
+		feedback = "Checking GitHub…"
+		if manual:
+			retry_at = now + COOLDOWN_MS
+		return true
 
 	func _init() -> void:
 		name = "UpdateLookup"
@@ -21,13 +42,32 @@ class Session extends HTTPRequest:
 		body_size_limit = LIMIT
 		max_redirects = 0
 
+static func message(session: Session, installed_version: String) -> String:
+	if session.busy or session.version.is_empty():
+		return session.feedback
+	if not valid_version(installed_version):
+		return "Unknown installed version"
+	if newer(session.version, installed_version):
+		return "New release  ·  v" + session.version
+	return "No newer public release" if newer(installed_version, session.version) else "Up to date"
+
 static func create_session() -> Session:
 	var session := Session.new()
-	session.request_completed.connect(_receive.bind(session), CONNECT_ONE_SHOT)
+	session.request_completed.connect(_receive.bind(session))
 	return session
 
 static func _receive(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray, session: Session) -> void:
+	session.busy = false
+	session.attempted = true
 	session.version = response_version(result, code, body)
+	if result != HTTPRequest.RESULT_SUCCESS:
+		session.feedback = "Offline or GitHub unavailable"
+	elif code in [403, 429]:
+		session.feedback = "GitHub access limited"
+	elif code != 200:
+		session.feedback = "GitHub unavailable"
+	elif session.version.is_empty():
+		session.feedback = "No verified installer found"
 	session.resolved.emit()
 
 static func valid_version(value: String) -> bool:
@@ -88,7 +128,21 @@ static func response_version(result: int, code: int, body: PackedByteArray) -> S
 		return ""
 	return latest(parsed.data)
 
+static func automatic_allowed(preview: bool, editor: bool) -> bool:
+	return not preview and not editor
+
+static func automatic() -> bool:
+	return automatic_allowed(OS.has_feature("private_preview"), OS.has_feature("editor"))
+
+func bind_details(button: Button, status: Label) -> void:
+	_refresh_button = button
+	_status = status
+	button.pressed.connect(_request.bind(true))
+	button.disabled = _session == null
+	refresh_visibility()
+
 func _ready() -> void:
+	set_process(false)
 	hide()
 	tooltip_text = "View the new Windows installer on GitHub."
 	add_theme_font_size_override("font_size", 19)
@@ -101,18 +155,40 @@ func _subscribe() -> void:
 		return
 	var root := get_tree().root
 	_session = root.get_node_or_null("UpdateLookup") as Session
-	if _session == null:
+	var fresh := _session == null
+	if fresh:
 		_session = create_session()
 		root.add_child(_session)
-		var headers := PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: OneMoreShift-UpdateCheck"])
-		_session.request(API, headers)
 	_session.resolved.connect(refresh_visibility)
+	if fresh and automatic():
+		_request(false)
+	else:
+		refresh_visibility()
+
+func _request(manual: bool) -> void:
+	if _session == null or not _session.begin(manual, Time.get_ticks_msec()):
+		return
 	refresh_visibility()
+	var headers := PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: OneMoreShift-UpdateCheck"])
+	if _session.request(API, headers) != OK:
+		_receive(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), _session)
+
+func _process(_delta: float) -> void:
+	if _session.remaining(Time.get_ticks_msec()) != _shown_seconds:
+		refresh_visibility()
 
 func refresh_visibility() -> void:
-	visible = title_visible and _session != null and newer(_session.version, installed)
+	visible = title_visible and _session != null and not _session.busy and newer(_session.version, installed)
 	if visible:
 		text = "Update to v" + _session.version
+	if _session == null or not is_instance_valid(_refresh_button):
+		return
+	_shown_seconds = _session.remaining(Time.get_ticks_msec())
+	_refresh_button.disabled = _session.busy or _shown_seconds > 0
+	_refresh_button.text = "CHECK IN %d s" % _shown_seconds if _shown_seconds > 0 else "CHECK RELEASES"
+	_status.text = message(_session, installed)
+	_status.tooltip_text = _status.text
+	set_process(_shown_seconds > 0)
 
 func _open_release() -> void:
 	if is_visible_in_tree() and _session != null and newer(_session.version, installed):

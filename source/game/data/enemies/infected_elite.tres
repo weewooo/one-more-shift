@@ -35,3 +35,6 @@ stagger_threshold = 118.0
 knockdown_damage = 165.0
 suppression_resist = 1.0
 drop_weapon = false
+vault_time = 1.72
+attack_arc = 72.0
+gait_rate = 4.2

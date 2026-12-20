@@ -154,6 +154,12 @@ static func target_speed(t: MovementTuning, sprint: bool, crouch: bool) -> float
 		return t.crouch_speed
 	return t.sprint_speed if sprint else t.walk_speed
 
+## The winch can contribute one jump impulse over its rated speed. Never take
+## speed away from a fast swing, or keep adding lift by tapping a nearby anchor.
+static func rope_jump_speed(vertical: float, t: MovementTuning) -> float:
+	var rise := maxf(vertical, 0.0)
+	return rise + clampf(t.reel_max_speed + t.grapple_jump_boost - rise, 0.0, t.grapple_jump_boost)
+
 # --- node ------------------------------------------------------------------
 
 func _ready() -> void:
@@ -183,6 +189,8 @@ func reset_traversal() -> void:
 	_wall_t = 0.0
 	_wall_side = 0.0
 	_wall_lock_id = 0
+	_wall_lock_t = 0.0
+	_wall_lost = 0.0
 	_wall_coyote = 0.0
 	_coyote = 0.0
 	_buffer = 0.0
@@ -220,10 +228,15 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 		grapple.physics_tick(body, dt, not is_rolling())
 		roped = grapple.is_attached()
 		if roped and jump_edge:
+			# A slack line releases normally. Only a loaded cable provides a free
+			# dismount, otherwise the usual air jump rules apply.
+			var loaded := grapple.taut
 			grapple.detach(&"jump")
 			roped = false
-			if not on_floor:
+			if not on_floor and loaded:
 				rope_jump = true
+				_buffer = 0.0
+				_coyote = 0.0
 				jump_edge = false   # the rope jump replaces the air jump
 	var crouch_now := _resolve(body, &"crouch")
 	var crouch_edge := crouch_now and not _crouch_prev
@@ -241,6 +254,10 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 		_wall_coyote = 0.0
 
 	_update_crouch(body, dt)
+	# Release and dash may arrive in the same sample. End the slide before
+	# considering that edge so the player does not have to press twice.
+	if _sliding and not crouch_now:
+		_end_slide()
 	if on_floor and roll_cooldown <= 0.0 and not _sliding and not _wallrunning and not _mantling \
 			and (grapple == null or not grapple.is_active()) and cmd.live and cmd.pressed(InputCmd.B.ROLL):
 		_roll_dir = wish_dir if wish_dir != Vector3.ZERO else facing
@@ -262,7 +279,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 		return
 
 	# --- mantle / vault trigger: forward + (jump or airborne) into a ledge
-	if _mantle_cd <= 0.0 and input.y < -0.3 and (jump_edge or _buffer > 0.0 or not on_floor):
+	if not rope_jump and _mantle_cd <= 0.0 and input.y < -0.3 and (jump_edge or _buffer > 0.0 or not on_floor):
 		var ledge := MovementProbe.find_ledge(body.get_world_3d().direct_space_state, body.global_position, facing, RADIUS, t)
 		if not ledge.is_empty():
 			if roped:
@@ -275,7 +292,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 
 	var v := body.velocity
 	if rope_jump:
-		v.y = maxf(v.y, 0.0) + t.grapple_jump_boost
+		v.y = rope_jump_speed(v.y, t)
 		jump_kind = &"air"
 		if not muted: jumped.emit()
 	var space := body.get_world_3d().direct_space_state
@@ -295,8 +312,8 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			v += _wall_n * t.wallrun_end_push
 		elif w.is_empty():
 			_wall_lost += dt
-			if _wall_lost > 0.1:
-				_end_wallrun(false)
+			if _wall_lost > t.wallrun_contact_grace:
+				_end_wallrun(true)
 		else:
 			_wall_lost = 0.0
 			_wall_n = w["normal"]
@@ -309,7 +326,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			else:
 				v = MovementMath.wallrun_step(v, _wall_n, _wall_t, t, dt)
 				handled = true
-	elif not on_floor:
+	elif not on_floor and not rope_jump:
 		if jump_edge and _wall_coyote > 0.0 and not roped:
 			v = _walljump(v, _wall_n_last)
 			handled = true
@@ -317,10 +334,13 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			var w := MovementProbe.find_wall(space, chest, v, RADIUS, t)
 			if not w.is_empty():
 				var id := (w["collider"] as Object).get_instance_id()
-				if (id != _wall_lock_id or _wall_lock_t <= 0.0) and MovementMath.wallrun_heading_ok(v, w["normal"], t):
+				if not _wall_locked(id, w["normal"]) and MovementMath.wallrun_heading_ok(v, w["normal"], t):
 					_start_wallrun(w, id)
-					v.y = maxf(v.y, 0.0)   # the wall catches a fall
-					v = MovementMath.wallrun_step(v, _wall_n, 0.0, t, dt)
+					if jump_edge:
+						v = _walljump(v, _wall_n)
+					else:
+						v.y = maxf(v.y, 0.0)   # the wall catches a fall
+						v = MovementMath.wallrun_step(v, _wall_n, 0.0, t, dt)
 					handled = true
 
 	var sprint := cmd.held(InputCmd.B.SPRINT) and input.length() > 0.1 and not crouching
@@ -446,7 +466,13 @@ func _tick_roll(body: CharacterBody3D, wish_dir: Vector3, dt: float) -> void:
 		roll_weight = 0.0
 		# No free launch off a ledge or extra coasting on a neutral stick.
 		var exit_speed := _roll_speed if body.is_on_floor() else minf(_roll_speed, tuning.walk_speed)
-		body.velocity = Vector3.ZERO if blocked else _roll_dir * exit_speed * maxf(0.0, wish_dir.dot(_roll_dir))
+		var carry := _roll_dir * exit_speed * maxf(0.0, wish_dir.dot(_roll_dir))
+		# A glancing impact retains only the tangential component of inherited
+		# speed. Never carry the accelerated dash impulse into the next state.
+		if blocked:
+			var wall := MovementMath.horizontal(body.get_wall_normal()).normalized()
+			carry = carry.slide(wall) if not wall.is_zero_approx() else Vector3.ZERO
+		body.velocity = carry
 	else:
 		roll_weight = sin(PI * b) ** 2
 
@@ -472,11 +498,21 @@ func _on_grapple_attached() -> void:
 	if _sliding:
 		_end_slide()
 	if _wallrunning:
-		_end_wallrun(false)
+		_end_wallrun(true)
+	_buffer = 0.0
+	_coyote = 0.0
 	_wall_coyote = 0.0
 	_mantling = false
 
 # --- wallrun -------------------------------------------------------------------
+
+func _wall_locked(id: int, normal: Vector3) -> bool:
+	if _wall_lock_t <= 0.0:
+		return false
+	# Reconciled snapshots carry the normal, never process-local collider IDs.
+	if _wall_lock_id == -1:
+		return normal.dot(_wall_n_last) >= tuning.wallrun_match_cos
+	return _wall_lock_id == id
 
 func _start_wallrun(w: Dictionary, id: int) -> void:
 	_wallrunning = true
@@ -494,18 +530,19 @@ func _end_wallrun(lock: bool) -> void:
 	if not _wallrunning:
 		return
 	_wallrunning = false
-	_wall_coyote = tuning.wall_coyote
+	_wall_coyote = tuning.wall_coyote if lock else 0.0
 	_wall_n_last = _wall_n
 	if lock:
-		_wall_lock_id = _wall_id
+		_wall_lock_id = _wall_id if _wall_id != 0 else -1
 		_wall_lock_t = tuning.wallrun_same_wall_lock
 
 func _walljump(v: Vector3, n: Vector3) -> Vector3:
 	var out := MovementMath.walljump(v, n, tuning)
 	_wallrunning = false
 	_wall_coyote = 0.0
-	_wall_lock_id = _wall_id
+	_wall_lock_id = _wall_id if _wall_id != 0 else -1
 	_wall_lock_t = tuning.walljump_lock
+	_wall_n_last = n
 	air_jumps_left = tuning.air_jumps
 	_buffer = 0.0
 	_coyote = 0.0
@@ -625,4 +662,4 @@ func import_state(b: PackedByteArray) -> void:
 		if (d as Dictionary).has(k):
 			set(k, (d as Dictionary)[k])
 	_wall_id = 0
-	_wall_lock_id = 0
+	_wall_lock_id = -1 if _wall_lock_t > 0.0 else 0

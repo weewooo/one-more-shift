@@ -5,6 +5,7 @@ extends RefCounted
 ## as owners of "aim_target" hitboxes that implement launch(), and as RigidBody3D in group "lashable" (props).
 ## Hit info carries `tags: Array[String]` (lash, kick, slide_kick, airborne, wallrun, grapple, slide, mantle, apex, headshot, environment:<type>, ...).
 
+static var response := preload("res://game/data/enemies/hazard_response.gd").new()
 const GROUP := &"launchable"
 const PROP_GROUP := &"lashable"
 const APEX_VY := 2.5   ## |vertical speed| under this after a double jump counts as the apex
@@ -68,6 +69,8 @@ static func hold_impulse(velocity: Vector3, scale: float, t: CombatTuning = null
 ## Keep the actual incoming motion, including drag, in target-local seconds.
 ## The clock may already have advanced while physics still holds last tick’s velocity.
 static func _body_scale(n: Node, root: Node) -> float:
+	if n is Rifleman and n.physical._reeling:
+		return 1.0
 	return n.physical._lt_prev if n is Rifleman else float(root.get_meta(&"lt_prev", 1.0))
 
 static func lash_velocity(n: Node) -> Vector3:
@@ -119,9 +122,20 @@ static func try_domino(source: Rifleman, hips: PhysicalBone3D, scale: float, dt:
 		return
 	var dir := v.normalized()
 	var start := hips.global_position
-	var ray := PhysicsRayQueryParameters3D.create(start, start + v * dt + dir * 0.25, 1 | 8)
+	var end := start + v * dt + dir * response.contact_margin
+	var space := hips.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(start, end, 1 | 8)
 	ray.hit_from_inside = true
-	var hit := hips.get_world_3d().direct_space_state.intersect_ray(ray)
+	var hit := space.intersect_ray(ray)
+	var graze := hit.is_empty()
+	if graze:
+		# Only try a shoulder-width sweep when the centre line is unobstructed.
+		var side := dir.cross(Vector3.UP).normalized() * response.graze_offset
+		for offset: Vector3 in [side, -side]:
+			ray.to = end + offset
+			hit = space.intersect_ray(ray)
+			if hit.get("collider") is Rifleman:
+				break
 	var other := hit.get("collider") as Rifleman
 	if other == null or other == source or other.mode != Rifleman.Mode.ALIVE or not other.damageable.alive:
 		return
@@ -129,10 +143,39 @@ static func try_domino(source: Rifleman, hips: PhysicalBone3D, scale: float, dt:
 	var passed := merge_tags(tags, ["dummy_collision"])
 	tags.append("domino_sent")
 	var transfer := minf(speed, tuning.kick_speed)
-	var amount := maxf(0.0, transfer - tuning.impact_min_speed) * tuning.impact_damage_per_mps * 0.5
+	var incidence := absf(dir.dot(hit.normal)) if not hit.normal.is_zero_approx() else 1.0
+	var fraction := response.glance_ratio if graze else lerpf(response.glance_ratio, 1.0, incidence)
+	var amount := maxf(0.0, transfer - tuning.impact_min_speed) * tuning.impact_damage_per_mps * response.secondary_damage * fraction
 	var info := {"source": "impact", "point": hit.position, "dir": dir, "impulse": 0.0, "tags": passed}
-	launch(other, dir * transfer * tuning.chain_launch_factor + Vector3.UP * 3.0, info)
+	if transfer * fraction < response.launch_threshold:
+		# A glancing impact checks the stride without creating another projectile.
+		var stagger := other.react.on_hit(other.config.stagger_threshold, false, false)
+		other._apply_stagger(stagger, dir)
+	else:
+		launch(other, dir * transfer * fraction * tuning.chain_launch_factor + Vector3.UP * response.secondary_lift, info)
 	other.damageable.take_damage(amount, info)
+
+const IMPULSES := ["lash", "kick", "slide_kick"]
+const MAX_FLIGHT_STEPS := 8
+
+## A kick can carry a lash tag as context. Only an actual new launch can
+## repeat a prior action. Keep the sequence on its existing flight owner.
+static func _flight_tags(n: Node) -> Array:
+	var history: Variant = n.get("launch_tags")
+	if history == null and n is RigidBody3D:
+		history = n.get("tags")
+	return history if history is Array else []
+
+static func _repeats_action(history: Array, action: String) -> bool:
+	if not history.has(action):
+		return false
+	var last := ""
+	var count := 0
+	for tag in history:
+		if tag in IMPULSES:
+			last = str(tag)
+			count += 1
+	return last != action and count < MAX_FLIGHT_STEPS
 
 ## Launch a target: Launchable API, or a plain RigidBody3D.
 static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
@@ -143,7 +186,11 @@ static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
 		if lash != null:
 			lash.cancel_pull(n)
 	if n.has_method("launch"):
+		var action := str(info.get("source", ""))
+		var repeated := action in IMPULSES and _repeats_action(_flight_tags(n), action)
 		n.call("launch", vel, info)
+		if repeated and is_instance_valid(n) and is_launched(n):
+			_flight_tags(n).append(action)
 	elif n is RigidBody3D:
 		n.linear_velocity = vel
 		n.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
@@ -188,8 +235,13 @@ static func player_tags(player: Node) -> Array:
 
 static func merge_tags(a: Array, b: Array) -> Array:
 	var out: Array = a.duplicate()
-	for t in b:
+	for i in b.size():
+		var t: Variant = b[i]
 		if not out.has(t):
+			out.append(t)
+		elif t in IMPULSES and b.find(t) < i and b.slice(0, i + 1).count(t) > out.count(t):
+			# A carried trajectory may itself contain a later, genuine re-yank.
+			# Merging that trajectory twice must never invent another impulse.
 			out.append(t)
 	return out
 

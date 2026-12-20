@@ -30,8 +30,16 @@ const POOL: Array[Dictionary] = [
 	{"id": &"salvage", "name": "Scrap Dealer", "desc": "Trap kills restore a super kick (bank up to 2)", "max": 1, "kind": "kick", "rarity": "Rare", "synergy": &"kick_force"},
 ]
 
+## These passives are resolved by ArenaProgress only. The Zombie pickup pool
+## continues to use the common definitions above.
+const ARENA: Array[Dictionary] = [
+	{"id": &"wall_relay", "name": "Wallrunner", "desc": "Longer wallruns. Wallrun kills give ¼ mag. Slingshot doubles it.", "max": 1, "kind": "movement", "synergy": &"sling"},
+	{"id": &"deadeye", "name": "Deadeye", "desc": "Headshot kills give 15% of a mag. Marksman adds 5 HP.", "max": 1, "kind": "precision", "synergy": &"headshot"},
+	{"id": &"heel_hook", "name": "Heel Hook", "desc": "Kick kills give 5 HP. Steel Toe adds a super kick, up to 2.", "max": 1, "kind": "kick", "synergy": &"kick_force"},
+]
+
 static func get_option(id: StringName) -> Dictionary:
-	for o in POOL:
+	for o in POOL + ARENA:
 		if o["id"] == id:
 			return o
 	return {}
@@ -57,8 +65,15 @@ static func weight(o: Dictionary, m: RunModifiers) -> float:
 	return base
 
 ## `n` distinct options; never two of the same kind when avoidable (variety), deterministic for a given rng state.
-static func roll(rng: RandomNumberGenerator, mods: RunModifiers, n := 3) -> Array:
+static func roll(rng: RandomNumberGenerator, mods: RunModifiers, n := 3, needs: Dictionary = {}) -> Array:
 	var avail := available(mods)
+	for o in ARENA:
+		if _eligible(o, mods):
+			avail.append(o)
+	if needs.get("hp", 0.0) >= 1.0:
+		avail.erase(get_option(&"heal_now"))
+	if needs.get("full_ammo", false):
+		avail.erase(get_option(&"ammo_refill"))
 	var picked: Array = []
 	var kinds := {}
 	for pass_ in 2:
@@ -68,7 +83,15 @@ static func roll(rng: RandomNumberGenerator, mods: RunModifiers, n := 3) -> Arra
 				break
 			var weights := PackedFloat32Array()
 			for candidate: Dictionary in cand:
-				weights.append(weight(candidate, mods))
+				var w := weight(candidate, mods)
+				if candidate.id == &"heal_now" and needs.get("hp", 1.0) < TUNE.supply_threshold:
+					w *= TUNE.offer_weight
+				elif candidate.id == &"ammo_refill" and needs.get("low_ammo", false):
+					w *= TUNE.offer_weight
+				for build in ARENA:
+					if candidate.id == build.synergy and mods.count(build.id) > 0:
+						w *= TUNE.synergy_weight
+				weights.append(w)
 			var o: Dictionary = cand[rng.rand_weighted(weights)]
 			avail.erase(o)
 			kinds[o["kind"]] = true
@@ -76,6 +99,8 @@ static func roll(rng: RandomNumberGenerator, mods: RunModifiers, n := 3) -> Arra
 			card.rarity = o.get("rarity", "Common")
 			card.level = mods.count(o.id) + 1
 			card.desc = "%s · %d/%d\n%s" % [card.rarity, card.level, o.max, o.desc]
+			if ARENA.has(o):
+				card.desc += "\nFirst %d triggers per wave" % TUNE.build_triggers
 			picked.append(card)
 	return picked
 
@@ -111,7 +136,7 @@ static func apply(id: StringName, m: RunModifiers) -> Dictionary:
 		&"lash_range": m.lash_range_mult += 0.25
 		&"lash_cd": m.lash_cooldown_mult *= 0.8
 		&"slowmo": m.slowmo_window_mult += 0.35
-		&"drift", &"sling", &"slide_reload", &"salvage": pass
+		&"drift", &"sling", &"slide_reload", &"salvage", &"wall_relay", &"deadeye", &"heel_hook": pass
 	m.taken.append(id)
 	m.update_reload(false)
 	return fx

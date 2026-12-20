@@ -3,11 +3,18 @@ extends RefCounted
 ## Applies window / render / audio settings to the engine. No-ops on a headless display server.
 
 enum WindowMode { WINDOWED, BORDERLESS, EXCLUSIVE }
+## Effective values only. Keep the stored choices for the next Forward+ launch.
+const GL_UNAVAILABLE := {
+	&"gfx_aa": 0, &"gfx_upscaler": 0, &"gfx_dof": false, &"gfx_sdfgi": false,
+	&"gfx_ssao": false, &"gfx_ssao_quality": 0, &"gfx_ssil": false, &"gfx_ssr": false,
+	&"gfx_ssr_quality": 0, &"gfx_volfog": false, &"gfx_fog_quality": 0,
+	&"gfx_light_shafts": false, &"gfx_contact_shadows": false,
+}
 const FPS_CAPS: Array[int] = [30, 60, 120, 144, 165, 240, 360, 0]   ## 0 = unlimited
-const BUSES: Array[StringName] = [&"Master", &"Music", &"SFX", &"Weapons", &"Enemies", &"UI"]
+const BUSES: Array[StringName] = [&"Master", &"Music", &"SFX", &"Weapons", &"Enemies", &"UI", &"Ambience"]
 const BUS_FOR_KEY := {
 	&"vol_master": &"Master", &"vol_music": &"Music", &"vol_sfx": &"SFX", &"vol_weapons": &"Weapons",
-	&"vol_enemies": &"Enemies", &"vol_ui": &"UI",
+	&"vol_enemies": &"Enemies", &"vol_ui": &"UI", &"vol_ambience": &"Ambience",
 }
 const COMMON_RES: Array[Vector2i] = [
 	Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080),
@@ -53,7 +60,7 @@ static func native_size(screen: int) -> Vector2i:
 ## Windowed / borderless: a window of `res`. Borderless at full screen size uses Godot's fullscreen mode (borderless
 ## cover window, no mode switch). Exclusive: Godot 4 cannot change the display mode, so a smaller `res` is honored by
 ## rendering the whole viewport at `res` and letting the engine scale it up (content scale, viewport mode).
-static func apply_window(mode: int, screen: int, res: Vector2i, vsync: bool) -> void:
+static func apply_window(mode: int, screen: int, res: Vector2i, vsync: bool, scale_borderless := false) -> void:
 	if headless():
 		return
 	screen = clampi(screen, 0, DisplayServer.get_screen_count() - 1)
@@ -68,9 +75,10 @@ static func apply_window(mode: int, screen: int, res: Vector2i, vsync: bool) -> 
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 			scaled = res.x < ssize.x or res.y < ssize.y
 		WindowMode.BORDERLESS:
-			if res == ssize:
+			if res == ssize or scale_borderless:
 				DisplayServer.window_set_current_screen(screen)
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+				scaled = res != ssize
 			else:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
@@ -161,8 +169,10 @@ static func set_night_mode(on: bool) -> void:
 		c.gain = 6.0
 		c.attack_us = 15.0
 		c.release_ms = 220.0
-		AudioServer.add_bus_effect(m, c)
-		idx = AudioServer.get_bus_effect_count(m) - 1
+		idx = AudioServer.get_bus_effect_count(m)
+		if idx > 0 and AudioServer.get_bus_effect(m, idx - 1) is AudioEffectHardLimiter:
+			idx -= 1
+		AudioServer.add_bus_effect(m, c, idx)
 	AudioServer.set_bus_effect_enabled(m, idx, on)
 
 static func night_mode_active() -> bool:

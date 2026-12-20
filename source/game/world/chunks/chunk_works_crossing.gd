@@ -83,6 +83,8 @@ func _concourse() -> void:
 			for offset: float in [-2.46, 2.46]:
 				ChunkDress.lane_x(self, crossing + offset, x0, x1, 0.082, 0, &"paint_white")
 			ChunkDress.stain(self, s * 8.75, crossing + s * 1.18, 2.5, 1.4)
+			if s > 0:
+				_trail_head(crossing)
 	for z: float in [-18.5, -45.5]:
 		var into := -1.0 if z > -32.0 else 1.0
 		for s: float in [-1, 1]:
@@ -102,6 +104,21 @@ func _concourse() -> void:
 		Fixtures.strip(self, Vector3(0, 5.43, z), 2.6, true, &"lamp_dim")
 		anchor(Vector3(0, 5.53, z))
 		light(Vector3(0, 5.15, z), 9, 2.15, WARM)
+
+func _trail_head(z: float) -> void:
+	# Flush plank repairs extend the descending timber cuts onto the pavement.
+	for i in 5:
+		vboxc(Vector3(9.81 - i*0.362,0.008,z),Vector3(0.35,0.014,4.76),
+			&"wood" if i < 3 else &"rock")
+	for side: float in [-1,1]:
+		for i in 7:
+			var length := 0.47 + 0.93 * absf(sin(i*3.71 + z))
+			var start := Vector3(9.96 - i*0.36,0.019,z + side*2.35)
+			vbar(start,start + Vector3(-0.2,0,-side*length),0.17,&"moss_dark" if i % 3 == 0 else &"earth",0.005)
+		# Bolted straps pick up the two edge channels on the ramp.
+		vboxc(Vector3(9.13,0.026,z + side*2.31),Vector3(1.74,0.008,0.105),&"trim")
+		for x in [8.44,9.82]:
+			vcyl(Vector3(x,0.031,z + side*2.31),0.034,0.01,&"steel_light",6)
 
 ## The lower gallery loops around the open stairwell. Its near apron opens to
 ## both districts. On the upper level the bridge leads to the far loading apron.

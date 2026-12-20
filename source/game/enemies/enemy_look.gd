@@ -198,6 +198,13 @@ func react(region: StringName, local_dir: Vector3, strength: float) -> void:
 			_kick(&"head", Vector3((0.3 + 0.16 * centre) * back, -0.13 * centre * side, 0.0))
 			_kick(&"hips", Vector3(-0.12 * back, 0.0, 0.1 * side))
 
+## Counter-rotate the pelvis through the same bounded springs as the wound.
+## This does not modify the stun, stagger or locomotion timers.
+func check_stride(shift: Vector3) -> void:
+	if not shift.is_zero_approx():
+		_kick(&"hips", -shift)
+		_kick(&"torso", shift * 0.6)
+
 ## Remember the impact in chest space so the hand follows a moving, rotating torso.
 ## Pellets in one burst share the same recovery instead of restarting the reach.
 func wound(region: StringName, bone: String, point: Vector3) -> void:
@@ -246,21 +253,99 @@ func guard_wound(_aimed: float) -> void:
 	var target := palm - hold.y * 0.078
 	_reach(_support_arm, wrist.origin.lerp(target, w), wrist.basis.orthonormalized().slerp(hold, w))
 
-## An asymmetric dragging gait. Pull the striking arm back during the warning,
-## then extend it in the final quarter. The support arm stays out to catch.
-func infected_reach(age: float, remaining: float) -> void:
-	var sway := sin(age * 5.2)
-	var pull := smoothstep(0.0, 0.32, remaining)
-	_rot("Spine", _skel_axis(Vector3.RIGHT), -0.22 + 0.04 * sway + 0.12 * pull)
-	_rot("Spine2", _skel_axis(Vector3.FORWARD), 0.09 + 0.05 * sway)
-	var axes := _chest_axes()
+## Hold contact through the damage frame, then let the leading hand drop.
+## Work in actor space so a bent spine does not point the reach at the floor.
+func infected_reach(age: float, remaining: float, rate := 5.2, hand := 1.0,
+		role := &"infected", recovery := 1.0) -> void:
+	var runner := role == &"infected_runner"
+	var heavy := role == &"infected_elite"
+	var sway := sin(age * rate)
+	var slump := pow(maxf(0.0, sway * hand), 2.0)
+	var pull := smoothstep(0.10, 0.36, remaining) * (1.0 - smoothstep(0.65, 1.0, remaining))
+	var strike := 1.0 - smoothstep(0.04, 0.31, remaining) if remaining > 0.0 else 1.0 - smoothstep(0.055, 0.32, recovery)
+	var right := _skel_axis(Vector3.RIGHT)
+	var forward := _skel_axis(Vector3.FORWARD)
+	var up := _skel_axis(Vector3.UP)
+	_rot("Spine", right, -(0.31 if runner else 0.23) - 0.07 * slump + 0.18 * pull - 0.17 * strike)
+	_rot("Spine2", right, -0.13 - 0.05 * slump + 0.07 * pull)
+	_rot("Spine2", forward, hand * (0.09 + 0.085 * slump + 0.16 * pull - 0.15 * strike))
+	_rot("Spine2", up, hand * (0.12 - 0.52 * pull + 0.32 * strike))
+	_rot("Neck", right, -0.1 + 0.09 * pull)
+	_rot("Head", right, 0.28)
+	_rot("Neck", forward, hand * 0.12)
 	for joints: Vector3i in [_trigger_arm, _support_arm]:
+		var side := 1.0 if joints == _trigger_arm else -1.0
+		var lead := side == hand
+		var clavicle := skeleton.get_bone_parent(joints.x)
+		if clavicle >= 0 and String(skeleton.get_bone_name(clavicle)).ends_with("Shoulder"):
+			rotate_bone(skeleton, clavicle, up, side * (0.28 - 0.21 * pull if lead else 0.14))
 		var start := skeleton.get_bone_global_pose(joints.x).origin
-		var offset := Vector3(-0.06, -0.02 + 0.09 * sway, -0.47)
-		if joints == _trigger_arm:
-			offset = Vector3(0.07, -0.14 - 0.07 * sway + 0.36 * pull, -0.49 + 0.31 * pull)
+		var spread := right * side * (0.17 if heavy else 0.09)
+		var offset := forward * (0.17 - 0.11 * sway) + spread - up * (0.46 - 0.04 * sway)
+		if lead:
+			offset = forward * (0.49 - 0.04 * slump) + spread - up * (0.11 + 0.08 * slump)
+			if runner:
+				offset += forward * (0.09 * sway - 0.08) - up * 0.09
+			offset = offset.lerp(right * side * 0.34 + up * 0.30 - forward * 0.08, pull)
+			offset = offset.lerp(forward * 0.66 + up * 0.07 - right * side * 0.18, strike)
 		var wrist := skeleton.get_bone_global_pose(joints.z).basis.orthonormalized()
-		_reach(joints, start + axes * offset, wrist)
+		var fingers := (forward * (0.76 if lead else 0.23) - up * 0.48).normalized()
+		wrist = Basis(Quaternion(wrist.y, fingers)) * wrist
+		_reach(joints, start + offset, wrist)
+
+## Pin the leading palm to the lip, fold one knee through first and absorb
+## the landing on both feet. Work in the actor frame for all four wall normals.
+func window_pose(foot: EnemyFootIK, lip: Vector3, t: float, lead: float) -> void:
+	var fold := smoothstep(0.04, 0.35, t) * (1.0 - smoothstep(0.6, 0.86, t))
+	var land := smoothstep(0.77, 0.87, t) * (1.0 - smoothstep(0.87, 1.0, t))
+	var right := _skel_axis(Vector3.RIGHT)
+	rotate_bone(skeleton, foot.hips, right, -0.52 * fold)
+	_rot("Spine", right, -0.54 * fold - 0.32 * land)
+	_rot("Spine2", right, -0.29 * fold)
+	_rot("Spine2", _skel_axis(Vector3.FORWARD), -lead * fold * 0.29)
+	_rot("Neck", right, 0.5 * fold)
+	for i in foot.legs.size():
+		var side := -1.0 if i == 0 else 1.0
+		var lag := 0.095 if side != lead else 0.0
+		var tuck := smoothstep(0.18 + lag, 0.4 + lag, t) * (1.0 - smoothstep(0.58 + lag, 0.78 + lag, t))
+		var leg: Dictionary = foot.legs[i]
+		var ankle := skeleton.get_bone_global_pose(leg.foot).origin
+		var toward := 0.36 if side == lead else -0.24
+		var desired := body.to_global(Vector3(side * 0.19, 0.72, -toward))
+		foot._solve_leg(leg, skeleton.to_global(ankle).lerp(desired, tuck))
+		var joints := _trigger_arm if i else _support_arm
+		var wrist := skeleton.get_bone_global_pose(joints.z)
+		var weight := smoothstep(0.02 + lag, 0.21 + lag, t) * (1.0 - smoothstep(0.5 + lag, 0.78 + lag, t))
+		var palm := lip + body.global_basis * Vector3(side * 0.39, 0.08, -0.12)
+		_reach(joints, wrist.origin.lerp(skeleton.to_local(palm), weight), wrist.basis.orthonormalized())
+
+## Reach above the opening one arm at a time, brace the palms on the ground,
+## then step through on the leading knee. IK targets stay fixed to the hatch
+## while the skeleton moves up inside the stationary actor.
+func rise_pose(foot: EnemyFootIK, t: float, lead: float, recoil: float) -> void:
+	var brace := 1.0 - smoothstep(0.57, 0.96, t)
+	var pull := smoothstep(0.12, 0.44, t) * brace
+	var right := _skel_axis(Vector3.RIGHT)
+	rotate_bone(skeleton, foot.hips, right, -0.22 * pull)
+	_rot("Spine", right, -0.26 * brace - 0.43 * pull + 0.21 * recoil)
+	_rot("Spine2", right, -0.2 * pull)
+	_rot("Spine2", _skel_axis(Vector3.FORWARD), lead * (0.18 * brace - 0.31 * pull))
+	_rot("Neck", right, 0.36 * pull + 0.16 * recoil)
+	for i in foot.legs.size():
+		var side := -1.0 if i == 0 else 1.0
+		var lag := 0.0 if side == lead else 0.12
+		var joints := _trigger_arm if i else _support_arm
+		var wrist := skeleton.get_bone_global_pose(joints.z)
+		var reach := smoothstep(lag, 0.12 + lag, t) * (1.0 - smoothstep(0.12 + lag, 0.29 + lag, t))
+		var planted := 1.0 - smoothstep(0.46 + lag, 0.81 + lag, t)
+		var palm := body.to_global(Vector3(side * 0.33, 0.07 + 0.26 * reach, -0.46 + 0.19 * reach))
+		var weight := planted if side == lead else planted * smoothstep(0.02, 0.18, t)
+		_reach(joints, wrist.origin.lerp(skeleton.to_local(palm), weight), wrist.basis.orthonormalized())
+		var leg: Dictionary = foot.legs[i]
+		var step := smoothstep(0.39 + lag, 0.59 + lag, t) * (1.0 - smoothstep(0.80, 1.0, t))
+		var ankle := skeleton.to_global(skeleton.get_bone_global_pose(leg.foot).origin)
+		var target := body.to_global(Vector3(side * 0.18, 0.10, -0.25 if side == lead else 0.18))
+		foot._solve_leg(leg, ankle.lerp(target, step))
 
 ## Knife stab: arm swings forward, torso leans into it. `t` 0..1 over the stab.
 func stab(t: float) -> void:

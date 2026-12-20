@@ -7,7 +7,7 @@ func shot(tag: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://docs/reports/GORE")
+	var dir := ProjectSettings.globalize_path("res://captures/GORE")
 	DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_jpg(dir.path_join(tag+".jpg"),0.92)
 

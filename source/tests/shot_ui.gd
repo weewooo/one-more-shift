@@ -1,8 +1,8 @@
 extends Node
-## GUI screenshots of the options pages, pause, summary and title into docs/reports/qa-shots/ui_*.png.
+## GUI screenshots of the options pages, pause, summary and title into captures/qa-shots/ui_*.png.
 ## Run silent: godot --path . res://tests/shot_ui.tscn --audio-driver Dummy --resolution 2560x1440
 
-const OUT := "res://docs/reports/qa-shots/"
+const OUT := "res://captures/qa-shots/"
 
 func _frames(n: int) -> void:
 	for i in n:

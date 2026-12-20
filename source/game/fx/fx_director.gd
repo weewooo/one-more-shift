@@ -40,11 +40,7 @@ var _lighting_dirty := false
 func _ready() -> void:
 	add_to_group(&"hanging_fixtures")      ## Explosion.detonate calls blast(pos) on this group
 	process_priority = 100
-	if PerfLog.wanted():
-		add_child(PerfLog.new())
-	if ShotCapture.wanted():
-		add_child(ShotCapture.new())
-	visuals = DisplayServer.get_name() != "headless" and not (OS.is_debug_build() and OS.get_cmdline_user_args().has("--fx-off"))   ## --fx-off: baseline captures
+	visuals = DisplayServer.get_name() != "headless"
 	tuning = load("res://game/fx/data/fx_tuning.tres")
 	var combat := load("res://game/data/default_combat.tres")
 	if combat and combat.get("explosion_radius") != null:
@@ -60,8 +56,17 @@ func _ready() -> void:
 
 ## Lights that stream in with chunks get the same grade as the scene's (energy, haze cones, contact shadows).
 func _on_node_added(n: Node) -> void:
+	if n is ChunkBase and n.get_parent() == _scene and _scene is EnemyArena and not get_tree().get_meta(&"oms_survival", false):
+		_arena_air.call_deferred(n)
 	if n is Light3D and not (n is DirectionalLight3D) and profile != null and quality != null:
 		PostFx.apply_light(n as Light3D, profile, quality)
+
+func _arena_air(room: ChunkBase) -> void:
+	if not is_instance_valid(room) or room.get_parent() != _scene or not is_instance_valid(_world):
+		return
+	var exterior := room.fx_biome() in [&"street", &"roof"]
+	set_biome(room.fx_biome() if exterior else &"hall")
+	PostFx.daylight(_world, exterior, quality)
 
 func _build() -> void:
 	_settings_pending = false
@@ -187,6 +192,8 @@ func _blend_rooms() -> void:
 		var chunk := _streamer.live[idx] as ChunkBase
 		var room := chunk.fx_biome()
 		if idx == _streamer.cur:
+			if biome != room or not _world.has_meta(&"daylight"):
+				PostFx.daylight(_world, room in [&"street", &"roof"], quality)
 			biome = room
 		var look: FxProfile = BIOMES.get(room, profile)
 		var weight := 1.0 - smoothstep(0.0, BLEND_DISTANCE, dist)
@@ -341,12 +348,18 @@ func _on_scene(scene: Node) -> void:
 	var post := bool(settings.get_value(&"post_processing")) if settings else true
 	var applied := PostFx.apply(scene, profile, quality, post)
 	_world = applied.world
+	if is_instance_valid(_world):
+		_world.remove_meta(&"daylight")
 	var streamers := scene.find_children("*", "ChunkStreamer", true, false)
 	_streamer = null if streamers.is_empty() else streamers[0] as ChunkStreamer
 	if _streamer:
 		_blend_rooms()
 	else:
 		set_biome(biome)
+		if scene is EnemyArena and not get_tree().get_meta(&"oms_survival", false):
+			for child in scene.get_children():
+				if child is ChunkBase:
+					_arena_air(child)
 	var box: AABB = applied.bounds
 	pools.set_floor(clampf(box.position.y, -2.0, 2.0) if box.size != Vector3.ZERO else 0.0)
 	explosions.scan_scene(scene)
@@ -372,7 +385,7 @@ func stats() -> Dictionary:
 ## and meshes as the real pools), an omni light and a decal are drawn for a few frames, then everything is freed. Nothing
 ## enters the player's world, so no residue is possible.
 func warm_up() -> void:
-	if pools == null or _warmed or (OS.is_debug_build() and OS.get_cmdline_user_args().has("--fx-nowarm")):
+	if pools == null or _warmed:
 		return
 	_warmed = true
 	var vp := SubViewport.new()

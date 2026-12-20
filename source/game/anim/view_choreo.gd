@@ -87,11 +87,13 @@ static func draw_pose(d: float, m: ViewMotion) -> Array:
 
 ## Kick (t seconds since the kick): chamber 0..0.07, strike 0.07..0.13 with overshoot, hold, recover by 0.36.
 ## Returns leg extension 0..1.15 (overshoot) and the body counter-motion weight 0..1.
+const KICK_CONTACT := 0.12
+
 static func kick_leg(t: float) -> Vector2:
 	if t < 0.0 or t > 0.4:
 		return Vector2.ZERO
 	var chamber := smooth(0.0, 0.07, t) * 0.25
-	var strike := smooth(0.06, 0.12, t) * 0.9
+	var strike := smooth(0.06, KICK_CONTACT, t) * 0.9
 	var over := sin(PI * clampf((t - 0.1) / 0.08, 0.0, 1.0)) * 0.15
 	var back := smooth(0.18, 0.36, t)
 	var ext := (chamber + strike + over) * (1.0 - back)

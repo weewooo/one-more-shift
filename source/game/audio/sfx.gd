@@ -18,7 +18,7 @@ const BASE_DB := {
 	&"impact_concrete": -8.0, &"impact_metal": -9.0, &"impact_wood": -8.0, &"impact_glass": -9.0, &"impact_ricochet": -10.0,
 	&"shot_sub": -7.0, &"gun_mech": -14.0, &"gun_tail_indoor": -9.0, &"gun_tail_outdoor": -10.0, &"footstep_metal": -11.0,
 	&"shell_brass": -2.0, &"shell_shotgun": -2.0, &"enemy_whiz": -4.0, &"panel_rattle": 0.0, &"door_open": -2.0,
-	&"heal": -4.0, &"heartbeat": -3.0, &"enemy_fly_whoosh": -3.0, &"pump_rack": -2.0,
+	&"heal": -4.0, &"heartbeat": -8.0, &"enemy_fly_whoosh": -3.0, &"pump_rack": -2.0,
 }
 ## Per-file loudness trim (dB) for slices that came out uneven: "<base>_<index>" -> offset.
 const FILE_TRIM := {&"revolver_reload_insert_1": 4.0, &"revolver_reload_insert_2": 10.0, &"revolver_reload_insert_3": 4.0}
@@ -26,6 +26,69 @@ const FILE_TRIM := {&"revolver_reload_insert_1": 4.0, &"revolver_reload_insert_2
 ## Existing effects, playback rate and gain trim (dB). Keep each logical ID for
 ## variant history, cooldowns and 3D positioning even when two guns share a file.
 const PROFILES := {
+	&"gun_low_mag": [&"gun_mech", 1.48, -9.0],
+	&"glass_break": [&"glass_break", 1.0, -6.0],
+	&"enemy_husk_alert": [&"enemy_pain", 0.78, -9.0],
+	&"enemy_runner_alert": [&"enemy_pain", 1.21, -8.0],
+	&"enemy_tyrant_alert": [&"enemy_pain", 0.57, -7.0],
+	&"enemy_husk_windup": [&"kick_whoosh", 1.08, -5.0],
+	&"enemy_runner_windup": [&"hazards/hazard_fan_chop", 1.41, -4.0],
+	&"enemy_tyrant_windup": [&"hazards/hazard_fan_chop", 0.72, -3.0],
+	&"enemy_step_runner": [&"enemy_step", 1.23, -1.0],
+	&"amb_outbreak": [&"hazards/hazard_door_rip", 0.62, -6.0],
+	&"amb_outbreak_echo": [&"ambience/amb_metal_detail", 0.72, -13.0],
+	&"amb_pipe_leak": [&"ambience/amb_drip_detail", 0.86, -12.0],
+	&"amb_respite": [&"hazards/hazard_press_hiss", 0.78, -3.0],
+	&"enemy_wave": [&"panel_rattle", 0.68, -5.0],
+	&"enemy_elite_wave": [&"hazards/hazard_press_slam", 0.64, -6.0],
+	&"enemy_breach": [&"hazards/hazard_impale", 0.81, -7.0],
+	&"enemy_shock_warning": [&"hazards/hazard_press_alarm", 0.76, -13.0],
+	&"enemy_shock_blast": [&"hazards/hazard_press_slam", 0.88, -5.0],
+	&"perk_drop": [&"hazards/hazard_zap", 1.13, -7.0],
+	&"perk_collect": [&"heal", 1.19, -6.0],
+	&"max_ammo": [&"ar_charge", 0.8, -4.0],
+	&"shop_purchase": [&"smg_mag_in", 1.17, -5.0],
+	&"shop_denied": [&"pump_dry", 0.74, -6.0],
+	&"shop_door": [&"door_open", 0.84, -5.0],
+	# Pressure release, die strike, return bolt and a blocked lever.
+	&"forge_start": [&"hazards/hazard_press_hiss", 0.89, -6.0],
+	&"forge_claim": [&"hazards/hazard_press_slam", 1.18, -8.0],
+	&"forge_ready": [&"sniper_bolt_close", 0.77, -6.0],
+	&"forge_denied": [&"sniper_dry", 0.69, -8.0],
+	# Rivet Arc. The contact snap and distant electrode hit are independent.
+	&"kiln_arc_shot": [&"sniper_shot", 0.88, -2.0],
+	&"kiln_arc_snap": [&"hazards/hazard_zap", 1.46, -10.0],
+	&"kiln_arc_impact": [&"hazards/hazard_zap", 0.84, -8.0],
+	&"kiln_arc_equip": [&"sniper_equip", 0.89, -2.0],
+	&"kiln_arc_dry": [&"ar_dry", 0.79, -3.0],
+	&"kiln_arc_mag_out": [&"ar_mag_out", 0.85, -2.0],
+	&"kiln_arc_mag_in": [&"smg_mag_in", 0.78, -1.0],
+	&"kiln_arc_charge": [&"ar_charge", 1.22, -1.0],
+	&"kiln_arc_tail_indoor": [&"sniper_tail_indoor", 0.91, -3.0],
+	&"kiln_arc_tail_outdoor": [&"gun_tail_outdoor", 1.12, -10.0],
+	# Furnace 8. A venting chamber and a separate heavy gate on reload.
+	&"kiln_scatter_shot": [&"pump_shot", 0.79, -1.5],
+	&"kiln_scatter_vent": [&"hazards/hazard_press_hiss", 1.64, -13.0],
+	&"kiln_scatter_impact": [&"impact_metal", 1.39, -12.0],
+	&"kiln_scatter_equip": [&"pump_equip", 0.82, -2.0],
+	&"kiln_scatter_dry": [&"pump_dry", 0.69, -3.0],
+	&"kiln_scatter_reload_open": [&"sniper_bolt_open", 1.16, -5.0],
+	&"kiln_scatter_reload_insert": [&"pump_shell_insert", 0.84, -2.0],
+	&"kiln_scatter_reload_close": [&"pump_rack", 0.79, -3.0],
+	&"kiln_scatter_tail_indoor": [&"gun_tail_indoor", 0.79, -5.0],
+	&"kiln_scatter_tail_outdoor": [&"gun_tail_outdoor", 0.78, -11.0],
+	&"explosion": [&"explosion", 1.0, -9.0], # detonation adds 6 dB
+	# Gale P9. A lower report under a short, bright slide return. The manual
+	# rack is a separate cue scheduled by the empty-magazine reload animation.
+	&"pistol_shot": [&"smg_shot", 0.885, -0.5],
+	&"pistol_slide": [&"gun_mech", 1.28, -11.0],
+	&"pistol_dry": [&"ar_dry", 1.24, -2.0],
+	&"pistol_equip": [&"smg_equip", 1.24, -2.0],
+	&"pistol_mag_out": [&"smg_mag_out", 1.29, -1.5],
+	&"pistol_mag_in": [&"smg_mag_in", 1.09, -0.5],
+	&"pistol_charge": [&"ar_charge", 1.31, -1.5],
+	&"pistol_tail_indoor": [&"gun_tail_indoor", 1.21, -4.0],
+	&"pistol_tail_outdoor": [&"gun_tail_outdoor", 1.17, -10.0],
 	&"carbine_shot": [&"ar_shot", 1.16, -1.5],
 	&"carbine_dry": [&"smg_dry", 1.12, -1.0],
 	&"carbine_equip": [&"smg_equip", 1.08, -1.0],
@@ -103,7 +166,9 @@ static func _too_soon(base: StringName) -> bool:
 	var now := Time.get_ticks_msec()
 	var gap := MIN_GAP_MS
 	match base:
-		&"ar_tail_indoor", &"smg_tail_indoor", &"gun_tail_outdoor", &"carbine_tail_indoor", &"dmr_tail_indoor", &"lmg_tail_indoor":
+		&"kiln_arc_tail_indoor", &"kiln_arc_tail_outdoor", &"kiln_scatter_tail_indoor", &"kiln_scatter_tail_outdoor":
+			gap = 200
+		&"ar_tail_indoor", &"smg_tail_indoor", &"gun_tail_outdoor", &"carbine_tail_indoor", &"dmr_tail_indoor", &"lmg_tail_indoor", &"pistol_tail_indoor", &"pistol_tail_outdoor":
 			gap = 200  # Limit long room tails, never the dry shots.
 		&"footstep_concrete", &"footstep_metal", &"wallrun_step":
 			base = &"footstep"
@@ -113,6 +178,16 @@ static func _too_soon(base: StringName) -> bool:
 				return true
 		&"@call_left", &"@call_right", &"@call_front", &"@call_back":
 			gap = 480
+		&"@windup_left", &"@windup_right", &"@windup_front", &"@windup_back":
+			gap = 150
+		&"@grenade_left", &"@grenade_right", &"@grenade_front", &"@grenade_back":
+			gap = 65
+		&"@enemy_breach_left", &"@enemy_breach_right", &"@enemy_breach_front", &"@enemy_breach_back":
+			gap = 500
+		&"@shop_denied_left", &"@shop_denied_right", &"@shop_denied_front", &"@shop_denied_back":
+			gap = 350
+		&"@forge_denied_left", &"@forge_denied_right", &"@forge_denied_front", &"@forge_denied_back":
+			gap = 350
 		&"@step_left", &"@step_right", &"@step_front", &"@step_back":
 			gap = 60
 	if now - int(_last_ms.get(base, -100000)) < gap:
@@ -211,7 +286,7 @@ static var tuning: FxTuning
 static var far_layers := 0           ## far-layer gunshot tails scheduled (tests)
 static var occluded_plays := 0
 const GUN_SHOTS: Array[StringName] = [&"enemy_shot", &"revolver_shot", &"explosion", &"pump_shot", &"smg_shot", &"ar_shot", &"sniper_shot",
-	&"carbine_shot", &"dmr_shot", &"lmg_shot"]
+	&"carbine_shot", &"dmr_shot", &"lmg_shot", &"pistol_shot", &"kiln_arc_shot", &"kiln_scatter_shot"]
 
 static func _bus(base: StringName) -> StringName:
 	var b := AudioBuses.bus_for(base)
@@ -222,8 +297,9 @@ static func _tuning() -> FxTuning:
 		tuning = load("res://game/fx/data/fx_tuning.tres") as FxTuning
 	return tuning
 
-const STEPS := [&"enemy_step", &"enemy_step_heavy"]
-const CALLS := [&"enemy_callout", &"enemy_spotted"]
+const STEPS := [&"enemy_step", &"enemy_step_heavy", &"enemy_step_runner"]
+const CALLS := [&"enemy_callout", &"enemy_spotted", &"enemy_husk_alert", &"enemy_tyrant_alert", &"enemy_runner_alert"]
+const WINDUPS := [&"enemy_husk_windup", &"enemy_tyrant_windup", &"enemy_runner_windup"]
 const DETAILS := [&"shell_brass", &"shell_shotgun", &"gun_mech", &"gun_tail_outdoor", &"gun_tail_indoor",
 	&"ar_tail_indoor", &"smg_tail_indoor", &"sniper_tail_indoor", &"pump_tail_indoor"]
 static var _last_threat_ms := -1000
@@ -235,12 +311,22 @@ static func _detail_trim(base: StringName) -> float:
 	return -5.0 * clampf((320.0 - (Time.get_ticks_msec() - _last_threat_ms)) / 200.0, 0.0, 1.0)
 
 static func _cue_group(base: StringName) -> String:
+	if base in [&"kiln_arc_impact", &"kiln_scatter_impact"]:
+		return String(base)
+	if base in [&"door_open", &"glass_break", &"hazards/hazard_door_rip"]:
+		return String(base)
+	if base in WINDUPS:
+		return "windup"
+	if base == &"enemy_grenade_beep":
+		return "grenade"
 	if base in STEPS:
 		return "step"
 	if base in CALLS:
 		return "call"
 	if base in GUN_SHOTS and base != &"explosion":
 		return "shot"
+	if base in _survival_names or base in [&"amb_outbreak_echo", &"amb_pipe_leak"]:
+		return String(base)
 	return ""
 
 static func _sector(local: Vector3) -> String:
@@ -249,6 +335,18 @@ static func _sector(local: Vector3) -> String:
 	return "front" if local.z <= 0.0 else "back"
 
 static func _range_m(base: StringName) -> float:
+	if base in [&"forge_start", &"forge_claim", &"forge_ready"]:
+		return 28.0
+	if base == &"forge_denied":
+		return 9.0
+	if base in [&"shop_purchase", &"shop_denied", &"perk_collect", &"max_ammo"]:
+		return 12.0
+	if base in [&"enemy_breach", &"perk_drop"]:
+		return 34.0
+	if base in WINDUPS:
+		return 14.0
+	if base == &"enemy_grenade_beep":
+		return 36.0
 	if base in STEPS:
 		return 32.0
 	if base in CALLS:
@@ -267,9 +365,40 @@ static func _walls(source: Node3D, origin: Vector3, at: Vector3) -> int:
 	ray.exclude = [hit["rid"]]
 	return 1 if space.intersect_ray(ray).is_empty() else 2
 
+## An alert is a short pitched vocalization. A separate air swipe signals the start
+## of the dodge window, even if a nearby creature just alerted in that sector.
+static func creature_warning(source: Node3D, at: Vector3, role: StringName, windup := true) -> bool:
+	var elite := role == &"infected_elite"
+	var cue := &"enemy_tyrant_alert" if elite else &"enemy_husk_alert"
+	if windup:
+		cue = &"enemy_tyrant_windup" if elite else &"enemy_husk_windup"
+	if role == &"infected_runner":
+		cue = &"enemy_runner_windup" if windup else &"enemy_runner_alert"
+	# Stable pitch per creature, independent of global combat RNG.
+	var voice := 0.96 + float(source.get_instance_id() % 9) * 0.01
+	return play_at(source, at, cue, &"", 0.025, 0.0, voice)
+
+const SURVIVAL_CUES := {
+	&"forge_start": &"forge_start", &"forge_ready": &"forge_ready",
+	&"forge_claim": &"forge_claim", &"forge_denied": &"forge_denied",
+	&"opening": &"amb_outbreak", &"wave": &"enemy_wave", &"elite_wave": &"enemy_elite_wave",
+	&"clear": &"amb_respite", &"breach": &"enemy_breach", &"perk_drop": &"perk_drop",
+	&"perk": &"perk_collect", &"buy": &"shop_purchase", &"denied": &"shop_denied", &"door": &"shop_door",
+	&"shock_warning": &"enemy_shock_warning", &"shock_blast": &"enemy_shock_blast", &"max_ammo": &"max_ammo",
+}
+static var _survival_names := SURVIVAL_CUES.values()
+
+static func survival_cue(source: Node3D, at: Vector3, event: StringName) -> bool:
+	if not is_instance_valid(source) or not SURVIVAL_CUES.has(event):
+		return false
+	var played := play_at(source, at, SURVIVAL_CUES[event], &"", 0.035)
+	if played and event in [&"opening", &"elite_wave", &"door"]:
+		play_at(source, at, &"amb_outbreak_echo", &"", 0.08)
+	return played
+
 ## Fixed one-shot sources. Obstruction sampled once per sound (never per frame): each wall lowers volume and the
 ## 3D low-pass cutoff. Gunshots beyond far_layer_distance add a delayed, dull tail (speed of sound) so distance reads.
-static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &"", pitch_var := 0.05, db_offset := 0.0) -> bool:
+static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &"", pitch_var := 0.05, db_offset := 0.0, pitch_mul := 1.0) -> bool:
 	if shutting_down or not source.is_inside_tree():
 		return false
 	if not exists(base):
@@ -305,9 +434,10 @@ static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &
 		db -= 2.5 * rear
 		cutoff = minf(cutoff, lerpf(9000.0, 3000.0, rear))
 		filter_db -= 18.0 * rear
-		if dist < 18.0 and walls == 0:
+		if dist < 18.0 and walls == 0 and (group == "shot" or String(base).begins_with("enemy_")):
 			_last_threat_ms = Time.get_ticks_msec()
-	if not _voice(room, at, stream, base, db, cutoff, filter_db, pitch_var, group == "shot"):
+	var priority := group in ["shot", "windup", "grenade", "enemy_shock_warning", "enemy_shock_blast"]
+	if not _voice(room, at, stream, base, db, cutoff, filter_db, pitch_var, priority, pitch_mul):
 		return false
 	if listener and base in GUN_SHOTS:
 		if dist > t.far_layer_distance:
@@ -360,7 +490,7 @@ static func _voice(room: Node, at: Vector3, stream: AudioStream, base: StringNam
 	var directional := _cue_group(base) != ""
 	p.unit_size = 5.5 if directional else 8.0
 	p.max_distance = _range_m(base)
-	p.max_db = minf(0.0, db) if directional else 0.0
+	p.max_db = minf(0.0, db) if directional or base == &"explosion" else 0.0
 	p.panning_strength = 1.35 if directional else 1.0
 	p.global_position = at
 	p.stream = stream

@@ -19,6 +19,7 @@ const MODEL_NAMES := {
 }
 const OPTIC_INFO := {
 	&"iron": "Open sights. Fast, no zoom.", &"red_dot": "Bright dot. Clear view, quick target pickup.",
+	&"holo": "Green circle and dot. Wide window for moving targets.",
 	&"scope": "Magnified view. Slower to raise.",
 }
 

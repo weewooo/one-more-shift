@@ -14,6 +14,16 @@ var reaction_left := 0.0
 var since_seen := 999.0
 var engaged_time := 0.0          ## continuous time in ENGAGE with the player visible (drives the tightening spread)
 var last_known := Vector3.ZERO
+# Sight, sound and the target of an investigation are separate. A report
+# must never become permission to shoot or set a grenade aim point.
+var last_seen := Vector3.ZERO
+var last_heard := Vector3.ZERO
+var heard_age := INF
+var heard_weight := 0.0
+var seen_once := false
+var visible_velocity := Vector3.ZERO
+var _seen_health := -1.0
+var healing_window := 0.0
 var just_spotted := false        ## true for one tick when the enemy notices the player (bark hook)
 var cover_cd := 0.0
 var flank_timer := 0.0
@@ -57,17 +67,33 @@ static func can_see(eye: Vector3, forward: Vector3, target: Vector3, fov_deg: fl
 ## Advance by `dt` (already scaled by the enemy's own LocalTime). `sees` = can_see() this tick.
 func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> void:
 	just_spotted = false
+	heard_age += dt
+	healing_window = maxf(0.0, healing_window - dt)
 	time_in_state += dt
 	cover_cd = maxf(0.0, cover_cd - dt)
 	# Cover and projectile warnings can interrupt ALERT. The reaction delay must still expire.
 	reaction_left = maxf(0.0, reaction_left - dt)
 	if sees:
+		if cfg.melee_range <= 0.0 and seen_once and since_seen <= 0.0 and dt > 0.0:
+			var delta := (player_pos - last_seen).slide(Vector3.UP)
+			# Reject teleports, and smooth footstep jitter without changing weapon aim.
+			var reach := 45.0 * dt
+			if delta.length_squared() <= reach * reach:
+				visible_velocity = visible_velocity.lerp(delta / dt, 1.0 - exp(-10.0 * dt))
+			else:
+				visible_velocity = Vector3.ZERO
+		last_seen = player_pos
+		seen_once = true
+		heard_age = INF
 		if since_seen > cfg.reaction_max and (state == State.ENGAGE or state == State.FLANK or state == State.COVER):
 			reaction_left = cfg.reaction_for(rng.randf()) * (1.0 if since_seen >= cfg.lose_sight_time else 0.5)
 		since_seen = 0.0
 		last_known = player_pos
 	else:
 		since_seen += dt
+		visible_velocity = Vector3.ZERO
+		_seen_health = -1.0
+		healing_window = 0.0
 		engaged_time = maxf(0.0, engaged_time - dt * 2.0)
 	# Only plan a flank against a visible target. Break off if contact goes stale or we need cover.
 	if state == State.ENGAGE or state == State.FLANK:
@@ -121,6 +147,62 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 
 func rebase_world(d: Vector3) -> void:
 	last_known -= d
+	last_seen -= d
+	last_heard -= d
+
+## A pair of uninterrupted visual samples is required before reacting to healing.
+func observe_health(value: float) -> void:
+	if since_seen > 0.0 or not seen_once or cfg.melee_range > 0.0:
+		return
+	if _seen_health > 0.0 and value > _seen_health:
+		healing_window = cfg.reaction_max + cfg.reaction_min
+	_seen_health = value
+
+## Small angular correction to the normal region spring. The legs keep
+## travelling as the upper body recoils. Actual connected pellets determine
+## whether a shotgun hit moves both shoulders or only grazes a single limb.
+func balance_shift(info: Dictionary, stride: Vector3, shot: Vector3, health: float) -> Vector3:
+	if not info.get("weapon") is WeaponDef or info.get("helmet", false) or info.get("armor", false):
+		return Vector3.ZERO
+	var weapon := info.weapon as WeaponDef
+	var force := clampf(float(info.get("impulse", weapon.hit_impulse)), 0.0, 2.5)
+	if weapon.pellets > 1:
+		var hits := int(info.get("pellet_hits", 1))
+		force *= lerpf(0.45, 1.25, clampf(float(hits) / maxi(1, weapon.knock_pellets), 0.0, 1.0))
+	var injury := 1.0 - clampf(health, 0.0, 1.0)
+	var running := stride.slide(Vector3.UP).limit_length(cfg.run_speed) / maxf(cfg.run_speed, 0.1)
+	var pitch := shot.z * 0.08 + running.z * 0.14
+	var roll := shot.x * 0.08 + running.x * 0.14
+	var twist := running.cross(shot).y * 0.12
+	return (Vector3(pitch, twist, roll) * force * (1.0 + injury * 0.45)).limit_length(0.38)
+
+func closing_speed(origin: Vector3) -> float:
+	return visible_velocity.dot((origin - last_seen).slide(Vector3.UP).normalized())
+
+## Confidence fades while an investigator moves. Repeated fire from the same
+## doorway refreshes the clue without resetting the turn delay on every shot.
+func clue(point: Vector3, weight: float) -> bool:
+	if not point.is_finite() or weight <= 0.0 or since_seen <= 0.0:
+		return false
+	var current := heard_weight * (1.0 - clampf(heard_age / maxf(cfg.search_time, 0.01), 0.0, 1.0))
+	if weight < current:
+		return false
+	last_heard = point
+	heard_age = 0.0
+	heard_weight = weight
+	if state == State.IDLE:
+		last_known = point
+		_go(State.SEARCH)
+	elif state == State.SEARCH:
+		state_timer = cfg.search_time
+		if not seen_once:
+			last_known = point
+	return true
+
+func search_point() -> Vector3:
+	if cfg.melee_range <= 0.0 and heard_age < minf(since_seen, cfg.search_time) and since_seen >= cfg.reaction_max:
+		return last_heard
+	return last_known
 
 ## Sounds supply one position, never a live reference to an unseen player.
 func hear(point: Vector3, danger: bool) -> void:
@@ -187,6 +269,12 @@ func reset() -> void:
 	just_spotted = false
 	ducking = false
 	aware = false
+	seen_once = false
+	heard_age = INF
+	heard_weight = 0.0
+	visible_velocity = Vector3.ZERO
+	_seen_health = -1.0
+	healing_window = 0.0
 
 ## Cost in metres added to the travel distance to a viable, unclaimed cover point.
 func cover_range_cost(distance: float, current: float) -> float:
@@ -213,7 +301,7 @@ func after_burst() -> void:
 
 ## An actual current sighting, clear muzzle and completed reaction are required for every burst.
 func wants_fire(sees: bool) -> bool:
-	return sees and not ducking and reaction_left <= 0.0 and since_seen <= 0.0 \
+	return cfg.melee_range <= 0.0 and sees and not ducking and reaction_left <= 0.0 and since_seen <= 0.0 \
 			and (state == State.ENGAGE or state == State.FLANK or state == State.COVER)
 
 func _alert(first: bool) -> void:

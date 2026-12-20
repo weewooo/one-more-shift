@@ -15,7 +15,7 @@ func _shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
 	var frame := get_viewport().get_texture().get_image()
 	frame.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
-	var path := ProjectSettings.globalize_path("res://docs/reports/QA-M3c-%s.png" % label)
+	var path := ProjectSettings.globalize_path("res://captures/QA-M3c-%s.png" % label)
 	assert(frame.save_png(path) == OK)
 
 func _menu(label: String, expected: String) -> void:

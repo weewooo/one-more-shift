@@ -22,6 +22,8 @@ var reload_at := [0, 0]
 var next_fire := [0, 0]
 var ready_at := 0
 var winner := -1
+var rematch_ready := false
+var rival_ready := false
 var _label: Label
 var _view: Node
 var _disabled := {}
@@ -31,6 +33,7 @@ var _pull: Callable
 var _events: Node
 var _hit_until := 0
 var _feedback := ""
+var _hit_fx := preload("res://game/net/net_hit_fx.gd").new()
 
 func start(network: Node) -> void:
 	net = network
@@ -215,6 +218,10 @@ func _send(event: int, actor: int) -> void:
 func receive(data: PackedByteArray) -> void:
 	if mine != 1 or data.size() != 20 or data[0] > Event.LOADED or data[1] > 1:
 		return
+	if winner >= 0 and (data[0] != Event.START or not rematch_ready or not rival_ready):
+		return
+	if data[0] == Event.START and (data[6] != 0 or data[13] != 0 or data.decode_u32(2) <= ready_at):
+		return
 	for offset in [6, 13]:
 		if data[offset] > TARGET or data[offset+1] > HP or data[offset+2] > GUN.mag_size:
 			return
@@ -231,6 +238,14 @@ func receive(data: PackedByteArray) -> void:
 	_present(event, actor)
 
 func _present(event: int, actor: int) -> void:
+	# Before the point resets both poses. Classic co-op calls this same
+	# presenter for sound and HUD but owns its confirmed guard hits below.
+	if event in [Event.HIT, Event.POINT] and net.deathmatch:
+		_hit_fx.confirmed(self, actor, Vector3i(ready_at, score[actor], hp[1-actor]), event == Event.POINT)
+	if event == Event.START:
+		rematch_ready = false
+		rival_ready = false
+		_hit_until = 0
 	if event == Event.START or (event == Event.POINT and winner < 0):
 		_spawn()
 	_events.health_changed.emit(float(hp[mine]), float(HP))
@@ -253,6 +268,39 @@ func _present(event: int, actor: int) -> void:
 			if actor != mine:
 				_feedback = "DOWN" if event == Event.POINT else "HIT TAKEN"
 
+func _unhandled_input(event: InputEvent) -> void:
+	if winner < 0 or not net.deathmatch or not event.is_pressed() or event.is_echo():
+		return
+	if (event is InputEventKey and event.keycode in [KEY_ENTER, KEY_KP_ENTER]) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A):
+		get_viewport().set_input_as_handled()
+		request_rematch()
+
+func request_rematch() -> void:
+	if winner < 0 or rematch_ready or not net.deathmatch or not net.in_session():
+		return
+	rematch_ready = true
+	# Both directions use the completed round's start tick to reject stale votes.
+	var vote := Wire.Writer.new().u8(Wire.Msg.REMATCH).u32(ready_at).data()
+	if net.is_host():
+		net.session.broadcast_reliable(vote)
+	else:
+		net.session.send_reliable(1, vote)
+	_try_restart()
+
+func receive_rematch(round_tick: int) -> void:
+	if winner < 0 or not net.deathmatch or rival_ready or round_tick != ready_at:
+		return
+	rival_ready = true
+	_try_restart()
+
+func _try_restart() -> void:
+	if mine != 0 or not rematch_ready or not rival_ready:
+		return
+	score.fill(0)
+	winner = -1
+	_round(net.tick)
+	_send(Event.START, 0)
+
 func _process(dt: float) -> void:
 	if not is_instance_valid(players[mine]) or not is_instance_valid(_view):
 		return
@@ -273,5 +321,10 @@ func _process(dt: float) -> void:
 		note = _feedback
 	if winner >= 0:
 		note = "VICTORY" if winner == mine else "DEFEAT"
+		if rematch_ready:
+			note += "   ·   WAITING FOR RIVAL"
+		else:
+			note += "   ·   RIVAL READY" if rival_ready else ""
+			note += "\nENTER / A   REMATCH"
 		note += "   ·   ESC TO LEAVE"
 	_label.text = "YOU   %d    /    %d   RIVAL\n%s" % [score[mine], score[1-mine], note]

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Minimal HUD: crosshair + hitmarker (settings-driven), health bar bottom-left, weapon + ammo bottom-right.
 ## Everything is drawn procedurally (no textures). Sizes scale with viewport height (1080 = 1.0).
 
+const ZombieOverlay := preload("res://game/ui/survival_hud.gd")
 const HM_DURATION := 0.28
 const LOW_HP := 0.3
 const VITAL_HISTORY := 2.4
@@ -33,6 +34,7 @@ var _locomotion: Locomotion
 var _pickup: WeaponDef
 var _pickup_text := ""
 var _pickup_pad := false
+var survival: Control
 
 func _ready() -> void:
 	layer = 1
@@ -40,6 +42,10 @@ func _ready() -> void:
 	_cross.draw.connect(_draw_cross)
 	_panel = _full_control()
 	_panel.draw.connect(_draw_panel)
+	if get_tree().get_meta(&"oms_survival", false) and get_parent().get_parent() is EnemyArena:
+		survival = ZombieOverlay.new()
+		survival.name = "SurvivalHud"
+		add_child(survival)
 	Events.ammo_changed.connect(_on_ammo)
 	Events.hit.connect(_on_hit)
 	Events.health_changed.connect(_on_health)
@@ -74,15 +80,17 @@ func _on_health(cur: float, mx: float) -> void:
 	hp_max = maxf(mx, 1.0)
 
 func _on_weapon(def: Resource) -> void:
+	if _weapon == null and _weapon_id(def) == "pistol":
+		_weapon_label_time = 3.0
 	if _weapon != null and def != _weapon:
 		_weapon_label_time = 2.4
 		_other = _weapon
 	_weapon = def
-	_punch = 1.0
+	_punch = 0.0 if GameSettings.get_value(&"flash_reduction") else 1.0
 
 func _on_ammo(m: int, r: int) -> void:
 	if m != mag:
-		_punch = 1.0
+		_punch = 0.0 if GameSettings.get_value(&"flash_reduction") else 1.0
 	mag = m
 	reserve = r
 
@@ -145,8 +153,9 @@ func _draw_panel() -> void:
 	if _training != null:
 		_draw_training(sz, k)
 
-	if _pickup != null:
+	if _pickup != null and (survival == null or not survival.has_prompt()):
 		var font_size := maxi(13, roundi(19 * k))
+		font_size = mini(font_size, floori(font_size * (sz.x * 0.62 - 32.0 * k) / maxf(UiStyle.text_width(_pickup_text, font_size), 1.0)))
 		var width := UiStyle.text_width(_pickup_text, font_size) + 32.0 * k
 		var r := Rect2((sz.x - width) * 0.5, sz.y * 0.63, width, font_size + 16 * k)
 		UiStyle.hud_plate(_panel, r, k, 1.0, UiStyle.ACCENT)
@@ -173,7 +182,7 @@ func _poll_pickup() -> void:
 
 ## Slanted cells echo the loading-bay markings. The last cell can be partially filled.
 func _cell(at: Vector2, width: float, height: float, skew: float, col: Color) -> void:
-	if width <= 0.0:
+	if width < 0.1:
 		return
 	var edge := Vector2(width, 0.0)
 	var up := Vector2(skew, -height)
@@ -242,6 +251,10 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	# The normal loadout may publish after the match has equipped its fixed sidearm.
 	var fixed := Net.match_game != null
 	var weapon: Resource = Net.match_game.GUN if fixed else _weapon
+	var zombie := survival != null and not fixed and weapon != null
+	var capacity := int(weapon.get("mag_size")) if weapon != null and weapon.get("mag_size") != null else 0
+	if zombie and is_instance_valid(_holder) and not _holder.states.is_empty() and _holder.current_def() == weapon:
+		capacity = _holder.state().mag_cap()
 	var right := p.end.x
 	var low := mag >= 0 and mag <= 2
 	var col := UiStyle.TEXT
@@ -269,20 +282,30 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	# Names appear briefly after switching. A reload warning takes priority.
 	var label_size := maxi(11, roundi(17.0 * k))
 	var row := Vector2(p.position.x, p.end.y - 47.0 * k)
+	if zombie:
+		# Current tier is persistent. Low ammo warnings have their own baseline.
+		var grade := ZombieOverlay.weapon_title(weapon)
+		var tint := UiStyle.ACCENT if int(weapon.get_meta(&"kiln_tier", 0)) > 0 else UiStyle.TEXT
+		var text_size := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(grade, label_size), 1.0)))
+		UiStyle.hud_text(_panel, grade, row, maxi(8, text_size), tint, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+		row.y -= maxf(23.0 * k, label_size * 1.35)
 	if low:
 		var message := "RELOAD  [%s]" % Keybinds.prompt(&"reload")
 		if reserve == 0:
 			message = "NO AMMO" if mag == 0 else "NO RESERVE"
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
 		UiStyle.hud_text(_panel, message, row, maxi(8, fs), col, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
-	elif _weapon_label_time > 0.0:
+	elif zombie and reserve >= 0 and mag + reserve <= ceili(1.5 * capacity):
+		var message := "LOW AMMO   /   FIND CHALK BULLETS"
+		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
+		UiStyle.hud_text(_panel, message, row, maxi(9, fs), UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+	elif not zombie and _weapon_label_time > 0.0:
 		var alpha := minf(1.0, _weapon_label_time * 3.0)
 		var title := _weapon_name(weapon)
 		if not fixed and _other != null:
 			title = _weapon_name(_other) + "   /   " + title
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(title, label_size), 1.0)))
 		UiStyle.hud_text(_panel, title, row, maxi(8, fs), Color(UiStyle.TEXT, alpha), HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
-	var capacity := int(weapon.get("mag_size")) if weapon != null and weapon.get("mag_size") != null else 0
 	if capacity > 0 and mag >= 0:
 		var track := Rect2(icon_x, p.end.y - 3.0 * k, right - icon_x, maxf(2.0, 3.0 * k))
 		_panel.draw_rect(track.grow(maxf(1.0, k)), Color(UiStyle.INK, 0.75))
@@ -305,6 +328,13 @@ func _weapon_id(def: Resource) -> String:
 
 ## Procedural silhouettes in a unit box (x right, y down), facing right. Unknown ids get a generic carbine shape.
 const ICONS := {
+	"pistol": [
+		[Vector2(0.13, 0.09), Vector2(0.92, 0.09), Vector2(0.92, 0.32), Vector2(0.08, 0.32)],
+		[Vector2(0.13, 0.31), Vector2(0.77, 0.31), Vector2(0.74, 0.43), Vector2(0.14, 0.43)],
+		[Vector2(0.20, 0.39), Vector2(0.40, 0.39), Vector2(0.29, 0.96), Vector2(0.09, 0.96)],
+		[Vector2(0.37, 0.41), Vector2(0.56, 0.41), Vector2(0.51, 0.60), Vector2(0.35, 0.60)],
+		[Vector2(0.83, 0.02), Vector2(0.89, 0.02), Vector2(0.89, 0.12), Vector2(0.83, 0.12)],
+	],
 	"revolver": [
 		[Vector2(0.40, 0.10), Vector2(1.00, 0.10), Vector2(1.00, 0.28), Vector2(0.40, 0.28)],                      # barrel
 		[Vector2(0.14, 0.04), Vector2(0.50, 0.04), Vector2(0.50, 0.46), Vector2(0.24, 0.46), Vector2(0.14, 0.32)], # frame + cylinder
@@ -374,7 +404,11 @@ const ICONS := {
 }
 
 func _draw_icon(def: Resource, r: Rect2, col: Color) -> void:
-	var shape: Array = ICONS.get(_weapon_id(def), ICONS["generic"])
+	var id := _weapon_id(def)
+	match id:
+		"kiln_arc": id = "dmr"
+		"kiln_scatter": id = "pump"
+	var shape: Array = ICONS.get(id, ICONS["generic"])
 	var pieces: Array[PackedVector2Array] = []
 	for poly in shape:
 		var pts := PackedVector2Array()
@@ -412,10 +446,10 @@ func _draw_hitmarker(c: Vector2) -> void:
 	if GameSettings.get_value(&"hitmarker_kill_color") != true:
 		col = Color(1, 1, 1)
 	arm *= hm_scale
-	if _hm_kind == 3:
+	if _hm_kind == 3 and not GameSettings.get_value(&"flash_reduction"):
 		arm *= 1.0 + 0.35 * clampf((life - 0.75) / 0.25, 0.0, 1.0)   # brief pop on a kill
 	col.a = clampf(life * 2.0, 0.0, 1.0) * float(GameSettings.get_value(&"hitmarker_opacity"))
-	var gap := 6.0 + (1.0 - life) * 3.0   # slight outward drift as it fades
+	var gap := 6.0 if GameSettings.get_value(&"flash_reduction") else 6.0 + (1.0 - life) * 3.0   # slight outward drift as it fades
 	for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 		var n: Vector2 = d.normalized()
 		_cross.draw_line(c + n * gap, c + n * (gap + arm), Color(0, 0, 0, col.a * 0.6), th + 2.0)

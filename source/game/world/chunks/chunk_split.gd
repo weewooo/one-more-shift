@@ -271,6 +271,8 @@ func _layout() -> void:
 	_recess(9, yu, false)
 	_entry_panel()
 	_dress()
+	if _m:
+		_rejoin()
 	_lights()
 	var floor_y := DN_Y if _dn else 0.0
 	reverb(Vector3(0, (H + floor_y) * 0.5, -L * 0.5), Vector3(2 * W, H - floor_y, L), &"hall")
@@ -617,6 +619,99 @@ func _lane(points: Array[Vector3]) -> void:
 	for i in points.size() - 1:
 		var join := points[i].direction_to(points[i + 1]) * 0.031
 		vbar(points[i] - join, points[i + 1] + join, 0.15, &"paint_yellow", 0.005)
+
+## Both inbound lanes count down in u. Stop the chevrons at each landing,
+## with no paint over the moving drain plates or beyond a deck edge.
+func _flow(x: float, y: float, u: float, direction := Vector3.FORWARD) -> void:
+	var axis := direction.normalized()
+	var across := axis.cross(Vector3.UP)
+	for step in 2:
+		var tip := _p(x, y + 0.013, u) + axis * step * 0.68
+		for side: float in [-1, 1]:
+			vbar(tip, tip - axis * 0.47 + across * side * 0.61, 0.135, &"paint_white", 0.008)
+
+func _rejoin() -> void:
+	for u: float in [34.5, 24.7, 14.2]:
+		_flow(-9, 0, u)
+	_flow(-7, 0, 6.5, Vector3(1, 0, -1))
+	_flow(-3.2, 0, 4.5, Vector3.RIGHT)
+	_flow(0, 0, 3.42)
+	# Two paths converge into the single outbound lintel, readable by shape.
+	for s: float in [-1, 1]:
+		var edge := _p(s * 2.43, 4.04, 2.27)
+		vbar(edge, edge + Vector3.UP * 1.16, 0.12, &"trim")
+		vbar(_p(s * 1.86, 4.97, 2.38), _p(s * 0.28, 4.45, 2.38), 0.09, &"lamp_green", 0.14)
+	vbox(_p(0, 4.12, 2.24), Vector3(5.08, 1.15, 0.19), &"trim")
+	vbox(_p(0, 4.29, 2.38), Vector3(0.61, 0.18, 0.09), &"lamp_green")
+	light(_p(0, 3.27, 3.1), 7.3, 1.75, Color("a6ffdc"))
+	if _dn:
+		_return_pressure()
+	else:
+		_return_hoist()
+
+func _return_hoist() -> void:
+	_flow(9, UP_Y, 34.2)
+	_flow(9, UP_Y, 24.8)
+	_flow(11.25, UP_Y, 19.25, Vector3(1, 0, -1))
+	_flow(12.5, UP_Y, 16.4)
+	_flow(12.5, 3, 8.5, Vector3.LEFT)
+	_flow(3.25, 0, 7.75, Vector3(-1, 0, -1))
+	# Mark the existing direct crossing to the second descent on the west.
+	_flow(0, UP_Y, 21, Vector3.LEFT)
+	_flow(-8, UP_Y, 21, Vector3.LEFT)
+	_flow(-12.5, UP_Y, 16.8)
+	# A braced orange fan over the outbound wall and matching suspended
+	# spreader markings distinguish this unloading station from the fork.
+	for s: float in [-1, 1]:
+		for i in 3:
+			var foot := _p(s * (0.48 + i * 1.02), 6.04, 1.02)
+			var crown := _p(s * (4.15 + i * 1.04), 9.69, 1.02)
+			vbar(foot, crown, 0.38, &"paint_yellow", 0.46)
+			vbar(foot + Vector3.BACK * 0.21, crown + Vector3.BACK * 0.21, 0.065, &"lamp_warm", 0.084)
+		vbox(_p(s * 4.7, 9.68, 0.88), Vector3(4.0, 0.29, 0.76), &"trim")
+		vbar(_p(s * 6.25, 9.81, 1.21), _p(s * 6.25, 10.1, 5), 0.21, &"steel_light")
+	vbox(_p(0, 5.86, 0.88), Vector3(6.6, 0.3, 0.76), &"trim")
+	for x: float in [-3.76, -1.54]:
+		vbox(_p(x, 2.67, 15.31), Vector3(0.36, 0.19, 0.056), &"lamp_warm")
+		vbox(_p(x, 8.63, 13.69), Vector3(0.32, 0.54, 0.10), &"lamp_warm")
+	# Mark the underside of the existing solid hoist for a crosswalk swing.
+	vbox(_p(-2.65, 7.87, 13.36), Vector3(1.34, 0.06, 0.32), &"lamp_warm")
+	anchor(_p(-2.65, 7.77, 13.36))
+
+func _return_pressure() -> void:
+	_flow(9, DN_Y, 34.8)
+	_flow(5.1, DN_Y, 30.5, Vector3.LEFT)
+	_flow(9, DN_Y, 23.2)
+	_flow(10.24, DN_Y, 16.36, Vector3(1, 0, -1))
+	for x: float in [9.6, 4.8]:
+		_flow(x, 0, 4.5, Vector3.LEFT)
+	# Repeat the gauge down at eye level so the route is legible from the pit.
+	_return_dial(_p(0, 7.95, 0.51), 1.9)
+	_return_dial(_p(6.62, -2.37, 6.01), 1.26)
+	for s: float in [-1, 1]:
+		var x := s * 2.63
+		_elbow(_p(x, 9.68, 19), _p(x, 9.68, 1.75), _p(x, 6.62, 1.75), 0.22, &"paint_blue")
+		vpipe(_p(x, 6.62, 1.75), _p(x, 6.62, 0.52), 0.23, &"steel_light", 12)
+		for u: float in [5, 12, 19]:
+			vbox(_p(x, 9.65, u), Vector3(0.39, 0.42, 0.14), &"trim")
+			vpipe(_p(x, 9.68, u - 0.08), _p(x, 9.68, u + 0.08), 0.30, &"trim_light", 12)
+	# Mark the horizontal manifold's solid underside from the lower aisle.
+	vbox(_p(6.92, 4.84, 12.45), Vector3(1.15, 0.08, 0.16), &"lamp_cool")
+	anchor(_p(6.92, 4.78, 12.45))
+	light(_p(6.62, -1.39, 7.17), 6.7, 2.0, Color("90d5ff"))
+
+func _return_dial(p: Vector3, r: float) -> void:
+	var face := p + Vector3.BACK * 0.35
+	vpipe(p, face, r, &"trim", 32)
+	vpipe(face, face + Vector3.BACK * 0.055, r * 0.90, &"lamp_cool_dim", 32)
+	var centre := face + Vector3.BACK * 0.095
+	for i in 13:
+		var a := deg_to_rad(-120.0 + 20 * i)
+		var ray := Vector3(sin(a), cos(a), 0) * r
+		vbar(centre + ray * 0.66, centre + ray * 0.84, 0.06, &"paint_red" if i >= 10 else &"trim", 0.085)
+	var pivot := centre + Vector3.BACK * 0.06
+	vbar(pivot, pivot + Vector3(-0.49, 0.48, 0) * r, 0.09, &"paint_red", 0.115)
+	vpipe(centre, pivot + Vector3.BACK * 0.08, 0.12 * r, &"steel", 12)
 
 func _dress() -> void:
 	var y := 0.004

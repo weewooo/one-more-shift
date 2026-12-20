@@ -12,8 +12,8 @@ try {
     Write-Output $dir.FullName
     $server=Start-GameRole host "$dir/key"
     for ($i=0;$i -lt 160 -and !$server.HasExited -and !(Test-Path "$dir/key");$i++) { Start-Sleep -Milliseconds 100 }
-    if (!(Test-Path "$dir/key")) { Get-Content "$dir/host.out"; throw 'Lobby not created' }
-    $client=Start-GameRole client (Get-Content "$dir/key" -Raw)
+    if (!(Test-Path "$dir/key")) { throw 'Lobby not created' }
+    $client=Start-GameRole client "$dir/key"
     foreach ($proc in $server,$client) {
         if (!$proc.WaitForExit(75000)) { throw 'Gameplay process did not exit' }
     }
@@ -21,9 +21,13 @@ try {
         Get-Content "$dir/$role.out" | Select-String '^GAME '
         if (!(Select-String '^GAME PASS' "$dir/$role.out") -or (Select-String 'ERROR:' "$dir/$role.err")) { throw "$role failed" }
     }
-    $a=(Select-String '^GAME result=' "$dir/host.out").Line
-    $b=(Select-String '^GAME result=' "$dir/client.out").Line
-    if (!$a -or $a -ne $b) { throw 'Endless room or kill totals differ' }
+    foreach ($marker in '^GAME panel broken=', '^GAME result=', '^GAME rotation weapons=') {
+        $a=@(Select-String $marker "$dir/host.out")
+        $b=@(Select-String $marker "$dir/client.out")
+        if ($a.Count -ne 1 -or $b.Count -ne 1 -or $a[0].Line -ne $b[0].Line) {
+            throw "Endless peers disagree or lack evidence for $marker"
+        }
+    }
 } finally {
     $env:APPDATA=$original
     foreach ($proc in $server,$client) { if ($proc -and !$proc.HasExited) { $proc.Kill() } }

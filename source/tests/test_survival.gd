@@ -16,8 +16,28 @@ func run() -> Array:
 		f.append("horde pacing")
 	if not Wave.elite_wave(5) or Wave.elite_wave(4) or not Wave.elite_wave(10):
 		f.append("elite schedule")
+	if Wave.runner(1, 3) or Wave.runner(2, 3) or not Wave.runner(3, 3) or not Wave.runner(5, 2):
+		f.append("survival runner cadence")
+	if Wave.config(4, false, true).role != &"infected_runner":
+		f.append("runner template")
+	var direct := Wave.payout({"player_shot": true, "tags": ["headshot"]}, false, true)
+	var indirect := Wave.payout({"source": "hazard"}, false, true)
+	if not direct.head or direct.assist or direct.value != 150 or not indirect.assist or indirect.value != 40:
+		f.append("survival scoring")
+	var special := Wave.payout({"source": "hazard", "tags": ["kick"]}, false, true)
+	if special.assist or special.value != 175:
+		f.append("kick finisher should outrank assist")
 	var first := Wave.config(1, false)
 	var later := Wave.config(10, false)
+	if Wave.quota(1, 0.5) != 4 or Wave.quota(1, 2.0) != 4 or Wave.limit(1) != 2 or first.max_health != 48.0:
+		f.append("opening round")
+	for i in range(1, 11):
+		var normal := Wave.config(i, false)
+		if normal.max_health >= Wave.config(i + 1, false).max_health:
+			f.append("health growth")
+		for cfg in [normal, Wave.config(i, true), Wave.config(i, false, true)]:
+			if cfg.weapon != &"claws" or cfg.fire_range > 0.0 or cfg.drop_weapon or cfg.melee_range <= 0.0:
+				f.append("armed zombie")
 	if first.melee_range <= 0 or later.run_speed <= first.run_speed or later.melee_damage <= first.melee_damage or Wave.config(5, true).max_health <= first.max_health:
 		f.append("infected stats")
 	var rng := RandomNumberGenerator.new()

@@ -1,6 +1,6 @@
 extends "res://tests/sw_arsenal.gd"
 ## 2560 x 1440 at fixed 60 FPS. Compare the imported sight and the open replacement in one scene.
-const OUT := "res://docs/reports/SWARM/arsenal"
+const OUT := "res://captures/SWARM/arsenal"
 var stage := "before"
 
 class Board extends StaticBody3D:

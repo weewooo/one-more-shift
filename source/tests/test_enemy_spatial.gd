@@ -20,6 +20,9 @@ func run() -> Array:
 	Sfx.dropped = dropped
 	if Sfx._cue_group(&"enemy_step_heavy") != "step" or Sfx._cue_group(&"enemy_spotted") != "call":
 		failures.append("variants must share step and call limits")
+	for warning in [&"enemy_husk_windup", &"enemy_tyrant_windup", &"enemy_grenade_beep"]:
+		if not Sfx.exists(warning) or AudioBuses.bus_for(warning) != &"Enemies" or Sfx._cue_group(warning) not in ["windup", "grenade"]:
+			failures.append("missing directional warning %s" % warning)
 	if Sfx._cue_group(&"revolver_shot") != "shot" or Sfx._cue_group(&"impact_metal") != "":
 		failures.append("duel shots must be directional without masking impacts")
 	if not (Sfx._range_m(&"enemy_step") < Sfx._range_m(&"enemy_callout") and Sfx._range_m(&"enemy_callout") < Sfx._range_m(&"enemy_shot")):

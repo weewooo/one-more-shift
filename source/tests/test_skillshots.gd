@@ -47,8 +47,10 @@ func run() -> Array:
 		["drop_kick", _info(["kick", "airborne"], {"source": "kick"})],
 		["pendulum", _info(["grapple", "kick"], {"source": "kick"})],
 		["live_wire", _info(["kick", "environment:electric"])],
-		["meat_grinder", _info(["environment:fan"])],
+		["cross_breeze", _info(["environment:fan"], {"source": "hazard"})],
+		["meat_grinder", _info(["kick", "environment:fan"], {"source": "hazard"})],
 		["yard_sale", _info(["environment:prop"])],
+		["yard_sale", _info(["lash", "prop_impact", "prop_heavy"], {"source": "prop"})],
 		["point_blank", _info([], {"player_shot": true, "distance": 1.5})],
 		["second_wind", _info(["low_health"], {"player_shot": true})],
 		["bounty_hunter", _info(["bounty"], {"player_shot": true})],
@@ -61,6 +63,9 @@ func run() -> Array:
 			f.append("tags %s should give %s, got %s" % [c[1]["tags"], c[0], ids])
 	# negatives
 	var sc2 := SkillshotScorer.new(set)
+	if _ids(sc2.score(_info(["prop_impact"], {"player_shot": true}), 0.0)).has("yard_sale"):
+		f.append("A shot after a nonlethal prop hit must not pay Yard Sale")
+	sc2.reset()
 	if not sc2.score(_info([], {"player_shot": true}), 0.0).is_empty():
 		f.append("a plain body-shot kill must not award anything")
 	if _ids(sc2.score(_info(["headshot"], {"player_shot": true, "weapon": rev, "distance": 20.0}), 100.0)).has("far_sight"):

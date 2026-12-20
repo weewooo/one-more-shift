@@ -7,9 +7,12 @@ extends RefCounted
 ## placed chunk is on a path to it: guaranteed forward progress and no dead ends.
 
 const NO_REPEAT := 3          ## a def id may not reappear within the last 3 chunks of any route
+const VARIETY_DEPTH := 12    ## Soft preference only. A constrained route may still reuse a fitting room.
 const MAX_Y_LOW := -14.0
 const MAX_Y_HIGH := 26.0
 const TRIES_PER_STEP := 10
+const SEARCH_BUDGET := 80
+const RECOVERY_BUDGET := 16
 ## LVL-2 route freedom: a fork bundle (route choice) every 1-3 chunks after the previous merge, long connective spaces.
 const SHORT_LEN := 14.0       ## chunks shorter than this along the route count as "short" (corridor stubs, elbows)
 const MAX_SHORT_RUN := 2      ## never 3 short chunks in a row on one route
@@ -21,13 +24,17 @@ const OPENING_WIDTH := 24.0    ## metres across a combat floor with side routes
 const OPENING_CYCLE := 8
 
 # A change of environment always includes its physical approach and its return.
-const TRIP_STARTS: Array[StringName] = [&"loading_dock", &"roof_access", &"shaft_up"]
+const TRIP_STARTS: Array[StringName] = [&"loading_dock", &"roof_access", &"shaft_up", &"dispatch_sorter"]
 const TRIP_NEXT := {
-	&"loading_dock": [&"street_segment", &"street_courtyard", &"switchyard"],
+	&"dispatch_sorter": [&"dispatch_control"],
+	&"loading_dock": [&"street_segment", &"street_courtyard", &"switchyard", &"tram_depot", &"signal_tower"],
+	&"tram_depot": [&"street_gate"],
+	&"signal_tower": [&"street_gate"],
 	&"street_segment": [&"street_gate"],
 	&"street_courtyard": [&"street_gate"],
 	&"switchyard": [&"street_gate"],
-	&"roof_access": [&"rooftop_run_a", &"rooftop_run_b"],
+	&"roof_access": [&"rooftop_run_a", &"rooftop_run_b", &"roof_helipad"],
+	&"roof_helipad": [&"roof_descent"],
 	&"rooftop_run_a": [&"roof_descent"],
 	&"rooftop_run_b": [&"roof_descent"],
 	&"shaft_up": [&"shaft_top"],
@@ -50,10 +57,12 @@ class Placed:
 		return GenMath.xform(origin, q)
 	func exit_world(i: int) -> Dictionary:
 		var c := def.exits[i] as ConnectorDef
-		return {"pos": GenMath.rot(c.pos, q) + origin, "facing": GenMath.rot(c.facing, q), "type": c.type}
+		return {"pos": GenMath.rot(c.pos, q) + origin, "facing": GenMath.rot(c.facing, q), "type": c.type,
+			"connector": c, "prefetch_m": c.prefetch_m, "stream_boundary": c.stream_boundary}
 	func entry_world(i: int) -> Dictionary:
 		var c := def.entries[i] as ConnectorDef
-		return {"pos": GenMath.rot(c.pos, q) + origin, "facing": GenMath.rot(c.facing, q), "type": c.type}
+		return {"pos": GenMath.rot(c.pos, q) + origin, "facing": GenMath.rot(c.facing, q), "type": c.type,
+			"connector": c, "prefetch_m": c.prefetch_m, "stream_boundary": c.stream_boundary}
 
 var seed_ := 0
 var rng := RandomNumberGenerator.new()
@@ -65,6 +74,8 @@ var steps: Array = []                  ## {placed_n, edges_n, frontier, key, min
 var bans := {}                         ## step index -> Array of banned keys
 var committed_depth := -1
 var failures := 0                      ## backtracks (stat)
+var recoveries := 0
+var _rescued_prefixes := {}
 var dead := false
 var _open_first := false
 
@@ -103,23 +114,24 @@ func build_route(rooms: Array) -> bool:
 			fork_id = room_id.replace("merge", "fork")
 			if chosen.is_merge():
 				merge_id = room_id
-		elif room_id in ["loading_dock", "street_gate", "street_courtyard", "street_segment", "switchyard"]:
+		elif room_id in ["loading_dock", "street_gate"] or room_id in TRIP_NEXT[&"loading_dock"]:
 			sequence = ["loading_dock", room_id if room_id not in ["loading_dock", "street_gate"] else "street_segment", "street_gate"]
-		elif room_id in ["roof_access", "roof_descent", "rooftop_run_a", "rooftop_run_b"]:
-			sequence = ["roof_access", "rooftop_run_b" if room_id == "rooftop_run_b" else "rooftop_run_a", "roof_descent"]
+		elif room_id in ["roof_access", "roof_descent"] or room_id in TRIP_NEXT[&"roof_access"]:
+			sequence = ["roof_access", room_id if room_id in TRIP_NEXT[&"roof_access"] else "rooftop_run_a", "roof_descent"]
 		elif room_id in ["corridor_elbow_r", "corridor_elbow_l"]:
 			sequence = ["corridor_straight", room_id, "service_tunnel"]
+		elif chosen.has_tag("exchange"):
+			sequence = ["dispatch_sorter", "dispatch_control"]
 		elif room_id in ["shaft_up", "shaft_top"]:
 			sequence = ["shaft_up", "shaft_top"]
 		for id in sequence:
 			var d := ChunkLibrary.get_def(id)
 			var entry_i := _entry_index(d, frontier.type)
-			if entry_i < 0 or d.exits.size() != 1:
+			if entry_i < 0 or (d.exits.size() != 1 and not d.has_tag("exchange")):
 				return false
 			var p := _place(d, entry_i, frontier, [frontier.from], "")
-			if p == null:
+			if p == null or not _link(frontier.from, p, entry_i):
 				return false
-			_link(frontier.from, p, entry_i)
 			_set_frontier(p.id, 0)
 		if fork_id != "":
 			if not _place_bundle(ChunkLibrary.get_def(fork_id), merge_id):
@@ -149,7 +161,10 @@ static func _fits_area(previous: ChunkDef, candidate: ChunkDef, gap: int) -> boo
 	if TRIP_NEXT.has(previous.id):
 		return candidate.id in TRIP_NEXT[previous.id]
 	if candidate.id in TRIP_STARTS:
-		return gap == 0
+		# Two-room loops can also follow a workshop or a turn. A complete
+		# return still fits before the next junction at the three-room limit.
+		var short_loop := candidate.id in [&"dispatch_sorter", &"shaft_up"]
+		return gap == 0 or (gap == 1 and short_loop and (previous.biome == candidate.biome or previous.has_tag("transit")))
 	if candidate.biome == &"street" or candidate.biome == &"rooftop" or candidate.id == &"shaft_top":
 		return false
 	if candidate.has_tag("lane_high") or candidate.has_tag("lane_low"):
@@ -162,12 +177,19 @@ static func _fits_area(previous: ChunkDef, candidate: ChunkDef, gap: int) -> boo
 		return candidate.biome == &"garage" or previous.biome == &"garage"
 	return true
 
+static func _neighbors(a: StringName, b: StringName) -> bool:
+	# Two related interiors can share a threshold without an outdoor trip.
+	return (a in [&"garage", &"atrium"] and b in [&"garage", &"atrium"]) \
+		or (a in [&"factory", &"industrial"] and b in [&"factory", &"industrial"])
+
 func max_depth() -> int:
 	return placed.back().depth if not placed.is_empty() else 0
 
 ## Chunks with depth <= d are fixed (instantiated); backtracking never touches them.
 func commit_depth(d: int) -> void:
-	committed_depth = maxi(committed_depth, d)
+	if d > committed_depth:
+		_rescued_prefixes.clear()
+		committed_depth = d
 
 func generate_chunks(n: int) -> bool:
 	while placed.size() < n:
@@ -195,42 +217,106 @@ func _set_frontier(idx: int, exit_i: int) -> void:
 	e["from"] = idx
 	frontier = e
 
+## Leave a whole uncommitted step in reserve. The first room of a fork commits
+## both lanes and their merge, so simply withholding the last depth is unsafe.
+func request_ceiling() -> int:
+	if steps.is_empty():
+		return max_depth()
+	var i := steps.size() - 1
+	# A roof/street return and a forced fork also need their approach intact.
+	while i > 0:
+		var socket: Dictionary = steps[i].frontier
+		if socket.type == ConnectorDef.DOOR and _since_junction(socket.from) < MAX_FORK_GAP:
+			break
+		i -= 1
+	return maxi(committed_depth, int(steps[i].min_depth) - 1)
+
+func _closed_step() -> bool:
+	return frontier.type == ConnectorDef.DOOR and not (_open_first and placed.size() == 2) \
+			and _since_junction(frontier.from) != MAX_FORK_GAP
+
+func _undo_last() -> Dictionary:
+	var last: Dictionary = steps.pop_back()
+	placed.resize(last.placed_n)
+	edges.resize(last.edges_n)
+	frontier = last.frontier
+	failures += 1
+	return last
+
 func extend() -> bool:
 	if dead:
 		return false
 	var n := steps.size()
-	var budget := 80
+	var budget := SEARCH_BUDGET
 	while budget > 0:
 		budget -= 1
 		var key := _try_step(bans.get(n, []))
 		if key != "":
 			# A roof or street without its return is not safe to commit. Keep its entire
 			# approach reversible under the same bounded search as the third-room limit.
-			if frontier["type"] != ConnectorDef.DOOR or (_open_first and placed.size() == 2) or _since_junction(frontier["from"]) == MAX_FORK_GAP:
+			if not _closed_step():
 				n += 1
 				continue
 			return true
 		# no candidate fits: backtrack into the previous uncommitted step
 		if n == 0 or (steps[n - 1]["min_depth"] as int) <= committed_depth:
-			dead = true
-			return false
-		var last: Dictionary = steps.pop_back()
-		placed.resize(last["placed_n"])
-		edges.resize(last["edges_n"])
-		frontier = last["frontier"]
+			return _recover_frontier()
+		var last := _undo_last()
 		n -= 1
 		var b: Array = bans.get(n, [])
 		b.append(last["key"])
 		bans[n] = b
 		bans.erase(n + 1)
-		failures += 1
+	return _recover_frontier()
+
+## A weighted draw can miss a legal narrow corridor, and a previous failed
+## fork bans the whole fork ID even when a different lane bundle would fit.
+## Start a bounded independent search at the last complete socket. Keep all
+## geometry, repetition, biome and pairing checks, and never touch a loaded step.
+func _recover_frontier() -> bool:
+	while not _closed_step() and not steps.is_empty() and int(steps.back().min_depth) > committed_depth:
+		_undo_last()
+	var base := steps.size()
+	# Re-entering the very same prefix means the previous rescue also
+	# backtracked. Never restore that suffix indefinitely in ensure_depth().
+	var prefix := signature()
+	var prior: Array = _rescued_prefixes.get(prefix, [])
+	var rejected := {}
+	rejected[base] = prior.duplicate()
+	var saved_state := rng.state
+	rng.seed = hash([seed_, frontier.from, frontier.pos, frontier.facing, "recovery"])
+	for attempt in RECOVERY_BUDGET:
+		var n := steps.size()
+		var key := _try_step(rejected.get(n, []), true)
+		if not key.is_empty():
+			if not _closed_step():
+				continue
+			for idx in bans.keys():
+				if idx >= base:
+					bans.erase(idx)
+			prior.append(steps[base].key)
+			_rescued_prefixes[prefix] = prior
+			recoveries += 1
+			dead = false
+			return true
+		if n == base:
+			break
+		var last := _undo_last()
+		var invalid: Array = rejected.get(n - 1, [])
+		invalid.append(last.key)
+		rejected[n - 1] = invalid
+		rejected.erase(n)
+	while steps.size() > base:
+		_undo_last()
+	rng.state = saved_state
 	dead = true
 	return false
 
 ## Tries candidates for the current frontier. Returns the step key or "" if none fits.
-func _try_step(banned: Array) -> String:
+func _try_step(banned: Array, exhaustive := false) -> String:
 	var recent := _recent_ids(frontier["from"], NO_REPEAT)
-	var last_biomes := _recent_biomes(frontier["from"], 2)
+	var layouts := {}
+	var history := _recent_ids(frontier["from"], VARIETY_DEPTH, layouts)
 	var cur_y: float = frontier["pos"].y
 	var since_j := _since_junction(frontier["from"])
 	var short_run := _short_run(frontier["from"])
@@ -267,7 +353,7 @@ func _try_step(banned: Array) -> String:
 		# A street, shaft or roof needs a return to a door before the next fork.
 		if since_j == MAX_FORK_GAP - 1 and (def.exits[0] as ConnectorDef).type != ConnectorDef.DOOR:
 			continue
-		if _entry_index(def, frontier["type"]) < 0:
+		if _entry_index(def, frontier["type"], frontier.connector) < 0:
 			continue
 		if def.id == preferred:
 			order.append(def)
@@ -277,11 +363,19 @@ func _try_step(banned: Array) -> String:
 			continue
 		var w := def.weight
 		if def.id in TRIP_STARTS:
-			w *= 2.6
-		elif last_biomes.size() > 0 and def.biome == last_biomes[0]:
-			w *= 1.65 if since_j > 0 else 0.85
-		elif last_biomes.size() > 1 and def.biome == last_biomes[1]:
-			w *= 0.75
+			# The roof approach rises ten metres, so it has fewer valid sites.
+			w *= 4.0 if def.id == &"roof_access" else 2.6
+		elif not opening and def.biome == previous.biome:
+			# Let the merge hall lead into a matching workshop or warehouse.
+			# Typed trips, narrow transit rooms and thresholds can still change districts.
+			w *= 3.0
+		elif not opening and _neighbors(previous.biome, def.biome):
+			w *= 1.35
+		if history.has(def.id):
+			w *= 0.12
+		elif layouts.has(def.layout_key()):
+			# Mirrored geometry remains an option when a tighter fit requires it.
+			w *= 0.42
 		var rise := def.rise()
 		if rise > 0.5 and cur_y > 10.0:
 			w *= 0.05
@@ -327,7 +421,10 @@ func _try_step(banned: Array) -> String:
 		cands.remove_at(pick)
 		weights.remove_at(pick)
 	# Preserve a legal fallback for reduced libraries and unusual height/overlap constraints.
-	if order.size() < TRIES_PER_STEP:
+	if exhaustive:
+		order.append_array(cands)
+		order.append_array(fallback)
+	elif order.size() < TRIES_PER_STEP:
 		order.append_array(fallback.slice(0, TRIES_PER_STEP - order.size()))
 	for d in order:
 		var def := d as ChunkDef
@@ -339,8 +436,7 @@ func _try_step(banned: Array) -> String:
 			ok = _place_bundle(def)
 		else:
 			var p := _place(def, _entry_index(def, frontier["type"]), frontier, [frontier["from"]], "")
-			if p != null:
-				_link(frontier["from"], p, _entry_index(def, frontier["type"]))
+			if p != null and _link(frontier["from"], p, _entry_index(def, frontier["type"])):
 				_set_frontier(p.id, 0)
 				ok = true
 		if ok:
@@ -351,28 +447,52 @@ func _try_step(banned: Array) -> String:
 		frontier = snap_f
 	return ""
 
-func _link(from_idx: int, to: Placed, entry_i: int, exit_i := -1) -> void:
-	var fe: int = exit_i if exit_i >= 0 else _exit_index_at(from_idx, frontier)
-	edges.append({"a": from_idx, "a_exit": fe, "b": to.id, "b_entry": entry_i})
+## An exchange shares a wall with several routes. Match all openings as
+## one operation so the streamer never exposes a partially connected wall.
+func _link(from_idx: int, to: Placed, entry_i: int) -> bool:
+	var source := placed[from_idx] as Placed
+	if source.def.exits.size() == 1 and to.def.entries.size() == 1:
+		if entry_i != 0 or not _paired(source.exit_world(0), to.entry_world(0)):
+			return false
+		edges.append({"a": from_idx, "a_exit": 0, "b": to.id, "b_entry": entry_i})
+		return true
+	if source.def.exits.size() != to.def.entries.size():
+		return false
+	var links := []
+	var matched := {}
+	for i in source.def.exits.size():
+		var a := source.exit_world(i)
+		var j := _entry_index(to.def, a.type)
+		if j < 0 or matched.has(j):
+			return false
+		var b := to.entry_world(j)
+		if not _paired(a, b):
+			return false
+		matched[j] = true
+		links.append({"a": from_idx, "a_exit": i, "b": to.id, "b_entry": j})
+	edges.append_array(links)
+	return true
 
-func _exit_index_at(idx: int, sock: Dictionary) -> int:
-	var p := placed[idx] as Placed
-	for i in p.def.exits.size():
-		var e := p.exit_world(i)
-		if e["pos"] == sock["pos"] and e["facing"] == sock["facing"]:
-			return i
-	return 0
+static func _paired(a: Dictionary, b: Dictionary) -> bool:
+	# Equality includes elevation. An upper platform cannot join a ground socket.
+	return a.pos == b.pos and a.facing == -b.facing and (a.connector as ConnectorDef).accepts(b.connector)
 
-func _entry_index(def: ChunkDef, type: StringName) -> int:
+func _entry_index(def: ChunkDef, type: StringName, source: ConnectorDef = null) -> int:
 	for i in def.entries.size():
-		if (def.entries[i] as ConnectorDef).type == type:
+		var entry := def.entries[i] as ConnectorDef
+		if entry.type == type and (source == null or source.accepts(entry)):
 			return i
 	return -1
 
 ## Places `def` so its entry `entry_i` meets `sock`. Returns null on mismatch/overlap/height limits. Appends to `placed` on success.
 func _place(def: ChunkDef, entry_i: int, sock: Dictionary, prevs: Array, lane: String) -> Placed:
+	if entry_i < 0 or entry_i >= def.entries.size() or not def.has_walkable_exit():
+		return null
 	var c := def.entries[entry_i] as ConnectorDef
-	if c.type != sock["type"]:
+	var source := sock.get("connector") as ConnectorDef
+	if c.type != sock["type"] or not c.is_entry or not c.usable() or (source != null and not source.accepts(c)):
+		return null
+	if not (sock.pos as Vector3).is_finite():
 		return null
 	var q := GenMath.q_for(c.facing, sock["facing"])
 	if q < 0:
@@ -401,14 +521,14 @@ func _place(def: ChunkDef, entry_i: int, sock: Dictionary, prevs: Array, lane: S
 
 func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 	var f := _place(fork, _entry_index(fork, frontier["type"]), frontier, [frontier["from"]], "")
-	if f == null:
+	if f == null or not _link(frontier["from"], f, 0):
 		return false
-	_link(frontier["from"], f, 0)
 	# Resolve the first choice after 24 m. Later lanes occasionally take the longer route.
 	var k := LANE_MIN if f.depth == 2 or rng.randf() < 0.7 else LANE_MAX
 	# Pick a side without advancing the layout RNG.
 	var trench_side := (hash(Vector2i(seed_, f.depth)) & 1) if k == LANE_MAX else -1
 	var left_ids: Array[StringName] = []
+	var left_layouts: Array[StringName] = []
 	var ends: Array = []
 	for lane_i in 2:
 		var lane := "A" if lane_i == 0 else "B"
@@ -418,7 +538,7 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 		for j in k:
 			var recent := _recent_ids(prev, NO_REPEAT)
 			var st: StringName = sock["type"]
-			var ok_fn := func(x: ChunkDef) -> bool: return not recent.has(x.id) and _entry_index(x, st) >= 0
+			var ok_fn := func(x: ChunkDef) -> bool: return not recent.has(x.id) and _entry_index(x, st, sock.connector) >= 0
 			var opts: Array = (pools[0] as Array).filter(ok_fn)
 			if opts.is_empty():
 				opts = (pools[1] as Array).filter(ok_fn)
@@ -429,12 +549,22 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 				var distinct := opts.filter(func(x: ChunkDef) -> bool: return not left_ids.has(x.id))
 				if not distinct.is_empty():
 					opts = distinct
+			# Keep mirrored labs apart when alternatives exist. Different IDs
+			# alone should not make both entrances feel like the same corridor.
+			if opts.size() > 1:
+				var prior := (placed[prev] as Placed).def.layout_key()
+				var varied := opts.filter(func(x: ChunkDef) -> bool:
+					var key := x.layout_key()
+					return key != prior and (lane_i == 0 or key != left_layouts[j]))
+				if not varied.is_empty():
+					opts = varied
 			var pick := rng.randi() % opts.size()
 			if lane_i == 1 and opts.size() > 1 and (opts[pick] as ChunkDef).id == left_ids[j]:
 				pick = (pick + 1) % opts.size()
 			var d := opts[pick] as ChunkDef
 			if lane_i == 0:
 				left_ids.append(d.id)
+				left_layouts.append(d.layout_key())
 			var p := _place(d, _entry_index(d, st), sock, [prev], lane)
 			if p == null:
 				return false
@@ -459,7 +589,7 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 			continue
 		var e1 := p.entry_world(1)
 		var s1: Dictionary = ends[1]["sock"]
-		if e1["pos"] == s1["pos"] and e1["facing"] == -s1["facing"] and e1["type"] == s1["type"] and not recent.has(md.id):
+		if _paired(s1, e1):
 			edges.append({"a": ends[0]["idx"], "a_exit": 0, "b": p.id, "b_entry": 0})
 			edges.append({"a": ends[1]["idx"], "a_exit": 0, "b": p.id, "b_entry": 1})
 			_set_frontier(p.id, 0)
@@ -535,7 +665,7 @@ func _short_run(idx: int) -> int:
 	return n
 
 ## Def ids of the n chunks before (and including) `idx` along all predecessor routes.
-func _recent_ids(idx: int, n: int) -> Array:
+func _recent_ids(idx: int, n: int, layouts: Variant = null) -> Array:
 	var out: Array = []
 	var level: Array = [idx]
 	for i in n:
@@ -544,22 +674,14 @@ func _recent_ids(idx: int, n: int) -> Array:
 			var p := placed[ix] as Placed
 			if not out.has(p.def.id):
 				out.append(p.def.id)
+				if layouts != null:
+					layouts[p.def.layout_key()] = true
 			for pv in p.prevs:
-				next.append(pv)
+				if not next.has(pv):
+					next.append(pv)
 		level = next
 		if level.is_empty():
 			break
-	return out
-
-func _recent_biomes(idx: int, n: int) -> Array:
-	var out: Array = []
-	var ix := idx
-	for i in n:
-		var p := placed[ix] as Placed
-		out.append(p.def.biome)
-		if p.prevs.is_empty():
-			break
-		ix = p.prevs[0]
 	return out
 
 ## Compact signature for determinism checks.

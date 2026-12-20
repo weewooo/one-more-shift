@@ -1,4 +1,4 @@
-param([switch]$ClientWins)
+param([switch]$ClientWins,[switch]$Rematch)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../../../tools/env.ps1"
 $dir=New-Item -ItemType Directory -Path "$env:TEMP/oms-duel-$([guid]::NewGuid())"
@@ -7,6 +7,7 @@ $original=$env:APPDATA
 function Start-GameRole($role,$argument) {
     $env:APPDATA=(New-Item -ItemType Directory "$dir/$role").FullName
     $argsList=$base+@($role,('"'+$argument+'"'),'--no-music')
+    if ($Rematch) { $argsList += "--rematch" }
     if ($ClientWins) { $argsList += "--client-wins" }
     Start-Process $env:GODOT -WindowStyle Hidden -PassThru -ArgumentList $argsList -RedirectStandardOutput "$dir/$role.out" -RedirectStandardError "$dir/$role.err"
 }
@@ -22,6 +23,7 @@ try {
     $passed = $true
     foreach ($role in 'host','client') {
         Get-Content "$dir/$role.out" | Select-String '^DUEL '
+        if ($Rematch -and (!(Select-String '^DUEL reset ' "$dir/$role.out") -or !(Select-String '^DUEL replay point ' "$dir/$role.out"))) { $passed = $false }
         if (!(Select-String '^DUEL PASS' "$dir/$role.out") -or (Select-String 'ERROR:' "$dir/$role.err")) { $passed = $false }
     }
     if ($ClientWins -and !(Select-String '^DUEL strafe hit .*live_hit=false verified=true' "$dir/host.out" -Quiet)) {

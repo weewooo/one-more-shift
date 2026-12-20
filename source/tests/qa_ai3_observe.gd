@@ -5,7 +5,7 @@ extends "res://tests/qa_ai2_observe.gd"
 ## through allies, getting stuck, ignoring being shot, no flanks, running past the player.
 ##   numbers: godot --headless --path . --audio-driver Dummy res://tests/qa_ai3_observe.tscn -- --seed=42 --mode=bot --tag=before
 ##   frames:  .\tools\bg.ps1 res://tests/qa_ai3_observe.tscn -- --seed=42 --mode=stand --tag=before
-## Writes docs/reports/AI-3/<tag>_<mode>_s<seed>.json and, with a GPU, docs/reports/AI-3/<tag>_<mode>_s<seed>_sheet.jpg
+## Writes captures/AI-3/<tag>_<mode>_s<seed>.json and, with a GPU, captures/AI-3/<tag>_<mode>_s<seed>_sheet.jpg
 ## (top row: player view, bottom row: overhead observer at the same moment).
 
 const AI3_SHOTS := [4.0, 10.0, 16.0, 22.0, 30.0, 38.0, 46.0, 54.0]
@@ -229,7 +229,7 @@ func _finish() -> void:
 	for a in [&"move_forward", &"move_back", &"move_left", &"move_right"]:
 		_press(a, false)
 	var sm := summary()
-	var dir := ProjectSettings.globalize_path("res://docs/reports/AI-3")
+	var dir := ProjectSettings.globalize_path("res://captures/AI-3")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var base := "%s_%s_s%d" % [tag, mode, seed_]
 	var f := FileAccess.open(dir.path_join(base + ".json"), FileAccess.WRITE)

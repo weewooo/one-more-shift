@@ -10,15 +10,7 @@ var emitted: Dictionary = {}        ## kind -> bursts (tests / diagnostics)
 var quality: FxQuality
 var tuning: FxTuning
 var floor_slab: GPUParticlesCollisionBox3D
-static var skip: PackedStringArray = _skip_from_cmdline()   ## debug: --fx-skip=fireball,smoke_column,lights,decals,volfog (profiling)
-
-static func _skip_from_cmdline() -> PackedStringArray:
-	if not OS.is_debug_build():
-		return PackedStringArray()
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--fx-skip="):
-			return a.get_slice("=", 1).split(",")
-	return PackedStringArray()
+static var skip := PackedStringArray()
 
 func setup(q: FxQuality, t: FxTuning) -> void:
 	quality = q

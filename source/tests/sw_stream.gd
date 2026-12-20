@@ -19,13 +19,18 @@ func _ready() -> void:
 	var st := ChunkStreamer.new()
 	st.player = probe
 	add_child(st)
-	var ok := st.pool.size() == ChunkLibrary.IDS.size()
+	var limit := st.budget.reserve_limit(FxQuality.preset_key() == "low", st._pressure)
+	var expected := mini(ChunkLibrary.IDS.size(), limit)
+	var ok := st.pool.size() == expected and st._pool_size == expected
 	var refs: Array[WeakRef] = []
 	for id in ChunkLibrary.IDS:
+		if not st.pool.has(id):
+			continue
 		var stock: Array = st.pool.get(id, [])
 		ok = ok and stock.size() == 1
 		for node in stock:
 			refs.append(weakref(node))
+	ok = ok and refs.size() == expected
 	for path in ChunkLvl.HAZARD_SCENES.values():
 		ok = ok and ChunkLvl._scene_cache.has(path)
 	var room := ChunkLvl.new()

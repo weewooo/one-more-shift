@@ -2,7 +2,13 @@ class_name ImpactFx
 extends RefCounted
 ## Surface and character feedback share fixed particle and decal budgets.
 
-const POWER := {&"pump": 1.0, &"sniper": 0.9, &"revolver": 0.75, &"ar": 0.55, &"smg": 0.32}
+const POWER := {&"pump": 1.0, &"sniper": 0.9, &"revolver": 0.75, &"ar": 0.55, &"smg": 0.32,
+	&"dmr": 0.82, &"lmg": 0.66, &"carbine": 0.49, &"pistol": 0.4}
+const Trails := preload("res://game/fx/blood_trails.gd")
+const Profile := preload("res://game/fx/gore_profile.gd")
+var _detail_budget := Profile.new()
+var _remote_budget := Profile.new()
+var _trails: Trails
 const ZONE_WEIGHT := {&"head": 1.33, &"belly": 1.12, &"torso": 1.0, &"arm_l": 0.79, &"arm_r": 0.79, &"leg_l": 0.9, &"leg_r": 0.9}
 var _pellet_frame := -1
 var _pellet_targets := {}
@@ -126,7 +132,20 @@ static func pellet_power(info: Dictionary, pellets: int) -> float:
 		peak = maxf(peak, float(zones[key]) * float(ZONE_WEIGHT.get(key, 1.0)))
 	return clampf(0.08 + (0.32 * float(info.get("pellet_hits", 1)) + 0.65 * peak) / maxi(1, pellets), 0.08, 1.2)
 
+func track_bleed(source: Node3D, velocity: Vector3, amount: float, mode_id: StringName = Profile.OFF) -> void:
+	if pools.quality.blood_slots <= 4 or decals.max_count < 8 or "decals" in FxPools.skip or FxQuality.gore() < 0.75:
+		return
+	if not is_instance_valid(_trails):
+		_trails = Trails.new()
+		pools.add_child(_trails)
+		_trails.setup(decals)
+	_trails.track(source, velocity, amount, mode_id)
+
 func character_hit(target: Node, info: Dictionary, gore: float) -> void:
+	if target is TargetDummy:
+		# Training props have no flesh or anatomical reactions.
+		bullet(target, info.point, info.get("normal", Vector3.UP), false, info.get("weapon"))
+		return
 	# The helmet break already produces a flash and sparks at the actual helmet.
 	if info.get("helmet", false) or (gore <= 0.01 and not info.get("armor", false)):
 		return
@@ -163,27 +182,82 @@ func character_hit(target: Node, info: Dictionary, gore: float) -> void:
 	if gore >= 0.75 and (gun or hazard in ["spikes", "press", "fan"]):
 		var forward := dir.normalized() if not dir.is_zero_approx() else -n.normalized()
 		var strength := gore * (1.22 if hazard == "spikes" else 0.16 + 0.84 * power)
-		var corpse: bool = target is Rifleman and target.is_dead() and not info.has("lethal")
+		var corpse: bool = target is Rifleman and target.is_dead() and (info.get("corpse", false) or not info.has("lethal"))
+		var stage := clampi(int(info.get("impact_stage", 1)), 1, 3)
+		var region := StringName(info.get("impact_region", &"torso"))
+		# EnemyTrauma calculates the far intersection of this same pellet cluster.
+		var exit_point: Vector3 = info.get("exit_point", pt)
+		if not exit_point.is_finite() or exit_point.distance_squared_to(pt) > 0.64:
+			exit_point = pt
 		var detached := false
 		if corpse and gun:
 			detached = preload("res://game/fx/gore_parts.gd").on_corpse_hit(target, info, forward, strength)
 		if power >= 0.75:
 			strength *= 1.25 if corpse else 1.15
-		end = pt + forward * (1.45 + power * 2.85) + Vector3.DOWN * 2.55
-		spray(pt, forward, strength, end, true)
-		if target is Rifleman and gun and power >= 0.75 and pools.quality.blood_slots > 4 and not info.get("lethal", false):
+		strength *= 1.0 + 0.19 * (stage - 1)
+		if detached:
+			strength = maxf(strength, 1.25)
+		var mode_id := Profile.OFF
+		var priority := false
+		if target is Rifleman:
+			mode_id = Profile.mode(target, target.config.weapon == &"claws")
+			priority = Profile.finisher(info, gun)
+		var full := mode_id != Profile.OFF and not Profile.reduced(pools.quality.blood_slots)
+		if full:
+			strength = minf(1.95, strength * Profile.strength(mode_id, priority))
+		var reach := 1.45 + power * 2.85
+		if region == &"head":
+			reach *= 1.22
+		elif region in [&"legs", &"hips"]:
+			reach *= 0.74
+		if full and mode_id != Profile.DAILY:
+			reach *= Profile.reach(mode_id)
+		end = exit_point + forward * reach + Vector3.DOWN * 2.55
+		spray(exit_point, forward, strength, end, true)
+		if full and gun and not corpse:
+			# A second fast stream continues the actual exit ray. Do not query
+			# the surface twice or attach a mark to another overlapping bone.
+			var axis := forward.cross(Vector3.UP).normalized()
+			if axis.is_zero_approx():
+				axis = Vector3.RIGHT
+			var sign_x := -1.0 if counts.blood % 2 == 0 else 1.0
+			var angle := 0.35 if mode_id == Profile.ARENA and priority else 0.11
+			var plume := (forward + axis * sign_x * angle + Vector3.UP * 0.14).normalized()
+			_extra_stream(exit_point, plume, strength, mode_id, priority)
+		if target is Rifleman and gun and (power >= 0.75 or stage >= 2) and pools.quality.blood_slots > 4 and not info.get("lethal", false) and mode_id != Profile.ZOMBIE:
 			# Short entry fan. The exit spray owns the only surface ray and stain.
 			blood(pt, (n - forward + Vector3.UP * 0.28).normalized(), strength * 0.72, Vector3.INF, Vector3.UP, true)
 		if target is Rifleman and not detached and (not info.get("lethal", false) or hazard == "spikes"):
-			_wound(target, site, pt, n if gun else -forward, strength)
+			_wound(target, site, pt, n if gun else -forward, strength, stage)
 	else:
 		spray(pt, n + Vector3.UP * 0.28, gore * power, end)
 
+## One admission pool for local and replicated supplemental jets. A dense
+## crowd never resizes the particle ring or produces a ray for this detail.
+func _extra_stream(pos: Vector3, direction: Vector3, strength: float, mode_id: StringName, priority: bool) -> void:
+	var slots := pools.quality.blood_slots
+	if Profile.reduced(slots) or (mode_id == Profile.ZOMBIE and not priority):
+		return
+	if _detail_budget.admit(mode_id, priority, slots, Engine.get_physics_frames(), Engine.physics_ticks_per_second):
+		blood(pos, direction, minf(strength, 1.6), Vector3.INF, Vector3.UP, true, &"concrete", mode_id)
+
+func confirmed_hit(pos: Vector3, normal: Vector3, amount: float, lethal: bool, head: bool, mode_id: StringName) -> void:
+	if amount <= 0.01 or pools == null or pools.quality == null:
+		return
+	var slots := pools.quality.blood_slots
+	if not _remote_budget.admit(Profile.ONLINE, lethal, slots, Engine.get_physics_frames(), Engine.physics_ticks_per_second):
+		return
+	var full := mode_id != Profile.OFF and not Profile.reduced(slots)
+	var strength := amount * (1.22 if lethal else 1.0)
+	blood(pos, normal, strength, Vector3.INF, Vector3.UP, full)
+	if full and (lethal or head):
+		_extra_stream(pos, -normal, strength, mode_id, lethal)
+
 ## Use an existing animated hitbox. The decal itself stays in the global FIFO.
-func _wound(enemy: Rifleman, site: Dictionary, point: Vector3, normal: Vector3, strength: float) -> void:
+func _wound(enemy: Rifleman, site: Dictionary, point: Vector3, normal: Vector3, strength: float, stage := 1) -> void:
 	if decals.max_count <= 0 or "decals" in FxPools.skip:
 		return
-	var bone := String(site.get("hit_bone", "")).trim_prefix(EnemyRig.P)
+	var bone := String(site.get("impact_bone", site.get("hit_bone", ""))).trim_prefix(EnemyRig.P)
 	var anchor: BoneAttachment3D
 	var closest := INF
 	for hb in enemy.hitboxes:
@@ -197,9 +271,13 @@ func _wound(enemy: Rifleman, site: Dictionary, point: Vector3, normal: Vector3, 
 			anchor = socket
 	if anchor == null:
 		return
-	var size := clampf(0.055 + strength * 0.16, 0.07, 0.26)
+	var size := clampf(0.055 + strength * 0.16 + 0.028 * (stage - 1), 0.07, 0.33)
+	if bone.contains("Arm") or bone.contains("Leg"):
+		size *= 0.76
 	var mark := decals.add("blood", point, normal, size)
 	if mark:
+		if stage > 1:
+			mark.modulate = Color(0.68, 0.43, 0.39)
 		_flow.follow(mark, anchor, size)
 
 func spray(pos: Vector3, normal: Vector3, strength: float, end: Vector3, wet := false) -> void:
@@ -212,7 +290,7 @@ func spray(pos: Vector3, normal: Vector3, strength: float, end: Vector3, wet := 
 	var stain: Vector3 = Vector3.INF if surface == &"glass" else hit.get("position", Vector3.INF)
 	blood(pos, normal, strength, stain, hit.get("normal", Vector3.UP), wet, surface)
 
-func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF, floor_normal := Vector3.UP, wet := false, surface := &"concrete") -> bool:
+func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF, floor_normal := Vector3.UP, wet := false, surface := &"concrete", detail: StringName = Profile.OFF) -> bool:
 	if gore <= 0.01:
 		return false
 	counts["blood"] += 1
@@ -249,6 +327,29 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 			var force := clampf(gore, 0.0, 1.45)
 			mat.scale_max = 0.092 + 0.135 * sqrt(force)
 			mat.initial_velocity_max = 4.0 + 4.8 * force
+		if detail != Profile.OFF:
+			# Narrow ballistic signature, wider fan for executions, heavier
+			# falling drops for infected. Overrides above reset on every reuse.
+			puff.amount_ratio = clampf(0.35 + strength * 0.37, 0.3, 0.72)
+			mat.scale_min = 0.026
+			mat.scale_max = 0.055 + strength * 0.09
+			mat.initial_velocity_min = 5.2
+			match detail:
+				Profile.ZOMBIE:
+					mat.color = Color(0.85, 0.55, 0.32, 1.0)
+					mat.spread = 46.0
+					mat.initial_velocity_max = 7.0
+					mat.scale_max *= 1.32
+				Profile.ARENA:
+					mat.spread = 28.0
+					mat.initial_velocity_max = 10.0 + strength * 4.0
+				Profile.ONLINE:
+					mat.spread = 16.0
+					mat.initial_velocity_max = 8.5
+					puff.amount_ratio *= 0.7
+				_:
+					mat.spread = 7.0 if detail == Profile.DAILY else 12.0
+					mat.initial_velocity_max = 8.0 + strength * Profile.reach(detail) * 5.0
 		if pools.quality.blood_slots <= 4:
 			# Limit transparent overdraw without resizing live GPU buffers.
 			puff.amount_ratio *= 0.65
@@ -268,6 +369,8 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 			if trail.length_squared() > 0.01:
 				d.basis = Basis.looking_at(trail, floor_normal)
 			if wet:
+				if trail.length_squared() > 0.20 and floor_normal.y > 0.86 and pools.quality.blood_slots > 4:
+					d.texture_albedo = Trails.streak(counts.blood)
 				_flow.settle(d, size, floor_normal, counts.blood)
 	return true
 

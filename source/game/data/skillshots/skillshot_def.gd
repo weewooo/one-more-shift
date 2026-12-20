@@ -15,12 +15,19 @@ enum Feedback { STANDARD, HIGHLIGHT }
 @export var launch_points := 0   ## Optional payout for a single pull or kick into this hazard.
 @export var tags_all: Array[String] = []
 @export var tags_any: Array[String] = []
+@export var tags_ordered: Array[String] = []   ## Causal subsequence, ignoring unrelated context tags.
 @export var tags_none: Array[String] = []
 @export var decay_window := 20.0
 @export var decay_factor := 0.6
 @export var min_fraction := 0.25
 
 func matches(tags: Array) -> bool:
+	var start := 0
+	for step in tags_ordered:
+		var at := tags.find(step, start)
+		if at < 0:
+			return false
+		start = at + 1
 	for t in tags_all:
 		if not tags.has(t):
 			return false

@@ -18,7 +18,7 @@ const HEARTBEAT_BELOW := 0.35      ## health fraction where the heartbeat starts
 func _ready() -> void:
 	locomotion.footstep.connect(_on_footstep)
 	locomotion.jumped.connect(_on_jumped)
-	locomotion.roll_started.connect(func() -> void: Sfx.play_or(&"mantle", &"jump", 0.09, -3.0))
+	locomotion.roll_started.connect(_on_dash)
 	locomotion.landed.connect(_on_landed)
 	locomotion.mantled.connect(func() -> void: Sfx.play_or(&"mantle", &"land", 0.08, -8.0 if not Sfx.exists(&"mantle") else 0.0))
 	if not Sfx.exists(&"slide_loop"):
@@ -50,6 +50,18 @@ static func heartbeat_for(hp: float) -> Vector2:
 		return Vector2.ZERO
 	var d := 1.0 - hp / HEARTBEAT_BELOW
 	return Vector2(lerpf(1.15, 0.5, d), lerpf(-12.0, 0.0, d))
+
+## Sideways movement is panned spatially. Pitch distinguishes a forward
+## push from a retreat even on mono speakers.
+static func dash_pitch(local: Vector3) -> float:
+	return 1.0 - 0.11 * clampf(local.z, -1.0, 1.0)
+
+func _on_dash() -> void:
+	# roll_started fires before velocity changes. Use the committed direction.
+	var direction := locomotion._roll_dir
+	var local := direction.rotated(Vector3.UP, -locomotion._yaw)
+	var origin := player.global_position + Vector3.UP * locomotion.eye_height
+	Sfx.play_at(player, origin + direction * 0.8, &"mantle", &"jump", 0.015, -3.0, dash_pitch(local))
 
 func _on_jumped() -> void:
 	match locomotion.jump_kind:

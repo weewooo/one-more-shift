@@ -21,12 +21,16 @@ func _ready() -> void:
 	await U.wait(self, 45)
 	if not (enemies[1].damageable.max_health > 100 and enemies[2].config.run_speed > enemies[0].config.run_speed):
 		failures.append("variant resources")
+	# Fix each launch's per-bone spin independently of other RNG consumers.
+	seed(350501)
 	enemies[1].launch(Vector3(0, 4, 6), {"tags": ["lash"]})
+	seed(350502)
 	enemies[2].launch(Vector3(0, 4, 6), {"tags": ["kick"]})
 	await U.wait(self, 10)
 	enemies[1].suspend(1.2)
 	await U.wait(self, 12)
 	enemies[0].velocity = Vector3.RIGHT * 2.0
+	seed(350503)
 	for e in enemies:
 		var hips := e.physical.by_name["Hips"] as PhysicalBone3D
 		var before := hips.linear_velocity if e.physical.simulating else e.velocity
@@ -36,7 +40,14 @@ func _ready() -> void:
 			failures.append("%s pose discontinuity" % e.variant)
 		if hips.linear_velocity.distance_to(before) > 0.1:
 			failures.append("%s lost momentum" % e.variant)
-	await U.wait(self, 300)
+	# Keep the original 300-tick deadline. A short trace distinguishes
+	# late landings, sustained slides and one-frame contact impulses.
+	await U.wait(self, 270)
+	for i in 3:
+		await U.wait(self, 10)
+		var pelvis := enemies[1].physical.by_name["Hips"] as PhysicalBone3D
+		print("heavy tick ", 280+i*10, " supported ", enemies[1].physical._supported_time,
+			" position ", pelvis.global_position, " velocity ", pelvis.linear_velocity)
 	for e in enemies:
 		var hips := e.physical.by_name["Hips"] as PhysicalBone3D
 		print(e.variant, " hips ", hips.global_position, " speed ", hips.linear_velocity.length())

@@ -1,73 +1,82 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the latest Windows installer · v0.3.4.1 · 405 MB](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4.1/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.3.5](https://github.com/weewooo/one-more-shift/releases/download/v0.3.5/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> To play, download **OneMoreShift-Setup.exe** from the [multiplayer playtest release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4.1). GitHub’s **Source code** ZIP and tar.gz archives contain code only. The README inside the v0.3.4.1 archives still links to the older offline installer. Use the [current README on main](https://github.com/weewooo/one-more-shift/blob/main/README.md) for the correct download and checksum.
+> Choose **OneMoreShift-Setup.exe** on the [v0.3.5 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
-> **This is an AI-made prototype, built for playtesting.**
-> The whole game — code, scenes, levels, menus and the installer — was vibe-coded with the AI model **Astra 6.3**. It was not written or designed by hand.
-> It is not a finished or commercial game. Expect bugs, rough edges, placeholder content and big changes between builds.
+> **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
 
-**This build focuses on the private multiplayer preview.** Play this Windows FPS solo offline or invite a friend for a private online match. Swing up to the factory gallery, take the alley through the city, chain skillshots for your multiplier — and pull an enemy in with the hook to kick them into the press at just the right moment.
+Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. This version adds **Zombie** in Kiln 09, a local **Map builder** and new choices in **Endless Co-op**.
 
-![Hook and kick: an enemy gets pulled in and kicked into the barrels](images/hook-kick.jpg)
+_The screenshots below show earlier builds. The menus and levels have changed._
+
+![Hook and kick in the factory](images/hook-kick.jpg)
 
 | Title screen | Firefight in the hall |
 |---|---|
 | ![Title screen in the warehouse](images/title.jpg) | ![Assault rifle against enemies between the vans](images/firefight.jpg) |
 | **Weapon bench** | **Loadout** |
 | ![Weapon bench with the Harrow AR-7 and muzzle attachments](images/weapon-bench.jpg) | ![Loadout screen with the Wasp S9](images/loadout.jpg) |
-| **Training: wall run** | **City side gallery** |
-| ![Training hall with the wall-run wall and targets](images/training.jpg) | ![Stairs up to the gallery with the city behind](images/courtyard.jpg) |
+| **Training wall run** | **City gallery** |
+| ![Training hall with a wall-run surface and targets](images/training.jpg) | ![Stairs to the city gallery](images/courtyard.jpg) |
 
-## Why this exists: playtest
+## Why this playtest exists
 
-This build is here so people can play it and say what works and what does not. Feedback is welcome in [Issues](https://github.com/weewooo/one-more-shift/issues): bugs, crashes, performance, what felt good, what felt bad.
+Tell us where you got stuck, what felt satisfying and what you would change. For bugs, include the version, mode and steps to reproduce in [Issues](https://github.com/weewooo/one-more-shift/issues). Remove names, invite codes and network addresses from screenshots and logs.
 
 ## Features
 
-- Modes: **Push**, **Daily Push** (same layout for everyone all day), **Arena** and **Training**
-- Eight weapons, including a burst carbine, a marksman rifle and a heavy automatic
-- Movement: slide, wall run and a grappling hook
-- Skillshots and combo chains feed a score multiplier
-- **Survival** is an early solo test. You start with your solo loadout in one warehouse with two side areas, Foundry and Security. Weapons bought from the wall come with one loaded magazine. There is no Max Ammo pickup yet. More fixes are in development.
-- **Route editor** lets you arrange rooms for a solo run.
+- **Push** mixes industrial halls and outdoor routes. Chain skillshots for a higher multiplier. **Daily Push** uses a seed based on your local date.
+- **Training** lets you practise weapons, slides, wall runs and grappling. Reach hall 5 in Push and finish the run to unlock **Arena**, where you pick upgrades between waves.
+- **Zombie** starts you with the Gale P9. Repair damaged windows, watch the floor hatches and choose from ten wall weapons. The Foundry forge upgrades your equipped weapon twice. Max Ammo restores reserves, leaving your current magazine unchanged.
+- **Kiln 09** has ten unlockable areas. Follow the Foundry through Casting, Smelter, Tool Loft and Quench Works, or take Security through Dispatch, Freight Scale, Switch Room and Kiln Crown. Unlock both rooms on opposite sides to buy a shortcut between them.
+- **Route editor** lets you arrange a solo run. Open **Map builder** to connect floor tiles, targets, ramps and raised decks in a local practice course.
 
 ## Play online with one friend
 
-1. Install **v0.3.4.1** on both PCs. Both players need internet and matching game versions.
-2. On both PCs, choose **Play › Private multiplayer**.
-3. The host chooses **Training** for movement only, **1v1 Deathmatch**, **Co-op** for three waves in Training Hall, or **Endless Co-op**. The map selector applies to Training and 1v1.
-4. The host selects **Copy code** and sends the six-character code privately. The other player enters it or selects **Paste**, then **Join**.
+1. Install **v0.3.5** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
+2. Choose **Play → Private multiplayer**. The **Nametag** panel saves your display name, callsign, badge and accent colour on this PC. Choose a name you are comfortable sharing. The host chooses a mode. The map selector applies to Training and 1v1.
+3. The host selects **Copy code** and shares the six-character invitation privately. The guest selects **Paste**, then **Join**. If guest approval is enabled, the host must accept the request.
 
-The session starts when the second player joins. Online combat uses revolvers. The first player to five points wins a duel. Enemies in co-op defend fixed positions. Opening the menu leaves the online match running. If the host leaves, the match ends. To play again, host a new session and share the new code. This is a playtest. Restricted networks can block peer or relay connections. Game states may fall out of sync.
+**Training** is for movement only. **1v1 Deathmatch** is a revolver duel to five points. **Co-op** pits you against three waves in Training Hall. **Endless Co-op** draws from 21 rooms in six districts and adds moving guards, rotating weapon offers and shared supplies. After clearing a hall, meet at the same exit to choose the next route.
+
+**Zombie co-op** gives each player a Gale P9 and a separate wallet. Opened doors and repaired windows help both of you. To revive a downed partner, get within 2.5 metres with a clear line of sight and hold the pickup control for 2.5 seconds. They return with 45 HP. If both players go down, the run ends.
+
+Use **Host co-op** for **Push**, **Daily Push**, **Arena**, **Saved route** or **Saved map**. Push uses a team score and Daily Push follows the host’s calendar. Solo rankings stay separate. The host must unlock Arena in solo Push first. For an editor game, save three eligible halls or a practice course on the host PC. On a shared course, shoot the targets and reach the green finish together.
+
+The menu leaves an online match running. Losing the host ends the session. Restricted networks can block connections. Your partner can see your display name and may see your IP address. Share invites only with people you trust.
+
+For an optional **LAN duel**, a separate host runs the [Windows launcher](source/tools/friends_server.ps1) with the installed game. Follow the installed guide and check the [launcher checksum](source/tools/friends_server.ps1.sha256) first. Use a trusted private network. The direct connection authenticates gameplay data but does not encrypt it.
 
 ## Offline play and updates
 
-Solo modes work without an internet connection or an account. Once per session, the title screen silently checks this repository’s public GitHub releases. If a newer installer is available, the update button opens its release page. You choose whether to download and install it. A failed check leaves solo play available.
+Solo modes work without an account or an internet connection. Once per session, the title screen checks GitHub for a newer Windows installer. You can also choose **Patch notes → Check releases**. GitHub receives your IP address during the check. An available update opens its release page in your browser when selected. You decide whether to download and install it.
 
 ## Install
 
-1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4.1).
-2. Verify the SHA-256 below before running the installer. This build is unsigned. Stop if the hash differs or Windows reports a threat. Keep Windows security protections enabled.
-3. Follow the installer and start **One More Shift** from the Start menu. Avoid shortcuts or launch arguments from other people. This playtest includes diagnostic options that can write files.
+Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or DirectX 12 support.
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5).
+2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
+3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-- **Read the code yourself.** Inspect the v0.3.4.1 game scripts, scenes, shaders and tests under [`source/`](source/). The C# installer code is in [`source/tools/installer/`](source/tools/installer/). The installer includes WebRTC for private multiplayer.
-- **SHA-256** of `OneMoreShift-Setup.exe` v0.3.4.1 (404,835,048 bytes) is
-  `ac36de4805bf66573ce217dd53d786991071acc6bb5c1c8a7fd15e26c266703c`
+The v0.3.5 installer is **408,227,881 bytes**. Its SHA-256 is
 
-In the download folder, run this PowerShell command and compare the result with the hash above. A match confirms file integrity only.
-
-```powershell
-(Get-FileHash .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
+```text
+50d745e061ba9a0a60d5ab5a19a4f625bba316de60e71a053d83471fc2cadba6
 ```
 
+In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
+
+```powershell
+(Get-FileHash -LiteralPath .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
+```
+
+Inspect the [game scripts and scenes](source/game/), [test sources](source/tests/) and [C# installer](source/tools/installer/).
 
 ### WebRTC source code
 
@@ -76,14 +85,10 @@ The Windows package includes [Godot webrtc-native 1.2.2](https://github.com/godo
 - [libdatachannel 0.24.6](https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd)
 - [libjuice 1.7.4](https://github.com/paullouisageneau/libjuice/tree/b89c792e3612faf2f12cf35bcc56857313a06be3)
 
-The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to these components. See the installed licenses folder for the individual notices.
+The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to these components. See the [third-party notices](source/addons/webrtc/) or the installed licenses folder.
 
 ## About the source
 
-- Engine: **Godot 4.8** (GDScript). Open [`source/project.godot`](source/project.godot) to look around.
-- Models, textures, audio and fonts are **not** included here, so the project will not run straight from this folder. Some of these assets come from third parties whose licenses do not allow sharing the raw files. Credits are in [`source/ASSET_LICENSES.md`](source/ASSET_LICENSES.md) and are also installed with the game.
-- The code is published so you can read and check it. No license for reuse is granted.
-
-## Notes
-
-- Screenshots show earlier playtest builds. Menus and levels may differ in this release.
+- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 6. The lobby service uses a separate compatibility version.
+- The source is available for inspection. Models, textures, fonts, audio, compiled libraries, private services and internal test helpers are omitted. Some tests depend on those files or on development-only features.
+- See the [asset inventory](source/ASSET_LICENSES.md) and [distribution notices](source/tools/installer/licenses/ASSET_LICENSES.md). Third-party licenses remain in effect. No additional reuse license is granted for the project code.

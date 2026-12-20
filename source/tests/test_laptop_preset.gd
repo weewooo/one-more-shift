@@ -29,6 +29,21 @@ func run() -> Array:
 	loaded.set_value(&"gfx_aa", 1, false)
 	if loaded.get_value(&"gfx_preset") != Settings.CUSTOM_PRESET or loaded.get_value(&"gfx_particles") != 0.25:
 		failures.append("manual settings did not preserve the Laptop budget")
+	loaded.set_value(&"resolution", Vector2i.ZERO, false)
+	loaded.set_value(&"monitor", 1, false)
+	loaded.set_value(&"window_mode", 0, false)
+	loaded.apply_preset(4)
+	loaded.start_laptop_session()
+	if loaded.get_value(&"gfx_preset") != 6 or loaded.get_value(&"resolution") != Vector2i(1280, 720) or loaded.get_value(&"render_scale") != 0.75:
+		failures.append("temporary Laptop session did not start at 720p")
+	if loaded.get_value(&"monitor") != 1 or loaded.get_value(&"window_mode") != 0:
+		failures.append("Laptop session changed display selection")
+	loaded.set_value(&"gfx_particles", 0.5, false)
+	loaded.set_value(&"scope_sensitivity", 1.35)
+	if not s.load_settings() or s.get_value(&"gfx_preset") != 4 or s._values[&"resolution"] != Vector2i.ZERO or s.get_value(&"gfx_particles") != 1.0:
+		failures.append("temporary settings overwrote saved graphics")
+	if not is_equal_approx(s.get_value(&"scope_sensitivity"), 1.35):
+		failures.append("unrelated control change lost in Laptop session")
 	for suffix in ["", ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(s.path + suffix))
 	Keybinds.deserialize(bindings)

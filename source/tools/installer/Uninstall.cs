@@ -19,7 +19,9 @@ namespace OneMoreShift {
             string pattern;
             switch (group.ToLowerInvariant()) {
                 case "":
-                    pattern = @"^(attachments\.cfg(\.tmp)?|(loadout|push_board|records|settings)\.cfg(\.(tmp|bak))?|godot(\.[\d_-]+)?\.log|crash[\w.-]*\.(dmp|log|txt)|pipeline_cache[\w.-]*|stuck\.png)$";
+                    pattern = @"^(player_card\.cfg((\.bak)?(\.tmp)?|\.corrupt\.[0-9]+(\.[0-9]+)?)|" +
+                              @"(arena_best|survival)\.cfg|last_patch_notes\.txt|custom_(route|course)\.json(\.bak)?(\.tmp)?|" +
+                              @"attachments\.cfg(\.tmp)?|(loadout|push_board|records|settings)\.cfg(\.(tmp|bak))?|godot(\.[\d_-]+)?\.log|crash[\w.-]*\.(dmp|log|txt)|pipeline_cache[\w.-]*|stuck\.png)$";
                     break;
                 case "logs":
                 case "crash":

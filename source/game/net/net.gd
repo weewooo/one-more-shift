@@ -1,27 +1,30 @@
 extends Node
-## Autoload `Net`: the multiplayer entry point. Fully inert offline: `active` is false, no physics or process callback runs,
-## nothing is parsed per frame. A session starts from `start_host` / `start_client` (menu, later) or the command line:
-##   --net-host[=port]          host on 127.0.0.1 (dev transport; `--net-dev-lan` binds all interfaces in debug builds)
-##   --net-join=ip:port         join a host
-##   --net-sim=rtt,jitter,loss  degrade this end of the link (ms, ms, percent), for tests
-##   --net-name=NAME            player name
-## Transport: EnetTransport for now; a WebRTC transport (MultiplayerPeer-based, MP-6) only has to implement NetTransport.
-##
-## Spawn hook: world scenes call `Net.world_ready(root, local_player, key, seed)` once their player exists. The host then
-## creates a simulated Player for every connected peer; a client moves its player to the host-chosen spawn and starts
-## predicting. The world itself still comes from the shared seed (world replication is MP-4).
-
 signal joined(net_id: int)                ## client: WELCOME applied, the match is on
 signal peer_joined(net_id: int, name: String)
 signal peer_left(net_id: int, reason: String)
 signal refused(text: String)              ## client: the host refused us or never answered
 signal ended(reason: String)              ## the session is over (host left, closed)
 signal lobby_ready(code: String)
+signal guest_requested(nickname: String)
+signal guest_waiting(reason: String)
+
+var keep_invite := false
+var _review_peer := 0
+var _review_until := 0.0
+var _returning := false
 
 var online := false
+var is_friends := false
 var deathmatch := false
 var cooperative := false
 var endless_coop := false
+const SHARED := ["push", "daily", "arena", "custom", "course"]
+var mode_data := {}
+var _mode := ""
+var _card := {}
+var zombies := false
+var zombie_game: Node:
+	get: return match_game if zombies else null
 var match_game: Node
 var duel_game: Node:
 	get: return match_game if deathmatch else null
@@ -61,13 +64,17 @@ var _name := "Player"
 var map_id := 0
 var _selected_map := 0
 
-var _cfg_sim := {}
 var _welcome_pending: Dictionary = {}      ## client: WELCOME parsed before the world was ready
 var _waiting: Array[int] = []              ## host: peers that passed HELLO and wait for a world
 var _bw_t := 0.0
 var _bw_tx := 0
 var _bw_rx := 0
 var _closing := false
+
+func set_player_card(value: Dictionary) -> void:
+	if not active:
+		_card = NetSession.Cards.sanitize(value)
+		set_display_name(_card.name)
 
 func set_display_name(value: String) -> void:
 	if not active:
@@ -84,62 +91,12 @@ func _ready() -> void:
 	set_physics_process(false)
 	set_process(false)
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if not OS.is_debug_build():
-		return
-	var args := _all_args()
-	if "--net-host" in _keys(args) or "--net-join" in _keys(args):
-		_auto_start(args)
-
-static func _all_args() -> PackedStringArray:
-	var a := OS.get_cmdline_args()
-	a.append_array(OS.get_cmdline_user_args())
-	return a
-
-static func _keys(args: PackedStringArray) -> PackedStringArray:
-	var out := PackedStringArray()
-	for a in args:
-		out.append(a.get_slice("=", 0))
-	return out
-
-static func _arg(args: PackedStringArray, key: String, fallback := "") -> String:
-	for a in args:
-		if a == key:
-			return fallback
-		if a.begins_with(key + "="):
-			return a.substr(key.length() + 1)
-	return fallback
-
-func _auto_start(args: PackedStringArray) -> void:
-	set_display_name(_arg(args, "--net-name", "Player"))
-	var sim := _arg(args, "--net-sim")
-	if sim != "":
-		_cfg_sim = SimLink.parse(sim)
-	var lan := "--net-dev-lan" in _keys(args) and OS.is_debug_build()
-	if "--net-host" in _keys(args):
-		var port := int(_arg(args, "--net-host", str(EnetTransport.DEFAULT_PORT)))
-		var e := start_host(port, lan)
-		if e != OK:
-			push_error("Net: host failed (%s)" % error_string(e))
-	else:
-		var target := _arg(args, "--net-join", "127.0.0.1:%d" % EnetTransport.DEFAULT_PORT)
-		var host := target.get_slice(":", 0)
-		var port2 := int(target.get_slice(":", 1)) if ":" in target else EnetTransport.DEFAULT_PORT
-		var e2 := start_client(host, port2)
-		if e2 != OK:
-			push_error("Net: join failed (%s)" % error_string(e2))
 
 func _now() -> float:
 	return Time.get_ticks_usec() / 1000000.0
 
 func _make_transport() -> NetTransport:
-	var t: NetTransport = EnetTransport.new()
-	if not _cfg_sim.is_empty():
-		t = SimLink.new(t, float(_cfg_sim["rtt"]), float(_cfg_sim["jitter"]), float(_cfg_sim["loss"]))
-	return t
-
-## Configure the link degradation before start (also what --net-sim does).
-func set_sim(rtt_ms: float, jitter_ms: float, loss_percent: float) -> void:
-	_cfg_sim = {"rtt": rtt_ms / 1000.0, "jitter": jitter_ms / 1000.0, "loss": loss_percent / 100.0}
+	return EnetTransport.new()
 
 func start_host(port := EnetTransport.DEFAULT_PORT, lan := false, max_players := 4) -> Error:
 	if active:
@@ -148,6 +105,7 @@ func start_host(port := EnetTransport.DEFAULT_PORT, lan := false, max_players :=
 	_transport = _make_transport()
 	session = NetSession.new()
 	session.player_name = _name
+	session.player_card = _card
 	_wire_session()
 	var e := session.host(_transport, {"port": port, "lan": lan, "max_players": max_players, "max_peers": max_players}, _now())
 	if e != OK:
@@ -167,6 +125,7 @@ func start_client(address: String, port := EnetTransport.DEFAULT_PORT) -> Error:
 	_transport = _make_transport()
 	session = NetSession.new()
 	session.player_name = _name
+	session.player_card = _card
 	_wire_session()
 	var e := session.join(_transport, {"address": address, "port": port}, _now())
 	if e != OK:
@@ -182,8 +141,57 @@ func start_client(address: String, port := EnetTransport.DEFAULT_PORT) -> Error:
 func host_online(duel := false, coop := false, endless := false) -> Error:
 	return _open_online(true, "", duel, coop, endless)
 
+func host_zombie() -> Error:
+	var err := _open_online(true, "", false, true)
+	if err == OK:
+		zombies = true
+		_mode = "zombie"
+	return err
+
+func host_mode(mode: String, data: Dictionary = {}) -> Error:
+	if mode not in SHARED or (mode in ["push", "arena"] and not data.is_empty()):
+		return ERR_INVALID_PARAMETER
+	var shared := load("res://game/net/shared_mode.gd") as GDScript
+	if mode == "daily":
+		data = shared.host_data(mode)
+	var clean: Dictionary = shared.sanitize(mode, data)
+	if (mode in ["custom", "course", "daily"] and clean.is_empty()) or JSON.stringify(clean).to_utf8_buffer().size() > 2000:
+		return ERR_INVALID_DATA
+	var err := _open_online(true, "", false, true, true)
+	if err == OK:
+		_mode = mode
+		mode_data = clean
+	return err
+
 func join_online(code: String) -> Error:
 	return _open_online(false, code, false)
+
+# The dedicated server is not a player. Its two clients own separate slots
+# and receive an authenticated, client-relative duel state.
+func join_friends(address: String, port: int, invite: String) -> Error:
+	if active:
+		return ERR_ALREADY_IN_USE
+	const FriendsTransport := preload("res://game/net/dedicated/friends_transport.gd")
+	if not FriendsTransport.valid_ip(address) or port < 1 or port > 65535 or not FriendsTransport.valid_token(invite):
+		return ERR_INVALID_PARAMETER
+	_reset()
+	_transport = FriendsTransport.new()
+	session = preload("res://game/net/dedicated/friends_session.gd").new()
+	session.player_name = _name
+	session.player_card = _card
+	_wire_session()
+	var err := session.join(_transport, {"address": address, "port": port, "invite": invite}, _now())
+	if err != OK:
+		_transport.close()
+		session = null
+		_transport = null
+		return err
+	is_friends = true
+	online = true
+	deathmatch = true
+	role = Role.CLIENT
+	_activate()
+	return OK
 
 func _open_online(hosting: bool, code: String, duel: bool, coop := false, endless := false) -> Error:
 	if active:
@@ -193,6 +201,7 @@ func _open_online(hosting: bool, code: String, duel: bool, coop := false, endles
 	_transport = link
 	session = NetSession.new()
 	session.player_name = _name
+	session.player_card = _card
 	_wire_session()
 	link.lobby_ready.connect(lobby_ready.emit)
 	link.failed.connect(func(reason: String):
@@ -211,8 +220,25 @@ func _open_online(hosting: bool, code: String, duel: bool, coop := false, endles
 	_activate()
 	return OK
 
+func invite_code() -> String:
+	return _transport.code if keep_invite and online and is_host() else ""
+
+func guest_seconds_left() -> int:
+	return maxi(0, ceili(_review_until - _now())) if _review_peer != 0 else 0
+
+func review_guest(accept: bool) -> void:
+	if _review_peer == 0 or not is_host() or not keep_invite:
+		return
+	var peer := _review_peer
+	_review_peer = 0
+	if not accept or _now() >= _review_until:
+		_transport.disconnect_peer(peer)
+		return
+	_waiting.append(peer)
+	_enter_room.call_deferred()
+
 func _enter_room() -> void:
-	if not online or _loading:
+	if not online or _loading or (is_host() and _waiting.is_empty()):
 		return
 	_loading = true
 	get_tree().paused = false
@@ -222,6 +248,7 @@ func _enter_room() -> void:
 		_end("Could not load the multiplayer room.")
 
 func _reset() -> void:
+	is_friends = false
 	world = null
 	local = null
 	_loading = false
@@ -296,12 +323,15 @@ func world_ready(root: Node, player_node: Node, key := "", seed_value := -1) -> 
 		return
 	world = root
 	local = player_node as Player
+	if _returning:
+		_reopen_invite.call_deferred()
+		return
 	if is_host():
 		session.world_key = "duel" if deathmatch else ("coop" if cooperative else key)
 		session.seed = seed_value
-		if endless_coop:
-			session.world_key = "endless_coop"
-			session.seed = randi() & 0x7fffffff
+		if endless_coop or zombies:
+			session.world_key = _mode if not _mode.is_empty() else "endless_coop"
+			session.seed = int(mode_data.get("seed", randi() & 0x7fffffff))
 		spawn_xf = local.global_transform
 		if local_slot == null:
 			local_slot = NetSlot.new()
@@ -338,9 +368,15 @@ func spawn_for_index(i: int) -> Transform3D:
 func _on_peer_hello(peer: int, _info: Dictionary) -> void:
 	if OS.is_debug_build(): print("NET peer %d said hello" % peer)
 	if world == null or local == null:
-		_waiting.append(peer)
 		if online:
 			_transport.call("set_locked", true)
+			if keep_invite:
+				_review_peer = peer
+				_review_until = _now() + 6.0
+				guest_requested.emit(Wire.display_name(_info.get("name", "Player")))
+				return
+		_waiting.append(peer)
+		if online:
 			_enter_room.call_deferred()
 	else:
 		_welcome(peer)
@@ -364,7 +400,7 @@ func _welcome(peer: int) -> void:
 	var index := slots.size()
 	var xf := spawn_for_index(index)
 	var h := HostPlayer.spawn(world, s.net_id, peer, xf, local)
-	_tag(h.body, s.name)
+	_tag(h.body, s.name, info.card)
 	h.hook = pre_sim_hook
 	s.sim = h
 	s.player = h.player
@@ -387,6 +423,10 @@ func _welcome(peer: int) -> void:
 	for o: NetSlot in others:
 		var oe := Replicator.entry_of(o)
 		w.u16(o.net_id).vec3(oe["pos"]).f32(oe["yaw"]).text(o.name, 24)
+		if online:
+			NetSession.write_card(w, _card)
+	if session.world_key in SHARED:
+		w.blob(JSON.stringify(mode_data).to_utf8_buffer())
 	stats["welcome_bytes"] = w.size()
 	session.send_reliable(peer, w.data())
 	# tell the others
@@ -404,7 +444,18 @@ func _on_peer_left(peer: int, reason: String) -> void:
 		if s.peer == peer and not s.is_local:
 			gone = s
 	_waiting.erase(peer)
-	if online and not _closing:
+	if online and keep_invite and is_host() and not _closing:
+		_review_peer = 0
+		if session.state != NetSession.State.ENDED:
+			session.set_state(NetSession.State.LOBBY)
+			if not _loading:
+				_transport.call("set_locked", false)
+				guest_waiting.emit("The guest left or was removed. Your code is still active.")
+			elif not _returning:
+				_returning = true
+				if is_instance_valid(world):
+					_reopen_invite.call_deferred()
+	elif online and not _closing:
 		last_error = "The other player left."
 		session.set_state(NetSession.State.ENDED)
 	if gone == null:
@@ -418,12 +469,38 @@ func _on_peer_left(peer: int, reason: String) -> void:
 	if OS.is_debug_build(): print("NET peer %d left (%s)" % [peer, reason])
 	peer_left.emit(gone.net_id, reason)
 
+# Preserve the host socket and its code. Discard all match-specific state
+# before the next player is allowed to join.
+func _reopen_invite() -> void:
+	if not _returning or not is_host() or session.state == NetSession.State.ENDED:
+		return
+	_returning = false
+	if is_instance_valid(match_game):
+		match_game.queue_free()
+		match_game = null
+	_pending_match.clear()
+	_reset()
+	session.seed = -1
+	session.world_key = ""
+	last_error = "Guest disconnected. Your code is still active."
+	get_tree().paused = false
+	if get_tree().change_scene_to_file("res://game/ui/title_screen.tscn") != OK:
+		_end("Could not return to the lobby.")
+		return
+	_transport.call("set_locked", false)
+
 static func _v(v: Vector3) -> String:
 	return "%.4f,%.4f,%.4f" % [v.x, v.y, v.z]
 
 # --- messages ----------------------------------------------------------------------------------
 
 func _on_message(peer: int, type: int, data: PackedByteArray) -> void:
+	if type == Wire.Msg.REMATCH:
+		var rival := _slot_of_peer(peer)
+		var valid_sender := peer == 1 if is_friends else rival != null and not rival.is_local
+		if deathmatch and in_session() and duel_game != null and valid_sender and data.size() == 5:
+			duel_game.receive_rematch(data.decode_u32(1))
+		return
 	if type == Wire.Msg.PING or type == Wire.Msg.PONG:
 		var r := Wire.Reader.new(data)
 		r.u8()
@@ -445,12 +522,24 @@ func _on_message(peer: int, type: int, data: PackedByteArray) -> void:
 			if (deathmatch and type == Wire.Msg.DUEL and data.size() == 21) or (cooperative and type == Wire.Msg.COOP):
 				if match_game != null:
 					match_game.receive(data.slice(1))
-				else:
+				elif _pending_match.is_empty() and _initial_state(data):
 					_pending_match = data.slice(1)
 		Wire.Msg.WELCOME: _client_welcome(data)
 		Wire.Msg.SPAWN: _client_spawn(data)
 		Wire.Msg.DESPAWN: _client_despawn(data)
 		Wire.Msg.SNAP: _client_snap(data)
+
+func _initial_state(data: PackedByteArray) -> bool:
+	const Duel := preload("res://game/net/duel.gd")
+	if deathmatch:
+		return data.size() == 21 and data[1] == Duel.Event.START
+	if zombies or _mode == "course":
+		return data.size() >= 6 and data.decode_u32(1) == 1 and data[5] == 0
+	# Co-op prefixes its event with a sequence number and starts on wave one.
+	var rules := load("res://game/net/coop.gd") as GDScript
+	var size: int = rules.ENDLESS_BYTES if endless_coop else rules.STATE_BYTES
+	var size_ok := data.size() == size + (9 if _mode == "arena" else 1)
+	return size_ok and data.size() <= 4096 and data.decode_u32(1) == 1 and data[5] == Duel.Event.START and data.decode_u32(7) == 1
 
 func _slot_of_peer(peer: int) -> NetSlot:
 	for s: NetSlot in slots.values():
@@ -489,7 +578,9 @@ func _client_welcome(data: PackedByteArray) -> void:
 	w["seed"] = seed_v if has_seed == 1 else -1
 	w["key"] = r.text()
 	var selected := r.u8()
-	if selected >= MAP_NAMES.size() or (w["key"] in ["coop", "endless_coop"] and selected != 0) or (w["key"] == "endless_coop" and has_seed != 1):
+	var key: String = w["key"]
+	var seeded := key in ["endless_coop", "zombie"] or key in SHARED
+	if selected >= MAP_NAMES.size() or ((seeded or key == "coop") and selected != 0) or (seeded and has_seed != 1):
 		return
 	w["pos"] = r.vec3()
 	w["yaw"] = r.f32()
@@ -497,9 +588,27 @@ func _client_welcome(data: PackedByteArray) -> void:
 	var n := r.u8()
 	var roster: Array = []
 	for _i in n:
-		roster.append({"id": r.u16(), "pos": r.vec3(), "yaw": r.f32(), "name": Wire.display_name(r.text())})
-	if r.bad or n > 3 or (online and (n != 1 or w["key"] not in ["duel", "coop", "endless_coop", "test_room"])):
+		var entry := {"id": r.u16(), "pos": r.vec3(), "yaw": r.f32(), "name": Wire.display_name(r.text())}
+		entry.card = NetSession.read_card(r, entry.name) if online else {}
+		roster.append(entry)
+	var settings := {}
+	if key in SHARED:
+		var encoded := r.blob()
+		if r.bad or encoded.is_empty() or encoded.size() > 2000:
+			return
+		var parsed := JSON.new()
+		if parsed.parse(encoded.get_string_from_utf8()) != OK or not parsed.data is Dictionary:
+			return
+		var shared := load("res://game/net/shared_mode.gd") as GDScript
+		if key in ["push", "arena"] and not parsed.data.is_empty():
+			return
+		settings = shared.sanitize(key, parsed.data)
+		if (key in ["daily", "custom", "course"] and settings.is_empty()) or int(settings.get("seed", seed_v)) != seed_v:
+			return
+	if r.bad or r.left() != 0 or n > 3 or (online and (n != 1 or (not seeded and key not in ["duel", "coop", "test_room"]))):
 		push_warning("net: malformed WELCOME")
+		return
+	if is_friends and (w["key"] != "duel" or w["id"] not in [1, 2] or roster[0].id != 3 - w["id"]):
 		return
 	w["state"] = SimCodec.unpack_sim(raw)
 	w["roster"] = roster
@@ -511,8 +620,11 @@ func _client_welcome(data: PackedByteArray) -> void:
 		_welcome_pending = w
 		if online:
 			deathmatch = w["key"] == "duel"
-			endless_coop = w["key"] == "endless_coop"
-			cooperative = endless_coop or w["key"] == "coop"
+			_mode = key
+			mode_data = settings
+			zombies = key == "zombie"
+			endless_coop = key == "endless_coop" or key in SHARED
+			cooperative = endless_coop or zombies or key == "coop"
 			_enter_room.call_deferred()
 		if OS.is_debug_build(): print("NET welcome received, waiting for the world")
 		return
@@ -532,7 +644,7 @@ func _apply_welcome(w: Dictionary) -> void:
 	slots[net_id] = local_slot
 	ids.claim(net_id, NetIds.Kind.PLAYER)
 	for e: Dictionary in w["roster"]:
-		_add_remote(int(e["id"]), e["pos"], float(e["yaw"]), e["name"])
+		_add_remote(int(e["id"]), e["pos"], float(e["yaw"]), e["name"], e.card)
 	if not (w["state"] as Dictionary).is_empty():
 		local.import_sim_state(w["state"])
 	local.tick = 0
@@ -550,7 +662,15 @@ func _apply_welcome(w: Dictionary) -> void:
 	joined.emit(net_id)
 
 func _start_match() -> void:
-	if cooperative:
+	if is_friends:
+		match_game = preload("res://game/net/dedicated/friends_client.gd").new()
+	elif zombies:
+		match_game = load("res://game/net/zombie_coop.gd").new()
+	elif _mode == "arena":
+		match_game = load("res://game/net/coop_arena.gd").new()
+	elif _mode == "course":
+		match_game = load("res://game/net/coop_course.gd").new()
+	elif cooperative:
 		match_game = load("res://game/net/coop.gd").new()
 	else:
 		match_game = preload("res://game/net/duel.gd").new()
@@ -582,7 +702,7 @@ func _rebind_client_world() -> void:
 			s.remote = null
 			_add_remote(s.net_id, local.global_position, 0.0, s.name)
 
-func _tag(body: Node3D, nickname: String) -> void:
+func _tag(body: Node3D, nickname: String, card: Dictionary = {}) -> void:
 	var label := Label3D.new()
 	label.name = "NameTag"
 	label.text = nickname
@@ -596,8 +716,10 @@ func _tag(body: Node3D, nickname: String) -> void:
 	label.visibility_range_end_margin = 5.0
 	body.add_child(label)
 	body.set_meta(&"duel_tag", deathmatch)
+	if not card.is_empty() and body.has_method("apply_card"):
+		body.call("apply_card", card)
 
-func _add_remote(id: int, pos: Vector3, yaw: float, nickname: String) -> void:
+func _add_remote(id: int, pos: Vector3, yaw: float, nickname: String, card: Dictionary = {}) -> void:
 	if id == net_id or (slots.has(id) and (slots[id] as NetSlot).remote != null):
 		return
 	var s: NetSlot = slots.get(id, NetSlot.new())
@@ -607,7 +729,7 @@ func _add_remote(id: int, pos: Vector3, yaw: float, nickname: String) -> void:
 	s.welcomed = true
 	if world != null:
 		s.remote = RemotePlayer.create(id)
-		_tag(s.remote.body, nickname)
+		_tag(s.remote.body, nickname, card)
 		world.add_child(s.remote)
 		s.remote.global_position = pos
 		s.remote.rotation.y = yaw
@@ -662,6 +784,8 @@ func _physics_process(dt: float) -> void:
 		return
 	var now := _now()
 	session.poll(now)
+	if _review_peer != 0 and now >= _review_until:
+		review_guest(false)
 	if session.state == NetSession.State.ENDED:
 		_end(last_error if last_error != "" else "closed")
 		return
@@ -718,15 +842,22 @@ func shutdown() -> void:
 	if _closing:
 		return
 	_closing = true
+	keep_invite = false
+	_review_peer = 0
+	_returning = false
 	if is_instance_valid(match_game):
 		match_game.queue_free()
 		match_game = null
 	_pending_match.clear()
 	_hard_exit = _hard_exit or (_transport != null and _transport.needs_hard_exit)
 	online = false
+	is_friends = false
 	deathmatch = false
 	cooperative = false
 	endless_coop = false
+	zombies = false
+	_mode = ""
+	mode_data = {}
 	map_id = 0
 	_loading = false
 	if session != null:
