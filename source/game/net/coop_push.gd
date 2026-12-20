@@ -3,10 +3,11 @@ extends RefCounted
 ## Reliable snapshots carry action ticks, so the two peers can apply the solo
 ## hold and drain rules without accumulating frame-rate-dependent drift.
 const Route := preload("res://game/world/coop_route.gd")
-const TUNING := preload("res://game/data/push_tuning.tres")
 const KILL_REWARD := 100
-var scorer := PushScorer.new(TUNING)
-var _projection := PushScorer.new(TUNING)
+# Resolve the exported resource when a match starts, after the title has loaded.
+var _tuning := load("res://game/data/push_tuning.tres") as PushTuning
+var scorer := PushScorer.new(_tuning)
+var _projection := PushScorer.new(_tuning)
 var _last_action := 0
 var _kills := 0
 

@@ -64,10 +64,10 @@ Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces
 
 ## Verify the installer and inspect the source
 
-The v0.3.5 installer is **408,227,881 bytes**. Its SHA-256 is
+The v0.3.5 installer is **408,227,860 bytes**. Its SHA-256 is
 
 ```text
-50d745e061ba9a0a60d5ab5a19a4f625bba316de60e71a053d83471fc2cadba6
+71db2c349e47acb6cd96fb7a42521ce2bebbc9a3ece8c9325e2061227b287d18
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
