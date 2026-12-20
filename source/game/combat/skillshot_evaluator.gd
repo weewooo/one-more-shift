@@ -30,10 +30,10 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 		return
 	if info.has("attacker") and holder != null and info["attacker"] != holder.player:
 		return   # multiplayer: only the shooter scores (offline kills carry no attacker)
-	handle_kill(SkillshotScorer.with_context(info, target, _hp_frac), _clock)
+	handle_kill(SkillshotScorer.with_context(info, target, _hp_frac), _clock, target)
 
 ## Scores a kill and pays out. Returns the award dictionaries (id, name, points, ammo).
-func handle_kill(info: Dictionary, now: float) -> Array[Dictionary]:
+func handle_kill(info: Dictionary, now: float, target: Node = null) -> Array[Dictionary]:
 	var res := scorer.score(info, now)
 	for a in res:
 		var ammo := holder.reward_points(float(a["points"])) if holder != null else 0
@@ -41,5 +41,9 @@ func handle_kill(info: Dictionary, now: float) -> Array[Dictionary]:
 		total += int(a["points"])
 		awards += 1
 		a["total"] = total
+		if target != null and a.get("feedback") == SkillshotDef.Feedback.HIGHLIGHT:
+			if scorer.highlight(target.get("local_time") as LocalTime, a, now):
+				a.sound = scorer.set.sound
+				a.highlight = true
 		Events.skillshot.emit(a)
 	return res

@@ -141,7 +141,7 @@ func _fill(idx: int) -> void:
 		var _tw := GenProf.t()
 		var _ok := _allowed(player, pos)
 		GenProf.mark("enc.allowed", _tw, 0.5)
-		if not _ok:
+		if not _ok or not _reachable(room, pos):
 			continue
 		used[oi] = true
 		_spawn(idx, a, s, r)
@@ -156,14 +156,15 @@ func _allowed(player: Node3D, pos: Vector3) -> bool:
 	var cam := player.get_node_or_null("CameraRig/Camera3D") as Camera3D
 	var fwd: Vector3 = -cam.global_basis.z if cam != null else -player.global_basis.z
 	var q := PhysicsRayQueryParameters3D.create(pp + Vector3(0, 1.6, 0), pos + Vector3(0, 1.6, 0), 1)
-	var clear := streamer.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var space := player.get_world_3d().direct_space_state
+	var clear := space.intersect_ray(q).is_empty()
 	if not EnemyArena.spawn_allowed(pp, fwd, pos, clear, MIN_DIST):
 		return false
-	var space := streamer.get_world_3d().direct_space_state
-	# Head-height cover can hide one ray while leaving a body visible from a bridge.
+	# A narrow post can hide the centreline without hiding both shoulders.
 	if cam != null:
-		for height: float in [0.35, 1.0, 1.7]:
-			var probe := pos + Vector3.UP * height
+		var shoulder := pos + Vector3.UP * 1.4
+		var edge := cam.global_basis.x * _spawn_body.radius
+		for probe: Vector3 in [pos + Vector3.UP * 0.35, pos + Vector3.UP, pos + Vector3.UP * 1.7, shoulder + edge, shoulder - edge]:
 			if cam.is_position_in_frustum(probe) and space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, probe, 1)).is_empty():
 				return false
 	var floor_ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.25, pos - Vector3.UP * 0.3, 1)
@@ -175,6 +176,28 @@ func _allowed(player: Node3D, pos: Vector3) -> bool:
 	body.collision_mask = 1 | 8
 	body.transform.origin = pos + Vector3.UP * (_spawn_body.height * 0.5 + 0.04)
 	return space.intersect_shape(body, 1).is_empty()
+
+## Static floor alone can be an isolated roof. Project onto this room's own mesh,
+## then reject partial paths that stop at the edge of a disconnected island.
+static func _reachable(room: ChunkBase, feet: Vector3) -> bool:
+	var nav := room.get_node_or_null("Nav") as NavigationRegion3D
+	if nav == null or not nav.enabled or nav.navigation_mesh == null:
+		return false
+	var map := nav.get_navigation_map()
+	if not map.is_valid() or NavigationServer3D.map_get_iteration_id(map) == 0:
+		return false
+	var goal := NavigationServer3D.region_get_closest_point(nav.get_rid(), feet)
+	if goal.distance_squared_to(feet) > 0.64:
+		return false
+	for entry: ConnectorDef in room._ent:
+		var door := room.to_global(entry.pos - entry.facing * 1.5)
+		var start := NavigationServer3D.region_get_closest_point(nav.get_rid(), door)
+		if start.distance_squared_to(door) > 9.0:
+			continue
+		var path := NavigationServer3D.map_get_path(map, start, goal, false)
+		if not path.is_empty() and path[-1].distance_squared_to(goal) < 0.01:
+			return true
+	return false
 
 ## Rank only authored positions. Keep the seeded shuffle for ties and run every visibility
 ## check after ranking. Spread the group across side cover and an adjacent floor if available.
@@ -210,7 +233,7 @@ func _position_order(room: ChunkBase, shuffled: Array, used: Dictionary, kind: S
 			score += 4.0
 		for cover in room._covers:
 			if point.distance_squared_to(cover) < 9.0:
-				score += 1.0
+				score += 6.0 if kind == &"sentinel" else 1.0
 				break
 		scores[i] = score - ranked.size() * 0.0001
 		ranked.append(i)
@@ -358,7 +381,7 @@ func _prewarm() -> void:
 	holder.name = "PrewarmHolder"
 	holder.position = Vector3(0, -900, 0)
 	add_child(holder)
-	for kind in [&"rifleman", &"shotgunner", &"rusher", &"heavy", &"flanker", &"marksman"]:
+	for kind in [&"rifleman", &"shotgunner", &"rusher", &"heavy", &"flanker", &"marksman", &"sentinel"]:
 		for skin_b in [false, true]:
 			if skin_b and kind != &"rifleman":
 				continue

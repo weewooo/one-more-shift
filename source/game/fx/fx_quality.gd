@@ -48,8 +48,8 @@ extends Resource
 @export var floor_collision := true        ## GPU particle floor slab so sparks bounce
 
 const PRESETS := {"low": "res://game/fx/data/quality_low.tres", "high": "res://game/fx/data/quality_high.tres", "ultra": "res://game/fx/data/quality_ultra.tres"}
-## GameSettings lists Low, Medium, High, Custom, Ultra and Competitive in this order.
-const NAMES: Array[String] = ["low", "high", "ultra", "high", "ultra", "low"]
+## Stable setting IDs: Low, Medium, High, Custom, Ultra, Competitive, Laptop.
+const NAMES: Array[String] = ["low", "high", "ultra", "high", "ultra", "low", "low"]
 const SHADOW_FILTER: Array[int] = [0, 1, 3, 4]               ## gfx_shadows 0..3 -> RenderingServer.ShadowQuality
 const SSR_STEPS: Array[int] = [12, 24, 48, 96]                ## gfx_ssr_quality 0..3
 const FOG_SIZE: Array[int] = [48, 64, 128]                    ## gfx_fog_quality 0..2 froxel width/height
@@ -63,6 +63,8 @@ static func read_setting(key: StringName) -> Variant:
 	return s.get_value(key) if s else null
 
 static func cmdline_preset() -> String:
+	if not OS.is_debug_build():
+		return ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fx-preset="):
 			return a.get_slice("=", 1).to_lower()

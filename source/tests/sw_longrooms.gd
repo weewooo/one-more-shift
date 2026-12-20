@@ -7,8 +7,8 @@ const MIN_LENGTH := {
 	&"warehouse_hall": 36.0, &"warehouse_fork": 36.0, &"warehouse_merge": 36.0,
 	&"factory_floor": 40.0, &"factory_fork": 40.0, &"factory_merge": 40.0,
 	&"garage_deck": 48.0, &"garage_climb": 48.0, &"loading_dock": 36.0,
-	&"atrium_hall": 42.0, &"atrium_rise": 42.0, &"atrium_sink": 42.0,
-	&"street_courtyard": 44.0, &"street_segment": 48.0,
+	&"atrium_hall": 42.0, &"atrium_garden": 42.0, &"atrium_rise": 42.0, &"atrium_sink": 42.0,
+	&"street_courtyard": 44.0, &"switchyard": 52.0, &"street_segment": 48.0,
 	&"split_fork_up": 36.0, &"split_fork_down": 36.0, &"split_merge_up": 36.0, &"split_merge_down": 36.0,
 	&"rooftop_run_a": 32.0, &"rooftop_run_b": 32.0, &"shaft_up": 24.0,
 }
@@ -95,7 +95,7 @@ func _init() -> void:
 		var gap := 0
 		for p: ChunkGenerator.Placed in g.placed:
 			played[p.def.id] = true
-			if p.def.id in [&"street_segment", &"street_courtyard", &"rooftop_run_a", &"rooftop_run_b", &"shaft_top"]:
+			if p.def.id in [&"street_segment", &"street_courtyard", &"switchyard", &"rooftop_run_a", &"rooftop_run_b", &"shaft_top"]:
 				trips[p.def.id] = trips.get(p.def.id, 0) + 1
 			var direction: float = p.def.exits[0].facing.x
 			if direction != 0.0:
@@ -140,8 +140,8 @@ func _check_trips(g: ChunkGenerator) -> void:
 		var ok := true
 		if a.biome == &"street" or b.biome == &"street":
 			ok = (b.id == &"loading_dock" and a.is_merge()) \
-				or (a.id == &"loading_dock" and b.id in [&"street_segment", &"street_courtyard"]) \
-				or (a.id in [&"street_segment", &"street_courtyard"] and b.id == &"street_gate") \
+				or (a.id == &"loading_dock" and b.id in [&"street_segment", &"street_courtyard", &"switchyard"]) \
+				or (a.id in [&"street_segment", &"street_courtyard", &"switchyard"] and b.id == &"street_gate") \
 				or (a.id == &"street_gate" and b.is_fork())
 		elif a.biome == &"rooftop" or b.biome == &"rooftop":
 			ok = (b.id == &"roof_access" and a.is_merge()) \

@@ -85,7 +85,7 @@ static func category(d: SkillshotDef) -> String:
 	return "Shooting"
 
 static func describe(d: SkillshotDef) -> String:
-	return HOW.get(d.id, d.display_name)
+	return d.how_to if not d.how_to.is_empty() else HOW.get(d.id, d.display_name)
 
 ## Pure: rows sorted earned-first then by points. Each {id, name, points, how, run, ever, group}.
 static func entries(set: SkillshotSet, run_seen: Dictionary, codex: Dictionary) -> Array:

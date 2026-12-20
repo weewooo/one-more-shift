@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.021
+snap_up = 0.0026
+snap_pitch = 2.85
+snap_recover = 0.082
+snap_roll = 1.15
+cam_snap_pitch = 0.12
+cam_roll = 0.15
+body_jolt = 0.003
+snap_yaw = 0.36
+snap_rise = 0.012
+snap_stack = 1.25
+snap_ads = 0.35
+cam_snap_freq = 7.1
+snap_wobble = 0.064
+seed = 6
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"carbine"
+display_name = "Kestrel C3"
+view_style = &"ar"
+sound = &"carbine"
+burst_size = 3
+burst_recovery = 0.32
+damage = 36.0
+head_multiplier = 1.85
+fire_interval = 0.075
+mag_size = 24
+reserve_max = 120
+reload_time = 2.05
+reload_kind = &"mag"
+reload_empty_extra = 0.45
+recoil_pitch = 0.44
+recoil_yaw = 0.085
+recoil_recovery = 8.5
+recoil_climb = 0.13
+recoil_yaw_drift = 0.045
+recoil_pattern_max_shots = 3
+recoil_ads_mult = 0.52
+range_m = 180.0
+spread_hip = 1.15
+spread_ads = 0.09
+spread_move = 1.1
+spread_bloom = 0.18
+spread_bloom_max = 0.5
+bloom_recovery = 1.65
+falloff_start = 26.0
+falloff_end = 72.0
+falloff_min_mult = 0.65
+ads_fov_scale = 0.79
+shake_trauma = 0.045
+hit_impulse = 0.85
+view_kick = 1.65
+sprint_raise_time = 0.08

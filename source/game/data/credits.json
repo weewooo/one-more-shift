@@ -22,10 +22,10 @@
 			"asset": "assets/models/weapons/smg.glb (fix) + smg_material_{baseColor,normal,metallicRoughness}.png",
 			"name": "models/weapons/smg.glb + smg_material_{baseColor,normal,metallicRoughness}.png",
 			"title": "",
-			"author": "see above",
-			"source": "see smg.glb row above",
+			"author": "Buntollv (https://sketchfab.com/Buntollv)",
+			"source": "https://sketchfab.com/3d-models/mp-5-2d17bc9e70704dfb87864f2593f53418",
 			"license": "CC-BY-4.0",
-			"attribution": "\"models/weapons/smg.glb + smg_material_{baseColor,normal,metallicRoughness}.png\" by see above (see smg.glb row above), licensed under CC-BY-4.0"
+			"attribution": "\"models/weapons/smg.glb + smg_material_{baseColor,normal,metallicRoughness}.png\" by Buntollv (https://sketchfab.com/Buntollv) (https://sketchfab.com/3d-models/mp-5-2d17bc9e70704dfb87864f2593f53418), licensed under CC-BY-4.0"
 		},
 		{
 			"asset": "assets/models/weapons/pump.glb",
@@ -821,6 +821,15 @@
 			"author": "Godot Engine contributors",
 			"source": "https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable",
 			"license": "MIT",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/score/bwv846.ogg",
+			"name": "audio/score/bwv846.ogg",
+			"title": "",
+			"author": "Johann Sebastian Bach, edited by Franz Kroll",
+			"source": "https://imslp.org/wiki/Special:ReverseLookup/2206",
+			"license": "Public domain, 1866",
 			"attribution": ""
 		}
 	]

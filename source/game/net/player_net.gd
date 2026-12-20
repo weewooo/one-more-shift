@@ -23,6 +23,7 @@ var source: NetLocalSource
 var hist := {}                 ## seq -> {cmd, pos, vel, flags}
 var latest: Snapshot
 var host_ack := -1
+var _blocked_ticks := 0
 var hook := Callable()         ## (player, seq) before a command is sampled or replayed (test teleports)
 var stats := {"reconciles": 0, "causes": {}, "max_snap": 0.0, "replay_ticks": 0, "snapshots": 0, "hard_snaps": 0,
 	"last_err": 0.0, "max_err": 0.0, "events": []}
@@ -46,9 +47,23 @@ func pre_tick(dt: float, session: NetSession) -> void:
 	_record()
 	_apply_latest()
 	_decay_offset(dt)
+	if not NetInputSource.can_predict(player.tick, host_ack):
+		if _blocked_ticks == 0:
+			player.set_physics_process(false)
+		# Retry the final input batch at 10 Hz. Polling, snapshots and pings stay live.
+		if _blocked_ticks % 12 == 0:
+			_send(session)
+		_blocked_ticks += 1
+		return
+	resume_prediction()
 	if hook.is_valid():
 		hook.call(player, player.tick)
 	_send(session)
+
+func resume_prediction() -> void:
+	if _blocked_ticks > 0:
+		player.set_physics_process(true)
+		_blocked_ticks = 0
 
 func _record() -> void:
 	var seq := player.tick - 1
@@ -145,7 +160,7 @@ func _decay_offset(dt: float) -> void:
 		player.camera_rig.net_offset = o if o.length() > 0.0005 else Vector3.ZERO
 
 func _send(session: NetSession) -> void:
-	if player.tick == 0 or player.tick % SEND_EVERY != 0:
+	if player.tick == 0 or (_blocked_ticks == 0 and player.tick % SEND_EVERY != 0):
 		return
 	var last := player.tick - 1
 	var first := maxi(0, last - REDUNDANCY + 1)

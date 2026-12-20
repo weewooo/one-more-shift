@@ -17,7 +17,9 @@ func set_inner(src: InputSource) -> void:
 	drives_look = src.drives_look
 
 func sample(tick: int) -> InputCmd:
-	var c := Wire.normalize_cmd(inner.sample(tick))
+	var raw := inner.sample(tick)
+	var c := Wire.normalize_cmd(raw)
+	c.live = raw.live
 	c.seq = tick
 	if sink.is_valid():
 		sink.call(c)

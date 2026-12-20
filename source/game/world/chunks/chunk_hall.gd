@@ -241,7 +241,7 @@ func _transfer_station() -> void:
 	box(Vector3(-3.85, 5.72, -10.3), Vector3(8.35, 0.48, 0.38), &"paint_blue")
 	for y in [5.72, 6.14]:
 		box(Vector3(-3.85, y, -10.3), Vector3(8.51, 0.065, 0.56), &"steel")
-	Machine.hoist(self, Vector3(-3.85, 2.86, -10.3))
+	_bridge_hoist(Vector3(-3.85, 5.72, -10.3))
 	# Oil feed from the wall service pipe to the press manifold.
 	for z in [-12.64, -12.26]:
 		var elbow := Vector3(-6.43, 4.26, z)
@@ -323,7 +323,23 @@ func _hoist(beam_z: float, trolley_x: float) -> void:
 	box(Vector3(-8.6, 5.72, beam_z), Vector3(10.7, 0.44, 0.38), &"paint_blue")
 	for y in [5.72, 6.14]:
 		box(Vector3(-8.6, y, beam_z), Vector3(10.8, 0.065, 0.56), &"steel")
-	Machine.hoist(self, Vector3(trolley_x, 2.86, beam_z))
+	_bridge_hoist(Vector3(trolley_x, 5.72, beam_z))
+
+func _freight_kit(id: StringName, p: Vector3) -> Node3D:
+	var model := ChunkLvl._scene("res://assets/models/oms_hoist/%s.glb" % id).instantiate() as Node3D
+	model.position = p
+	add_child(model)
+	_register_kit(model, id)
+	return model
+
+func _bridge_hoist(p: Vector3) -> void:
+	var model := _freight_kit(&"bridge_hoist", p)
+	model.set_meta(&"machine", &"hoist")
+	# The suspension cables leave a clear gap between the drum and the lower hook block.
+	Machine.part(self, true, p + Vector3(0, -0.26, 0), Vector3(2.14, 0.26, 1.136), &"steel")
+	Machine.part(self, true, p + Vector3(0.071, -0.86, 0), Vector3(2.20, 0.60, 0.75), &"steel")
+	Machine.part(self, true, p + Vector3.DOWN * 2.69, Vector3(0.62, 0.56, 0.38), &"steel")
+	Machine.part(self, true, p + Vector3.DOWN * 3.19, Vector3(0.39, 0.50, 0.13), &"steel")
 
 # A second crane lifts sorted pallets beside the truck. Keep the west pedestrian lane clear.
 func _outbound() -> void:
@@ -363,8 +379,58 @@ func _outbound() -> void:
 	slot(Vector3(-12, 0, -36.8), &"flank")
 	slot(Vector3(7.7, 0, -32), &"ground")
 	slot(Vector3(-3.9, 0, -37.5), &"ground")
-	barrel(Vector3(-7.3, 0, -30.4))
+	barrel(Vector3(-5.85 if variant == "fork" else -7.3, 0, -30.4))
 	fixture(Vector3(-3.5, H, -30), 1, 2.1)
+	if variant == "fork":
+		for side: float in [-1, 1]:
+			_dispatch_route(side)
+	else:
+		_dispatch_route(0)
+
+## The crosswalk splits before the cab. The same arrows repeat above the open bays.
+func _dispatch_route(side: float) -> void:
+	var paint := &"paint_yellow" if side < 0 else &"paint_white"
+	var glow := &"lamp_dim" if side < 0 else &"lamp_cool_dim"
+	var end_x := side * 9.0
+	var lane_x := side * (7.36 if side < 0 else 8.25)
+	if side != 0:
+		var path := [Vector3(0, 0.012, -24.9), Vector3(side * 1.24, 0.012, -26.14),
+			Vector3(lane_x - side * 1.05, 0.012, -26.14), Vector3(lane_x, 0.012, -27.19),
+			Vector3(lane_x, 0.012, -37.5), Vector3(end_x, 0.012, -39.3), Vector3(end_x, 0.012, -41.46)]
+		for i in path.size() - 1:
+			var d: Vector3 = path[i].direction_to(path[i + 1]) * 0.038
+			vbar(path[i] - d, path[i + 1] + d, 0.18, paint, 0.006)
+		for z in [-28.0, -35.6]:
+			for edge: float in [-1, 1]:
+				vbar(Vector3(lane_x, 0.017, z), Vector3(lane_x + edge * 0.57, 0.017, z + 0.57), 0.17, paint, 0.006)
+	else:
+		for edge: float in [-1, 1]:
+			ChunkDress.lane(self, edge * 1.16, -41.45, -25.35, 0.12, 0, paint)
+	# Suspend the panels from the existing lower truss, above both the cab and the jump arc.
+	var panel := Vector3(side * 3.65, 4.65, -28)
+	var width := 1.65 if side == 0 else 2.84
+	var tint := Color("ffd093") if side < 0 else Color("afdaff")
+	for edge: float in [-1, 1]:
+		vbar(panel + Vector3(edge * width * 0.36, 0.58, 0), panel + Vector3(edge * width * 0.36, 2.59, 0), 0.08, &"steel_light")
+	boxc(panel, Vector3(width, 1.23, 0.18), &"trim")
+	vboxc(panel + Vector3(0, -0.544, 0.1), Vector3(width, 0.12, 0.04), paint)
+	var dir := Vector3.UP if side == 0 else Vector3.RIGHT * side
+	var cross := Vector3.RIGHT if side == 0 else Vector3.UP
+	var tip := panel + Vector3(0, 0.035, 0.148) + dir * (0.33 if side == 0 else 1.04)
+	var tail := panel + Vector3(0, 0.035, 0.148) - dir * (0.33 if side == 0 else 0.98)
+	vbar(tail, tip, 0.14, glow)
+	for edge: float in [-1, 1]:
+		vbar(tip + dir * 0.025, tip - dir * 0.38 + cross * edge * 0.385, 0.14, glow)
+	# A matching high portal remains visible above parked equipment.
+	var header := Vector3(end_x, 5.87, -41.31)
+	vboxc(header, Vector3(4.44, 1.2, 0.26), &"trim")
+	for edge: float in [-1, 1]:
+		vboxc(header + Vector3(edge * 1.4, 0, 0.15), Vector3(1.33, 0.16, 0.06), glow)
+		vbar(header + Vector3(0, -0.31, 0.18), header + Vector3(edge * 0.53, 0.24, 0.18), 0.15, glow)
+		vboxc(header + Vector3(edge * 2.12, -2.35, 0), Vector3(0.2, 3.5, 0.23), paint)
+	light(header + Vector3(0, -1.6, 1.35), 6.7, 1.8, tint)
+	vboxc(panel + Vector3.DOWN * 0.625, Vector3(width - 0.22, 0.03, 0.14), glow)
+	light(panel + Vector3(0, -0.91, 0.55), 7.6, 1.9, tint)
 
 func _dispatch_door(a: Vector3, b: Vector3) -> void:
 	var axis := (b - a).normalized()
@@ -427,9 +493,9 @@ func _rack(base: Vector3, pattern: int) -> void:
 func _cargo() -> void:
 	var D := ChunkDress
 	var crate := Vector3(-1.7, 0, -10)
-	cover_col(crate, Vector3(2.2, 1.68, 1.05))
-	D.kit(self, &"crate_wood_large", crate, Vector3(2.2, 0.87, 1.0), true)
-	D.kit(self, &"crate_wood_long", crate + Vector3.UP * 0.87, Vector3(1.95, 0.81, 0.96), false, -0.04)
+	cover_col(crate + Vector3.BACK * 0.035, Vector3(1.827, 1.508, 1.273))
+	_freight_kit(&"lashed_freight", crate)
+	ChunkDress.contact(self, crate, Vector3(1.80, 1.5, 1.2))
 	cover_col(Vector3(-2.5, 0, -15), Vector3(1.55, 1.25, 1.35))
 	D.kit_uniform(self, &"pallet_drums", Vector3(-2.5, 0, -15), 1.2, 0.21)
 	cover_col(Vector3(2, 0, -13.5), Vector3(1.8, 1.8, 1.75))

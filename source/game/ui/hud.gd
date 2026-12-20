@@ -161,7 +161,7 @@ func _poll_pickup() -> void:
 		var player := get_tree().get_first_node_in_group(&"player")
 		_holder = player.get("weapon_holder") as WeaponHolder if player != null else null
 		_locomotion = player.get("locomotion") as Locomotion if player != null else null
-	var next := _holder.pickup_candidate() if _holder != null else null
+	var next := _holder.pickup_candidate() if _holder != null and Net.match_game == null else null
 	if next == _pickup and _pickup_pad == ToggleState.using_pad:
 		return
 	_pickup_pad = ToggleState.using_pad
@@ -214,7 +214,7 @@ func _draw_health(p: Rect2, k: float) -> void:
 	UiStyle.hud_text(_panel, "HP", anchor, maxi(10, roundi(15.0 * k)), UiStyle.TEXT_DIM)
 	var grenade := grenade_center(_panel.size, k)
 	if hp > 0.0 and is_instance_valid(_locomotion):
-		UiStyle.ability(_panel, grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
+		UiStyle.ability(_panel, grenade if Net.match_game != null else grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
 	if critical:
 		UiStyle.hud_text(_panel, "CRITICAL", Vector2(base.x + 174.0 * k, grenade.y + 6.0 * k), maxi(10, roundi(16.0 * k)), tone)
 	elif not _hp_events.is_empty() and GameSettings.get_value(&"flash_reduction") != true:
@@ -239,6 +239,9 @@ func _draw_vitals(start: Vector2, k: float, color: Color) -> void:
 	_panel.draw_polyline(line, color, maxf(1.5, 2.0 * k), true)
 
 func _draw_weapon(p: Rect2, k: float) -> void:
+	# The normal loadout may publish after the match has equipped its fixed sidearm.
+	var fixed := Net.match_game != null
+	var weapon: Resource = Net.match_game.GUN if fixed else _weapon
 	var right := p.end.x
 	var low := mag >= 0 and mag <= 2
 	var col := UiStyle.TEXT
@@ -247,7 +250,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	var base_y := p.end.y - 10.0 * k
 	var big := maxi(21, roundi(40.0 * k * (1.0 + 0.08 * _punch)))
 	var small := maxi(11, roundi(21.0 * k))
-	var reserve_text := "/ " + (str(reserve) if reserve >= 0 else "--")
+	var reserve_text := "" if fixed else "/ " + (str(reserve) if reserve >= 0 else "--")
 	var mag_text := str(mag) if mag >= 0 else "--"
 	var reserve_x := right - UiStyle.text_width(reserve_text, small)
 	var mag_x := reserve_x - 8.0 * k - UiStyle.text_width(mag_text, big, UiStyle.head_font())
@@ -257,12 +260,12 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	UiStyle.hud_shadow(_panel, Rect2(other_x - 54.0 * k, p.position.y - 28.0 * k, width + 108.0 * k, 138.0 * k))
 	UiStyle.hud_text(_panel, reserve_text, Vector2(reserve_x, base_y), small, UiStyle.TEXT_DIM)
 	UiStyle.hud_text(_panel, mag_text, Vector2(mag_x, base_y), big, col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
-	if _other != null:
+	if not fixed and _other != null:
 		_draw_icon(_other, Rect2(Vector2(other_x, base_y - 19.0 * k), Vector2(36.0, 16.0) * k), Color(UiStyle.TEXT_DIM, 0.78))
 		var split := Vector2(icon_x - 14.0 * k, base_y - 2.0 * k)
 		_panel.draw_line(split, split + Vector2(5, -21) * k, Color(UiStyle.TEXT, 0.53), maxf(1.0, 1.6 * k), true)
-	if _weapon != null:
-		_draw_icon(_weapon, Rect2(Vector2(icon_x, base_y - 25.0 * k), Vector2(58.0, 25.0) * k), UiStyle.TEXT)
+	if weapon != null:
+		_draw_icon(weapon, Rect2(Vector2(icon_x, base_y - 25.0 * k), Vector2(58.0, 25.0) * k), UiStyle.TEXT)
 	# Names appear briefly after switching. A reload warning takes priority.
 	var label_size := maxi(11, roundi(17.0 * k))
 	var row := Vector2(p.position.x, p.end.y - 47.0 * k)
@@ -274,12 +277,12 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		UiStyle.hud_text(_panel, message, row, maxi(8, fs), col, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif _weapon_label_time > 0.0:
 		var alpha := minf(1.0, _weapon_label_time * 3.0)
-		var title := _weapon_name(_weapon)
-		if _other != null:
+		var title := _weapon_name(weapon)
+		if not fixed and _other != null:
 			title = _weapon_name(_other) + "   /   " + title
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(title, label_size), 1.0)))
 		UiStyle.hud_text(_panel, title, row, maxi(8, fs), Color(UiStyle.TEXT, alpha), HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
-	var capacity := int(_weapon.get("mag_size")) if _weapon != null and _weapon.get("mag_size") != null else 0
+	var capacity := int(weapon.get("mag_size")) if weapon != null and weapon.get("mag_size") != null else 0
 	if capacity > 0 and mag >= 0:
 		var track := Rect2(icon_x, p.end.y - 3.0 * k, right - icon_x, maxf(2.0, 3.0 * k))
 		_panel.draw_rect(track.grow(maxf(1.0, k)), Color(UiStyle.INK, 0.75))
@@ -316,6 +319,30 @@ const ICONS := {
 		[Vector2(0.18, 0.10), Vector2(0.38, 0.10), Vector2(0.38, 0.42), Vector2(0.18, 0.42)],                      # receiver
 		[Vector2(0.00, 0.14), Vector2(0.20, 0.14), Vector2(0.20, 0.50), Vector2(0.06, 0.62)],                      # stock
 		[Vector2(0.24, 0.42), Vector2(0.34, 0.42), Vector2(0.32, 0.66), Vector2(0.26, 0.66)],                      # grip
+	],
+	"dmr": [
+		[Vector2(0, 0.26), Vector2(0.28, 0.25), Vector2(0.28, 0.42), Vector2(0, 0.63)],
+		[Vector2(0.25, 0.22), Vector2(0.71, 0.22), Vector2(0.71, 0.39), Vector2(0.25, 0.44)],
+		[Vector2(0.7, 0.25), Vector2(1, 0.25), Vector2(1, 0.32), Vector2(0.7, 0.32)],
+		[Vector2(0.30, 0.03), Vector2(0.55, 0.03), Vector2(0.55, 0.15), Vector2(0.30, 0.15)],
+		[Vector2(0.36, 0.15), Vector2(0.47, 0.15), Vector2(0.47, 0.22), Vector2(0.36, 0.22)],
+		[Vector2(0.32, 0.42), Vector2(0.40, 0.42), Vector2(0.36, 0.73), Vector2(0.28, 0.73)],
+		[Vector2(0.46, 0.4), Vector2(0.56, 0.4), Vector2(0.57, 0.61), Vector2(0.47, 0.61)],
+	],
+	"lmg": [
+		[Vector2(0, 0.25), Vector2(0.26, 0.18), Vector2(0.26, 0.41), Vector2(0, 0.59)],
+		[Vector2(0.22, 0.1), Vector2(0.65, 0.1), Vector2(0.65, 0.46), Vector2(0.22, 0.46)],
+		[Vector2(0.65, 0.18), Vector2(0.89, 0.18), Vector2(0.89, 0.39), Vector2(0.65, 0.39)],
+		[Vector2(0.88, 0.2), Vector2(1, 0.2), Vector2(1, 0.32), Vector2(0.88, 0.32)],
+		[Vector2(0.4, 0.45), Vector2(0.62, 0.45), Vector2(0.62, 0.92), Vector2(0.40, 0.92)],
+		[Vector2(0.25, 0.45), Vector2(0.33, 0.45), Vector2(0.29, 0.83), Vector2(0.21, 0.83)],
+	],
+	"carbine": [
+		[Vector2(0, 0.24), Vector2(0.27, 0.18), Vector2(0.27, 0.36), Vector2(0, 0.53)],
+		[Vector2(0.24, 0.12), Vector2(0.83, 0.12), Vector2(0.83, 0.39), Vector2(0.24, 0.39)],
+		[Vector2(0.83, 0.19), Vector2(1, 0.19), Vector2(1, 0.31), Vector2(0.83, 0.31)],
+		[Vector2(0.51, 0.39), Vector2(0.64, 0.39), Vector2(0.69, 0.82), Vector2(0.57, 0.86)],
+		[Vector2(0.31, 0.39), Vector2(0.41, 0.39), Vector2(0.35, 0.76), Vector2(0.25, 0.76)],
 	],
 	"ar": [
 		[Vector2(0.52, 0.14), Vector2(1.00, 0.14), Vector2(1.00, 0.22), Vector2(0.52, 0.22)],                      # barrel

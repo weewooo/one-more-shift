@@ -166,7 +166,8 @@ func _stair_canopy(deck: float, z0: float, z1: float) -> void:
 ## The bridge and both drops stay open. Only the outside walls of the lower
 ## service court and the shoulders beyond the eight-metre landings are solid.
 func _service_edges(gap_z: float, length: float, lower: float) -> void:
-	colbox(Vector3(0, -8.5, -length * 0.5), Vector3(20, 0.65, length))
+	# Thicken the buried slab upward into the solid decks, keeping the chunk bottom and walking surfaces fixed.
+	colbox(Vector3(0, bounds.position.y, -length * 0.5), Vector3(20, BACKING, length))
 	for side: float in [-1, 1]:
 		var x := 9.8 * side
 		box(Vector3(x, lower, gap_z * 0.5), Vector3(0.4, 1.0 - lower, -gap_z), &"brick_dark")
@@ -330,6 +331,20 @@ func _workshop(s: float, z: float) -> void:
 	HVAC.unit(self, top, Vector3(2.0, 1.3, 1.8), &"paint_blue", -s * PI * 0.5)
 	ChunkDress.vent_stack(self, Vector3(s * 5.75, 4.5, z - 4.2), 1.7, 0.21)
 	DC.deck_cable(self, Vector3(s * 5.3, 4.52, z - 4.2), Vector3(s * 5.75, 4.52, z - 4.2))
+	# The inner edge leaves the landing and elevated slot open on both mirrored decks.
+	var fan := Vector3(s * 3.12, 4.5, z - 9.31)
+	var lamp := Vector3(s * 2.98, 4.5, z - 6.72)
+	_roof_utility(&"roof_fan", fan)
+	_roof_utility(&"twin_worklight", lamp)
+	var first_utility := _cols.size()
+	colbox(fan, Vector3(1.46, 1.43, 0.87))
+	colbox(fan + Vector3.UP * 1.43, Vector3(0.94, 0.30, 0.75))
+	# Keep shots clear either side of the tripod and below the light heads.
+	colbox(lamp, Vector3(0.14, 1.66, 0.14))
+	colbox(lamp + Vector3(0, 1.66, 0.03), Vector3(1.11, 0.52, 0.34))
+	for i in range(first_utility, _cols.size()):
+		_prop_cols[i] = true
+	DC.deck_cable(self, lamp + Vector3.UP * 0.02, fan + Vector3.UP * 0.02)
 	var low := Vector3(-s * 5.0, 0, z - 6.6)
 	cover_col(low, Vector3(2.2, 1.4, 2.8))
 	HVAC.unit(self, low, Vector3(2.2, 1.4, 2.8), &"paint_blue" if s < 0 else &"paint_green", s * PI * 0.5, true)
@@ -390,3 +405,9 @@ func _vegetate_run(b: bool, zc: float, z_gap1: float, L: float, condenser: Vecto
 	v.keep(Rect2(-5.0 if not b else 3.0, (-5.0 + z_gap1) * 0.5 - 1.5, 3.0, 3.0))
 	v.patch(Rect2(-9.3, z_gap1 + 0.5, 18.6, -5.0 - z_gap1 - 1.0), ly, 10, Vegetation.ROOF)
 	v.finish()
+
+func _roof_utility(id: StringName, p: Vector3) -> void:
+	var model := ChunkLvl._scene("res://assets/models/oms_utilities/%s.glb" % id).instantiate() as Node3D
+	model.position = p
+	add_child(model)
+	_register_kit(model, id)

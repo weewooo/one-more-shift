@@ -6,6 +6,7 @@ var def: WeaponDef
 var mag: int
 var reserve: int
 var cooldown := 0.0
+var burst_left := 0
 var reloading := false
 var reload_left := 0.0
 var reload_rounds := 0   ## Snapshot the insert plan so pickups only affect the next reload.
@@ -37,7 +38,16 @@ func try_fire() -> bool:
 		return false
 	mag -= 1
 	cooldown = def.fire_interval / fire_rate_mult
+	if def.burst_size > 1:
+		burst_left = mini(def.burst_size - 1, mag) if burst_left == 0 else burst_left - 1
+		if burst_left == 0:
+			cooldown = maxf(def.burst_recovery, def.fire_interval) / fire_rate_mult
 	return true
+
+func interrupt_burst() -> void:
+	if burst_left > 0:
+		burst_left = 0
+		cooldown = maxf(cooldown, def.burst_recovery / fire_rate_mult)
 
 func can_reload() -> bool:
 	return not reloading and mag < mag_cap() and reserve > 0
@@ -45,10 +55,11 @@ func can_reload() -> bool:
 func start_reload() -> bool:
 	if not can_reload():
 		return false
+	interrupt_burst()
 	reload_rounds = mini(mag_cap() - mag, reserve)
 	reloading = true
 	reload_total = def.reload_time + (def.reload_empty_extra if mag == 0 else 0.0)
-	if def.id in [&"revolver", &"pump"]:
+	if def.id in [&"revolver", &"pump", &"sniper"]:
 		# Keep the opening and closing phase fixed, budget only the available inserts.
 		reload_total = 1.1 + (def.reload_time - 1.1) * float(reload_rounds) / float(mag_cap())
 	reload_left = reload_total
@@ -84,6 +95,7 @@ func cancel_reload() -> int:
 ## An in-progress reload describes planned inserts. Neither counter has moved
 ## until cancellation or completion, so settling directly transfers each round once.
 func roll_reload() -> int:
+	interrupt_burst()
 	var moved := mini(maxi(0, mag_cap() - mag), reserve)
 	mag += moved
 	reserve -= moved

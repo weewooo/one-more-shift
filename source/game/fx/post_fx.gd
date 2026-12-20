@@ -92,6 +92,8 @@ static func apply_environment(env: Environment, p: FxProfile, q: FxQuality, post
 
 static func camera_attributes(p: FxProfile, post_enabled := true, q: FxQuality = null) -> CameraAttributesPractical:
 	var ca := CameraAttributesPractical.new()
+	if DisplayApplier.compatibility():
+		return ca
 	if q and q.dof and post_enabled:
 		ca.dof_blur_far_enabled = true      ## far haze blur only: never blurs targets at combat range
 		ca.dof_blur_far_distance = 45.0
@@ -199,6 +201,10 @@ static func _apply_engine_quality(q: FxQuality) -> void:
 ## gfx_aa: 0 off, 1 FXAA, 2 TAA, 3 FSR 2 native AA, 4 SMAA, 5 MSAA 4x. gfx_upscaler: 0 bilinear, 1 FSR 1.0, 2 FSR 2.2.
 ## FSR 2 is temporal and replaces TAA; at render_scale 1 it acts as a high quality AA ("FSR 2 native AA").
 static func apply_viewport(vp: Viewport, q: FxQuality) -> void:
+	if DisplayApplier.compatibility():
+		q = q.duplicate() as FxQuality
+		q.aa_mode = 5 if q.aa_mode == 5 else 0
+		q.upscaler = 0
 	var fsr2 := q.aa_mode == 3 or q.upscaler == 2
 	vp.msaa_3d = Viewport.MSAA_4X if q.aa_mode == 5 else Viewport.MSAA_DISABLED
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q.aa_mode == 1 else (Viewport.SCREEN_SPACE_AA_SMAA if q.aa_mode == 4 else Viewport.SCREEN_SPACE_AA_DISABLED)

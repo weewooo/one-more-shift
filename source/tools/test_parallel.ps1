@@ -11,16 +11,16 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 Get-ChildItem $logDir -Filter *.log -ErrorAction SilentlyContinue | Remove-Item -Force
 
 if (-not $SkipImport) {
-	$imp = & $env:GODOT --headless --path $env:FPS_ROOT --import 2>&1 | ForEach-Object { "$_" }
+	$imp = & $env:GODOT --headless --audio-driver Dummy --path $env:FPS_ROOT --import 2>&1 | ForEach-Object { "$_" }
 	$bad = @($imp | Where-Object { $_ -match '^ERROR:|SCRIPT ERROR|Failed loading resource|Parse Error|Compile Error' })
 	if ($LASTEXITCODE -ne 0 -or $bad.Count -gt 0) { $imp | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }; Write-Host 'IMPORT FAILED'; exit 1 }
 }
 
-$runs = @(@{ Name = 'rack'; Args = @('--headless', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/smoke_rack.gd'); Passed = $true }, @{ Name = 'unit'; Args = @('--headless', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/run_tests.gd'); Passed = $true })
+$runs = @(@{ Name = 'rack'; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/smoke_rack.gd'); Passed = $true }, @{ Name = 'unit'; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/run_tests.gd'); Passed = $true })
 foreach ($s in Get-ChildItem (Join-Path $env:FPS_ROOT 'tests') -Filter 'smoke_*.tscn' | Sort-Object Name) {
 	# Match the full stair walk budget in tools\test.ps1. Keep all pass criteria unchanged.
 	$frameLimit = if ($s.Name -eq 'smoke_stairs.tscn') { '200000' } else { '40000' }
-	$runs += @{ Name = $s.BaseName; Args = @('--headless', '--path', "`"$env:FPS_ROOT`"", "res://tests/$($s.Name)", '--fixed-fps', '120', '--quit-after', $frameLimit); Passed = $true }
+	$runs += @{ Name = $s.BaseName; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", "res://tests/$($s.Name)", '--fixed-fps', '120', '--quit-after', $frameLimit); Passed = $true }
 }
 
 function Start-Run($r) {

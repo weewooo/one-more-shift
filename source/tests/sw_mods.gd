@@ -33,7 +33,7 @@ func _catalog() -> void:
 				_check(item.optic == base.optic and item.damage == base.damage and item.fire_interval == base.fire_interval, "Optic or fire change")
 				_check(item.pellets == base.pellets and item.mag_size == base.mag_size and item.reserve_max == base.reserve_max, "Ammo change")
 				total += 1
-	_check(total == 150 and Mods.sanitize(&"missing", ["rail"]).is_empty(), "Catalog coverage")
+	_check(total == 30 * Loadout.WEAPONS.size() and Mods.sanitize(&"missing", ["rail"]).is_empty(), "Catalog coverage")
 	print("MODS ordered builds=", total)
 
 func _models() -> void:
@@ -59,7 +59,7 @@ func _models() -> void:
 		Fittings.fit(inst, id, [])
 		_check(muzzle.position == stock and not inst.has_node("Attachments"), "Stock restoration")
 		inst.free()
-	_check(total == 30, "Missing model combinations")
+	_check(total == 6 * Loadout.WEAPONS.size(), "Missing model combinations")
 	print("MODS mounted variants=", total)
 
 func _stats(d: WeaponDef) -> Array:

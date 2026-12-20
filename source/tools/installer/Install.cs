@@ -44,6 +44,7 @@ namespace OneMoreShift {
             var files = new List<string>();
             var links = new List<string>();
             bool registering = false;
+            object previousSize = null;
             try {
                 long done = 0;
                 var buffer = new byte[256 * 1024];
@@ -88,6 +89,7 @@ namespace OneMoreShift {
                     using (var key = hive.OpenSubKey(Profile.RegistryPath, true)) {
                         Profile.Require(key != null && Equals(key.GetValue("DisplayVersion"), Upgrade.From),
                                         "The existing Windows registration has been modified.");
+                        previousSize = key.GetValue("EstimatedSize");
                         registering = true;
                         key.SetValue("DisplayVersion", Profile.Version);
                         key.SetValue("EstimatedSize", (int)((bytes + 1023) / 1024));
@@ -103,8 +105,11 @@ namespace OneMoreShift {
                 if (registering && !upgrade) p.Unregister();
                 if (registering && upgrade) {
                     using (var hive = p.RegistryRoot())
-                    using (var key = hive.OpenSubKey(Profile.RegistryPath,true))
+                    using (var key = hive.OpenSubKey(Profile.RegistryPath,true)) {
                         key.SetValue("DisplayVersion", Upgrade.From);
+                        if (previousSize == null) key.DeleteValue("EstimatedSize", false);
+                        else key.SetValue("EstimatedSize", previousSize);
+                    }
                 }
                 foreach (string link in links) Profile.RemoveFile(link);
                 foreach (string file in files) Profile.RemoveFile(file);

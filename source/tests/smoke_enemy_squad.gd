@@ -191,18 +191,24 @@ func _helmet_armor() -> void:
 	# a helmet never makes the heavy immortal: lethal damage still kills after the helmet is gone
 	e.damageable.take_damage(500.0, {"source": "explosion"})
 	_check(e.is_dead(), "explosion damage ignores plates and kills")
-	var h2 := _spawn(Vector3(-8, 0, 12), &"heavy")
-	await _frames(5)
-	h2.damageable.health = 5.0
-	var hb2: Hitbox = null
-	for hb in h2.hitboxes:
-		if hb.zone == WeaponDef.Zone.HEAD:
-			hb2 = hb
-	hb2.apply_hit(100.0, {"dir": Vector3(0, 0, 1), "point": hb2.global_position})
-	_check(h2.damageable.alive, "the helmet saves a nearly dead heavy once")
-	hb2.apply_hit(100.0, {"dir": Vector3(0, 0, 1), "point": hb2.global_position})
-	_check(h2.is_dead(), "the second headshot kills")
-	await _clear()
+	# A helmet reduces damage once. Even a protected hit can exceed remaining health.
+	for damage: float in [10.0, 100.0]:
+		var heavy := _spawn(Vector3(-8, 0, 12), &"heavy")
+		await _frames(5)
+		heavy.damageable.health = 5.0
+		var head := heavy.skeleton.get_node("HitHead/Hitbox") as Hitbox
+		var expected := maxf(0.0, 5.0 - damage * heavy.config.helmet_hit_factor)
+		var hit := {"dir": Vector3.BACK, "point": head.global_position}
+		var killed := head.apply_hit(damage, hit)
+		_check(not heavy.helmet_on and is_equal_approx(heavy.damageable.health, expected), "helmet damage at 5 HP")
+		_check(killed == (expected == 0.0) and hit.lethal == killed and heavy.is_dead() == killed, "helmet lethality matches reduced damage")
+		if damage == 10.0:
+			_check(heavy.damageable.alive, "helmet saves a nearly dead heavy from a light hit")
+			_check(head.apply_hit(damage, {"dir": Vector3.BACK, "point": head.global_position}), "second headshot kills")
+		else:
+			_check(killed, "helmet cannot revive a heavy after lethal damage")
+		await _clear()
+
 
 func _shotgunner() -> void:
 	var cfg := (load("res://game/data/enemies/shotgunner.tres") as EnemyConfig).duplicate() as EnemyConfig

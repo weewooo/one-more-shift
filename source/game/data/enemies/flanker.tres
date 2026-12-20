@@ -12,6 +12,7 @@ max_health = 80.0
 run_speed = 6.0
 strafe_speed = 3.2
 damage = 5.0
+fire_rate = 10.0
 aggression = 1.0
 preferred_min = 4.0
 preferred_max = 11.0

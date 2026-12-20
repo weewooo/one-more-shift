@@ -2,12 +2,12 @@ class_name HostPlayer
 extends RefCounted
 ## Host side of a remote peer: a full Player body simulated from the peer's commands (NetInputSource). It is not in the
 ## `player` group (HUD, enemies and audio keep seeing the host's own player until MP-4 teaches them targets), runs no
-## weapon, camera or audio of its own, and carries the debug capsule.
+## weapon, camera or audio of its own, and shows the same operator as the clients.
 
 var player: Player
 var src: NetInputSource
 var hook := Callable()          ## (player, seq) called just before a command runs (test teleports)
-var body: Node3D
+var body: RemotePlayer.Body
 var steps_run := 0
 
 static func spawn(world: Node, net_id: int, peer: int, xf: Transform3D, local: Player) -> HostPlayer:
@@ -50,6 +50,11 @@ func step(dt: float) -> void:
 		player.run_cmd(c, dt)
 		steps_run += 1
 		body.rotation.y = c.yaw
+		body.pitch = c.pitch
+		body.velocity = player.velocity
+		body.crouched = player.locomotion.crouching
+		body.stepping = player.locomotion.state in [Locomotion.State.GROUND, Locomotion.State.SPRINT, Locomotion.State.CROUCH, Locomotion.State.WALLRUN]
+		body.visible = not player.dead
 
 func free_player() -> void:
 	if is_instance_valid(player):

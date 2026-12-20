@@ -44,7 +44,7 @@ func _ready() -> void:
 		add_child(PerfLog.new())
 	if ShotCapture.wanted():
 		add_child(ShotCapture.new())
-	visuals = DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--fx-off")   ## --fx-off: baseline captures
+	visuals = DisplayServer.get_name() != "headless" and not (OS.is_debug_build() and OS.get_cmdline_user_args().has("--fx-off"))   ## --fx-off: baseline captures
 	tuning = load("res://game/fx/data/fx_tuning.tres")
 	var combat := load("res://game/data/default_combat.tres")
 	if combat and combat.get("explosion_radius") != null:
@@ -218,6 +218,10 @@ func _on_setting(key: StringName) -> void:
 	if key == &"gore":
 		# Retire old blood immediately when the user turns it off.
 		if FxQuality.gore() <= 0.01:
+			if pools != null and pools.pools.has("blood"):
+				pools.retire("blood")
+			get_tree().call_group(&"gore_parts", &"queue_free")
+			get_tree().call_group(&"gore_wounds", &"hide")
 			decals.configure(0, tuning.decal_distance_fade)
 			decals.configure(quality.decal_max, tuning.decal_distance_fade)
 		return
@@ -368,7 +372,7 @@ func stats() -> Dictionary:
 ## and meshes as the real pools), an omni light and a decal are drawn for a few frames, then everything is freed. Nothing
 ## enters the player's world, so no residue is possible.
 func warm_up() -> void:
-	if pools == null or _warmed or OS.get_cmdline_user_args().has("--fx-nowarm"):
+	if pools == null or _warmed or (OS.is_debug_build() and OS.get_cmdline_user_args().has("--fx-nowarm")):
 		return
 	_warmed = true
 	var vp := SubViewport.new()

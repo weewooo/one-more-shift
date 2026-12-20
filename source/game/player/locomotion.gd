@@ -9,7 +9,7 @@ enum State { GROUND, AIR, CROUCH, SPRINT, SLIDE, WALLRUN, MANTLE, ROLL }
 
 const ROLL_COOLDOWN := 6.0
 const ROLL_TIME := 0.4
-const ROLL_DISTANCE := 4.5
+var _roll_speed := 0.0
 var roll_cooldown := 0.0
 var roll_weight := 0.0
 var _roll_elapsed := ROLL_TIME
@@ -134,6 +134,13 @@ static func step_velocity(vel: Vector3, on_floor: bool, wish_dir: Vector3, wish_
 		if jump:
 			v.y = t.jump_velocity
 			v = air_move(v, wish_dir, wish_speed, t, dt) # no friction on the hop frame: keeps momentum
+		elif is_equal_approx(wish_speed, t.sprint_speed) and v.dot(wish_dir) > wish_speed:
+			# Carry speed through a landing or slide exit. Braking and reversals keep full friction.
+			var h := MovementMath.horizontal(v)
+			var speed := wish_speed + (h.length() - wish_speed) * exp(-t.sprint_carry_drag * dt)
+			var turn := t.air_steer_rate * dt
+			h = h.rotated(Vector3.UP, clampf(h.signed_angle_to(wish_dir, Vector3.UP), -turn, turn))
+			v = h.normalized() * speed + Vector3.UP * v.y
 		else:
 			v = apply_friction(v, t, dt)
 			v = accelerate(v, wish_dir, wish_speed, t.ground_accel, dt)
@@ -237,6 +244,8 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 	if on_floor and roll_cooldown <= 0.0 and not _sliding and not _wallrunning and not _mantling \
 			and (grapple == null or not grapple.is_active()) and cmd.live and cmd.pressed(InputCmd.B.ROLL):
 		_roll_dir = wish_dir if wish_dir != Vector3.ZERO else facing
+		var desired := target_speed(t, cmd.held(InputCmd.B.SPRINT), crouching) * minf(input.length(), 1.0)
+		_roll_speed = minf(t.roll_carry_limit, maxf(desired, body.velocity.dot(_roll_dir)))
 		_roll_side = -1.0 if input.x < 0.0 else 1.0
 		_roll_elapsed = 0.0
 		roll_cooldown = ROLL_COOLDOWN
@@ -417,13 +426,17 @@ func _finish(body: CharacterBody3D, input: Vector2) -> void:
 	else:
 		state = State.GROUND
 
-## Integrate a quick push and a slower recovery over the exact roll distance.
+## Integrate a cosine speed curve. Its final speed matches the inherited momentum.
+static func roll_travel(t: MovementTuning, speed: float, phase: float) -> float:
+	var travel := t.roll_distance + speed * ROLL_TIME * t.roll_carry
+	return travel * phase + (travel - speed * ROLL_TIME) * sin(PI * phase) / PI
+
 ## The usual capsule sweep and floor snap handle walls, slopes and open edges.
 func _tick_roll(body: CharacterBody3D, wish_dir: Vector3, dt: float) -> void:
 	var a := _roll_elapsed / ROLL_TIME
 	_roll_elapsed = minf(ROLL_TIME, _roll_elapsed + dt)
 	var b := _roll_elapsed / ROLL_TIME
-	var distance := ROLL_DISTANCE * (b - a + 0.45 * (sin(PI * b) - sin(PI * a)) / PI)
+	var distance := roll_travel(tuning, _roll_speed, b) - roll_travel(tuning, _roll_speed, a)
 	body.velocity = _roll_dir * distance / dt
 	_pre_vy = 0.0
 	body.move_and_slide()
@@ -432,7 +445,8 @@ func _tick_roll(body: CharacterBody3D, wish_dir: Vector3, dt: float) -> void:
 		_roll_elapsed = ROLL_TIME
 		roll_weight = 0.0
 		# No free launch off a ledge or extra coasting on a neutral stick.
-		body.velocity = Vector3.ZERO if blocked else _roll_dir * tuning.walk_speed * maxf(0.0, wish_dir.dot(_roll_dir))
+		var exit_speed := _roll_speed if body.is_on_floor() else minf(_roll_speed, tuning.walk_speed)
+		body.velocity = Vector3.ZERO if blocked else _roll_dir * exit_speed * maxf(0.0, wish_dir.dot(_roll_dir))
 	else:
 		roll_weight = sin(PI * b) ** 2
 
@@ -593,7 +607,7 @@ const STATE_KEYS: Array[StringName] = [
 	&"_air_time", &"_crouch_prev", &"_jump_prev", &"_sliding", &"_slide_t", &"_slide_cd", &"_boost_contact",
 	&"_wallrunning", &"_wall_t", &"_wall_n", &"_wall_side", &"_wall_lost", &"_wall_lock_t", &"_wall_coyote", &"_wall_n_last",
 	&"_mantling", &"_mantle_t", &"_mantle_dur", &"_mantle_start", &"_mantle_end", &"_mantle_exit", &"_mantle_cd",
-	&"_crouch_suppress", &"jump_kind", &"roll_cooldown", &"roll_weight", &"_roll_elapsed", &"_roll_dir", &"_roll_side",
+	&"_crouch_suppress", &"jump_kind", &"roll_cooldown", &"roll_weight", &"_roll_elapsed", &"_roll_speed", &"_roll_dir", &"_roll_side",
 	&"step_phase", &"step_delta", &"roll_target", &"_yaw",
 ]
 

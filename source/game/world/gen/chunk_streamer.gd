@@ -49,6 +49,11 @@ var _dummy_scene: PackedScene
 var max_step_ms := 0.0                     ## worst main-thread time of one streamer physics step (attach / dynamic build / unload), after warm-up
 var _steps := 0
 var _stream_frame := -1
+var _lookahead_tail: ChunkGenerator.Placed
+var _lookahead_depth := -1
+var _lookahead_ahead := -1
+var _lookahead_target := 0
+var _requested_through := -1
 var _attached_tick := false                ## a chunk was attached this tick: no other heavy work on the same tick
 var _dyn_cur := -1                         ## idx whose interactive nodes are being built a few per tick
 var _pw: Node3D                            ## shader / pipeline prewarm cubes in front of the camera (a few frames)
@@ -97,7 +102,7 @@ func _stop_run(reason: String) -> void:
 		ui.call_deferred(&"go_title")
 
 ## Build the start and its far doorway synchronously. Further rooms use the normal streaming budget.
-func regenerate(seed_value: int) -> float:
+func regenerate(seed_value: int, rooms: Array = []) -> float:
 	if not _registry_ready:
 		_stop_run("Cannot start Endless with an incomplete room registry.")
 		return -1.0
@@ -115,7 +120,7 @@ func regenerate(seed_value: int) -> float:
 	_unload_t = 0
 	offset = Vector3.ZERO
 	gen = ChunkGenerator.new(seed_value)
-	if not gen.ensure_depth(ahead + 3):
+	if (not rooms.is_empty() and not gen.build_route(rooms)) or not gen.ensure_depth(ahead + 3):
 		_stop_run("Cannot generate the opening route.")
 		return -1.0
 	cur = 0
@@ -265,6 +270,10 @@ func _update_current() -> void:
 			player_entered_chunk.emit(best, live[best])
 
 func _request_loads(target: int) -> void:
+	# A pending room becomes live without opening a gap. Only a new depth,
+	# cancellation or removal inside the active window needs another scan.
+	if target <= _requested_through:
+		return
 	var capacity := mini(MAX_PENDING - pending.size(), MAX_LIVE - live.size() - pending.size())
 	if capacity <= 0:
 		return
@@ -273,9 +282,14 @@ func _request_loads(target: int) -> void:
 	var candidates: Array[int] = []
 	for idx in range(_first_idx, gen.placed.size()):
 		var p := gen.placed[idx] as ChunkGenerator.Placed
+		# A later B lane can go back at most LANE_MAX - 1 depths.
+		if p.depth >= target + ChunkGenerator.LANE_MAX:
+			break
 		if p.depth < _rear_depth or p.depth > target or live.has(idx) or pending.has(idx):
 			continue
 		candidates.append(idx)
+	if candidates.size() <= capacity:
+		_requested_through = mini(target, gen.max_depth())
 	if candidates.is_empty():
 		return
 	candidates.sort_custom(func(i: int, j: int) -> bool:
@@ -405,6 +419,8 @@ func _attach(idx: int, node: ChunkBase) -> void:
 
 ## Distant-city backdrop buildings of `node` that stand inside any other placed chunk (a route that turns back past an earlier chunk) are hidden.
 func _clear_skyline(idx: int, node: ChunkBase) -> void:
+	if node._sky_groups.is_empty():
+		return
 	var inv := node.transform.affine_inverse()
 	var others: Array = []
 	for j in gen.placed.size():
@@ -467,6 +483,8 @@ func _release(idx: int) -> void:
 	chunk_releasing.emit(idx, node)
 	GenProf.note("release")
 	live.erase(idx)
+	if (gen.placed[idx] as ChunkGenerator.Placed).depth >= _rear_depth:
+		_requested_through = -1
 	_sync_rim()
 	if _seals.has(idx):
 		for panel in _seals[idx]:
@@ -496,6 +514,7 @@ func _drain_pending() -> void:
 			if not _retain_static(id, n):
 				n.free()
 	pending.clear()
+	_requested_through = -1
 
 ## A supported landing (including the last few centimetres of a step) advances the
 ## window. Crossing a threshold in mid-air alone never retires the escape route.
@@ -859,6 +878,14 @@ func _exit_tree() -> void:
 ## so long sightlines through big rooms never show an unloaded door). Every branch shares depths, so this covers all open lanes.
 func _target_depth() -> int:
 	var d0 := maxi(cur_depth(), _safe_depth)
+	# The generator only appends rooms or replaces an uncommitted suffix.
+	# A new tail object also invalidates this result after backtracking or a restart.
+	var tail := gen.placed.back() as ChunkGenerator.Placed
+	if tail == _lookahead_tail and d0 == _lookahead_depth and ahead == _lookahead_ahead:
+		return _lookahead_target
+	_lookahead_tail = tail
+	_lookahead_depth = d0
+	_lookahead_ahead = ahead
 	var lens := {}
 	for i in range(gen.placed.size() - 1, -1, -1):
 		var p := gen.placed[i] as ChunkGenerator.Placed
@@ -872,4 +899,5 @@ func _target_depth() -> int:
 	while t < d0 + MAX_AHEAD and (t < d0 + ahead or dist < LOOKAHEAD_M):
 		t += 1
 		dist += lens.get(t, 12.0)
+	_lookahead_target = t
 	return t

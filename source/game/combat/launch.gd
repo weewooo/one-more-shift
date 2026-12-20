@@ -104,6 +104,36 @@ static func passed_player(point: Vector3, eye: Vector3, fwd: Vector3, margin: fl
 static func is_launched(n: Node) -> bool:
 	return n.has_method("is_launched") and bool(n.call("is_launched"))
 
+static func can_chain(tags: Array) -> bool:
+	return (tags.has("kick") or tags.has("slide_kick")) and not tags.has("dummy_collision") and not tags.has("domino_sent")
+
+## Physical bones collide with scenery only. Sweep the fast torso against
+## standing enemies too. The first solid surface blocks the transfer.
+static func try_domino(source: Rifleman, hips: PhysicalBone3D, scale: float, dt: float) -> void:
+	var tags := source.launch_tags
+	if not can_chain(tags):
+		return
+	var v := hips.linear_velocity
+	var speed := v.length() / maxf(scale, 0.05)
+	if speed < source.config.impact_min_speed:
+		return
+	var dir := v.normalized()
+	var start := hips.global_position
+	var ray := PhysicsRayQueryParameters3D.create(start, start + v * dt + dir * 0.25, 1 | 8)
+	ray.hit_from_inside = true
+	var hit := hips.get_world_3d().direct_space_state.intersect_ray(ray)
+	var other := hit.get("collider") as Rifleman
+	if other == null or other == source or other.mode != Rifleman.Mode.ALIVE or not other.damageable.alive:
+		return
+	var tuning := load("res://game/data/default_combat.tres") as CombatTuning
+	var passed := merge_tags(tags, ["dummy_collision"])
+	tags.append("domino_sent")
+	var transfer := minf(speed, tuning.kick_speed)
+	var amount := maxf(0.0, transfer - tuning.impact_min_speed) * tuning.impact_damage_per_mps * 0.5
+	var info := {"source": "impact", "point": hit.position, "dir": dir, "impulse": 0.0, "tags": passed}
+	launch(other, dir * transfer * tuning.chain_launch_factor + Vector3.UP * 3.0, info)
+	other.damageable.take_damage(amount, info)
+
 ## Launch a target: Launchable API, or a plain RigidBody3D.
 static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
 	# A fresh impulse owns the flight. A pending lash must not reapply the previous velocity.

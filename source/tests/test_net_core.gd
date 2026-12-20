@@ -16,6 +16,11 @@ class FakeTransport extends NetTransport:
 
 func run() -> Array:
 	var f: Array = []
+	if Wire.display_name("日本語") != "日本語": f.append("Unicode name")
+	if Wire.display_name("  Noël-42   ") != "Noël-42" or Wire.display_name("[!]") != "Player":
+		f.append("display name must retain safe letters and exclude markup")
+	if Wire.display_name("Ä".repeat(18)).to_utf8_buffer().size() > 24 or Wire.display_name("x".repeat(24)).length() != 16:
+		f.append("display name exceeds character or wire budget")
 	_wire(f)
 	_cmds(f)
 	_codec(f)
@@ -120,6 +125,10 @@ func _codec(f: Array) -> void:
 	loco.free()
 	gr.free()
 
+func _next_cmd(src: NetInputSource) -> InputCmd:
+	src.begin_tick()
+	return src.pop()
+
 func _jitter(f: Array) -> void:
 	var s := NetInputSource.new()
 	var mk := func(seq: int) -> InputCmd:
@@ -128,19 +137,19 @@ func _jitter(f: Array) -> void:
 		c.buttons = InputCmd.B.SPRINT
 		c.edges = InputCmd.B.JUMP if seq == 1 else 0
 		return c
-	if s.pop() != null: f.append("pop on an empty buffer")
+	if _next_cmd(s) != null: f.append("pop on an empty buffer")
 	for i in 5:
 		s.push(mk.call(i))
 	if s.push(mk.call(3)) != NetInputSource.Push.OLD: f.append("duplicate must be OLD")
 	if s.push(mk.call(5000)) != NetInputSource.Push.FAR: f.append("far seq must be FAR")
 	var got: Array = []
 	for i in 5:
-		var c := s.pop()
+		var c := _next_cmd(s)
 		if c == null:
 			break
 		got.append(c.seq)
 	if got != [0, 1, 2, 3, 4]: f.append("pop order %s" % [got])
-	if s.pop() != null: f.append("underrun must wait")
+	if _next_cmd(s) != null: f.append("underrun must wait")
 	if s.push(mk.call(2)) != NetInputSource.Push.OLD: f.append("an executed seq is OLD")
 	# gap: 5 and 6 missing, 7+ arrive
 	for i in range(7, 11):
@@ -148,15 +157,15 @@ func _jitter(f: Array) -> void:
 	var waited := 0
 	var c: InputCmd = null
 	while c == null and waited < 40:
-		c = s.pop()
+		c = _next_cmd(s)
 		waited += 1
 	if c == null or c.seq != 5 or c.edges != 0: f.append("gap must be filled with a repeat of the last command without edges (got %s)" % [c])
 	if s.gaps != 1: f.append("gap counter %d" % s.gaps)
 	if waited < NetInputSource.GAP_LIMIT: f.append("gap filled after only %d ticks" % waited)
 	for i in NetInputSource.GAP_LIMIT - 1:
-		if s.pop() != null: f.append("second missing command ran early")
-	var second := s.pop()
-	var following := s.pop()
+		if _next_cmd(s) != null: f.append("second missing command ran early")
+	var second := _next_cmd(s)
+	var following := _next_cmd(s)
 	if second == null or second.seq != 6 or second.edges != 0 or s.gaps != 2:
 		f.append("second missing command must repeat without edges")
 	if following == null or following.seq != 7: f.append("pending 7 should run next")
@@ -164,7 +173,7 @@ func _jitter(f: Array) -> void:
 	for i in [0, 2, 3]:
 		partial.push(mk.call(i))
 	for i in NetInputSource.GAP_LIMIT:
-		if partial.pop() != null: break
+		if _next_cmd(partial) != null: break
 	if partial.ack_seq != 0: f.append("a hole after the first command must not block startup")
 	# the buffer deepens: two steps per tick
 	var d := NetInputSource.new()
@@ -172,6 +181,24 @@ func _jitter(f: Array) -> void:
 	for i in 12:
 		d.push(mk.call(i))
 	if d.depth() <= NetInputSource.HI_DEPTH: f.append("depth helper")
+	for i in 200:
+		d.begin_tick()
+	if d.pop() == null or d.pop() != null: f.append("startup banked extra movement")
+	for i in 4:
+		if _next_cmd(d) == null or d.pop() != null: f.append("deep buffer accelerated the player")
+	d.begin_tick()
+	d.begin_tick()
+	if d.pop() == null or d.pop() == null or d.pop() != null: f.append("catch-up exceeds missed ticks")
+	var predicted := 0
+	for i in 500:
+		if NetInputSource.can_predict(predicted, -1):
+			predicted += 1
+	if predicted != NetInputSource.HI_DEPTH: f.append("shader warmup exceeded startup window")
+	if not NetInputSource.can_predict(predicted, 0): f.append("first ack failed to release prediction")
+	for i in 500:
+		if NetInputSource.can_predict(predicted, 0):
+			predicted += 1
+	if predicted >= NetInputSource.MAX_AHEAD: f.append("unacknowledged input reached FAR")
 
 func _interp(f: Array) -> void:
 	var b := InterpBuffer.new()

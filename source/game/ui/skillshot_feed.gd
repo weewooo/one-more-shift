@@ -1,8 +1,9 @@
 class_name SkillshotFeed
 extends CanvasLayer
 ## Up to three recent skillshots under the style counter. All values come from the scorer.
-## A simultaneous group enters a row at a time and expires on the same short clock.
-const LIFE := 1.6
+## Give the second line of an environmental finish a little more reading time.
+const LIFE := 2.25
+const SINGLE_LINE_LIFE := 1.6
 const FADE := 0.4
 const MAX_VISIBLE := 3
 const SLIDE := 0.12
@@ -27,13 +28,16 @@ func push(award: Dictionary) -> void:
 	if not entries.is_empty():
 		delay = clampf(float(entries.back().delay) + STAGGER - float(entries.back().age), 0.0, STAGGER * (MAX_VISIBLE - 1))
 	var points := int(award.get("points", 0))
+	var caption := SkillshotScorer.cause(award)
 	entries.append({"name": str(award.get("name", "")).to_upper(), "kind": symbol(award),
-		"points": points, "detail": detail(award), "age": 0.0, "delay": delay})
+		"points": points, "detail": detail(award), "cause": caption,
+		"life": SINGLE_LINE_LIFE if caption.is_empty() else LIFE,
+		"highlight": award.get("highlight", false), "age": 0.0, "delay": delay})
 	total = int(award.get("total", total + points))
 	while entries.size() > MAX_VISIBLE:
 		entries.pop_front()
 	_draw_ctl.queue_redraw()
-	Sfx.play_or(&"skillshot", &"ui_click", 0.03, 2.0)
+	Sfx.play_or(award.get("sound", &"skillshot"), &"skillshot", 0.03, 2.0)
 
 static func detail(award: Dictionary) -> String:
 	var tags: PackedStringArray = []
@@ -71,7 +75,7 @@ func _process(dt: float) -> void:
 		return
 	for e in entries:
 		e["age"] += dt
-	entries = entries.filter(func(e: Dictionary) -> bool: return e["age"] < LIFE)
+	entries = entries.filter(func(e: Dictionary) -> bool: return e.age < e.life + e.delay)
 	_draw_ctl.queue_redraw()
 
 func _draw_feed() -> void:
@@ -82,18 +86,20 @@ func _draw_feed() -> void:
 	var name_size := maxi(13, roundi(21.0 * k))
 	var pts_size := maxi(16, roundi(26.0 * k))
 	var sub_size := maxi(10, roundi(15.0 * k))
+	var caption_size := maxi(13, roundi(18.0 * k))
 	var h := maxf(23.0, 34.0 * k)
 	var pad := maxf(5.0, 9.0 * k)
 	var radius := maxf(7.0, 10.0 * k)
 	var anchor := UiStyle.award_anchor(_draw_ctl.size, k)
 	anchor.y += maxf(18.0, 28.0 * k) + 4.0 * k
+	var row_y := anchor.y
 	for i in entries.size():
 		var e := entries[i]
 		var age := float(e.age)
 		var elapsed := age - float(e.delay)
 		if elapsed < 0.0:
 			continue
-		var a := clampf((LIFE - age) / FADE, 0.0, 1.0)
+		var a := clampf((float(e.life) - elapsed) / FADE, 0.0, 1.0)
 		var travel := 0.0 if reduced else 1.0 - clampf(elapsed / SLIDE, 0.0, 1.0)
 		var nm := str(e.name)
 		var pts := "+%d" % int(e.points)
@@ -106,18 +112,28 @@ func _draw_feed() -> void:
 			extra = ""
 		if not extra.is_empty():
 			w += sub_w
-		var r := Rect2(anchor.x - w + travel * travel * 14.0 * k, anchor.y + i * (h + 3.0 * k), w, h)
-		UiStyle.hud_plate(_draw_ctl, r, k, a * 0.72)
-		var cy := r.get_center().y
+		var caption := str(e.cause)
+		var row_h := h
+		if not caption.is_empty():
+			row_h += caption_size + pad
+			w = maxf(w, UiStyle.text_width(caption, caption_size) + pad * 2.0)
+		var r := Rect2(anchor.x - w + travel * travel * 14.0 * k, row_y, w, row_h)
+		row_y += row_h + 3.0 * k
+		UiStyle.hud_plate(_draw_ctl, r, k, a * (0.72 if caption.is_empty() else 0.94))
+		var cy := r.position.y + h * 0.5
 		var x := r.position.x + pad
 		var col := Color(UiStyle.ACCENT, a)
+		if not caption.is_empty():
+			UiStyle.hud_text(_draw_ctl, caption, Vector2(x, r.end.y - pad), caption_size, Color(UiStyle.TEXT, a))
+		if e.highlight:
+			_draw_ctl.draw_line(r.position, Vector2(r.position.x, r.end.y), col, 2.0 * k)
 		_symbol(str(e.kind), Vector2(x + radius, cy), radius, col)
 		x += 2.0 * radius + pad
 		UiStyle.hud_text(_draw_ctl, nm, Vector2(x, cy + name_size * 0.35), name_size, col)
 		x += name_w + pad
 		if not extra.is_empty():
 			UiStyle.hud_text(_draw_ctl, extra, Vector2(x, cy + sub_size * 0.35), sub_size, Color(UiStyle.TEXT, a))
-			x += sub_w
+		x = r.end.x - pad - points_w
 		UiStyle.hud_text(_draw_ctl, pts, Vector2(x, cy + pts_size * 0.35), pts_size, col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
 
 ## Original line symbols built in a local square. Restore the transform before drawing text.

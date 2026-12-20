@@ -9,8 +9,13 @@ signal settled()
 
 const WATCH := ["Hips", "Spine2", "Head"]
 const IMPACT_GAP_TICKS := 12
+const CORPSE_LAYER := 1 << 5  ## Weapon rays only. Players and living enemies ignore these bones.
 const SUSPEND_GRAVITY := 0.12     ## gravity factor while held by the lash (floats, still arcs)
 const SUSPEND_LIN_DAMP := 0.0     ## no braking while held: the lash carry velocity (momentum) is kept through the slow motion
+
+static var _active_corpses: Array[EnemyPhysical] = []
+var corpse_sleeping := false
+var _corpse_age := 0.0
 
 var sim: PhysicalBoneSimulator3D
 var bones: Array[PhysicalBone3D] = []
@@ -106,7 +111,7 @@ func pin_to_surface(anchor: PhysicsBody3D, point: Vector3, normal: Vector3, dept
 		# The broad trap box covers even the gaps between barbs. Ignore just
 		# that box, keeping the floor and walls. A hanging body cannot block a run.
 		pb.add_collision_exception_with(anchor)
-		pb.collision_layer = 0
+		pb.collision_layer = CORPSE_LAYER if not allow_settle else 0
 		pb.linear_velocity = pb.linear_velocity.slide(n).limit_length(3.0 * scale) * 0.55
 		pb.angular_velocity = pb.angular_velocity.limit_length(5.0 * scale)
 	var torque := n.cross(tangential) + offset.cross(-n) * absf(incoming.dot(n)) * 3.0
@@ -130,9 +135,13 @@ func _release_pin() -> void:
 	_pin_anchor = null
 
 func _exit_tree() -> void:
+	_active_corpses.erase(self)
 	_release_pin()
 
 func stop() -> void:
+	_active_corpses.erase(self)
+	corpse_sleeping = false
+	_corpse_age = 0.0
 	_release_pin()
 	if not simulating:
 		return
@@ -153,6 +162,22 @@ func set_floor_collision(on: bool) -> void:
 	for pb in bones:
 		pb.collision_mask = EnemyRig.MASK_RAG if on else 0
 
+## One response per victim per shot, including pellet volleys. Bypass
+## Damageable and Events.hit to avoid score, hit markers and repeat drops.
+static func hit_corpse(bone: PhysicalBone3D, hit: Dictionary, dir: Vector3, gun: WeaponDef, struck: Dictionary) -> void:
+	var target := bone.get_meta(&"hazard_target", null) as Rifleman
+	if not is_instance_valid(target) or not target.is_dead() or struck.has(target):
+		return
+	struck[target] = 1
+	target.physical.wake_corpse()
+	var point: Vector3 = hit.position
+	bone.apply_impulse(dir * gun.hit_impulse * 4.0 * target.local_time.scale, point - bone.global_position)
+	Sfx.play_at(target, point, &"hit_body")
+	var fx := target.get_node_or_null("/root/FxDirector")
+	if fx != null and fx.visuals and fx.impacts != null:
+		fx.impacts.character_hit(target, {"point": point, "normal": hit.normal, "dir": dir,
+				"weapon": gun, "hit_bone": bone.bone_name}, FxQuality.gore())
+
 func scale_all_velocities(f: float) -> void:
 	for pb in bones:
 		pb.linear_velocity *= f
@@ -172,9 +197,45 @@ func nudge(point: Vector3, dir: Vector3, impulse: float) -> void:
 		elif best == by_name["Spine2"] and absf((point - best.global_position).dot(torso_basis().x)) < 0.11:
 			best.apply_central_impulse(dir * extra)
 
+## Keep the physical bones and weapon layer intact. A hit makes this the newest active body.
+func wake_corpse() -> void:
+	_active_corpses.erase(self)
+	_active_corpses.append(self)
+	_corpse_age = 0.0
+	if corpse_sleeping:
+		corpse_sleeping = false
+		for bone in bones:
+			PhysicsServer3D.body_set_state(bone.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, false)
+
+## Soft limit: never freeze bodies mid-flight, during a death blend or during a live get-up.
+func _budget_corpse(delta: float, hips: PhysicalBone3D) -> bool:
+	if corpse_sleeping:
+		if PhysicsServer3D.body_get_state(hips.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
+			return true
+		wake_corpse()
+	if not _active_corpses.has(self):
+		_active_corpses.append(self)
+	_corpse_age += delta
+	if _corpse_age < maxf(cfg.corpse_sleep_delay, cfg.death_blend):
+		return false
+	if not floor_near and not is_pinned():
+		return false
+	if hips.linear_velocity.length_squared() > cfg.corpse_sleep_speed * cfg.corpse_sleep_speed:
+		return false
+	if _active_corpses.find(self) >= _active_corpses.size() - cfg.max_active_corpses:
+		return false
+	_active_corpses.erase(self)
+	for bone in bones:
+		PhysicsServer3D.body_set_state(bone.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, true)
+	corpse_sleeping = true
+	return true
+
 ## One physics step (real `delta`; this scales by the owner's LocalTime).
 func tick(delta: float, alive: bool, suspended: bool) -> void:
 	if not simulating:
+		return
+	var hips := by_name["Hips"] as PhysicalBone3D
+	if not alive and not allow_settle and _budget_corpse(delta * lt.scale, hips):
 		return
 	var s := lt.scale
 	var r := s / maxf(_lt_prev, 0.001)
@@ -196,7 +257,8 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 	age += delta * s
 	if alive:
 		_check_impacts(s)
-	var hips := by_name["Hips"] as PhysicalBone3D
+	if alive and not suspended and get_parent() is Rifleman:
+		Launch.try_domino(get_parent(), hips, s, delta)
 	floor_near = _ray(hips.global_position, Vector3.DOWN, 0.55).size() > 0
 	if alive and allow_settle:  # impact callbacks may already have killed the actor
 		_flail_drive(delta, s, suspended)

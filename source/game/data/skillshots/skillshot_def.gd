@@ -8,6 +8,9 @@ extends Resource
 
 @export var id: StringName = &""
 @export var display_name := ""
+@export var how_to := ""
+enum Feedback { STANDARD, HIGHLIGHT }
+@export var feedback := Feedback.STANDARD
 @export var points := 50
 @export var launch_points := 0   ## Optional payout for a single pull or kick into this hazard.
 @export var tags_all: Array[String] = []

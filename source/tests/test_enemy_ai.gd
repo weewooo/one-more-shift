@@ -52,7 +52,7 @@ func run() -> Array:
 	b.tick(0.1, true, pp, 0.3)
 	if b.state != EnemyBrain.State.COVER:
 		f.append("hurt below threshold: COVER")
-	b.tick(10.0, false, pp, 0.3)
+	b.tick(10.0, true, pp, 0.3)
 	if b.state != EnemyBrain.State.ENGAGE:
 		f.append("cover time over: back to ENGAGE (got %s)" % EnemyBrain.State.keys()[b.state])
 	b.tick(0.1, true, pp, 0.3)

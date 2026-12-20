@@ -9,6 +9,7 @@ extends Resource
 @export var air_accel := 76.0        ## m/s^2, air strafe acceleration (Quake-style, toward wish dir)
 @export var friction := 9.0          ## ground deceleration factor
 @export var stop_speed := 1.9        ## friction floor so we actually stop
+@export var sprint_carry_drag := 2.0  ## per second, only on excess speed when sprinting along the landing direction
 @export var jump_velocity := 8.7     ## apex v^2/(2g) = 1.58 m: 1.2 m boxes easy, 1.8 m needs a double jump
 @export var gravity := 24.0
 @export var max_fall_speed := 55.0
@@ -22,6 +23,11 @@ extends Resource
 @export var auto_bhop := true          ## holding jump re-jumps on landing (kept; buffering means it is never required)
 @export var air_speed_limit := 13.0    ## m/s: air strafing never pushes horizontal speed past this (1.2x sprint)
 @export var air_steer_rate := 2.6      ## rad/s: velocity direction rotates toward wish dir in the air, speed kept
+
+@export_group("Reload roll")
+@export var roll_distance := 4.5       ## metres from rest without directional input
+@export_range(0.0, 1.0) var roll_carry := 0.5  ## fraction of forward travel added to the roll
+@export var roll_carry_limit := 14.0   ## m/s, caps carry from fast landings
 
 @export_group("Slide")
 @export var slide_min_speed := 8.3       ## m/s horizontal needed to start a slide (sprint is 10.8)
@@ -48,6 +54,7 @@ extends Resource
 @export var wallrun_gravity_start := 0.0  ## gravity scale at start, rising to _end (curve = t^2)
 @export var wallrun_gravity_end := 0.35
 @export var wallrun_stick := 2.0         ## m/s toward the wall so contact is kept
+@export_range(0.0, 1.0) var wallrun_redirect := 0.7  ## fraction of lost speed redirected on entry
 @export var wallrun_same_wall_lock := 1.2 ## s before the wall just left can be run again (cleared on landing)
 @export var wallrun_tilt_deg := 7.0
 @export var wallrun_end_push := 1.5      ## m/s away from the wall when the run times out

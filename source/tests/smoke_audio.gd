@@ -1,6 +1,6 @@
 extends Node
 ## AU smoke (headless, real scene): AudioDirector starts music + ambience in the enemy arena, an engaged enemy raises
-## the music level to combat (drum stem audible), suppression plays the whiz, player shots play surface impacts, and
+## the danger level and ducks the score, suppression plays the whiz, player shots play surface impacts, and
 ## the level falls back to explore once the fight is over.
 ## godot --headless --path . res://tests/smoke_audio.tscn --audio-driver Dummy
 
@@ -21,11 +21,11 @@ func _ready() -> void:
 	add_child(arena)
 	await _frames(30)
 	var player := arena.get_node("Player") as Player
-	var with_music := MusicDirector.has_library() and not OS.get_cmdline_user_args().has("--no-music")
+	var with_music := not OS.get_cmdline_user_args().has("--no-music")
 	if with_music:
-		_check(ad.music.track != &"", "music track must start in a level")
+		_check(ad.music.playing and ad.music.bus == &"Music", "music track must start in a level")
 	else:
-		_check(not ad.music.enabled and ad.music.track == &"", "no optional music should start")
+		_check(not ad.music.enabled and not ad.music.playing, "no optional music should start")
 	_check(ad.ambience.biome != &"", "ambience bed must start in a level")
 	_check(not ad.music.menu, "in a level the music is not in menu mode")
 	_check(ad.music.level == CombatIntensity.EXPLORE, "no enemies: explore (got %d)" % ad.music.level)
@@ -44,9 +44,9 @@ func _ready() -> void:
 	_check(reached, "an engaged enemy must raise the music to combat (level %d, aware %d engaged %d)" % [ad.music.level, ad.intensity.aware, ad.intensity.engaged])
 	await _frames(120)
 	if with_music:
-		_check(ad.music.stem_volume(2) > -20.0, "drum stem must be audible in combat (%f dB)" % ad.music.stem_volume(2))
+		_check(ad.music.volume_db <= -24.0, "combat music too loud (%f dB)" % ad.music.volume_db)
 	else:
-		_check(ad.music.sting_plays == 0 and ad.music.stem_volume(2) <= MusicDirector.SILENT, "music bus must stay idle")
+		_check(not ad.music.playing, "music bus must stay idle")
 	# whiz + impacts via the public hooks
 	ad._whiz_cool = 0.0
 	var w0: int = ad.whiz_plays
@@ -65,7 +65,7 @@ func _ready() -> void:
 	_check(ad.music.level == CombatIntensity.EXPLORE, "calm must fall back to explore (got %d)" % ad.music.level)
 	ad.intensity.fall_hold = 6.0
 	if fails.is_empty():
-		print("SMOKE AUDIO PASSED (track %s, biome %s, stings %d)" % [ad.music.track, ad.ambience.biome, ad.music.sting_plays])
+		print("SMOKE AUDIO PASSED (playing %s, biome %s, music %.1f dB)" % [ad.music.playing, ad.ambience.biome, ad.music.volume_db])
 		get_node("/root/AudioDirector").quit_game(0)
 	else:
 		for m in fails:

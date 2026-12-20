@@ -2,15 +2,18 @@ class_name TitleScreen
 extends Node
 const _ML := preload("res://game/core/mouse_lock.gd")
 ## Title: a slow tracking shot through the warehouse, a left menu column
-## (Endless / Arena / Training / Options / Credits / Quit) that fades in, a fade-to-black on start, Credits (CC-BY attribution),
+## with a separate game mode picker, a fade-to-black on start, credits in Options,
 ## and the version number. `background` can be turned off for headless runs of other tests.
 
 const PLAY_SCENE := "res://game/world/enemy_arena.tscn"
 const ENDLESS_SCENE := "res://game/world/gen/endless.tscn"
 const TRAINING_SCENE := "res://game/main.tscn"
 const CREDITS_SCENE := "res://game/ui/credits_screen.tscn"
-const FALLBACK_VERSION := "0.3.2"
+const FALLBACK_VERSION := "0.3.4.1"
 const ARENA_RUN := preload("res://game/modes/arena_run.gd")
+const PICKER := preload("res://game/ui/mode_picker.gd")
+const MASTERY := "res://game/ui/mastery_panel.gd"
+const EDITOR := "res://game/ui/route_editor.gd"
 const BLUR := """
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
@@ -28,7 +31,7 @@ var camera: Camera3D
 var options: OptionsMenu
 var version_label: Label
 var play_button: Button
-var arena_button: Button
+var picker: PICKER
 var credits: CreditsScreen
 var loadout_panel: LoadoutPanel
 var _root: Control
@@ -47,7 +50,8 @@ static func version() -> String:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
-	if background and _route_args():
+	get_tree().remove_meta(&"custom_route")
+	if background and OS.is_debug_build() and _route_args():
 		return
 	if background:
 		_build_background()
@@ -83,29 +87,20 @@ func _ready() -> void:
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.custom_minimum_size = Vector2(506, 0)
 	margin.add_child(box)
-	box.add_child(UiStyle.masthead("SINGLE PLAYER", 22))
+	box.add_child(UiStyle.masthead("MAIN MENU", 22))
 	var title := UiStyle.heading(UiStyle.PRODUCT_NAME, 86, UiStyle.TEXT)
 	box.add_child(title)
 	_push_context = UiStyle.label("", true, 20)
 	box.add_child(_push_context)
 	_update_difficulty()
 	_spacer(box, 28)
-	# hierarchy: one primary action, a mode group, then the quiet system group
-	play_button = _button(box, "Push", func() -> void:
-		DailySeed.clear(get_tree())
-		play_endless())
+	var net := get_node_or_null("/root/Net")
+	play_button = _button(box, "Play", open_modes)
 	play_button.custom_minimum_size.y = 68.0
 	play_button.add_theme_font_size_override("font_size", 40)
 	_spacer(box, 4)
-	_button(box, "Daily Push", func() -> void:
-		DailySeed.begin(get_tree())
-		play_endless())
-	arena_button = _button(box, "Arena", play)
-	ArenaUnlock.apply_lock(arena_button, ArenaUnlock.is_arena_unlocked(), ArenaUnlock.hint())
-	if arena_button.disabled:
-		arena_button.focus_mode = Control.FOCUS_NONE
-		arena_button.text = "ARENA   /   REACH HALL %02d" % ArenaUnlock.ROOMS_NEEDED
-	_button(box, "Training", play_training)
+	if ResourceLoader.exists(MASTERY):
+		_button(box, "Progression", _open_mastery)
 	_button(box, "Loadout", func() -> void:
 		_return_focus = get_viewport().gui_get_focus_owner() as Button
 		loadout_panel.open())
@@ -117,7 +112,7 @@ func _ready() -> void:
 		q.custom_minimum_size.y = 40.0
 		q.add_theme_font_size_override("font_size", 26)
 		q.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
-	var hint := UiStyle.label("Daily Push uses the same layout all day.", true, 19)
+	var hint := UiStyle.label("" if ArenaUnlock.is_arena_unlocked() else "Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED, true, 19)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hint.offset_left = 120.0
@@ -135,15 +130,30 @@ func _ready() -> void:
 	version_label.offset_bottom = -18.0
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(version_label)
+	var updates := preload("res://game/ui/update_check.gd").new()
+	updates.name = "UpdateCheck"
+	updates.installed = version()
+	updates.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	updates.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	updates.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	updates.offset_left = -238
+	updates.offset_right = -32
+	updates.offset_top = -94
+	updates.offset_bottom = -52
+	root.add_child(updates)
+	version_label.visibility_changed.connect(func() -> void:
+		updates.title_visible = version_label.visible
+		updates.refresh_visibility())
 	options = OptionsMenu.new()
 	options.theme = _theme
 	options.visible = false
 	options.closed.connect(_menu_back)
 	root.add_child(options)
 	_menu = surface
+	_build_modes(net)
 	loadout_panel = LoadoutPanel.new()
 	loadout_panel.theme = _theme
-	loadout_panel.start_pressed.connect(play_endless)
+	loadout_panel.start_pressed.connect(_start_push)
 	loadout_panel.visibility_changed.connect(func() -> void:
 		_menu.visible = not loadout_panel.visible and not is_instance_valid(loadout_panel.bench)
 		version_label.visible = _menu.visible)
@@ -162,8 +172,88 @@ func _ready() -> void:
 	var tw := _fade.create_tween()
 	tw.tween_property(_fade, "color:a", 0.0, 0.6 if background else 0.01).set_trans(Tween.TRANS_SINE)
 	UiStyle.intro(box.get_children(), 0.05, 0.025)
-	play_button.grab_focus.call_deferred()
+	if net != null and net.has_method("host_online") and not net.last_error.is_empty():
+		var reason: String = net.last_error
+		net.last_error = ""
+		open_lobby(reason)
+	else:
+		play_button.grab_focus.call_deferred()
 	_ML.release()
+
+func _build_modes(net: Node) -> void:
+	picker = PICKER.new()
+	picker.name = "ModePicker"
+	picker.hide()
+	_root.add_child(picker)
+	picker.closed.connect(_menu_back)
+	picker.add_mode("push", "Push", "Solo   /   Endless", "Fight through a changing sequence of halls. Chain skillshots and see how far you can go.", _start_push)
+	picker.add_mode("daily", "Daily Push", "Solo   /   Daily challenge", "Take on today's route on Standard difficulty. Retry the same layout all day to improve your score.", _start_daily)
+	if ArenaUnlock.is_arena_unlocked():
+		picker.add_mode("arena", "Arena", "Solo   /   Upgrades", "Clear waves of enemies and choose upgrades between fights.", play)
+	if ResourceLoader.exists("res://game/modes/survival_wave.gd"):
+		picker.add_mode("survival", "Survival", "Solo   /   Waves", "Defend the warehouse against waves of infected. Watch for stronger enemies as the waves grow.", _start_survival)
+	picker.add_mode("training", "Training", "Solo   /   Practice", "Test your loadout on the range. Practice wallruns, swings and shots on moving targets.", play_training)
+	if ResourceLoader.exists(EDITOR):
+		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Choose rooms, arrange your own route and play it from the start.", _open_editor)
+	if net != null and net.has_method("host_online"):
+		picker.add_mode("private", "Private multiplayer", "Online   /   Invitation only", "Host a private match or join a friend with a code. Choose a duel or fight together in co-op.", open_lobby)
+
+func open_modes() -> void:
+	_return_focus = play_button
+	_menu.hide()
+	version_label.hide()
+	picker.open()
+
+func _open_mastery() -> void:
+	_return_focus = get_viewport().gui_get_focus_owner() as Button
+	_menu.hide()
+	version_label.hide()
+	var panel: Control = load(MASTERY).new()
+	panel.theme = _theme
+	_root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.closed.connect(_menu_back)
+	panel.closed.connect(panel.queue_free)
+	panel.open()
+
+func _open_editor() -> void:
+	picker.hide()
+	var editor: Control = load(EDITOR).new()
+	editor.theme = _theme
+	_root.add_child(editor)
+	editor.closed.connect(picker.open)
+	editor.play_requested.connect(func(_seed: int) -> void:
+		DailySeed.clear(get_tree())
+		play_endless())
+
+func _start_push() -> void:
+	DailySeed.clear(get_tree())
+	play_endless()
+
+func _start_daily() -> void:
+	DailySeed.begin(get_tree())
+	play_endless()
+
+func _start_survival() -> void:
+	DailySeed.clear(get_tree())
+	get_tree().set_meta(&"oms_survival", true)
+	ARENA_RUN.begin(get_tree(), randi())
+	_set_training(false)
+	_go(PLAY_SCENE)
+
+func open_lobby(reason := "") -> void:
+	_return_focus = get_viewport().gui_get_focus_owner() as Button
+	_menu.hide()
+	version_label.hide()
+	var lobby := preload("res://game/ui/online_lobby.gd").new()
+	if picker.visible:
+		picker.hide()
+		lobby.closed.connect(open_modes)
+	else:
+		lobby.closed.connect(_menu_back)
+	_root.add_child(lobby)
+	if not reason.is_empty():
+		lobby.show_error(reason)
 
 func open_options() -> void:
 	_return_focus = get_viewport().gui_get_focus_owner() as Button
@@ -239,7 +329,8 @@ func play_endless() -> void:
 	_go(ENDLESS_SCENE)
 
 func play() -> void:
-	if arena_button != null and arena_button.disabled:
+	get_tree().remove_meta(&"oms_survival")
+	if not ArenaUnlock.is_arena_unlocked():
 		return
 	DailySeed.clear(get_tree())
 	ARENA_RUN.begin(get_tree(), randi())
@@ -264,7 +355,7 @@ func _go(path: String) -> void:
 		var tw := _fade.create_tween()
 		tw.tween_property(_fade, "color:a", 1.0, 0.25).set_trans(Tween.TRANS_SINE)
 		await tw.finished
-	if get_tree().change_scene_to_file(path) != OK:
+	if preload("res://game/ui/shift_loading.gd").go(get_tree(), path) != OK:
 		push_error("Cannot load " + path)
 		_leaving = false
 		if _fade != null:

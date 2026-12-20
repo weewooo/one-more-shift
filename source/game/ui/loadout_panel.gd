@@ -14,7 +14,8 @@ const Mods := preload("res://game/weapons/attachment_catalog.gd")
 const BENCH := "res://game/ui/weapon_bench.gd"
 ## Fictional model names per weapon id (the def's display_name stays the weapon class).
 const MODEL_NAMES := {
-	&"revolver": "Marshal .44", &"pump": "Bulwark 12", &"ar": "Harrow AR-7", &"smg": "Wasp S9", &"sniper": "Longwatch LR",
+	&"dmr": "Sable D6", &"lmg": "Forge H60",
+	&"revolver": "Marshal .44", &"pump": "Bulwark 12", &"ar": "Harrow AR-7", &"carbine": "Kestrel C3", &"smg": "Wasp S9", &"sniper": "Longwatch LR",
 }
 const OPTIC_INFO := {
 	&"iron": "Open sights. Fast, no zoom.", &"red_dot": "Bright dot. Clear view, quick target pickup.",
@@ -40,6 +41,7 @@ var _slot_chips := {}      ## StringName -> Label
 var _name_big := UiStyle.heading("", 48, UiStyle.TEXT)
 var _class_label := UiStyle.label("", true, 20)
 var _slot_label := UiStyle.heading("", 22)
+var _burst := UiStyle.label("", true, 18)
 var _stat_box := HBoxContainer.new()
 var _optic_name := UiStyle.heading("", 30, UiStyle.TEXT)
 var _optic_info := UiStyle.label("", true, 17)
@@ -47,6 +49,8 @@ var _optic_count := UiStyle.label("", true, 17)
 var _inspected: StringName
 var _original_slots: Array[StringName]
 var _original_optics := {}
+var _original_parts := {}
+var _profiles := preload("res://game/ui/loadout_profiles.gd").new()
 
 func _init() -> void:
 	visible = false
@@ -70,6 +74,9 @@ func _init() -> void:
 	bench_button.custom_minimum_size = Vector2(188, 46)
 	bench_button.pressed.connect(open_bench)
 	header.add_child(bench_button)
+	v.add_child(_profiles)
+	_profiles.committed.connect(_profile_changed)
+	_profiles.feedback.connect(func(message: String) -> void: _hint.text = message)
 	var main := HBoxContainer.new()
 	main.add_theme_constant_override("separation", 16)
 	main.size_flags_vertical = SIZE_EXPAND_FILL
@@ -140,6 +147,7 @@ func _build_stage() -> Control:
 	top.add_child(_slot_label)
 	col.add_child(_preview)
 	_stat_box.add_theme_constant_override("separation", 24)
+	col.add_child(_burst)
 	col.add_child(_stat_box)
 	col.add_child(HSeparator.new())
 	_optic_count.add_theme_color_override("font_color", UiStyle.ACCENT)
@@ -174,11 +182,23 @@ func _arrow(text: String, dir: int, tip: String) -> Button:
 			cycle_optic(_inspected, dir))
 	return b
 
-func open() -> void:
+func _profile_changed() -> void:
+	_remember()
+	for id in cards:
+		_bake_thumb(id)
+	_inspect(picks[0])
+	_fit()
+
+func _remember() -> void:
+	_original_parts = Loadout.snapshot().parts
 	picks = Loadout.slots()
 	_original_slots = picks.duplicate()
 	for id in Loadout.available():
 		_original_optics[id] = Loadout.optic_of(id)
+
+func open() -> void:
+	_profiles.refresh()
+	_remember()
 	refresh()
 	visible = true
 	if not picks.is_empty():
@@ -235,6 +255,9 @@ func _fit() -> void:
 
 func close() -> void:
 	if _original_slots.size() == 2:
+		if not Loadout.restore_parts(_original_parts) and _original_parts != Loadout.snapshot().parts:
+			_hint.text = "Could not restore attachments."
+			return
 		Loadout.set_slots(_original_slots[0], _original_slots[1])
 		for id in _original_optics:
 			Loadout.set_optic(id, _original_optics[id])
@@ -244,6 +267,14 @@ func close() -> void:
 ## Display name of the model (fictional), e.g. "Harrow AR-7".
 static func model_name(id: StringName) -> String:
 	return MODEL_NAMES.get(id, String(id).capitalize())
+
+static func fire_mode(d: WeaponDef) -> String:
+	return "%d-round burst" % d.burst_size if d.burst_size > 1 else d.display_name
+
+static func burst_rates(d: WeaponDef) -> String:
+	var interval := maxf(d.fire_interval, 0.01)
+	var cycle := interval * (d.burst_size - 1) + d.burst_recovery
+	return "%d RPM within burst   /   %d RPM sustained" % [roundi(60.0 / interval), roundi(60.0 * d.burst_size / cycle)]
 
 ## Rebuild the rows from whatever weapon defs exist right now.
 func refresh() -> void:
@@ -263,10 +294,10 @@ func _build_card(id: StringName) -> Control:
 	var d := load(Loadout.def_path(id)) as WeaponDef
 	var b := Button.new()
 	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(0, 78)
+	b.custom_minimum_size = Vector2(0, 60)
 	b.size_flags_vertical = SIZE_EXPAND_FILL
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
-	b.accessibility_name = "%s, %s" % [model_name(id), d.display_name]
+	b.accessibility_name = "%s, %s" % [model_name(id), fire_mode(d)]
 	b.tooltip_text = "Equip %s. Left and right change sights." % model_name(id)
 	var h := HBoxContainer.new()
 	h.mouse_filter = MOUSE_FILTER_IGNORE
@@ -292,7 +323,7 @@ func _build_card(id: StringName) -> Control:
 	var nm := UiStyle.heading(model_name(id), 25, UiStyle.TEXT)
 	nm.mouse_filter = MOUSE_FILTER_IGNORE
 	t.add_child(nm)
-	var cl := UiStyle.label(d.display_name, true, 17)
+	var cl := UiStyle.label(fire_mode(d), true, 17)
 	cl.mouse_filter = MOUSE_FILTER_IGNORE
 	t.add_child(cl)
 	h.add_child(t)
@@ -379,7 +410,14 @@ func _inspect(id: StringName) -> void:
 		var first := _list.get_child(0) as Button
 		first.focus_neighbor_top = first.get_path_to(bench_button)
 	_name_big.text = model_name(id)
-	_class_label.text = d.display_name
+	_class_label.text = fire_mode(d)
+	_burst.visible = d.burst_size > 1 or d.brace_shots > 0 or id == &"dmr"
+	if d.burst_size > 1:
+		_burst.text = burst_rates(d)
+	elif d.brace_shots > 0:
+		_burst.text = "Full auto   /   Stand still and aim to tighten sustained fire."
+	elif id == &"dmr":
+		_burst.text = "Semi-auto   /   Pause between shots for precise follow-ups."
 	if is_inside_tree():
 		_preview.inspect(id)
 	for c in _stat_box.get_children():
@@ -388,9 +426,9 @@ func _inspect(id: StringName) -> void:
 	var damage := "%d × %d" % [d.pellets, d.damage] if d.pellets > 1 else "%d" % d.damage
 	var rpm := 60.0 / maxf(d.fire_interval, 0.01)
 	_stat_box.add_child(_stat("DAMAGE", damage, d.damage * d.pellets / 160.0))
-	_stat_box.add_child(_stat("RPM", "%d" % roundi(rpm), rpm / 900.0))
+	_stat_box.add_child(_stat("BURST RPM" if d.burst_size > 1 else "RPM", "%d" % roundi(rpm), rpm / 900.0))
 	_stat_box.add_child(_stat("RANGE", "%d m" % d.range_m, d.range_m / 400.0))
-	_stat_box.add_child(_stat("MAG", str(d.mag_size), d.mag_size / 30.0))
+	_stat_box.add_child(_stat("MAG", str(d.mag_size), d.mag_size / 60.0))
 	_update_optic_row()
 	_update_state()
 
@@ -445,7 +483,9 @@ func _update_state() -> void:
 func _on_start() -> void:
 	if picks.size() != 2 or not Loadout.set_slots(picks[0], picks[1]):
 		return
-	Loadout.save()
+	if not Loadout.save():
+		_hint.text = "Could not save this profile."
+		return
 	_original_slots.clear()
 	start_pressed.emit()
 

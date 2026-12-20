@@ -1,22 +1,33 @@
 class_name Loadout
 extends RefCounted
-## Two-slot loadout chosen before a run: which two of the five weapons, and which optic each one uses.
+## Two-slot loadout chosen before a run and the optic each weapon uses.
 ## Persisted in user://loadout.cfg so a restart (and the next launch) keeps the choice. Pure data, no nodes.
 ## WeaponHolder builds its slots from `defs()` when the player scene does not set them explicitly.
 
+const SafeConfig := preload("res://game/core/safe_config.gd")
 const PATH := "user://loadout.cfg"
-const WEAPONS: Array[StringName] = [&"revolver", &"smg", &"ar", &"pump", &"sniper"]
+const WEAPONS: Array[StringName] = [&"revolver", &"smg", &"ar", &"pump", &"sniper", &"carbine", &"dmr", &"lmg"]
 ## Optics each weapon supports (first = default). iron = the gun's own sights; scope = magnified sniper scope.
 const OPTICS := {
 	&"revolver": [&"red_dot", &"iron"],
 	&"smg": [&"iron", &"red_dot"],
 	&"ar": [&"iron", &"red_dot"],
+	&"carbine": [&"iron", &"red_dot"],
+	&"dmr": [&"scope", &"red_dot", &"iron"],
+	&"lmg": [&"iron", &"red_dot"],
 	&"pump": [&"iron"],
 	&"sniper": [&"scope", &"red_dot", &"iron"],
 }
 const OPTIC_NAMES := {&"iron": "Iron sights", &"red_dot": "Red dot", &"scope": "Scope"}
 const DEFAULT_SLOTS: Array[StringName] = [&"revolver", &"pump"]
 
+const Progress := preload("res://game/progress/attachment_progress.gd")
+const NAME_LIMIT := 24
+static var _path := PATH
+static var _progress_path := Progress.PATH
+static var _profiles := {}
+static var _active := "Standard"
+static var _read_only := false
 static var _slots: Array[StringName] = []
 static var _optics := {}
 static var _loaded := false
@@ -42,7 +53,18 @@ static func _ensure() -> void:
 	_slots = DEFAULT_SLOTS.duplicate()
 	_optics = {}
 	var cf := ConfigFile.new()
-	if cf.load(PATH) != OK:
+	var error := SafeConfig.read(_path, cf, _validate_save)
+	if error != OK:
+		_read_only = error != ERR_FILE_NOT_FOUND
+		return
+	if cf.has_section("profiles"):
+		_profiles = cf.get_value("profiles", "items")
+		_active = cf.get_value("profiles", "selected")
+		_apply(_profiles[_active])
+		# The equipment sidecar may still describe a newer profile generation.
+		if cf.get_meta(&"recovered", false) and not restore_parts(_profiles[_active].parts):
+			_read_only = true
+			push_warning("Could not restore the recovered profile's equipment")
 		return
 	var a := StringName(str(cf.get_value("loadout", "slot_1", DEFAULT_SLOTS[0])))
 	var b := StringName(str(cf.get_value("loadout", "slot_2", DEFAULT_SLOTS[1])))
@@ -80,22 +102,175 @@ static func set_slots(a: StringName, b: StringName) -> bool:
 
 static func set_optic(id: StringName, o: StringName) -> bool:
 	_ensure()
-	if not o in optics_for(id):
+	if id not in WEAPONS or not o in optics_for(id):
 		return false
 	_optics[id] = o
 	return true
 
-static func save() -> void:
-	_ensure()
-	var cf := ConfigFile.new()
-	cf.set_value("loadout", "slot_1", String(_slots[0]))
-	cf.set_value("loadout", "slot_2", String(_slots[1]))
+static func _validate_save(cf: ConfigFile) -> Error:
+	if not cf.has_section("profiles"):
+		var a := StringName(str(cf.get_value("loadout", "slot_1", "")))
+		var b := StringName(str(cf.get_value("loadout", "slot_2", "")))
+		return OK if is_valid_pair(a, b) else ERR_FILE_CORRUPT
+	var version: Variant = cf.get_value("profiles", "version", 0)
+	if not version is int or version < 1:
+		return ERR_FILE_CORRUPT
+	if version > 1:
+		return ERR_UNAVAILABLE
+	var data: Variant = cf.get_value("profiles", "items", {})
+	var selected: Variant = cf.get_value("profiles", "selected", "")
+	if not data is Dictionary or not selected is String or not data.has(selected):
+		return ERR_FILE_CORRUPT
+	var names := {}
+	for title in data:
+		if not title is String or not _well_formed(title) or names.has(title.to_lower()) or not _valid_profile(data[title]):
+			return ERR_FILE_CORRUPT
+		names[title.to_lower()] = true
+	return OK
+
+static func _valid_profile(data: Variant) -> bool:
+	if not data is Dictionary or not data.get("slots") is Array or data.slots.size() != 2:
+		return false
+	if not data.get("parts") is Dictionary or not data.get("optics") is Dictionary:
+		return false
+	if not is_valid_pair(StringName(str(data.slots[0])), StringName(str(data.slots[1]))):
+		return false
+	# Earlier builds saved neither fitting entry for receivers added later.
+	for id in [&"carbine", &"dmr", &"lmg"]:
+		if not data.optics.has(id) and not data.parts.has(id):
+			data.optics[id] = optics_for(id)[0]
+			data.parts[id] = []
 	for id in WEAPONS:
-		cf.set_value("optics", String(id), String(optic_of(id)))
-	cf.save(PATH)
+		if str(data.optics.get(id, "")) not in optics_for(id) or not data.parts.get(id) is Array:
+			return false
+	return true
+
+static func _well_formed(title: String) -> bool:
+	return not title.is_empty() and title.length() <= NAME_LIMIT and title.strip_edges() == title and title == title.strip_escapes()
+
+static func valid_name(title: String, except := "") -> bool:
+	if not _well_formed(title):
+		return false
+	for existing: String in _profiles:
+		if existing != except and existing.nocasecmp_to(title) == 0:
+			return false
+	return true
+
+static func _progress() -> ConfigFile:
+	if _progress_path == Progress.PATH:
+		return Progress._read()
+	var cfg := ConfigFile.new()
+	return cfg if not FileAccess.file_exists(_progress_path) or cfg.load(_progress_path) == OK else null
+
+static func snapshot(defaults := false) -> Dictionary:
+	var data := {"slots": DEFAULT_SLOTS.duplicate() if defaults else slots(), "optics": {}, "parts": {}}
+	var cfg := _progress()
+	for id in WEAPONS:
+		data.optics[id] = optics_for(id)[0] if defaults else optic_of(id)
+		var parts: Variant = cfg.get_value("equipped", String(id), []) if cfg and not defaults else []
+		data.parts[id] = Progress._validated(cfg, id, parts) if parts is Array else []
+	return data
+
+static func _apply(data: Dictionary) -> void:
+	_slots.assign(data.slots)
+	_optics = data.optics.duplicate()
+
+## Only replace equipment. Unlock counters stay in the shared progression file.
+static func restore_parts(parts: Dictionary) -> bool:
+	var cfg := _progress()
+	if cfg == null:
+		return false
+	var changed := false
+	for id in WEAPONS:
+		var valid := Progress._validated(cfg, id, parts[id])
+		if cfg.get_value("equipped", String(id), []) != valid:
+			cfg.set_value("equipped", String(id), valid)
+			changed = true
+	if not changed:
+		return true
+	return Progress._write(cfg) if _progress_path == Progress.PATH else cfg.save(_progress_path) == OK
+
+static func profile_names() -> Array:
+	_ensure()
+	if _profiles.is_empty():
+		_profiles[_active] = snapshot()
+	return _profiles.keys()
+
+static func active_profile() -> String:
+	_ensure()
+	return _active
+
+## Roll the equipment sidecar back if the new profile generation cannot be committed.
+static func _commit(items: Dictionary, title: String) -> bool:
+	if _read_only or _progress() == null:
+		return false
+	var data: Dictionary = items[title]
+	var cf := ConfigFile.new()
+	cf.set_value("profiles", "version", 1)
+	cf.set_value("profiles", "selected", title)
+	cf.set_value("profiles", "items", items)
+	cf.set_value("loadout", "slot_1", String(data.slots[0]))
+	cf.set_value("loadout", "slot_2", String(data.slots[1]))
+	for id in WEAPONS:
+		cf.set_value("optics", String(id), String(data.optics[id]))
+	var previous: Dictionary = snapshot().parts
+	if not restore_parts(data.parts):
+		return false
+	if SafeConfig.write(_path, cf, _validate_save) != OK:
+		restore_parts(previous)
+		return false
+	_profiles = items
+	_active = title
+	_apply(data)
+	return true
+
+static func save() -> bool:
+	profile_names()
+	var items := _profiles.duplicate()
+	items[_active] = snapshot()
+	return _commit(items, _active)
+
+static func create_profile(title: String, copy_current := false) -> bool:
+	profile_names()
+	title = title.strip_edges()
+	if not valid_name(title):
+		return false
+	var items := _profiles.duplicate()
+	items[title] = snapshot(not copy_current)
+	return _commit(items, title)
+
+static func rename_profile(title: String) -> bool:
+	profile_names()
+	title = title.strip_edges()
+	if not valid_name(title, _active):
+		return false
+	var items := _profiles.duplicate()
+	items.erase(_active)
+	items[title] = snapshot()
+	return _commit(items, title)
+
+static func select_profile(title: String) -> bool:
+	profile_names()
+	return _profiles.has(title) and _commit(_profiles, title)
+
+static func delete_profile() -> bool:
+	if profile_names().size() < 2:
+		return false
+	var items := _profiles.duplicate()
+	items.erase(_active)
+	return _commit(items, items.keys()[0])
+
+static func restore_defaults() -> bool:
+	profile_names()
+	var items := _profiles.duplicate()
+	items[_active] = snapshot(true)
+	return _commit(items, _active)
 
 ## Forget the in-memory state (tests): next access reloads from disk, or defaults with `from_disk = false`.
 static func reset(from_disk := true) -> void:
+	_profiles = {}
+	_active = "Standard"
+	_read_only = false
 	_loaded = not from_disk
 	_slots = DEFAULT_SLOTS.duplicate()
 	_optics = {}

@@ -488,6 +488,7 @@ func _workshop(z: float, open: bool) -> void:
 func _guard() -> void:
 	for z in [-3.35, -5.3]:
 		var foot := Vector3(-5.27, 0.15, z)
+		colbox(foot, Vector3(0.184, 0.94, 0.184))
 		ChunkDress.bevel_box(self, foot + Vector3.UP * 0.04, Vector3(0.36, 0.08, 0.36), &"trim")
 		vcyl(foot, 0.092, 0.94, &"steel_light", 12)
 		vcyl(foot + Vector3.UP * 0.69, 0.095, 0.12, &"paint_yellow", 12)
@@ -495,7 +496,8 @@ func _guard() -> void:
 			vcyl(foot + Vector3(0.12, 0.08, dz), 0.026, 0.03, &"steel", 6)
 	for h in [0.6, 1.05]:
 		vpipe(Vector3(-5.27, h, -5.3), Vector3(-5.27, h, -3.35), 0.055, &"steel_light")
-	colbox(Vector3(-5.27, 0.15, -4.325), Vector3(0.18, 0.94, 2.12))
+		colbox(Vector3(-5.27, h - 0.055, -4.325), Vector3(0.11, 0.11, 1.95))
+	_nav_box(Transform3D(Basis.IDENTITY, Vector3(-5.27, 0.62, -4.325)), Vector3(0.18, 0.94, 2.12))
 
 ## The planted strip follows damaged concrete and the rainwater outlet, never the driving lane.
 func _verge(v: Vegetation, side: float, z: float) -> void:

@@ -14,6 +14,9 @@ const HIP_POS := Vector3(0.17, -0.157, -0.61)
 ## revolver.glb ~10 % oversized vs. a 6" .44 magnum (295 x 155 mm), pump_v2.glb uses real metres; keep both near real size so
 ## the revolver never reads bigger than the shotgun), camera distance of the sight when aiming, flash size, and tints for materials whose base-colour texture is missing.
 const MODELS := {
+	&"dmr": {"path": "res://assets/models/oms_arsenal/dmr.glb", "tints": {}, "flash": 0.047},
+	&"lmg": {"path": "res://assets/models/oms_arsenal/lmg.glb", "tints": {}, "flash": 0.043},
+	&"carbine": {"path": "res://assets/models/oms_carbine/carbine.glb", "tints": {}},
 	&"revolver": {"path": "res://assets/models/weapons/revolver.glb", "scale": 0.9, "offset": Vector3(0.0, -0.03, 0.04), "ads_dist": 0.5, "flash": 0.03, "tints": {},
 		"motion": "res://game/anim/profiles/revolver.tres"},
 	&"pump": {"path": "res://assets/models/weapons_v2/pump_v2.glb", "scale": 1.0, "offset": Vector3(-0.08, 0.03, 0.2), "ads_dist": 0.62, "flash": 0.05,
@@ -30,12 +33,14 @@ const MODELS := {
 		"tints": {}, "motion": "res://game/anim/profiles/sniper.tres", "interval": 1.25,
 		"hands": {"grip_r": Vector3(0, 0.0, 0.0), "l_home": Vector3(-0.045, 0.075, -0.25), "port": Vector3(-0.02, 0.16, -0.05), "bolt": Vector3(0.05, 0.14, 0.03)}},
 }
-const ADS_SECONDS := {&"smg": 0.082, &"revolver": 0.10, &"ar": 0.115, &"pump": 0.132, &"sniper": 0.155}
+const ADS_SECONDS := {&"smg": 0.082, &"revolver": 0.10, &"ar": 0.115, &"pump": 0.132, &"sniper": 0.155,
+	&"dmr": 0.145, &"lmg": 0.175}
 const POUCH := Vector3(-0.13, -0.16, 0.06)   ## view space: below the frame, where the next magazine / round is fetched
 const SCOPE_FADE := 10.0                     ## 1/s: ~0.1 s fade of the scope overlay
 const INSPECT_ACTION := &"inspect"
 
 var style: StringName = &"revolver"
+var model_id: StringName = &""  ## Different receivers can share the same animation rig.
 var attachment_ids: Array[String] = []
 var optic: StringName = &"iron"     ## iron | red_dot | scope (sniper); optic parts of the model are hidden unless chosen
 var fire_interval := -1.0           ## s between shots (holder may set it); < 0 = the style default (MODELS "interval")
@@ -103,6 +108,10 @@ var _throwing := false
 var _loco_hooked := false
 
 func _ready() -> void:
+	# Direct scene previews may specify a receiver instead of a rig.
+	if style in [&"carbine", &"dmr", &"lmg"]:
+		model_id = style
+		style = &"ar"
 	motion = load(String(MODELS.get(style, MODELS[&"revolver"])["motion"])) as ViewMotion
 	if motion == null:
 		motion = ViewMotion.new()
@@ -133,12 +142,14 @@ static func weapon_model(id: StringName) -> Node3D:
 	if id == &"revolver":
 		Reflex.barrel_details(inst)
 		Reflex.mount(inst)
-	if id in [&"smg", &"ar"]:
+	if id in [&"carbine", &"dmr", &"lmg"]:
+		Reflex.mount_long(inst, MODELS[&"ar"]["dot_rail"], 25.0)
+	elif id in [&"smg", &"ar"]:
 		MagAnim.attach_handle(inst, def["hands"]["handle"])
 		Reflex.mount_long(inst, def["dot_rail"], 23.0 if id == &"smg" else 25.0)
 	elif id == &"sniper":
 		Reflex.mount_long(inst, Vector3(0.0, 0.1733, -0.067), 2.4)
-	if id != &"revolver":
+	if id not in [&"revolver", &"carbine", &"dmr", &"lmg"]:
 		preload("res://game/weapons/long_gun_detail.gd").fit(inst, id)
 	return inst
 
@@ -149,7 +160,7 @@ func _build() -> void:
 	model.scale = Vector3.ONE * float(def["scale"])
 	model.position = def["offset"]
 	add_child(model)
-	var inst := weapon_model(style if MODELS.has(style) else &"revolver")
+	var inst := weapon_model(model_id if MODELS.has(model_id) else (style if MODELS.has(style) else &"revolver"))
 	model.add_child(inst)
 	_inst = inst
 	if not attachment_ids.is_empty():
@@ -209,7 +220,7 @@ func _build() -> void:
 	var mpos := model.position + model.basis * (muzzle.position if muzzle != null else Vector3(0, 0, -0.4))
 	_flash_mesh = MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	var fr := float(def["flash"])
+	var fr := float(MODELS.get(model_id, {}).get("flash", def["flash"]))
 	sm.radius = fr
 	sm.height = fr * 2.0
 	_flash_mesh.mesh = sm
@@ -453,7 +464,8 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		if _follow_t < 0.0:   # pump-action follow-through: the gun is pulled back and pushed forward as the slide is worked
 			_rec_pos.impulse(Vector3(0.0, 0.05, 0.9) * kick_scale / 2.2)
 			_settle.impulse(Vector3(-22.0, 0.0, 9.0))
-	_ads_progress = move_toward(_ads_progress, 1.0 if ads else 0.0, dt / float(ADS_SECONDS.get(style, 0.12)))
+	var raise_seconds := float(ADS_SECONDS.get(model_id, ADS_SECONDS.get(style, 0.12)))
+	_ads_progress = move_toward(_ads_progress, 1.0 if ads else 0.0, dt / raise_seconds)
 	_ads_t = smoothstep(0.0, 1.0, _ads_progress)
 	var cut := ads_cut() * _ads_t
 	for gm in _gun_mats:

@@ -34,6 +34,7 @@ func setup(p: FxPools, d: DecalPool, s: ScreenFx, t: FxTuning, q: FxQuality) -> 
 	_light_time.clear()
 	_next = 0
 	_recent.clear()
+	_shape_blast()
 	# Angular fragments instead of square blocks. All slots reuse a single, lit wedge.
 	var debris := PrismMesh.new()
 	debris.size = Vector3(0.11, 0.058, 0.076)
@@ -61,6 +62,52 @@ func setup(p: FxPools, d: DecalPool, s: ScreenFx, t: FxTuning, q: FxQuality) -> 
 		_light_power.append(1.0)
 		_light_time.append(t.light_time)
 	set_process(false)
+
+# Curves use normalized particle age. Share them across every slot and every burst.
+func _profile(points: Array[Vector2]) -> CurveTexture:
+	var curve := Curve.new()
+	for point in points:
+		curve.add_point(point)
+	var tex := CurveTexture.new()
+	tex.curve = curve
+	return tex
+
+func _shape_blast() -> void:
+	var expansion := _profile([Vector2(0, 0.32), Vector2(0.28, 0.91), Vector2(0.62, 1), Vector2(1, 0.68)])
+	var pressure := _profile([Vector2(0, 1), Vector2(0.11, 0.38), Vector2(0.24, 0), Vector2(1, 0)])
+	var billow := _profile([Vector2(0, 0.18), Vector2(0.16, 0.64), Vector2(1, 1)])
+	var cooling := GradientTexture1D.new()
+	cooling.gradient = Gradient.new()
+	cooling.gradient.offsets = PackedFloat32Array([0, 0.08, 0.22, 0.54, 1])
+	cooling.gradient.colors = PackedColorArray([
+		Color(1, 0.62, 0.26, 0), Color(0.87, 0.39, 0.14, 0.42),
+		Color(0.22, 0.18, 0.16, 0.68), Color(0.16, 0.19, 0.22, 0.46),
+		Color(0.42, 0.46, 0.5, 0)])
+	for slot: GPUParticles3D in pools.pools["fireball"]:
+		var fire := slot.process_material as ParticleProcessMaterial
+		fire.scale_curve = expansion
+		fire.spread = 105.0
+		fire.angular_velocity_min = -90.0
+		fire.angular_velocity_max = 90.0
+	for slot: GPUParticles3D in pools.pools["smoke_column"]:
+		var smoke := slot.process_material as ParticleProcessMaterial
+		# The pressure front rolls out at ground level, then loses speed as smoke rises.
+		smoke.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		smoke.emission_ring_axis = Vector3.UP
+		smoke.emission_ring_height = 0.0
+		smoke.radial_velocity_curve = pressure
+		smoke.scale_curve = billow
+		smoke.color_ramp = cooling
+		smoke.angular_velocity_min = -42.0
+		smoke.angular_velocity_max = 42.0
+		smoke.gravity = Vector3.UP * tuning.smoke_size / pow(tuning.smoke_life, 2)
+		smoke.initial_velocity_min = 1.2
+		smoke.initial_velocity_max = 3.2
+	for slot: GPUParticles3D in pools.pools["blast_spark"]:
+		var sparks := slot.process_material as ParticleProcessMaterial
+		sparks.spread = 100.0
+		sparks.damping_min = tuning.spark_speed * 0.5
+		sparks.damping_max = tuning.spark_speed
 
 ## Cache of lights / emissive lamp strips that can react (rebuilt per scene).
 func scan_scene(scene: Node) -> void:
@@ -108,12 +155,13 @@ func detonate(pos: Vector3, radius: float, space: PhysicsDirectSpaceState3D, cam
 	var smoke := pools.emit("smoke_column", pos + Vector3.UP * 0.6, Vector3.UP)
 	if smoke:
 		var plume := smoke.process_material as ParticleProcessMaterial
-		ImpactFx.soften_onset(plume, 0.05)
+		plume.emission_ring_radius = tuning.dust_size * size
+		plume.emission_ring_inner_radius = plume.emission_ring_radius * 0.5
+		plume.radial_velocity_min = tuning.spark_speed * size * 0.45
+		plume.radial_velocity_max = tuning.spark_speed * size
 		plume.color = Color(1.0, 0.93, 0.86, 0.32 + visibility * 0.38)
 		plume.scale_min = tuning.smoke_size * 0.25 * size
 		plume.scale_max = tuning.smoke_size * 0.78 * size
-		plume.initial_velocity_min = 1.2
-		plume.initial_velocity_max = 3.2
 	pools.emit("debris", pos + Vector3.UP * 0.3, Vector3.UP, size)
 	if not reduced:
 		_light(pos, radius, visibility)
@@ -140,6 +188,7 @@ func _light(pos: Vector3, radius: float, visibility: float) -> void:
 	_light_age[_next] = 0.0
 	_light_time[_next] = minf(tuning.light_time, 0.3)
 	_light_power[_next] = tuning.light_energy * 0.72 * visibility
+	l.light_color = Color(1.0, 0.8, 0.52)
 	l.light_energy = _light_power[_next]
 	_next = (_next + 1) % _lights.size()
 	l.global_position = pos + Vector3.UP * 1.0
@@ -178,6 +227,7 @@ func _process(dt: float) -> void:
 				l.visible = false
 				l.light_energy = 0.0
 			else:
+				l.light_color = Color(1.0, 0.26, 0.06).lerp(Color(1.0, 0.8, 0.52), k * k)
 				l.light_energy = _light_power[i] * pow(k, tuning.light_decay_power)
 				busy = true
 	for i in range(_flicker.size() - 1, -1, -1):

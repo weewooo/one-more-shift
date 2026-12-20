@@ -12,6 +12,7 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export var optic := &"iron"             ## iron | red_dot (red dot part of the model is hidden unless red_dot)
 @export var damage := 55.0
 @export var head_multiplier := 2.5
+@export_range(0.0, 1.0) var limb_multiplier := 1.0
 @export var fire_interval := 0.55
 @export var mag_size := 6
 @export var reserve_max := 36
@@ -37,6 +38,8 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export var sprint_raise_time := 0.1  ## s the viewmodel needs to leave the sprint pose when firing
 @export_group("Fire / sound")
 @export var auto := false          ## hold fire = fire every fire_interval
+@export_range(1, 8) var burst_size := 1
+@export var burst_recovery := 0.0  ## cooldown after the final round of a fixed burst
 @export var sound := &"revolver"   ## sound prefix: <sound>_shot, _dry, _tail_indoor (optional), _equip
 @export var shot_db := 0.0
 @export var reload_kind := &"rounds"   ## rounds (per-round insert) | mag (mag out/in, charge when empty)
@@ -52,6 +55,8 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export var spread_bloom := 0.0          ## deg added per shot
 @export var spread_bloom_max := 0.0
 @export var bloom_recovery := 6.0        ## deg/s
+@export var brace_shots := 0             ## rounds to settle sustained fire while aiming in place
+@export_range(0.1, 1.0) var brace_spread_mult := 1.0
 @export_group("Falloff / optics")
 @export var falloff_start := 0.0         ## m: full damage up to here
 @export var falloff_end := 0.0           ## m: min multiplier from here on
@@ -69,8 +74,9 @@ func falloff_mult(distance: float) -> float:
 	var t := clampf((distance - falloff_start) / (falloff_end - falloff_start), 0.0, 1.0)
 	return lerpf(1.0, falloff_min_mult, t)
 
-func damage_at(zone: int, distance: float) -> float:
-	return damage_for_zone(zone) * falloff_mult(distance)
+func damage_at(zone: int, distance: float, region: StringName = &"") -> float:
+	var limb := region in [&"arm_l", &"arm_r", &"leg_l", &"leg_r"]
+	return damage_for_zone(zone) * falloff_mult(distance) * (limb_multiplier if limb else 1.0)
 
 func ads_fov() -> float:
 	return scope_fov_scale if optic == &"scope" else ads_fov_scale
@@ -104,4 +110,9 @@ func spread_for(ads: bool, speed: float, bloom_deg: float, burst_index := 0) -> 
 	var mv := spread_move * clampf(speed / RUN_SPEED_REF, 0.0, 1.0)
 	if base <= 0.0 and mv <= 0.0 and spread_bloom <= 0.0:
 		return 0.0
-	return base + mv + minf(bloom_deg, spread_bloom_max)
+	var spread := base + mv + minf(bloom_deg, spread_bloom_max)
+	if ads and brace_shots > 0:
+		var settled := smoothstep(0.0, float(brace_shots), float(burst_index))
+		var stationary := 1.0 - smoothstep(0.1, 1.5, speed)
+		spread *= lerpf(1.0, brace_spread_mult, settled * stationary)
+	return spread

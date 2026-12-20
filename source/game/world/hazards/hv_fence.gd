@@ -6,13 +6,30 @@ extends ElectricHazard
 const MODEL := "res://assets/models/hazards/hv_fence.glb"
 const WIRES := [0.35, 0.7, 1.05, 1.4, 1.75, 2.1]
 
+# The live wires sag between posts. Reuse their exact static geometry, including
+# the angled warning plate, while keeping the electrical kill zone independent.
+static var _fence_shape: ConcavePolygonShape3D
+
+func _build() -> void:
+	super()
+	var body := model.find_child("Body", true, false) as MeshInstance3D if model else null
+	if body == null or body.mesh == null:
+		push_error("Missing HV fence body. Using a solid safety barrier.")
+		add_box_shape(Vector3(3.0, 2.45, 0.24), Vector3(0, 1.225, 0.06))
+		return
+	if _fence_shape == null:
+		_fence_shape = body.mesh.create_trimesh_shape()
+		_fence_shape.backface_collision = true
+	var shape := CollisionShape3D.new()
+	shape.shape = _fence_shape
+	shape.transform = model.transform * body.transform
+	add_child(shape)
+
 func _init() -> void:
 	hazard_type = "live_wire"
 	model_path = MODEL
 	arc_interval = Vector2(0.6, 1.8)
 	hum_db = -12.0
-	collision_boxes = [AABB(Vector3(0, 1.25, 0.17), Vector3(2.9, 1.95, 0.12)),
-			AABB(Vector3(-1.45, 1.22, 0), Vector3(0.14, 2.45, 0.16)), AABB(Vector3(1.45, 1.22, 0), Vector3(0.14, 2.45, 0.16))]
 	kill_zone_size = Vector3(2.8, 1.95, 0.5)
 	kill_zone_offset = Vector3(0, 1.25, 0.25)
 	feedback_radius = 1.5

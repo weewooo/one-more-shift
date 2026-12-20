@@ -84,6 +84,7 @@ static func bus_for(base: StringName) -> StringName:
 	if s.begins_with("enemy_"):
 		return &"Enemies"
 	if s.begins_with("revolver") or s.begins_with("pump") or s.begins_with("ar_") or s.begins_with("smg") \
+			or s.begins_with("carbine_") or s.begins_with("dmr_") or s.begins_with("lmg_") \
 			or s.begins_with("sniper") or s.begins_with("explosion") or s.begins_with("shell") or s.begins_with("impact_") \
 			or s.begins_with("shot_") or s.begins_with("gun_"):
 		return &"Weapons"

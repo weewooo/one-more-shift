@@ -82,6 +82,9 @@ func _ready() -> void:
 		i += 1
 	preload("res://game/world/industrial.gd").new().finish(self, SIZE, SIZE, WALL_H)
 	_fit_range()
+	var net := get_node_or_null("/root/Net")
+	if net != null and net.online and net.map_id != 0:
+		preload("res://game/world/online_maps.gd").build(self, net.map_id)
 	FallGuard.add_clip_box(self, AABB(Vector3(-SIZE * 0.5, -1.0, -SIZE * 0.5), Vector3(SIZE, 16.0, SIZE)))
 	_attach_fall_guard.call_deferred()
 	# aim-trainer layer only in the real Training mode (title "Training" / `--training` / pause "switch room" set the tree meta);
@@ -91,7 +94,6 @@ func _ready() -> void:
 		tr.name = "TrainingRange"
 		tr.add_to_group(&"training_range")
 		add_child(tr)
-	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
 	if net != null and net.active:   # multiplayer: the local player lives in the parent scene (main.tscn); the net layer spawns the others
 		var host_scene := get_parent()
 		net.world_ready.call_deferred(host_scene, host_scene.get_node_or_null("Player"), "test_room")

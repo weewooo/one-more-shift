@@ -4,7 +4,7 @@ extends RefCounted
 ## With `--gen-prof` it also writes a per-frame trace user://perf/genprof_<stamp>.csv (PERF-H): frame ms, render CPU ms, GPU ms,
 ## new pipeline compilations (Godot 4 pipeline/ubershader specializations), nodes added/removed per category, world notes + marks.
 
-static var on := OS.get_cmdline_user_args().has("--gen-prof")
+static var on := OS.is_debug_build() and OS.get_cmdline_user_args().has("--gen-prof")
 
 static func t() -> int:
 	return Time.get_ticks_usec() if on else 0

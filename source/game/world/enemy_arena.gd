@@ -185,6 +185,9 @@ func _physics_process(dt: float) -> void:
 			alive += 1
 			if e.ai_enabled and e.brain.state == EnemyBrain.State.IDLE and e.brain.time_in_state > 6.0:
 				e.brain.notify_hurt($Player.global_position, 1.0)
+	# Initial spawns can fill vacancies while a respawn timer is still pending.
+	while alive + _respawn.size() > TARGET_ALIVE and not _respawn.is_empty():
+		_respawn.pop_back()
 	if alive + _respawn.size() < TARGET_ALIVE:
 		_respawn.append(RESPAWN_TIME + _respawn.size() * 0.55)
 	if alive == 0 and not _respawn.is_empty():
@@ -268,6 +271,11 @@ func _build() -> void:
 	# markers
 	for p in [Vector3(-20, 0, -15), Vector3(20, 0, 15), Vector3(22, 0, 0), Vector3(-5, 0, -17), Vector3(16, 3.6, -12), Vector3(-22, 0, 3)]:
 		_marker("Spawn", p, &"enemy_spawn", Vector3(0, 0, 0))
+	if (room_number - 1) % 3 == 0:
+		# One covered lane per rack. The starting view exposes most perimeter
+		# markers, so the opening group cannot depend on reusing occupied spots.
+		for p in [Vector3(-15.5, 0, -13), Vector3(3, 0, -16), Vector3(20, 0, 11.6)]:
+			_marker("Spawn", p, &"enemy_spawn", Vector3.ZERO)
 	_marker("PlayerStart", Vector3(-21, 0.1, 15), &"player_start", Vector3.ZERO)
 	_marker("SpikeSpot1", Vector3(2, 1.6, -19.5), &"spike_wall_spot", Vector3.ZERO)
 	_marker("SpikeSpot2", Vector3(-24.5, 1.6, -10), &"spike_wall_spot", Vector3.ZERO)

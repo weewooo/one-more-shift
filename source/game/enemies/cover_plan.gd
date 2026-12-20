@@ -24,7 +24,8 @@ static func shields(e: Rifleman, point: Vector3, target: Vector3) -> bool:
 	var side := ray.cross(Vector3.UP).normalized() * 0.23
 	var start := point + Vector3.UP * 0.91
 	var near := start + ray.limit_length(2.65)
-	return not e.los(start, near) and not e.los(start + side, target) and not e.los(start - side, target)
+	var edge := side * (1.0 - minf(1.0, 2.65 / maxf(ray.length(), 0.001)))
+	return not e.los(start, near) and not e.los(start + side, near + edge) and not e.los(start - side, near - edge)
 
 static func _floor(e: Rifleman, point: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.21, point - Vector3.UP * 0.29, 1)
@@ -33,11 +34,12 @@ static func _floor(e: Rifleman, point: Vector3) -> bool:
 
 ## A real capsule sweep guards against thin posts and walls. A clear eye alone is
 ## insufficient at a doorway, so check the lower firing line and its shoulder margin.
-static func exit_step(e: Rifleman, point: Vector3, target: Vector3) -> Vector3:
+static func exit_step(e: Rifleman, point: Vector3, target: Vector3, previous := Vector3.ZERO) -> Vector3:
 	var across := (target - point).cross(Vector3.UP).normalized()
 	var pose := Transform3D(Basis.IDENTITY, point + Vector3.UP * 0.065)
-	for reach: float in [0.94, 1.53, 2.12]:
-		for side: float in [1.0, -1.0]:
+	var first := -1.0 if previous.dot(across) > 0.0 else 1.0
+	for side: float in [first, -first]:
+		for reach: float in [0.94, 1.53, 2.12]:
 			var step := across * side * reach
 			var edge := point + step
 			if not e.los(edge + Vector3.UP * 1.6, target):
@@ -114,7 +116,7 @@ func acquire(e: Rifleman, claims: Dictionary, flank := false) -> bool:
 		var cost := float(choices[i][0]) + route * 0.41 + step.length() * 0.58
 		if cost < best:
 			pick = marker
-			offset = step
+			offset = Vector3.ZERO
 			travel = route
 			best = cost
 	if pick == null:
@@ -169,6 +171,8 @@ func move(e: Rifleman, dt: float) -> Array:
 		return [evade(e, dt, face) if e.sees_player else Vector3.ZERO, face]
 	var hide := e._cover.global_position
 	var target := e.brain.last_known + Vector3.UP * 1.55
+	if e.brain.ducking and phase in [Phase.STEP, Phase.FIRE]:
+		_phase(e, Phase.RETURN, 0)
 	remaining -= dt
 	_probe -= dt
 	if _probe <= 0.0:
@@ -178,7 +182,7 @@ func move(e: Rifleman, dt: float) -> Array:
 			return [Vector3.ZERO, face]
 	if phase == Phase.HIDE:
 		if remaining <= 0 and not e.brain.ducking:
-			var step := exit_step(e, hide, target)
+			var step := exit_step(e, hide, target, offset)
 			if step.is_zero_approx():
 				_abandon(e)
 				return [Vector3.ZERO, face]

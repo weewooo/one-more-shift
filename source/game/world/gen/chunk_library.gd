@@ -6,10 +6,10 @@ const DIR := "res://game/world/chunks/"
 const IDS: Array[StringName] = [
 	&"start_room", &"warehouse_hall", &"warehouse_fork", &"warehouse_merge", &"factory_floor", &"factory_fork", &"factory_merge",
 	&"street_segment", &"street_gate", &"loading_dock", &"stairwell_up", &"stairwell_down", &"corridor_straight", &"service_tunnel",
-	&"lab_corridor", &"corridor_elbow_r", &"corridor_elbow_l",
+	&"lab_corridor", &"lab_relay", &"corridor_elbow_r", &"corridor_elbow_l",
 	&"roof_access", &"rooftop_run_a", &"rooftop_run_b", &"roof_descent", &"shaft_up", &"shaft_top",
 	# LVL-2: long multi-level rooms + split-level fork bundles (ChunkLvl)
-	&"atrium_hall", &"atrium_rise", &"atrium_sink", &"garage_deck", &"garage_climb", &"street_courtyard",
+	&"atrium_hall", &"atrium_garden", &"atrium_rise", &"atrium_sink", &"garage_deck", &"garage_climb", &"street_courtyard", &"switchyard",
 	&"split_fork_up", &"split_fork_down", &"split_merge_up", &"split_merge_down", &"skybridge", &"underpass",
 	&"pumphouse", &"turbine_hall", &"freight_terminal",
 	&"works_crossing", &"bunker_exchange",

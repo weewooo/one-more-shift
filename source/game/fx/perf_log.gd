@@ -1,6 +1,6 @@
 class_name PerfLog
 extends Node
-## Opt-in frame-time logger: run the game/exe with user arg `--perf-log` (after `--`). Writes user://perf/perf_<stamp>.csv
+## Opt-in frame-time logger for debug builds. Pass `--perf-log` after `--`. Writes user://perf/perf_<stamp>.csv
 ## (frame, ms) and perf_<stamp>_summary.txt (avg fps, 1% low, p99, max, memory) on exit. First WARMUP frames are excluded.
 ## Optional `--perf-log-seconds=N` quits the game after N seconds (unattended exe runs).
 
@@ -12,7 +12,7 @@ var _limit := 0.0
 var _written := false
 
 static func wanted() -> bool:
-	return OS.get_cmdline_user_args().has("--perf-log")
+	return OS.is_debug_build() and OS.get_cmdline_user_args().has("--perf-log")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS

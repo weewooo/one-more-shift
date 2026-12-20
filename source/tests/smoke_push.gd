@@ -50,11 +50,6 @@ func _monitor(bot: TestBot, endless: Node) -> void:
 			next_shot += 6.0
 			await _shot("%02ds" % int(t))
 	await _shot("end")
-	if not push._ended and maxf(max_seen, push.scorer.max_mult) <= 1.0:
-		# The bot's skillshots are timing dependent (slow headless frames can leave it with none in 30 s): feed one award through
-		# the real Events.skillshot path so the chain -> multiplier -> signal wiring is still verified deterministically.
-		get_node("/root/Events").emit_signal(&"skillshot", {"points": 100})
-		await get_tree().process_frame
 	var score := push.scorer.score
 	var peak := maxf(max_seen, push.scorer.max_mult)
 	if not push._ended:
@@ -68,9 +63,11 @@ func _monitor(bot: TestBot, endless: Node) -> void:
 	var rec := RunRecords.load_records()
 	var r := bot.report()
 	print("smoke_push: ", JSON.stringify({"score": score, "peak_mult": snappedf(peak, 0.01), "halls": push.scorer.halls,
-		"kills": r["kills"], "deaths": r["deaths"], "dist": r["distance_m"], "result": push.result,
+		"shots": r["shots"], "kills": r["kills"], "deaths": r["deaths"], "dist": r["distance_m"], "result": push.result,
 		"board_best": PushBoard.best_score(board), "records_runs": rec["runs"]}))
 	var fails: Array = []
+	if r["shots"] < 1 or r["kills"] < 1:
+		fails.append("bot must fire and kill an enemy")
 	if score <= 0:
 		fails.append("push score must be > 0")
 	if peak <= 1.0:

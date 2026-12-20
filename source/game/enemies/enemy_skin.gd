@@ -23,7 +23,15 @@ const BASE := {
 	"accent": 1.0, "band": Vector2(0.32, 0.42), "camo": 0.20, "detail": 0.34, "vest_metal": 0.0, "bulk": 0.0, "hide_ids": Vector2(-1, -1),
 }
 const ROLE := {
+	&"infected": {"c_top": Color("72977d"), "c_top2": Color("45534a"), "c_vest": Color("5b3634"),
+		"c_face": Color("b6ca8b"), "c_gear": Color("963e30"), "c_glove": Color("9aae69"),
+		"c_helmet": Color("657951"), "c_pants": Color("4a4b41"), "accent": 0.0, "camo": 0.82},
+	&"infected_elite": {"c_top": Color("9b4930"), "c_top2": Color("572127"), "c_vest": Color("612f25"),
+		"c_face": Color("ba6135"), "c_gear": Color("f49e35"), "c_glove": Color("be6247"),
+		"c_helmet": Color("762a24"), "c_pants": Color("382c33"), "accent": 0.0, "bulk": 0.042},
 	&"rifleman": {},
+	&"sentinel": {"c_top": Color("718798"), "c_top2": Color("41596b"), "c_pants": Color("344453"),
+		"c_vest": Color("26313b"), "c_accent": Color("fff4d1"), "band": Vector2(0.26, 0.46)},
 	&"rusher": {"c_top": Color("929b9b"), "c_top2": Color("697478"), "c_pants": Color("576066"), "c_vest": Color("3b4042"),
 			"c_pouch": Color("2a3036"), "c_helmet": Color("41474d"), "c_accent": Color("ac432e")},
 	&"marksman": {"c_top": Color("c8b491"), "c_top2": Color("a99270"), "c_pants": Color("97886a"), "c_vest": Color("5e503c"),
@@ -97,6 +105,10 @@ static func shell_material() -> StandardMaterial3D:
 ## The world and the first-person model share the same steel and polymer surfaces.
 ## Keep the animation pivot independent of the grip position on each imported model.
 const GUNS := {
+	&"dmr": preload("res://assets/models/oms_arsenal/dmr.glb"),
+	&"lmg": preload("res://assets/models/oms_arsenal/lmg.glb"),
+	&"carbine": preload("res://assets/models/oms_carbine/carbine.glb"),
+	&"revolver": preload("res://assets/models/weapons/revolver.glb"),
 	&"ar": preload("res://assets/models/weapons_v2/ar_v2.glb"),
 	&"smg": preload("res://assets/models/weapons_v2/smg_v2.glb"),
 	&"pump": preload("res://assets/models/weapons_v2/pump_v2.glb"),
@@ -105,6 +117,10 @@ const GUNS := {
 # Position the trigger between the index knuckles. The right middle knuckle
 # sits at (0, 0.04, 0). The palm wraps around the grip from the right.
 const GRIP_OFFSET := {
+	&"dmr": Vector3(-0.021, 0.026, -0.012),
+	&"lmg": Vector3(-0.021, 0.026, -0.012),
+	&"carbine": Vector3(-0.021, 0.026, -0.012),
+	&"revolver": Vector3(-0.021, 0.030, 0.012),
 	&"ar": Vector3(-0.021, 0.026, -0.012),
 	&"smg": Vector3(-0.021, 0.017, 0.030),
 	&"pump": Vector3(-0.021, 0.068, -0.038),
@@ -112,8 +128,8 @@ const GRIP_OFFSET := {
 }
 # Shoulder joint to trigger hand and trigger hand to support hand, in metres.
 # The supporting palm clears the magazine and rests on the ribbed pump.
-const STOCK_REACH := {&"ar": 0.353, &"smg": 0.283, &"pump": 0.353, &"sniper": 0.425}
-const SUPPORT_REACH := {&"ar": 0.304, &"smg": 0.239, &"pump": 0.328, &"sniper": 0.250}
+const STOCK_REACH := {&"ar": 0.353, &"smg": 0.283, &"pump": 0.353, &"sniper": 0.425, &"dmr": 0.353, &"lmg": 0.353, &"carbine": 0.353, &"revolver": 0.455}
+const SUPPORT_REACH := {&"ar": 0.304, &"smg": 0.239, &"pump": 0.328, &"sniper": 0.250, &"dmr": 0.304, &"lmg": 0.304, &"carbine": 0.304, &"revolver": 0.045}
 static var _distant := {}
 static var _knife: ArrayMesh
 
@@ -181,6 +197,11 @@ static func gun(id: StringName, attachment_ids: Array = []) -> Node3D:
 	var mount := muzzle.get_parent() as Node3D
 	if id == &"sniper":
 		_build_sniper(mount)
+	elif id == &"revolver":
+		# The world sidearm uses iron sights. Remove the nested optic and hidden cylinder rounds.
+		mount.get_node("RedDotSight").free()
+		for round_node in mount.get_node("Cylinder").get_children():
+			round_node.free()
 	var offset: Vector3 = GRIP_OFFSET.get(id, GRIP_OFFSET[&"ar"])
 	var barrel_end := muzzle.position.z
 	var fitted: Node3D
@@ -246,7 +267,13 @@ static func _silhouette(id: StringName, muzzle: Vector3, polymer: Material, adde
 		[Vector3(0.045, 0.122, 0.035), Vector3(0, y - 0.053, heel - 0.0175), 0.0],
 		[Vector3(0.036, 0.11, 0.047), Vector3(0, y - 0.092, grip + 0.012), -0.22],
 	]
-	if sniper:
+	if id == &"revolver":
+		parts = [
+			[Vector3(0.048, 0.065, 0.118), Vector3(0, y - 0.021, -0.063), 0.0],
+			[Vector3(0.036, 0.114, 0.049), Vector3(0, 0.008, 0.004), -0.22],
+			[Vector3(0.032, 0.042, 0.058), Vector3(0, y - 0.006, -0.14), 0.0],
+		]
+	elif sniper:
 		parts.append([Vector3(0.042, 0.069, 0.225), Vector3(0, 0.097, -0.282), 0.0])
 		parts.append([Vector3(0.039, 0.079, 0.158), Vector3(0, 0.077, -0.119), 0.0])
 		parts.append([Vector3(0.04, 0.035, 0.163), Vector3(0, 0.171, -0.072), 0.0])
@@ -321,3 +348,55 @@ static func knife() -> ArrayMesh:
 	handle.set_material(_finish("Rubber"))
 	handle.commit(_knife)
 	return _knife
+
+## One shared, faceted colony per strain. Its roots are anchored to the shoulder
+## blades, outside the face silhouette so that the head hitbox stays readable.
+static var _blooms := {}
+
+static func bloom(elite: bool) -> ArrayMesh:
+	if _blooms.has(elite):
+		return _blooms[elite]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.62
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1782
+	var base := Color("64291e") if elite else Color("4c4634")
+	var tip := Color("ffac38") if elite else Color("c2e965")
+	for i in (15 if elite else 7):
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var point := Vector3(side * rng.randf_range(0.06, 0.17), rng.randf_range(-0.02, 0.11), 0.074)
+		var axis := Vector3(side * rng.randf_range(0.34, 1.0), rng.randf_range(0.38, 1.05), 0.46).normalized()
+		var tangent := axis.cross(Vector3.UP).normalized()
+		var height := rng.randf_range(0.24, 0.46) if elite else rng.randf_range(0.14, 0.26)
+		var width := height * 0.24
+		var previous := PackedVector3Array()
+		var last_color := base
+		for ring: Vector2 in [Vector2(0, 0.72), Vector2(0.63, 0.6), Vector2(0.79, 1), Vector2(0.93, 0.84), Vector2(1, 0)]:
+			var current := PackedVector3Array()
+			var color := base.lerp(tip, smoothstep(0.58, 1.0, ring.x))
+			for j in 6:
+				current.append(point + axis * height * ring.x + tangent.rotated(axis, j * TAU / 6) * width * ring.y)
+			if not previous.is_empty():
+				for j in 6:
+					var k := (j + 1) % 6
+					st.set_color(last_color)
+					st.add_vertex(previous[j])
+					st.set_color(color)
+					st.add_vertex(current[j])
+					st.set_color(last_color)
+					st.add_vertex(previous[k])
+					if ring.y > 0.0:
+						st.add_vertex(previous[k])
+						st.set_color(color)
+						st.add_vertex(current[j])
+						st.add_vertex(current[k])
+			previous = current
+			last_color = color
+	st.generate_normals()
+	_blooms[elite] = st.commit()
+	return _blooms[elite]

@@ -16,8 +16,8 @@ var _since_shot := 99.0
 var _plan: Array[float] = []
 var _open_snd := false
 var _close_snd := false
-var _was_reloading := false
-var _was_open := 0.0
+var _start_hand := 0.0
+var _start_open := 0.0
 var _amount := 0.0            ## 0..1 bolt worked (view rocks the rifle with it)
 var _trig := 0.0
 var _lift := 0.0
@@ -40,6 +40,9 @@ func on_fire() -> void:
 
 func begin_reload(_n: int, _mag_before: int, _total: float, times: Array[float]) -> void:
 	_plan = times.duplicate()
+	_start_hand = _hand
+	_start_open = _amount
+	_since_shot = fire_interval  # The reload takes over the previous bolt cycle.
 
 ## Lift before the rear stroke, pause at the back, feed forward and rotate closed.
 static func cycle(t: float, i: float) -> float:
@@ -71,27 +74,25 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 	if reloading and _plan.size() >= 2:
 		var t_open: float = _plan[0]
 		var t_close: float = _plan[_plan.size() - 1]
-		s = smooth(t_open, t_open + 0.4, elapsed) * (1.0 - smooth(t_close - 0.05, t_close + 0.4, elapsed))
-		_was_open = s
+		# Reach the handle before lifting. Seat the bolt at the close cue and release it afterwards.
+		var opening := smooth(t_open + 0.1, _plan[1] - 0.04, elapsed)
+		var closing := smooth(t_close - 0.32, t_close, elapsed)
+		s = lerpf(_start_open, 1.0, opening) * (1.0 - closing)
+		_hand = lerpf(_start_hand, 1.0, smooth(t_open, t_open + 0.1, elapsed)) * (1.0 - smooth(t_close, t_close + 0.22, elapsed))
 	else:
-		if _was_reloading:
-			_was_open = 0.0
-		s = cycle(_since_shot, fire_interval)
+		# Ease out of an interrupted insert without replaying the previous shot.
+		s = maxf(cycle(_since_shot, fire_interval), _amount - dt * action_rate / 0.12)
+		var phase := _since_shot / fire_interval
+		var grip := smooth(0.08, 0.18, phase) * (1.0 - smooth(0.80, 0.92, phase))
+		_hand = maxf(grip, _hand - dt * action_rate / 0.16)
 		if _since_shot > 0.3 * fire_interval and not _open_snd and _since_shot < 0.6 * fire_interval:
 			_open_snd = true
 			Sfx.play_or(&"sniper_bolt_open", &"pump_rack", 0.03)
 		if _since_shot > 0.7 * fire_interval and not _close_snd and _since_shot < fire_interval:
 			_close_snd = true
 			Sfx.play_or(&"sniper_bolt_close", &"revolver_cock", 0.03)
-	_was_reloading = reloading
 	_amount = s
 	_lift = lift_of(s)
 	_back = back_of(s)
-	if reloading:
-		_hand = smooth(0.0, 0.2, s)
-	else:
-		# Arrive before lifting the handle and hold until the bolt has rotated home.
-		var phase := _since_shot / fire_interval
-		_hand = smooth(0.08, 0.18, phase) * (1.0 - smooth(0.80, 0.92, phase))
 	bolt.rotation_degrees.z = LIFT_DEG * _lift
 	bolt.position = _bolt_home + Vector3(0.0, 0.0, TRAVEL * _back)

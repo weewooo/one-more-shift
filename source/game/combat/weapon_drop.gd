@@ -8,7 +8,7 @@ var weapon: WeaponDef
 var center := Vector3.ZERO
 
 func offer(id: StringName, local_center: Vector3, attachment_ids: Array = []) -> void:
-	if id not in [&"ar", &"smg", &"pump", &"sniper"] or not ResourceLoader.exists(Loadout.def_path(id)):
+	if id not in Loadout.WEAPONS or not ResourceLoader.exists(Loadout.def_path(id)):
 		return
 	var daily := is_inside_tree() and not DailySeed.active(get_tree()).is_empty()
 	weapon = Mods.apply(Loadout.def_for(id), [] if daily else attachment_ids)

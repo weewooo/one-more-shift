@@ -23,9 +23,10 @@ const OPENING_CYCLE := 8
 # A change of environment always includes its physical approach and its return.
 const TRIP_STARTS: Array[StringName] = [&"loading_dock", &"roof_access", &"shaft_up"]
 const TRIP_NEXT := {
-	&"loading_dock": [&"street_segment", &"street_courtyard"],
+	&"loading_dock": [&"street_segment", &"street_courtyard", &"switchyard"],
 	&"street_segment": [&"street_gate"],
 	&"street_courtyard": [&"street_gate"],
+	&"switchyard": [&"street_gate"],
 	&"roof_access": [&"rooftop_run_a", &"rooftop_run_b"],
 	&"rooftop_run_a": [&"roof_descent"],
 	&"rooftop_run_b": [&"roof_descent"],
@@ -73,6 +74,65 @@ func _init(seed_value: int, library: Array = []) -> void:
 	defs = library if not library.is_empty() else ChunkLibrary.all()
 	_open_first = defs.any(_opening_room) and defs.any(func(d: ChunkDef) -> bool: return d.is_fork())
 	_place_start()
+
+## Only registered room IDs can enter a local route. Replay uses exactly the
+## same placement, height and overlap rules as a regular Endless layout.
+static func valid_route(data: Variant) -> bool:
+	if not data is Dictionary or not data.get("rooms") is Array or data.rooms.size() != 3:
+		return false
+	var value: Variant = data.get("seed")
+	if typeof(value) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(value)) or value < 0 or value > 999999 or value != int(value):
+		return false
+	for id in data.rooms:
+		if not id is String or id == "start_room" or not ChunkLibrary.IDS.has(id):
+			return false
+	return true
+
+## Called once on a fresh generator. Discard it on failure. Each section
+## rejoins at a merge, after which normal generation can safely continue.
+func build_route(rooms: Array) -> bool:
+	if placed.size() != 1 or not valid_route({"seed": seed_, "rooms": rooms}):
+		return false
+	for room_id: String in rooms:
+		var chosen := ChunkLibrary.get_def(room_id)
+		var sequence: Array = [room_id]
+		var fork_id := ""
+		var merge_id := ""
+		if chosen.is_merge() or chosen.is_fork():
+			sequence = ["warehouse_hall"]
+			fork_id = room_id.replace("merge", "fork")
+			if chosen.is_merge():
+				merge_id = room_id
+		elif room_id in ["loading_dock", "street_gate", "street_courtyard", "street_segment", "switchyard"]:
+			sequence = ["loading_dock", room_id if room_id not in ["loading_dock", "street_gate"] else "street_segment", "street_gate"]
+		elif room_id in ["roof_access", "roof_descent", "rooftop_run_a", "rooftop_run_b"]:
+			sequence = ["roof_access", "rooftop_run_b" if room_id == "rooftop_run_b" else "rooftop_run_a", "roof_descent"]
+		elif room_id in ["corridor_elbow_r", "corridor_elbow_l"]:
+			sequence = ["corridor_straight", room_id, "service_tunnel"]
+		elif room_id in ["shaft_up", "shaft_top"]:
+			sequence = ["shaft_up", "shaft_top"]
+		for id in sequence:
+			var d := ChunkLibrary.get_def(id)
+			var entry_i := _entry_index(d, frontier.type)
+			if entry_i < 0 or d.exits.size() != 1:
+				return false
+			var p := _place(d, entry_i, frontier, [frontier.from], "")
+			if p == null:
+				return false
+			_link(frontier.from, p, entry_i)
+			_set_frontier(p.id, 0)
+		if fork_id != "":
+			if not _place_bundle(ChunkLibrary.get_def(fork_id), merge_id):
+				return false
+		else:
+			var exclude := []
+			for d: ChunkDef in defs:
+				if not d.is_fork():
+					exclude.append(String(d.id))
+			if _try_step(exclude).is_empty():
+				return false
+	commit_depth(max_depth())
+	return ensure_depth(max_depth() + 6)
 
 ## The fixed start warehouse is followed by a wide combat room, then a fork.
 ## Start with a door-to-door room so typed street, roof and shaft trips remain complete later.
@@ -339,20 +399,22 @@ func _place(def: ChunkDef, entry_i: int, sock: Dictionary, prevs: Array, lane: S
 	placed.append(p)
 	return p
 
-func _place_bundle(fork: ChunkDef) -> bool:
+func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 	var f := _place(fork, _entry_index(fork, frontier["type"]), frontier, [frontier["from"]], "")
 	if f == null:
 		return false
 	_link(frontier["from"], f, 0)
 	# Resolve the first choice after 24 m. Later lanes occasionally take the longer route.
 	var k := LANE_MIN if f.depth == 2 or rng.randf() < 0.7 else LANE_MAX
+	# Pick a side without advancing the layout RNG.
+	var trench_side := (hash(Vector2i(seed_, f.depth)) & 1) if k == LANE_MAX else -1
 	var left_ids: Array[StringName] = []
 	var ends: Array = []
 	for lane_i in 2:
 		var lane := "A" if lane_i == 0 else "B"
 		var sock := f.exit_world(lane_i)
 		var prev := f.id
-		var pools := _lane_pools(fork, lane_i, f.depth == 2)
+		var pools := _lane_pools(fork, lane_i, f.depth == 2, lane_i == trench_side)
 		for j in k:
 			var recent := _recent_ids(prev, NO_REPEAT)
 			var st: StringName = sock["type"]
@@ -362,7 +424,11 @@ func _place_bundle(fork: ChunkDef) -> bool:
 				opts = (pools[1] as Array).filter(ok_fn)
 			if opts.is_empty():
 				return false
-			# At a shared decision both openings should preview different spaces if possible.
+			# Prefer rooms absent from the other branch before varying their order.
+			if lane_i == 1 and opts.size() > 1:
+				var distinct := opts.filter(func(x: ChunkDef) -> bool: return not left_ids.has(x.id))
+				if not distinct.is_empty():
+					opts = distinct
 			var pick := rng.randi() % opts.size()
 			if lane_i == 1 and opts.size() > 1 and (opts[pick] as ChunkDef).id == left_ids[j]:
 				pick = (pick + 1) % opts.size()
@@ -377,7 +443,7 @@ func _place_bundle(fork: ChunkDef) -> bool:
 			sock = p.exit_world(0)
 		ends.append({"idx": prev, "sock": sock})
 	var split := fork_offset(fork)
-	var merges: Array = defs.filter(func(x: ChunkDef) -> bool: return x.is_merge() and merge_offset(x).is_equal_approx(split))
+	var merges: Array = defs.filter(func(x: ChunkDef) -> bool: return x.is_merge() and (required_merge == &"" or required_merge == x.id) and merge_offset(x).is_equal_approx(split))
 	var tries := 0
 	while not merges.is_empty() and tries < 4:
 		tries += 1
@@ -410,14 +476,17 @@ static func _is_fork_lane(d: ChunkDef) -> bool:
 	return a.type == ConnectorDef.DOOR and b.type == a.type and b.facing == -a.facing \
 			and b.pos - a.pos == b.facing * LANE_LENGTH
 
-## Lane pools [preferred, fallback] for one side of a fork. Flat forks: plain lanes. Split-level forks: the higher exit prefers
+## Lane pools [preferred, fallback] for one side of a fork. Long flat forks offer a trench on one side. Split-level forks: the higher exit prefers
 ## "lane_high" (skybridge), the lower one "lane_low" (underpass), 25% of bundles mix in plain lanes; plain lanes are the fallback
 ## when the preferred pool is exhausted by the anti-repetition window, so a bundle never starves.
-func _lane_pools(fork: ChunkDef, lane_i: int, opening := false) -> Array:
+func _lane_pools(fork: ChunkDef, lane_i: int, opening := false, trench := false) -> Array:
 	var lanes: Array = defs.filter(_is_fork_lane)
 	var plain: Array = lanes.filter(func(x: ChunkDef) -> bool: return not x.has_tag("lane_high") and not x.has_tag("lane_low"))
 	var dy := (fork.exits[1] as ConnectorDef).pos.y - (fork.exits[0] as ConnectorDef).pos.y
 	if absf(dy) < 0.5:
+		# Three plain rooms would otherwise force both 36 m routes through the same set.
+		if trench:
+			return [lanes.filter(func(x: ChunkDef) -> bool: return x.has_tag("lane_low")), plain]
 		return [plain, plain]
 	var want := "lane_high" if (lane_i == 1) == (dy > 0.0) else "lane_low"
 	var pref: Array = lanes.filter(func(x: ChunkDef) -> bool: return x.has_tag(want))

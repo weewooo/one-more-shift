@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Sentinel"
+role = &"sentinel"
+weapon = &"carbine"
+aggression = 0.2
+preferred_min = 11.0
+preferred_max = 23.0
+fire_range = 36.0
+damage = 4.7
+fire_rate = 13.333333
+burst_min = 3
+burst_max = 3
+burst_pause_min = 1.0
+burst_pause_max = 1.4
+cover_time_min = 2.0
+cover_time_max = 3.0
+cover_cooldown = 4.0
+reposition_interval = 7.0

@@ -92,7 +92,7 @@ func _advance() -> void:
 		return
 	var tree := get_tree()
 	tree.set_meta(&"next_arena", {"room": arena.room_number + 1, "points": player.skillshots.total})
-	if tree.reload_current_scene() != OK:
+	if preload("res://game/ui/shift_loading.gd").go(tree, tree.current_scene.scene_file_path) != OK:
 		tree.remove_meta(&"next_arena")
 		_transition = false
 		push_error("Could not load the next warehouse")

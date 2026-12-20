@@ -1,6 +1,6 @@
 class_name PlayerAudio
 extends Node
-## Player-feedback sounds (2D): footsteps by ground distance travelled, jump, land, hit/kill confirm.
+## Player-feedback sounds (2D): footsteps by ground distance travelled, jump, land, hit impacts.
 ## Shot/dry/reload sounds are played by WeaponHolder (they are timed to weapon state).
 
 @export var player: CharacterBody3D
@@ -71,12 +71,7 @@ func _on_hit(target: Node, info: Dictionary) -> void:
 	if not info.get("player_shot", false) or target == player:
 		return
 	var head: bool = info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD
-	if info.get("lethal", false):
-		Sfx.play(&"kill_confirm")
-	if head:
-		Sfx.play(&"hit_head")
-	elif not info.get("lethal", false):
-		Sfx.play(&"hit_body")
+	Sfx.play(&"hit_head" if head else &"hit_body")
 
 func _physics_process(dt: float) -> void:
 	var beat := heartbeat_for(_hp)

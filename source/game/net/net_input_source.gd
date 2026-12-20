@@ -22,6 +22,18 @@ var stalls := 0
 var gaps := 0
 var dups := 0
 var executed := 0
+var _credit := 0
+
+## Keep the first flight small until an authoritative ack proves the host is simulating.
+## Later flights leave room in the receive window even if the host stalls again.
+static func can_predict(next: int, ack: int) -> bool:
+	var limit := HI_DEPTH if ack < 0 else MAX_AHEAD - Wire.MAX_CMDS_PER_PACKET
+	return next - (ack + 1) < limit
+
+## Called once per host physics tick. Catch-up spends missed ticks only. A peer cannot
+## bank loading time or move twice as fast by keeping the input queue full.
+func begin_tick() -> void:
+	_credit = mini(_credit + 1, HI_DEPTH if executed > 0 else 1)
 
 func _init() -> void:
 	drives_look = true
@@ -43,6 +55,8 @@ func depth() -> int:
 
 ## Next command to execute, or null when the buffer is (re)filling or a gap is being waited out.
 func pop() -> InputCmd:
+	if _credit == 0:
+		return null
 	if buffering:
 		if depth() < TARGET_DEPTH and not (pending.has(next_seq) and pending.size() >= TARGET_DEPTH):
 			# a hole at the head with newer commands behind it: wait it out like any gap instead of buffering forever
@@ -76,6 +90,7 @@ func _fill_gap() -> InputCmd:
 func _run(c: InputCmd) -> InputCmd:
 	starve = 0
 	last = c
+	_credit -= 1
 	ack_seq = c.seq
 	next_seq = c.seq + 1
 	executed += 1

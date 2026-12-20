@@ -172,6 +172,7 @@ tags_all = Array[String](["environment:live_wire"])
 [sub_resource type="Resource" id="Resource_env_ground_fault"]
 script = ExtResource("1_dl1y7")
 id = &"ground_fault"
+feedback = 1
 display_name = "Ground Fault"
 points = 360
 tags_all = Array[String](["lash", "kick"])
@@ -188,6 +189,7 @@ tags_all = Array[String](["environment:fan"])
 [sub_resource type="Resource" id="Resource_env_air_mail"]
 script = ExtResource("1_dl1y7")
 id = &"air_mail"
+feedback = 1
 display_name = "Air Mail"
 points = 330
 tags_all = Array[String](["lash", "kick", "environment:fan"])
@@ -329,6 +331,7 @@ tags_none = Array[String](["lash", "kick", "prop_impact"])
 [sub_resource type="Resource" id="Resource_env_pin_finish"]
 script = ExtResource("1_dl1y7")
 id = &"pin_finish"
+feedback = 1
 display_name = "Pull, Kick, Pin"
 points = 340
 tags_all = Array[String](["lash", "kick", "environment:spikes"])
@@ -344,6 +347,7 @@ tags_all = Array[String](["environment:press", "roller"])
 [sub_resource type="Resource" id="Resource_env_scrap_finish"]
 script = ExtResource("1_dl1y7")
 id = &"scrap_finish"
+feedback = 1
 display_name = "Pull, Kick, Crush"
 points = 380
 tags_all = Array[String](["lash", "kick", "environment:press", "roller"])
@@ -351,11 +355,102 @@ tags_all = Array[String](["lash", "kick", "environment:press", "roller"])
 [sub_resource type="Resource" id="Resource_env_press_finish"]
 script = ExtResource("1_dl1y7")
 id = &"press_finish"
+feedback = 1
 display_name = "Pull, Kick, Stamp"
 points = 400
 tags_all = Array[String](["lash", "kick", "environment:press"])
 tags_none = Array[String](["roller"])
 
+[sub_resource type="Resource" id="Resource_ground_slide"]
+script = ExtResource("1_dl1y7")
+id = &"ground_slide"
+display_name = "Ground Slide"
+how_to = "Slide-kick an enemy into an electrical hazard."
+points = 230
+feedback = 1
+tags_all = Array[String](["slide_kick"])
+tags_any = Array[String](["environment:electric","environment:live_wire"])
+
+[sub_resource type="Resource" id="Resource_under_press"]
+script = ExtResource("1_dl1y7")
+id = &"under_press"
+display_name = "Under Pressure"
+how_to = "Slide-kick an enemy under a press or into a roller."
+points = 245
+feedback = 1
+tags_all = Array[String](["slide_kick"])
+tags_any = Array[String](["environment:press"])
+
+[sub_resource type="Resource" id="Resource_sweep_out"]
+script = ExtResource("1_dl1y7")
+id = &"sweep_out"
+display_name = "Sweep Out"
+how_to = "Slide-kick an enemy into a fan, spikes, a hook or a drop."
+points = 210
+feedback = 1
+tags_all = Array[String](["slide_kick"])
+tags_any = Array[String](["environment:fan","environment:spikes","environment:hook","environment:void"])
+
+[sub_resource type="Resource" id="Resource_swing_shift"]
+script = ExtResource("1_dl1y7")
+id = &"swing_shift"
+display_name = "Swing Shift"
+how_to = "Kick an enemy into a trap while swinging on the grapple."
+points = 290
+feedback = 1
+tags_all = Array[String](["grapple","kick"])
+tags_any = Array[String](["environment:spikes","environment:electric","environment:live_wire","environment:fan","environment:press","environment:void","environment:hook"])
+
+[sub_resource type="Resource" id="Resource_high_wire"]
+script = ExtResource("1_dl1y7")
+id = &"high_wire"
+display_name = "High Wire"
+how_to = "Lash an enemy into a trap at the peak of a double jump."
+points = 255
+feedback = 1
+tags_all = Array[String](["apex","lash"])
+tags_any = Array[String](["environment:spikes","environment:electric","environment:live_wire","environment:fan","environment:press","environment:void","environment:hook"])
+
+[sub_resource type="Resource" id="Resource_side_track"]
+script = ExtResource("1_dl1y7")
+id = &"side_track"
+display_name = "Side Track"
+how_to = "Kick an enemy into a trap during a wallrun."
+points = 270
+feedback = 1
+tags_all = Array[String](["wallrun","kick"])
+tags_any = Array[String](["environment:spikes","environment:electric","environment:live_wire","environment:fan","environment:press","environment:void","environment:hook"])
+
+[sub_resource type="Resource" id="Resource_free_fall"]
+script = ExtResource("1_dl1y7")
+id = &"free_fall"
+display_name = "Free Fall"
+how_to = "Kick an enemy into a trap while airborne."
+points = 205
+feedback = 1
+tags_all = Array[String](["airborne","kick"])
+tags_any = Array[String](["environment:spikes","environment:electric","environment:live_wire","environment:fan","environment:press","environment:void","environment:hook"])
+
+[sub_resource type="Resource" id="Resource_human_cannon"]
+script = ExtResource("1_dl1y7")
+id = &"human_cannon"
+display_name = "Human Cannon"
+how_to = "Launch one enemy into another and send the second into a trap."
+points = 420
+feedback = 1
+tags_all = Array[String](["dummy_collision"])
+tags_any = Array[String](["environment:spikes","environment:electric","environment:live_wire","environment:fan","environment:press","environment:void","environment:hook"])
+
+[sub_resource type="Resource" id="Resource_return_ticket"]
+script = ExtResource("1_dl1y7")
+id = &"return_ticket"
+display_name = "Return Ticket"
+how_to = "Pull an enemy in and kick them off an edge or into a hook."
+points = 320
+feedback = 1
+tags_all = Array[String](["lash","kick"])
+tags_any = Array[String](["environment:void","environment:hook"])
+
 [resource]
 script = ExtResource("2_1c6mk")
-defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede")])
+defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede"), SubResource("Resource_ground_slide"), SubResource("Resource_under_press"), SubResource("Resource_sweep_out"), SubResource("Resource_swing_shift"), SubResource("Resource_high_wire"), SubResource("Resource_side_track"), SubResource("Resource_free_fall"), SubResource("Resource_human_cannon"), SubResource("Resource_return_ticket")])

@@ -10,6 +10,7 @@ const SHELL := &"Polymer"
 const RUBBER := &"Rubber"
 const PAINT := &"Witness paint"
 const SLOTS := {
+	&"index_grip": &"grip", &"counterweight": &"fore", &"compensator": &"muzzle",
 	&"brake": &"muzzle", &"extension": &"muzzle",
 	&"brace": &"fore", &"rail": &"fore",
 	&"wrap": &"grip", &"quickgrip": &"grip",
@@ -43,6 +44,8 @@ static var _meshes := {}
 static var _finishes := {}
 
 static func anchor(weapon_id: StringName, slot: StringName) -> Vector3:
+	if weapon_id in [&"carbine", &"dmr", &"lmg"]:
+		weapon_id = &"ar"
 	var sockets: Dictionary = SOCKETS.get(weapon_id, {})
 	var point: Vector3 = sockets.get(slot, Vector3.ZERO)
 	return point * 0.001
@@ -50,10 +53,19 @@ static func anchor(weapon_id: StringName, slot: StringName) -> Vector3:
 ## Call on the original weapon_model() root before applying any view shader overrides.
 ## Repeated fitting replaces the old group immediately. Empty loadouts restore the stock tip.
 static func fit(inst: Node3D, weapon_id: StringName, ids: Array) -> Node3D:
+	if weapon_id in [&"carbine", &"dmr", &"lmg"]:
+		weapon_id = &"ar"
 	if inst == null or not SOCKETS.has(weapon_id):
 		return null
 	var old := inst.get_node_or_null("Attachments")
 	if old:
+		# Reset each RID while its material still has a live reference. The
+		# renderer can query the remaining surfaces during instance deletion.
+		var keep_alive: Array[Material] = []
+		for mesh: MeshInstance3D in old.find_children("*", "MeshInstance3D", true, false):
+			for index in mesh.get_surface_override_material_count():
+				keep_alive.append(mesh.get_surface_override_material(index))
+				mesh.set_surface_override_material(index, null)
 		old.free()
 	var marker := inst.find_child("Muzzle", true, false) as Node3D
 	if marker:
@@ -79,7 +91,7 @@ static func fit(inst: Node3D, weapon_id: StringName, ids: Array) -> Node3D:
 		mounted[slot] = id
 		if slot == &"muzzle" and marker:
 			var dims: Vector4 = TIP[weapon_id]
-			marker.position.z -= (dims.z if id == &"brake" else dims.w) * 0.001
+			marker.position.z -= (dims.w if id == &"extension" else dims.z) * 0.001
 		if mounted.size() == 2:
 			break
 	return root
@@ -101,9 +113,21 @@ static func _mesh(style: StringName, id: StringName, slot: StringName) -> ArrayM
 		return _meshes[key]
 	var c := ChunkBase.new()
 	match slot:
-		&"muzzle": _muzzle(c, TIP[style], id == &"brake")
-		&"fore": _fore(c, FORE[style], id == &"brace", style)
-		&"grip": _grip(c, GRIP[style], id == &"wrap")
+		&"muzzle":
+			_muzzle(c, TIP[style], id != &"extension")
+			if id == &"compensator":
+				var dims: Vector4 = TIP[style]
+				for z in [-dims.z + 4.0, -dims.z + 9.0]:
+					Detail._ring(c, 0, z, dims.x + 0.8, dims.x - 1.5, 2.2, PAINT)
+		&"fore":
+			_fore(c, FORE[style], id != &"rail", style)
+			if id == &"counterweight":
+				var size: Vector2 = FORE[style]
+				Detail._pad(c, Vector3(0, -size.x * 0.52, 0), Vector3(size.x, 6, size.y * 0.53), PAINT, 1.0)
+		&"grip":
+			_grip(c, GRIP[style], id == &"wrap")
+			if id == &"index_grip":
+				_band(c, GRIP[style], 8.0, 5.0, 2.0, PAINT)
 	var mesh := ArrayMesh.new()
 	mesh.resource_name = key
 	for finish in c._meshes:

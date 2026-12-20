@@ -374,6 +374,8 @@ func _inspection_bay(y: float) -> void:
 	DressB.strip(self, lift + Vector3.UP * 3.02, 2.6, true, &"lamp_warm")
 	anchor(lift + Vector3.UP * 3.0)
 	light(lift + Vector3(1.0, 2.72, 0.35), 10.0, 1.65)
+	# Light the waiting van from the inspection lane on either exit elevation.
+	light(Vector3(1.8, y + 3.35, -47.3), 10.5, 2.3, Color(0.86, 0.93, 1.0))
 	var panel := Transform3D(Basis(Vector3.UP, PI / 6), Vector3(10.3, y, -47.6))
 	boxx(panel.translated_local(Vector3(0, 1.4, 0)), Vector3(0.32, 2.8, 6.4), &"panel_green")
 	for z in [-3.1, 0.0, 3.1]:
@@ -515,8 +517,11 @@ func _pipes() -> void:
 	DressB.beam_z(self, -1.5, ZC, -0.5, 7.5, 0.99)
 	ChunkDress.cable_tray(self, Vector3(-1.5, 6.21, -0.5), Vector3(-1.5, 6.21, ZC), 0.5)
 	light(Vector3(0, 5.8, -3.0), 14.0, 1.8)
+	light(Vector3(0, 4.65, -13.5), 11.5, 2.0)
 	light(Vector3(-10.6, 3.7, -13.5), 16.0, 2.5, Color(0.65, 0.8, 1.0))
 	light(Vector3(-8.0, 0.6, -22.0), 13.0, 1.4)
+	# Keep the downhill lane legible beneath the upper landing.
+	light(Vector3(-9.5, 1.1, -32.0), 11.0, 2.1, Color(0.78, 0.89, 1.0))
 	light(Vector3(7.0, 2.0, -20.0), 11.0, 1.3)
 	light(Vector3(10.2, 5.4, -11.2), 14.0, 2.3, Color(0.7, 0.86, 1.0))
 	light(Vector3(0, 5.8, -24.0), 15.0, 1.8)

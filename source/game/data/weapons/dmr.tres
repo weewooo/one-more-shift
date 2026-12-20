@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.036
+snap_up = 0.004
+snap_pitch = 4.9
+snap_recover = 0.134
+snap_roll = 1.65
+cam_snap_pitch = 0.26
+cam_roll = 0.18
+body_jolt = 0.005
+snap_yaw = 0.32
+snap_rise = 0.018
+snap_stack = 1.08
+snap_ads = 0.31
+cam_snap_freq = 6.1
+snap_wobble = 0.034
+seed = 7
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"dmr"
+display_name = "Marksman Rifle"
+view_style = &"ar"
+optic = &"scope"
+sound = &"dmr"
+damage = 67.0
+head_multiplier = 1.95
+limb_multiplier = 0.75
+fire_interval = 0.27
+mag_size = 12
+reserve_max = 60
+reload_time = 2.45
+reload_kind = &"mag"
+reload_empty_extra = 0.46
+recoil_pitch = 2.05
+recoil_yaw = 0.15
+recoil_recovery = 9.2
+recoil_ads_mult = 0.61
+range_m = 320.0
+spread_hip = 2.35
+spread_ads = 0.035
+spread_move = 1.65
+spread_bloom = 0.48
+spread_bloom_max = 0.85
+bloom_recovery = 1.2
+falloff_start = 65.0
+falloff_end = 160.0
+falloff_min_mult = 0.72
+ads_fov_scale = 0.73
+scope_fov_scale = 0.42
+scope_sens_scale = 0.48
+shake_trauma = 0.09
+hit_impulse = 1.4
+view_kick = 2.45
+sprint_raise_time = 0.12

@@ -2,7 +2,7 @@ class_name DebugOverlay
 extends CanvasLayer
 ## Compact movement debug sandbox overlay. F3 toggles. Shows speed, state, timers, grounded.
 
-var player: CharacterBody3D
+var player: Player
 var locomotion: Locomotion
 var _label: Label
 var feed: HitFeed
@@ -30,8 +30,10 @@ func _ready() -> void:
 	visible = false
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
-		visible = not visible
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_F3: visible = not visible
+			KEY_F9: player.health.take_debug_damage()
 
 func _process(_dt: float) -> void:
 	if not visible or player == null:

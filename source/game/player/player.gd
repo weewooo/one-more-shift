@@ -61,10 +61,11 @@ func _ready() -> void:
 	add_child(grenade)
 	health.damageable.damaged.connect(_on_damaged)
 	health.damageable.died.connect(_on_died)
-	var dbg := DebugOverlay.new()   # F3 movement sandbox overlay
-	dbg.player = self
-	dbg.locomotion = locomotion
-	add_child(dbg)
+	if OS.is_debug_build() and net_role != 2:
+		var dbg := DebugOverlay.new()
+		dbg.player = self
+		dbg.locomotion = locomotion
+		add_child(dbg)
 
 func _on_landed(speed: float) -> void:
 	var surface := &"concrete"
@@ -75,10 +76,14 @@ func _on_landed(speed: float) -> void:
 	if bus != null:
 		bus.player_landed.emit(speed, surface)
 
+signal command_simulated(player: Node, command: InputCmd)
+
 func _physics_process(delta: float) -> void:
 	cmd = input.sample(tick)
 	tick += 1
 	sim_step(delta)
+	if command_simulated.has_connections():
+		command_simulated.emit(self, cmd)
 
 ## One simulation step with the current `cmd`. The net layer calls it directly to run a remote player's commands on the
 ## host and to resimulate commands after a reconcile.
@@ -97,11 +102,8 @@ func run_cmd(c: InputCmd, delta: float) -> void:
 	cmd = c
 	tick = c.seq + 1
 	sim_step(delta)
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	# F9: damage self (test/debug aid for the health + regen loop)
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
-		health.take_debug_damage()
+	if command_simulated.has_connections():
+		command_simulated.emit(self, c)
 
 func _on_damaged(amount: float, info: Dictionary) -> void:
 	if not dead:

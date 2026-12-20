@@ -1,0 +1,51 @@
+{
+  "all": [
+    "Build speed with {sprint} before you hit {crouch} to slide.",
+    "Jump alongside a wall at speed. Keep pressing {move_forward} to start a wallrun.",
+    "Press {jump} during a wallrun to push off toward the opposite wall.",
+    "Save your second {jump} for a landing that looks just out of reach.",
+    "Aim above the gap and use {grapple} to swing across.",
+    "Release {grapple} on the upswing to turn speed into height.",
+    "A reload dash {combat_roll} fills your magazine from your reserve.",
+    "Sprint into a reload dash {combat_roll} to cover more ground.",
+    "Choose your direction before pressing {combat_roll}. The dash follows a straight line.",
+    "Use {reload} on the move. Sprinting keeps the reload going.",
+    "Press {fire} to interrupt a reload if you still have a round chambered.",
+    "Switching weapons cancels your reload. Check the magazine when you switch back.",
+    "Use {ads} for distant targets and leave yourself room to dodge.",
+    "The ported brake cuts recoil at the cost of range.",
+    "A quick grip speeds up reloads but shortens your effective range.",
+    "The light rail trades extra recoil for faster reloads.",
+    "You can fit two attachments per weapon. Choose parts from different slots."
+  ],
+  "combat": [
+    "Pull a rifleman out of cover with {grapple}, then send him flying with {kick}.",
+    "Line up an enemy with a spike trap before you press {kick}.",
+    "Shoot a red barrel when enemies crowd around it.",
+    "Use {kick} to drive a red barrel into a wall. Stay clear of the blast.",
+    "Throw a grenade {grenade} into a group before they spread out.",
+    "Break a window with {fire} before jumping through it.",
+    "A narrow doorway makes a good ambush spot for the pump shotgun.",
+    "Move between bursts. A rifleman has an easier shot at a stationary target."
+  ],
+  "endless": [
+    "Look up before crossing open ground. A catwalk can give you a second route.",
+    "Check the side passages before charging through the middle of a hall.",
+    "Look for anchors above cover. A swing can take you past a crowded doorway.",
+    "A broken window can open a shortcut. Check the landing first."
+  ],
+  "arena": [
+    "Pair Power Slide with Speed Loader to reload faster on long slides.",
+    "Scavenger increases the ammo you get from kills. Resupply gives you rounds immediately.",
+    "Glass Cannon boosts your damage and makes enemy hits hurt more.",
+    "Pick Long Boots when your kicks fall just short of the traps.",
+    "Patch Up restores health now. Thick Skin raises your maximum health.",
+    "Choose Scrap Dealer to earn super kicks from trap kills."
+  ],
+  "training": [
+    "Practice sliding past a target while keeping your crosshair on it.",
+    "Compare a standing reload dash {combat_roll} with a sprinting one.",
+    "Fire a burst at a wall to see how far your weapon climbs.",
+    "Try the same shot from the hip and with {ads} to compare your aim."
+  ]
+}

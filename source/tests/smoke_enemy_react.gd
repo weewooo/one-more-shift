@@ -43,6 +43,7 @@ func _ready() -> void:
 	await _frames(60)
 	player = arena.get_node("Player") as Player
 	player.global_position = Vector3(-21, 0.1, -12)
+	fails.append_array(preload("res://tests/test_wound_reaction.gd").new().run_rig(arena))
 	await _stagger()
 	await _knee()
 	await _weapon_drop()

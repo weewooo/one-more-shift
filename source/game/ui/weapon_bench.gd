@@ -58,6 +58,8 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+var _sight: Button
+
 func _ready() -> void:
 	var bg := ColorRect.new()
 	bg.color = U.INK
@@ -84,6 +86,7 @@ func _ready() -> void:
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_paint)
 	preview.hotspots_changed.connect(_overlay.queue_redraw)
+	_sight = _button("Optic", "Cycle sight", cycle_sight, "optic")
 	_back = _button("Back", "Back to loadout", request_back, "back")
 	for id: StringName in _weapons:
 		var def := load(Loadout.def_path(id)) as WeaponDef
@@ -91,11 +94,11 @@ func _ready() -> void:
 		_tabs.append(_button("Weapon_" + String(id), def.display_name, pick_weapon.bind(id), "tab", _tabs.size()))
 	for slot: String in Mods.SLOTS:
 		_pins.append(_button("Slot_" + slot, SLOT_NAMES[slot], pick_slot.bind(StringName(slot)), "slot", _pins.size()))
-	for i in 2:
+	for i in 3:
 		_cards.append(_button("Choice_%d" % i, "", _select_card.bind(i), "card", i))
 	_compare = _button("Compare", "Compare with equipped parts", _toggle_compare, "compare")
 	_act = _button("Action", "Equip", apply_selection, "action")
-	for id: String in Mods.IDS:
+	for id: String in Mods.IDS + Mods.MASTERY.keys():
 		_parts[id] = Mods.info(id)
 	resized.connect(_layout)
 	_layout()
@@ -124,14 +127,20 @@ func request_back() -> void:
 	hide()
 	closed.emit()
 
+func cycle_sight() -> void:
+	var choices := Loadout.optics_for(weapon_id)
+	var index := choices.find(Loadout.optic_of(weapon_id))
+	Loadout.set_optic(weapon_id, choices[(index + 1) % choices.size()])
+	_refresh()
+
 func pick_weapon(id: StringName) -> void:
 	if not _defs.has(id):
 		return
 	weapon_id = id
 	_base = _defs[id]
 	fitted = Progress.equipped(id)
-	for part: String in Mods.IDS:
-		_progress[part] = Progress.status(StringName(part))
+	for part: String in Mods.IDS + Mods.MASTERY.keys():
+		_progress[part] = Progress.status(StringName(part), weapon_id)
 	pick_slot(slot_id)
 
 func _installed(slot: String) -> String:
@@ -145,7 +154,7 @@ func pick_slot(id: StringName) -> void:
 		return
 	slot_id = id
 	_options.clear()
-	for part: String in Mods.IDS:
+	for part: String in Mods.IDS + Mods.MASTERY.keys():
 		if Mods.slot_of(part) == String(id) and Mods.compatible(weapon_id, part):
 			_options.append(part)
 	var choice := _installed(String(id))
@@ -181,7 +190,7 @@ func _candidate() -> Array[String]:
 func apply_selection() -> bool:
 	var id := String(attachment_id)
 	var removing := fitted.has(id)
-	if _full or not Progress.unlocked(attachment_id) or (_comparing and not removing):
+	if _full or not Progress.unlocked(attachment_id, weapon_id) or (_comparing and not removing):
 		return false
 	var next := _candidate()
 	if removing:
@@ -206,6 +215,10 @@ func _refresh() -> void:
 	preview_ids = _candidate() if testing else fitted.duplicate()
 	_before = Mods.apply(_base, fitted) if testing else _base
 	_after = Mods.apply(_base, preview_ids)
+	_sight.disabled = Loadout.optics_for(weapon_id).size() < 2
+	_sight.accessibility_name = "Sight: %s" % Loadout.OPTIC_NAMES[Loadout.optic_of(weapon_id)]
+	_sight.tooltip_text = LoadoutPanel.OPTIC_INFO[Loadout.optic_of(weapon_id)]
+	_sight.queue_redraw()
 	preview.show_weapon(weapon_id, preview_ids)
 	_compare.disabled = wearing or _full
 	_compare.accessibility_name = _compare_text()
@@ -260,10 +273,16 @@ func _focus_links() -> void:
 	for i in _pins.size():
 		_link(_pins[i], _pins[posmod(i - 1, 3)], _pins[(i + 1) % 3], tab, card)
 	_link(_cards[0], slot, side, slot, _cards[1])
-	_link(_cards[1], slot, side, _cards[0], side if side != card else slot)
+	_link(_cards[1], slot, side, _cards[0], _cards[2])
+	_link(_cards[2], slot, side, _cards[1], side if side != card else slot)
 	_link(_compare, card, _act if not _act.disabled else card, slot, card)
 	_link(_act, _compare if not _compare.disabled else card, card, slot, card)
 	var order: Array = [_back] + _tabs + _pins + _cards
+	if not _sight.disabled:
+		_link(_sight, _back, tab, _back, _pins[0])
+		_back.focus_neighbor_bottom = _back.get_path_to(_sight)
+		_pins[0].focus_neighbor_top = _pins[0].get_path_to(_sight)
+		order.insert(1, _sight)
 	for b in [_compare, _act]:
 		b.focus_mode = FOCUS_NONE if b.disabled else FOCUS_ALL
 		if not b.disabled:
@@ -309,6 +328,7 @@ func _layout() -> void:
 	_part_width = _right - _left - 46
 	_place(_stage, 0, 62, _w, _dock - 62)
 	_place(preview, _margin + 11, 72, width - 22, _dock - 81)
+	_place(_sight, _w - _margin - 168, 141, 168, 40)
 	_place(_back, _margin - 9, 10, 98, 42)
 	var pitch := (width - 348) / _tabs.size()
 	for i in _tabs.size():
@@ -317,7 +337,7 @@ func _layout() -> void:
 	_place(_pins[1], _w * 0.405 - 83, 83, 166, 49)
 	_place(_pins[2], _w - _margin - 166, _dock - 83, 166, 49)
 	for i in _cards.size():
-		_place(_cards[i], _left + 23, _dock + 45 + 69 * i, _part_width, 62)
+		_place(_cards[i], _left + 23, _dock + 40 + 47 * i, _part_width, 43)
 	var actions := _w - _margin - _right - 22
 	_place(_compare, _right + 22, _dock + 132, actions * 0.48 - 5, 44)
 	_place(_act, _right + 27 + actions * 0.48, _dock + 132, actions * 0.52 - 5, 44)
@@ -367,8 +387,11 @@ func _paint() -> void:
 		_line(c, anchor, anchor + Vector2(8, -20), U.ACCENT, 4.7)
 	_type(c, "WEAPON BENCH", _margin + 160, 30, 25, U.TEXT, 166, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_type(c, LoadoutPanel.model_name(weapon_id).to_upper(), _margin, 101, 43, U.TEXT, 319, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var optic: String = Loadout.OPTIC_NAMES.get(Loadout.optic_of(weapon_id), "Iron sights")
-	_type(c, "%d ROUNDS    /    %s" % [_base.mag_size, optic.to_upper()], _margin + 1, 136, 17, U.TEXT_DIM, 300)
+	var ammo := "%d ROUNDS" % _base.mag_size
+	if _base.burst_size > 1:
+		ammo += "   /   " + LoadoutPanel.fire_mode(_base).to_upper()
+		_type(c, LoadoutPanel.burst_rates(_base), _margin + 1, 158, 17, U.TEXT, 328)
+	_type(c, ammo, _margin + 1, 136, 17, U.TEXT_DIM, 300)
 	_type(c, "EQUIPPED", right - 169, 102, 17, U.TEXT_DIM)
 	_type(c, "%d / %d" % [fitted.size(), Mods.MAX_EQUIPPED], right - 74, 99, 29, U.TEXT, 74, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	U.segments(c, Rect2(Vector2(right - 168, 124) * _scale_ui, Vector2(168, 5) * _scale_ui),
@@ -477,6 +500,10 @@ func _paint_button(b: Button, kind: String, index: int) -> void:
 	var focus := b.has_focus() and not b.disabled
 	var frame := Color(U.EDGE, 0)
 	match kind:
+		"optic":
+			_rect(b, 0, 0, w, h, U.PANEL_LIGHT if hover else U.PANEL)
+			var title := String(Loadout.OPTIC_NAMES[Loadout.optic_of(weapon_id)]).to_upper()
+			_type(b, title if b.disabled else title + "    >", 10, h * 0.5, 18, U.TEXT_DIM if b.disabled else U.ACCENT, w - 20, HORIZONTAL_ALIGNMENT_CENTER, true)
 		"back":
 			var tint := U.ACCENT if hover else U.TEXT_DIM
 			_line(b, Vector2(17, 15), Vector2(11, 21), tint, 2)
@@ -554,8 +581,8 @@ func _part_icon(c: Control, origin: Vector2, part: String, tint: Color) -> void:
 	var x := origin.x
 	var y := origin.y
 	match part:
-		"brake", "extension":
-			var brake := part == "brake"
+		"brake", "extension", "compensator":
+			var brake := part != "extension"
 			var tube := 29.0 if brake else 40.0
 			var radius := 8.5 if brake else 5.5
 			_rect(c, x - tube * 0.5 - 2, y - radius, tube, radius * 2, tint)
@@ -567,16 +594,16 @@ func _part_icon(c: Control, origin: Vector2, part: String, tint: Color) -> void:
 			else:
 				for i in 4:
 					_rect(c, x + 7 + 2.8 * i, y - 5.5, 1.1, 11, U.INK)
-		"brace", "rail":
+		"brace", "rail", "counterweight":
 			_rect(c, x - 21, y - 7, 42, 4, tint)
-			if part == "brace":
+			if part != "rail":
 				_rect(c, x - 15, y - 1, 30, 11, tint)
 				_rect(c, x - 12, y + 2, 24, 2, U.INK)
 			else:
 				for i in 7:
 					_rect(c, x - 20 + i * 6, y - 3, 4, 8, tint)
 				_rect(c, x - 21, y + 5, 42, 2, tint)
-		"wrap", "quickgrip":
+		"wrap", "quickgrip", "index_grip":
 			var points := PackedVector2Array()
 			for p: Vector2 in [Vector2(-12, -14), Vector2(10, -14), Vector2(7, -7),
 					Vector2(14, 14), Vector2(-3, 14), Vector2(-10, -6)]:

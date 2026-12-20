@@ -3,8 +3,16 @@ extends RefCounted
 const MAX_EQUIPPED := 2
 const SLOTS: Array[String] = ["muzzle", "fore", "grip"]
 const IDS: Array[String] = ["brake", "extension", "brace", "rail", "wrap", "quickgrip"]
-const WEAPONS := [&"revolver", &"smg", &"ar", &"pump", &"sniper"]
+# Enemy drops use the standard pool. Mastery hardware is earned on each receiver.
+const MASTERY := {"index_grip": 5, "counterweight": 15, "compensator": 30}
+const WEAPONS := [&"revolver", &"smg", &"ar", &"pump", &"sniper", &"carbine", &"dmr", &"lmg"]
 const PARTS := {
+	"index_grip": {"slot": "grip", "name": "Index grip", "benefit": "−14% reload time", "cost": "+12% recoil",
+		"factors": {"reload_time": 0.86, "recoil_pitch": 1.12}},
+	"counterweight": {"slot": "fore", "name": "Trim weight", "benefit": "+18% recovery", "cost": "−8% range",
+		"factors": {"recoil_recovery": 1.18, "range_m": 0.92}},
+	"compensator": {"slot": "muzzle", "name": "Vector comp", "benefit": "−18% recoil", "cost": "+12% reload time",
+		"factors": {"recoil_pitch": 0.82, "reload_time": 1.12}},
 	"brake": {"slot": "muzzle", "name": "Ported brake", "benefit": "−12% recoil", "cost": "−10% range",
 		"factors": {"recoil_pitch": 0.88, "range_m": 0.90}},
 	"extension": {"slot": "muzzle", "name": "Barrel extension", "benefit": "+14% range", "cost": "−9% recovery",

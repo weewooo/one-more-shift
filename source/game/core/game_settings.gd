@@ -5,6 +5,7 @@ extends Node
 
 signal changed(key: StringName)
 
+const SafeConfig := preload("res://game/core/safe_config.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 ## v1 = original file (default 1280x720 windowed). v2 = native resolution + borderless default.
 ## v3 = separate camera-effect sliders, graphics presets, crosshair editor, HUD/accessibility, per-group volumes, hints.
@@ -38,6 +39,7 @@ const DEFAULTS := {
 	&"pad_sensitivity": 1.0,    ## gamepad look speed multiplier
 	&"pad_ads_sensitivity": 0.8,
 	&"pad_deadzone": 0.14,      ## right stick, radial
+	&"pad_move_deadzone": 0.2,  ## movement vector, matches the original InputMap
 	&"aim_assist_pad": true,    ## aim assist applies to gamepad input (mouse aim assist stays off by default)
 	# input modes: toggle = press to latch, off = hold
 	&"sprint_toggle": true,
@@ -83,7 +85,7 @@ const DEFAULTS := {
 	&"fps_cap": 0,              ## 0 = unlimited
 	&"vsync": false,
 	# graphics (fx reads the gfx_* keys)
-	&"gfx_preset": 1,           ## 0 Low, 1 Medium, 2 High, 3 Custom, 4 Ultra, 5 Competitive (ids kept from v3)
+	&"gfx_preset": 1,           ## 0 Low, 1 Medium, 2 High, 3 Custom, 4 Ultra, 5 Competitive, 6 Laptop
 	&"gfx_shadows": 2,          ## 0 off .. 3 high
 	&"gfx_ssr": false,
 	&"gfx_ssao": true,
@@ -132,7 +134,7 @@ const RANGES := {
 	&"sensitivity": Vector2(0.05, 5.0), &"ads_sensitivity": Vector2(0.1, 2.0), &"fov": Vector2(60.0, 120.0),
 	&"viewmodel_fov": Vector2(40.0, 100.0), &"aim_assist_strength": Vector2(0.0, 1.0), &"motion_scale": Vector2(0.0, 1.0),
 	&"pad_curve_mode": Vector2(0, 1), &"pad_sensitivity": Vector2(0.2, 3.0),
-	&"pad_ads_sensitivity": Vector2(0.1, 2.0), &"pad_deadzone": Vector2(0.0, 0.5),
+	&"pad_ads_sensitivity": Vector2(0.1, 2.0), &"pad_deadzone": Vector2(0.0, 0.5), &"pad_move_deadzone": Vector2(0.0, 0.5),
 	&"bob_scale": Vector2(0.0, 1.0), &"tilt_scale": Vector2(0.0, 1.0), &"shake_scale": Vector2(0.0, 1.0), &"fov_kick_scale": Vector2(0.0, 1.0),
 	&"crosshair_style": Vector2(0, 4), &"crosshair_size": Vector2(1.0, 40.0), &"crosshair_gap": Vector2(0.0, 24.0),
 	&"crosshair_thickness": Vector2(1.0, 8.0), &"crosshair_opacity": Vector2(0.1, 1.0),
@@ -141,7 +143,7 @@ const RANGES := {
 	&"vol_master": Vector2(0.0, 1.0), &"vol_weapons": Vector2(0.0, 1.0), &"vol_enemies": Vector2(0.0, 1.0), &"vol_sfx": Vector2(0.0, 1.0),
 	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0),
 	&"render_scale": Vector2(0.25, 1.0), &"gore": Vector2(0.0, 1.0), &"window_mode": Vector2(0, 2), &"monitor": Vector2(0, 16),
-	&"gfx_preset": Vector2(0, 5), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
+	&"gfx_preset": Vector2(0, 6), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
 	&"gfx_sharpen": Vector2(0.0, 1.0), &"gfx_aa": Vector2(0, 4), &"gfx_grain": Vector2(0.0, 0.1),
 	&"gfx_upscaler": Vector2(0, 2), &"gfx_msaa": Vector2(0, 3), &"gfx_anisotropy": Vector2(0, 4), &"gfx_lod_bias": Vector2(0.5, 2.0),
 	&"gfx_texture_quality": Vector2(0, 2), &"gfx_motion_blur_strength": Vector2(0.0, 1.0), &"gfx_shadow_distance": Vector2(30.0, 250.0),
@@ -153,10 +155,17 @@ const RISKY_KEYS: Array[StringName] = [&"window_mode", &"monitor", &"resolution"
 ## Keys that make up a graphics preset. Changing one by hand switches the preset to Custom.
 const GFX_KEYS: Array[StringName] = [&"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals", &"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx", &"render_scale", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality", &"gfx_sdfgi", &"gfx_motion_blur_strength", &"gfx_dof", &"gfx_shadow_distance", &"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality", &"gfx_chromatic", &"gfx_vignette", &"gfx_light_shafts"]
 ## Preset ids are stable (saved files keep them); PRESET_ORDER is the order the menu lists them in.
-const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Custom", "Ultra", "Competitive"]
-const PRESET_ORDER: Array[int] = [5, 0, 1, 2, 4, 3]
+const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Custom", "Ultra", "Competitive", "Laptop"]
+const PRESET_ORDER: Array[int] = [5, 6, 0, 1, 2, 4, 3]
 const CUSTOM_PRESET := 3
 const PRESETS := {
+	6: {&"gfx_shadows": 0, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false,
+		&"gfx_particles": 0.25, &"gfx_decals": 16, &"gfx_bloom": false, &"gfx_motion_blur": false,
+		&"gfx_sharpen": 0.0, &"gfx_aa": 0, &"gfx_reflections": false, &"gfx_contact_shadows": false,
+		&"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 0.75, &"gfx_upscaler": 0, &"gfx_msaa": 0,
+		&"gfx_anisotropy": 0, &"gfx_lod_bias": 2.0, &"gfx_texture_quality": 0, &"gfx_sdfgi": false,
+		&"gfx_motion_blur_strength": 0.0, &"gfx_dof": false, &"gfx_shadow_distance": 30.0, &"gfx_fog_quality": 0,
+		&"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
 	0: {&"gfx_shadows": 1, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 1.5, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 60.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
 	1: {&"gfx_shadows": 2, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 0.75, &"gfx_decals": 128, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 3, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 120.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 1, &"gfx_ssr_quality": 1, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
 	2: {&"gfx_shadows": 3, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
@@ -170,7 +179,7 @@ const CATEGORIES := {
 	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hints"],
 	&"camera": [&"sensitivity", &"ads_sensitivity", &"invert_y", &"fov", &"viewmodel_fov", &"motion_scale", &"bob_scale", &"tilt_scale",
 		&"shake_scale", &"fov_kick_scale", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
-		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"aim_assist_pad"],
+		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"pad_move_deadzone", &"aim_assist_pad"],
 	&"hud": [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness", &"crosshair_opacity", &"crosshair_outline",
 		&"crosshair_color", &"hitmarker", &"hitmarker_size", &"hitmarker_opacity", &"hitmarker_kill_color", &"hud_scale",
 		&"flash_reduction", &"colorblind", &"gore", &"kill_feed", &"damage_indicator", &"fps_counter"],
@@ -251,7 +260,7 @@ func _sanitize(key: StringName, value: Variant) -> Variant:
 		value = Vector2i(clampi(v.x, 640, 7680), clampi(v.y, 360, 4320))
 	return value
 
-## Applies a real preset (0 Low, 1 Medium, 2 High, 4 Ultra, 5 Competitive). Id 3 (Custom) only marks the state.
+## Id 3 (Custom) only marks the state. All other IDs apply their rendering settings.
 func apply_preset(id: int, persist := true) -> void:
 	id = clampi(id, 0, PRESET_NAMES.size() - 1)
 	if PRESETS.has(id):
@@ -303,6 +312,17 @@ func reset_to_defaults(include_keybinds := true) -> void:
 		Keybinds.reset_all()
 	save_settings()
 
+static func _validate_settings(cfg: ConfigFile) -> Error:
+	var version: Variant = cfg.get_value("meta", "version", 1)
+	if not version is int or version < 1:
+		return ERR_FILE_CORRUPT
+	if version > SETTINGS_VERSION:
+		return ERR_UNAVAILABLE
+	for key in DEFAULTS:
+		if cfg.has_section_key("settings", String(key)) and typeof(cfg.get_value("settings", String(key))) == typeof(DEFAULTS[key]):
+			return OK
+	return OK if cfg.has_section("input") else ERR_FILE_CORRUPT
+
 func save_settings() -> Error:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "version", SETTINGS_VERSION)
@@ -311,11 +331,11 @@ func save_settings() -> Error:
 	var binds := Keybinds.serialize()
 	for a in binds:
 		cfg.set_value("input", a, binds[a])
-	return cfg.save(path)
+	return SafeConfig.write(path, cfg, _validate_settings)
 
 func load_settings() -> bool:
 	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK:
+	if SafeConfig.read(path, cfg, _validate_settings) != OK:
 		return false
 	for k in DEFAULTS:
 		if cfg.has_section_key("settings", String(k)):
@@ -343,6 +363,11 @@ func _apply_key(key: StringName) -> void:
 	if not is_inside_tree():
 		return
 	match key:
+		&"pad_move_deadzone":
+			# Input.get_vector averages the movement actions' deadzones. Keep
+			# individual movement checks (including auto-sprint) in sync.
+			for action in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
+				InputMap.action_set_deadzone(action, float(get_value(key)))
 		&"window_mode", &"monitor", &"resolution", &"vsync":
 			DisplayApplier.apply_window(get_value(&"window_mode"), get_value(&"monitor"), get_value(&"resolution"), get_value(&"vsync"))
 		&"render_scale", &"fps_cap", &"gfx_aa", &"gfx_sharpen", &"gfx_upscaler", &"gfx_msaa", &"gfx_anisotropy", &"gfx_lod_bias", &"gfx_texture_quality":

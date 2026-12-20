@@ -30,6 +30,14 @@ func _init(config: EnemyConfig = null, seed_value := 0) -> void:
 		rng.randomize()
 	flank_timer = cfg.flank_interval * rng.randf_range(0.6, 1.2)
 
+## Recent contact widens peripheral awareness without tracking a player directly behind us.
+func view_cone(dist: float) -> float:
+	if dist <= cfg.notice_radius:
+		return 360.0
+	if dist <= cfg.peripheral_range:
+		return maxf(240.0 if aware else cfg.fov_deg, cfg.peripheral_fov_deg)
+	return cfg.fov_deg
+
 ## Pure perception: inside range, inside the horizontal view cone, and not blocked.
 static func can_see(eye: Vector3, forward: Vector3, target: Vector3, fov_deg: float, range_m: float, los_clear: bool) -> bool:
 	if not los_clear:
@@ -85,16 +93,21 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 				return
 			engaged_time = minf(cfg.spread_tighten_time, engaged_time + dt)
 			flank_timer -= dt
-			if flank_timer <= 0.0 and order in [SquadBoard.Order.NONE, SquadBoard.Order.FLANK] \
-					and cfg.role not in [&"heavy", &"marksman", &"rusher"]:
+			if cfg.melee_range <= 0.0 and flank_timer <= 0.0 and order in [SquadBoard.Order.NONE, SquadBoard.Order.FLANK] \
+					and cfg.role not in [&"heavy", &"marksman", &"rusher", &"sentinel"]:
 				flank_timer = cfg.flank_interval * rng.randf_range(0.8, 1.3)
 				if order == SquadBoard.Order.FLANK or rng.randf() < cfg.aggression * 0.8:
 					_go(State.FLANK)
 		State.COVER:
 			state_timer -= dt
+			# A long approach can outlast the sighting. Do not keep leaning out at an empty lane.
+			if not ducking and since_seen >= cfg.lose_sight_time and time_in_state >= cfg.lose_sight_time:
+				cover_cd = cfg.cover_cooldown
+				_go(State.SEARCH)
+				return
 			if state_timer <= 0.0:
 				cover_cd = cfg.cover_cooldown
-				_go(State.ENGAGE)
+				_go(State.SEARCH if since_seen >= cfg.lose_sight_time else State.ENGAGE)
 		State.FLANK:
 			state_timer -= dt
 			if state_timer <= 0.0:
@@ -128,6 +141,8 @@ static func heard_origin(point: Vector3) -> Vector3:
 func ready_to_pursue() -> bool:
 	if state == State.SEARCH:
 		return time_in_state >= 0.28
+	if cfg.role == &"sentinel":
+		return false  # Hold the last sightline until contact expires and SEARCH starts.
 	var delay := lerpf(0.82, 0.38, cfg.aggression)
 	if cfg.role in [&"marksman", &"heavy"]:
 		delay += 0.48
@@ -191,6 +206,11 @@ func cover_range_cost(distance: float, current: float) -> float:
 func is_hostile() -> bool:
 	return state == State.ALERT or state == State.ENGAGE or state == State.COVER or state == State.FLANK
 
+## A Sentinel breaks contact after a completed burst. Interrupted shots never force a retreat.
+func after_burst() -> void:
+	if cfg.role == &"sentinel" and state == State.ENGAGE and cover_cd <= 0.0:
+		_go(State.COVER)
+
 ## An actual current sighting, clear muzzle and completed reaction are required for every burst.
 func wants_fire(sees: bool) -> bool:
 	return sees and not ducking and reaction_left <= 0.0 and since_seen <= 0.0 \
@@ -233,13 +253,22 @@ func apply_order(o: int) -> void:
 	elif o == SquadBoard.Order.FLANK:
 		flank_timer = clampf(flank_timer, cfg.reaction_min, lerpf(1.5, 0.9, cfg.aggression))
 
+## Sustained near misses interrupt flanks and exposed peeks, even before a hit.
+## Use only the estimated sound origin when the last confirmed sighting has gone stale.
+func on_pressure(react: EnemyReact, estimate: Vector3) -> bool:
+	if cfg.melee_range > 0.0 or not is_hostile() or ducking or not react.wants_duck():
+		return false
+	duck(estimate)
+	return true
+
 ## A fast projectile is coming: hunker down for a moment (fair warning, no cooldown).
 func duck(point: Vector3) -> void:
-	if state == State.COVER:
+	if ducking:
 		return
 	if since_seen > 0.5:
 		last_known = point
-	_go(State.COVER)
+	if state != State.COVER:
+		_go(State.COVER)
 	state_timer = 1.4
 	ducking = true
 

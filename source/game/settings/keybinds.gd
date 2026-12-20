@@ -50,7 +50,8 @@ static func decode(s: String) -> InputEvent:
 	var parts := s.split(":")
 	if parts.size() == 3 and parts[0] == "axis" and parts[1].is_valid_int() and parts[2].is_valid_int():
 		var a := int(parts[1])
-		if a < 0 or a > 5:
+		# Godot exposes trigger travel as 0..1. A negative trigger never fires.
+		if a < 0 or a > 5 or parts[2] not in ["1", "-1"] or (a >= JOY_AXIS_TRIGGER_LEFT and parts[2] == "-1"):
 			return null
 		var m := InputEventJoypadMotion.new()
 		m.axis = a as JoyAxis
@@ -76,6 +77,8 @@ static func decode(s: String) -> InputEvent:
 static func is_bindable(code: String) -> bool:
 	var ev := decode(code)
 	if ev == null or encode(ev) != code:
+		return false
+	if ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_GUIDE:
 		return false
 	if is_pad_code(code):
 		for a in HIDDEN_ACTIONS:

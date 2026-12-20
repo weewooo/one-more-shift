@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 
@@ -40,6 +41,67 @@ namespace OneMoreShift {
             Check(!Directory.Exists(Path.Combine(p.Root, "licenses")), "License residue.");
         }
 
+        // Use the published SFX as read-only data, never execute a previous setup.
+        // Old and current installs share the same registration identity and link names.
+        static void VerifyUpgrade(Profile p, string version, List<string> report) {
+            Check(p.IsTest && Upgrade.Supports(version), "Invalid upgrade fixture.");
+            var previous = Upgrade.Previous[version];
+            string archive = Path.Combine(Environment.GetEnvironmentVariable("OMS_VERIFY_ARCHIVES"), "OMS-" + version, "OneMoreShift-Setup.exe");
+            Profile.Guard(archive);
+            long bytes = 0;
+            using (var stream = File.OpenRead(archive))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
+                Check(zip.Entries.Count == previous.Count, "Wrong archive member count.");
+                foreach (var item in Payload.Files) Profile.RemoveFile(Profile.Child(p.Root, item.Name));
+                foreach (var item in previous) {
+                    var entry = zip.GetEntry(item.Key.Replace('\\', '/'));
+                    Check(entry != null, "Missing published member " + item.Key);
+                    var path = Profile.Child(p.Root, item.Key);
+                    using (var input = entry.Open())
+                    using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                        input.CopyTo(output);
+                    bytes += entry.Length;
+                }
+            }
+            int size = (int)((bytes + 1023) / 1024);
+            using (var hive = p.RegistryRoot())
+            using (var key = hive.OpenSubKey(Profile.RegistryPath, true)) {
+                key.SetValue("DisplayVersion", version);
+                key.SetValue("EstimatedSize", size);
+            }
+            var note = Profile.Child(p.Root, "personal-note.txt");
+            Fixture(note);
+            var build = Profile.Child(p.Root, "BUILD.txt");
+            var original = File.ReadAllBytes(build);
+            File.AppendAllText(build, "modified");
+            Reject(delegate { Operation.Perform(p, false, delegate(int value) { }); }, "modified previous package");
+            Check(File.ReadAllText(build).EndsWith("modified"), "Changed user file overwritten.");
+            File.WriteAllBytes(build, original);
+
+            bool interrupted = false;
+            try {
+                Operation.Perform(p, false, delegate(int value) {
+                    if (version == "0.3.4" && value < 100) return;
+                    interrupted = true;
+                    throw new OperationCanceledException("Synthetic interruption");
+                });
+            } catch (OperationCanceledException) { }
+            Check(interrupted && p.Registered(), "Upgrade interruption was not handled.");
+            using (var hive = p.RegistryRoot())
+            using (var key = hive.OpenSubKey(Profile.RegistryPath))
+                Check(Equals(key.GetValue("DisplayVersion"), version) && Equals(key.GetValue("EstimatedSize"), size),
+                      "Rollback failed to restore registration.");
+            foreach (var item in previous)
+                Check(item.Value == Profile.Sha(Profile.Child(p.Root, item.Key)), "Rollback failed for " + item.Key);
+            foreach (var item in p.Links)
+                Check(p.Shortcut(item.Key, item.Value, false), "Rollback failed for " + item.Key);
+            Operation.Perform(p, false, delegate(int value) { });
+            Check(File.ReadAllText(note) == "unrelated-or-saved", "Upgrade touched foreign data.");
+            Profile.RemoveFile(note);
+            report.Add("PASS upgrade from " + version + ", " + previous.Count +
+                       " published hashes, modified file refusal, rollback, private registry and foreign sentinel");
+        }
+
         internal static void Run(Profile p) {
             Check(p.IsTest && !Directory.Exists(Path.Combine(p.User, "AppData")) &&
                   !File.Exists(Path.Combine(p.User, "Private.hiv")), "A fresh synthetic profile is required.");
@@ -69,30 +131,7 @@ namespace OneMoreShift {
                 Operation.Perform(p, !full, delegate(int value) { });
                 Check(p.Registered(), "Uninstall record missing.");
                 var installed = Profile.Child(p.Root, Profile.Game);
-                if (!full) {
-                    using (var hive = p.RegistryRoot())
-                    using (var key = hive.OpenSubKey(Profile.RegistryPath,true))
-                        key.SetValue("DisplayVersion", "0.3.3");
-                    var note = Profile.Child(p.Root, "personal-note.txt");
-                    Fixture(note);
-                    bool interrupted = false;
-                    try {
-                        Operation.Perform(p, false, delegate(int value) {
-                            interrupted = true;
-                            throw new OperationCanceledException("Synthetic interruption");
-                        });
-                    } catch (OperationCanceledException) { }
-                    Check(interrupted && p.Registered(), "Upgrade interruption was not handled.");
-                    foreach (var item in Payload.Files)
-                        Check(item.Hash == Profile.Sha(Profile.Child(p.Root, item.Name)), "Rollback failed for " + item.Name);
-                    foreach (var item in p.Links)
-                        Check(p.Shortcut(item.Key, item.Value, false), "Rollback failed for " + item.Key);
-                    Operation.Perform(p, false, delegate(int value) { });
-                    Check(File.ReadAllText(note) == "unrelated-or-saved", "Upgrade touched foreign data.");
-                    Profile.RemoveFile(note);
-                    report.Add("PASS interrupted upgrade rollback and foreign sentinel");
-                    report.Add("PASS isolated upgrade, retained desktop choice and taskbar identity " + Taskbar.AppId);
-                }
+                VerifyUpgrade(p, full ? "0.3.3" : "0.3.4", report);
                 var stamp = File.GetLastWriteTimeUtc(installed);
                 Operation.Perform(p, false, delegate(int value) { });
                 Check(stamp == File.GetLastWriteTimeUtc(installed), "Repeat setup modified existing files.");

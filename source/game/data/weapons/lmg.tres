@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.032
+snap_up = 0.0038
+snap_pitch = 3.95
+snap_recover = 0.105
+snap_roll = 1.8
+cam_snap_pitch = 0.185
+cam_roll = 0.21
+body_jolt = 0.005
+snap_yaw = 0.58
+snap_rise = 0.017
+snap_stack = 1.24
+snap_ads = 0.4
+cam_snap_freq = 6.45
+snap_wobble = 0.089
+seed = 8
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"lmg"
+display_name = "Heavy Automatic"
+view_style = &"ar"
+sound = &"lmg"
+auto = true
+damage = 33.0
+head_multiplier = 1.7
+fire_interval = 0.112
+mag_size = 60
+reserve_max = 180
+reload_time = 3.65
+reload_kind = &"mag"
+reload_empty_extra = 0.72
+recoil_pitch = 0.86
+recoil_yaw = 0.23
+recoil_recovery = 7.25
+recoil_climb = 0.045
+recoil_yaw_drift = 0.024
+recoil_pattern_max_shots = 8
+recoil_ads_mult = 0.63
+range_m = 210.0
+spread_hip = 2.1
+spread_ads = 0.24
+spread_move = 1.8
+spread_bloom = 0.34
+spread_bloom_max = 1.65
+bloom_recovery = 1.8
+brace_shots = 8
+brace_spread_mult = 0.26
+falloff_start = 32.0
+falloff_end = 98.0
+falloff_min_mult = 0.68
+ads_fov_scale = 0.85
+shake_trauma = 0.065
+hit_impulse = 1.1
+view_kick = 2.05
+sprint_raise_time = 0.17

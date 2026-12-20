@@ -4,6 +4,14 @@ extends Node
 const Mods := preload("res://game/weapons/attachment_catalog.gd")
 const PATH := "user://attachments.cfg"
 const VERSION := 1
+const Safe := preload("res://game/core/safe_config.gd")
+const ACHIEVEMENTS := {
+	"dispatch": ["First shift", "Defeat 10 enemies with guns", 10],
+	"sightline": ["Sightline", "Land 12 lethal headshots", 12],
+	"rigging": ["Rigging crew", "Get 5 kick or trap kills", 5],
+	"rotation": ["Rotation", "Reach 5 kills on 4 weapons", 4],
+	"expert": ["Specialist", "Reach 30 kills on one weapon", 30],
+}
 const TASKS := {
 	"brake": [1, "Get a gun kill"],
 	"extension": [3, "Get gun kills from 15 m or more"],
@@ -17,21 +25,54 @@ var _listening := false
 var _time := 0.0
 var _last_kill := -INF
 
-static func _read() -> ConfigFile:
-	var cfg := ConfigFile.new()
-	if not FileAccess.file_exists(PATH):
-		return cfg
-	if cfg.load(PATH) != OK:
-		return null
+static func _validate(cfg: ConfigFile) -> Error:
 	var version: Variant = cfg.get_value("meta", "version", 0)
-	return cfg if version is int and version >= 0 and version <= VERSION else null
+	if not version is int or version < 0:
+		return ERR_FILE_CORRUPT
+	if version > VERSION:
+		return ERR_UNAVAILABLE
+	return OK if cfg.has_section("counts") or cfg.has_section("equipped") or cfg.has_section("mastery") else ERR_FILE_CORRUPT
 
-static func _write(cfg: ConfigFile) -> bool:
+static func _read(path := PATH) -> ConfigFile:
+	var cfg := ConfigFile.new()
+	var error := Safe.read(path, cfg, _validate)
+	return cfg if error in [OK, ERR_FILE_NOT_FOUND] else null
+
+static func _write(cfg: ConfigFile, path := PATH) -> bool:
 	cfg.set_value("meta", "version", VERSION)
-	var temp := ProjectSettings.globalize_path(PATH + ".tmp")
-	if cfg.save(temp) != OK:
-		return false
-	return DirAccess.rename_absolute(temp, ProjectSettings.globalize_path(PATH)) == OK
+	return Safe.write(path, cfg, _validate) == OK
+
+static func mastery(cfg: ConfigFile, id: String) -> int:
+	var value: Variant = cfg.get_value("mastery", id, 0) if cfg else 0
+	return value if value is int and value >= 0 and value <= 30 else 0
+
+static func achievement(cfg: ConfigFile, id: String) -> int:
+	var value := mastery(cfg, id)
+	if id in ["rotation", "expert"]:
+		for weapon in Mods.WEAPONS:
+			var kills := mastery(cfg, weapon)
+			if id == "expert":
+				value = maxi(value, kills)
+			elif kills >= 5:
+				value += 1
+	return mini(value, ACHIEVEMENTS[id][2])
+
+static func credit(cfg: ConfigFile, weapon: StringName, headshot: bool, forced: bool) -> bool:
+	var goals := {}
+	if weapon in Mods.WEAPONS:
+		goals[String(weapon)] = 30
+		goals["dispatch"] = ACHIEVEMENTS.dispatch[2]
+		if headshot:
+			goals["sightline"] = ACHIEVEMENTS.sightline[2]
+	if forced:
+		goals["rigging"] = ACHIEVEMENTS.rigging[2]
+	var changed := false
+	for key in goals:
+		var before := mastery(cfg, key)
+		if before < goals[key]:
+			cfg.set_value("mastery", key, before + 1)
+			changed = true
+	return changed
 
 static func _count(cfg: ConfigFile, id: String) -> int:
 	if cfg == null or not TASKS.has(id):
@@ -39,14 +80,20 @@ static func _count(cfg: ConfigFile, id: String) -> int:
 	var n: Variant = cfg.get_value("counts", id, 0)
 	return n if n is int and n >= 0 and n <= TASKS[id][0] else 0
 
-static func _earned(cfg: ConfigFile, id: String) -> bool:
+static func _earned(cfg: ConfigFile, id: String, weapon := &"") -> bool:
+	if Mods.MASTERY.has(id):
+		return weapon in Mods.WEAPONS and mastery(cfg, weapon) >= Mods.MASTERY[id]
 	return TASKS.has(id) and _count(cfg, id) == TASKS[id][0]
 
-static func unlocked(id: StringName) -> bool:
-	return _earned(_read(), String(id))
+static func unlocked(id: StringName, weapon := &"") -> bool:
+	return _earned(_read(), String(id), weapon)
 
-static func status(id: StringName) -> Dictionary:
+static func status(id: StringName, weapon := &"") -> Dictionary:
 	var key := String(id)
+	if Mods.MASTERY.has(key):
+		var goal: int = Mods.MASTERY[key]
+		var kills := mastery(_read(), weapon)
+		return {"current": mini(kills, goal), "goal": goal, "task": "Solo kills with this weapon", "unlocked": kills >= goal}
 	var task: Array = TASKS.get(key, [0, ""])
 	var n := _count(_read(), key)
 	return {"current": n, "goal": task[0], "task": task[1], "unlocked": n > 0 and n == task[0]}
@@ -58,7 +105,7 @@ static func _validated(cfg: ConfigFile, weapon: StringName, ids: Array) -> Array
 		if not (value is String or value is StringName):
 			continue
 		var id := String(value)
-		if not _earned(cfg, id) or not Mods.compatible(weapon, id):
+		if not _earned(cfg, id, weapon) or not Mods.compatible(weapon, id):
 			continue
 		var slot := Mods.slot_of(id)
 		if slot.is_empty() or slots.has(slot):
@@ -112,6 +159,9 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 		return
 	if not target.is_inside_tree() or not target.is_in_group(&"enemy") or target is TargetDummy or target.has_meta(CREDIT):
 		return
+	var net := get_node_or_null("/root/Net")
+	if net != null and net.get("active") == true:
+		return
 	var source := str(info.get("source", ""))
 	if source == "enemy":
 		return
@@ -140,7 +190,8 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	var cfg := _read()
 	if cfg == null:
 		return
-	var changed := false
+	var gun := info.get("weapon") as WeaponDef
+	var changed := credit(cfg, gun.id if shot and gun else &"", tags.has("headshot"), forced or trapped)
 	for id in gains:
 		var n := _count(cfg, id)
 		var next := 2 if pair else 1

@@ -1,6 +1,5 @@
 class_name WeaponHolder
 extends Node3D
-const _ML := preload("res://game/core/mouse_lock.gd")
 ## Current weapon owner: input -> WeaponState, hitscan, recoil/flash feedback.
 ## Interrupt rules: reload continues while moving/ADS/sprinting; a weapon swap or a fire press (with a round available) cancels it and keeps the rounds already loaded.
 
@@ -42,6 +41,8 @@ var _impact_mat: StandardMaterial3D
 
 func _ready() -> void:
 	Events.player_died.connect(func() -> void:
+		state().interrupt_burst()
+		_fire_buffer = 0.0
 		_rl_times.clear()
 		_rl_names.clear())
 	# Fit once at spawn. Holstering or changing a bench preset cannot stack bonuses.
@@ -78,6 +79,7 @@ func _ready() -> void:
 func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 	var v := RevolverView.new()
 	v.style = d.view_style
+	v.model_id = d.id
 	v.fire_interval = d.fire_interval
 	v.kick_scale = d.view_kick
 	v.snap.feel = d.feel
@@ -149,6 +151,7 @@ func _swap(i: int) -> void:
 	if i == current or i >= states.size():
 		return
 	state().cancel_reload()
+	state().interrupt_burst()
 	_select(i)
 
 func _select(i: int) -> void:
@@ -225,7 +228,7 @@ func _physics_process(dt: float) -> void:
 	# Automatic intervals seldom divide a physics frame. Carry only the fraction that
 	# elapsed while the trigger stayed down. Never backdate a new press or a reload.
 	var carry := 0.0
-	if s.def.auto and not was_reloading and s.cooldown > 0.0 and _fire_buffer <= 0.0:
+	if (s.def.auto or s.burst_left > 0) and not was_reloading and s.cooldown > 0.0 and _fire_buffer <= 0.0:
 		carry = maxf(0.0, dt - s.cooldown)
 	if s.tick(dt):
 		_rl_times.clear()
@@ -250,6 +253,11 @@ func _physics_process(dt: float) -> void:
 ## Only explicit presses may queue a shot across a cooldown after trigger release.
 func _hold_fire(s: WeaponState) -> void:
 	var c := InputSource.cmd_of(player)
+	if not c.live:
+		s.interrupt_burst()
+		_fire_buffer = 0.0
+	elif s.burst_left > 0 and s.can_fire():
+		_fire_buffer = FIRE_BUFFER
 	if not (c.live and c.held(InputCmd.B.FIRE)):
 		_dry_latched = false
 		return
@@ -266,7 +274,10 @@ func _try_fire() -> void:
 		_rl_times.clear()
 		_rl_names.clear()
 		_publish_ammo()
+	var starting_burst := s.def.burst_size > 1 and s.burst_left == 0
 	if s.try_fire():
+		if starting_burst:
+			burst = 0
 		_fire_buffer = 0.0
 		_mag_was_empty = s.mag == 0
 		_shoot(s.def)
@@ -286,7 +297,7 @@ func _process(dt: float) -> void:
 		_try_fire()
 	var v := Vector3(player.velocity.x, 0.0, player.velocity.z)
 	var s := state()
-	var cock := 1.0 - s.cooldown * view.anim.action_rate / s.def.fire_interval
+	var cock := clampf(1.0 - s.cooldown * view.anim.action_rate / s.def.fire_interval, 0.0, 1.0)
 	view.update_view(dt, v.length(), player.is_on_floor(), rig.ads, s.reload_progress(), s.reloading, cock)
 
 func _shoot(def: WeaponDef) -> void:
@@ -352,12 +363,15 @@ func _knock_back(def: WeaponDef, origin: Vector3, dir: Vector3, struck: Dictiona
 		Launch.launch(tgt, flat * def.knock_speed + Vector3.UP * def.knock_speed * 0.3, {"source": "shotgun", "dir": dir, "tags": []})
 
 func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: Volley = null) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * def.range_m, 0b11)
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * def.range_m, 0b11 | EnemyPhysical.CORPSE_LAYER)
 	q.collide_with_areas = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return hit
 	var col: Object = hit["collider"]
+	if col is PhysicalBone3D:
+		EnemyPhysical.hit_corpse(col, hit, dir, def, struck)
+		return hit
 	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
 		var zone: int = col.zone if col is Hitbox else WeaponDef.Zone.BODY
 		var tags: Array = Launch.player_tags(player)
@@ -369,7 +383,8 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 		if tgt != null and Launch.is_launched(tgt):
 			tags.append("target_airborne")
 		var distance := origin.distance_to(hit["position"])
-		var amount := def.damage_at(zone, distance) * _damage_mult(zone)
+		var region := Volley.region(col, zone) if def.limb_multiplier != 1.0 else &""
+		var amount := def.damage_at(zone, distance, region) * _damage_mult(zone)
 		var info := {"weapon": def, "point": hit["position"], "normal": hit["normal"],
 				"player_shot": true, "dir": dir, "impulse": def.hit_impulse, "tags": tags,
 				"distance": distance, "last_bullet": state().mag == 0}
@@ -471,8 +486,8 @@ func total_ammo() -> int:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_fire_buffer = 0.0
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree() and not get_tree().paused:
-		_ML.capture()   # alt-tab back into the game: look/shoot input live again
+		if not states.is_empty():
+			state().interrupt_burst()
 
 const CROSSHAIR_FADE_RATE := 12.0   ## 1/s: ~0.08 s fade of the crosshair when aiming
 

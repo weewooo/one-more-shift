@@ -1,7 +1,8 @@
 class_name UiRoot
 extends Node
+const LOADING := preload("res://game/ui/shift_loading.gd")
 const _ML := preload("res://game/core/mouse_lock.gd")
-## Owns HUD + pause menu. Esc ("pause") toggles the pause menu; the tree is paused while any menu is open.
+## Owns HUD + pause menu. Esc ("pause") toggles the pause menu; only offline menus pause the tree.
 
 var hud: Hud
 var menu_layer: CanvasLayer
@@ -86,6 +87,23 @@ func _wire_sfx(n: Node) -> void:
 func is_menu_open() -> bool:
 	return pause_panel.visible or options.visible or skill_list.visible or summary != null
 
+func _online() -> bool:
+	var net := get_node_or_null("/root/Net")
+	return net != null and net.active and net.get("online") == true
+
+func _leave_online() -> void:
+	if _online():
+		get_node("/root/Net").shutdown()
+
+func _mute_local_input(muted: bool) -> void:
+	if not _online():
+		return
+	var source := InputSource.source_of(get_node("/root/Net").local)
+	if source is NetLocalSource:
+		source = source.inner
+	if source is LocalInputSource:
+		source.menu_open = muted
+
 func _build_pause() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -108,7 +126,7 @@ func _build_pause() -> void:
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.custom_minimum_size = Vector2(520, 0)
 	margin.add_child(box)
-	box.add_child(UiStyle.masthead("PAUSED", 62))
+	box.add_child(UiStyle.masthead("SESSION LIVE" if _online() else "PAUSED", 62))
 	_style_label = UiStyle.label("", false, 22)   # running skillshot total: shown here only
 	_style_label.add_theme_color_override("font_color", UiStyle.ACCENT)
 	box.add_child(_style_label)
@@ -125,7 +143,10 @@ func _build_pause() -> void:
 	box.add_child(gap)
 	var destination := "Training" if get_parent() is EnemyArena else "Arena"
 	for item in [["Resume", resume], ["Skillshots", _open_skills], ["Options", _open_options], ["Restart", restart], [destination, _switch_room], ["Title", go_title], ["Quit", quit_game]]:
-		var b := UiStyle.big_button(String(item[0]).to_upper(), item[1], 50.0)
+		if _online() and item[0] in ["Restart", destination]:
+			continue
+		var text := "LEAVE SESSION" if _online() and item[0] == "Title" else String(item[0]).to_upper()
+		var b := UiStyle.big_button(text, item[1], 50.0)
 		if item[0] == "Title":
 			box.add_child(HSeparator.new())
 		box.add_child(b)
@@ -187,7 +208,8 @@ func open_pause() -> void:
 			_combo_label.text += "\n"
 		_combo_label.text += "Personal best     %s points  /  %s  /  hall %s" % [RunRecords.format_value("score", rec["best"]["score"]),
 			RunRecords.format_value("distance", rec["best"]["distance"]), RunRecords.format_value("room", rec["best"]["room"])]
-	get_tree().paused = true
+	_mute_local_input(true)
+	get_tree().paused = not _online()
 	_ML.release()
 	_show_pause()
 
@@ -209,6 +231,7 @@ func _open_options() -> void:
 	options.open()
 
 func resume() -> void:
+	_mute_local_input(false)
 	_show_gameplay(true)
 	pause_panel.visible = false
 	options.visible = false
@@ -236,17 +259,20 @@ func finish_run() -> void:
 		push_warning("RunRecords: could not save " + RunRecords.PATH)
 
 func restart() -> void:
+	_leave_online()
 	finish_run()
 	stats.reset_run()
 	if ArenaRun.active(get_tree()):
 		ArenaRun.begin(get_tree(), randi())
 	resume()
-	get_tree().reload_current_scene()
+	if LOADING.go(get_tree(), get_tree().current_scene.scene_file_path, "restart") != OK:
+		open_pause()
 
 func _switch_room() -> void:
 	var training := get_parent() is EnemyArena
 	if not training and not ArenaUnlock.is_arena_unlocked():
 		return
+	_leave_online()
 	finish_run()
 	stats.reset_run()
 	DailySeed.clear(get_tree())
@@ -259,16 +285,18 @@ func _switch_room() -> void:
 		if get_tree().has_meta(&"training_mode"):
 			get_tree().remove_meta(&"training_mode")
 	resume()
-	if get_tree().change_scene_to_file(path) != OK:
+	if LOADING.go(get_tree(), path) != OK:
 		push_error("Cannot load " + path)
 		open_pause()
 
 func quit_game() -> void:
+	_leave_online()
 	get_node("/root/AudioDirector").quit_game()
 
 const TITLE_SCENE := "res://game/ui/title_screen.tscn"
 
 func go_title() -> void:
+	_leave_online()
 	finish_run()
 	stats.reset_run()
 	DailySeed.clear(get_tree())
@@ -276,11 +304,12 @@ func go_title() -> void:
 	if get_tree().has_meta(&"training_mode"):
 		get_tree().remove_meta(&"training_mode")
 	resume()
-	if get_tree().change_scene_to_file(TITLE_SCENE) != OK:
+	if LOADING.go(get_tree(), TITLE_SCENE) != OK:
 		push_error("Cannot load " + TITLE_SCENE)
 
 ## Death: opt out of the gameplay auto-restart (we restart from the summary), wait a beat, then show the run summary.
 func _on_player_died() -> void:
+	_leave_online()
 	_ending = true
 	var ps := get_tree().get_nodes_in_group(&"player")
 	if not ps.is_empty() and ps[0].get("health") != null:

@@ -1,6 +1,6 @@
 class_name ShotCapture
 extends Node
-## Opt-in visual QA capture (also works in the exe): user args `--shot=<png path> [--shot-delay=seconds] [--shot-count=N]
+## Opt-in visual QA capture (debug builds): user args `--shot=<png path> [--shot-delay=seconds] [--shot-count=N]
 ## [--shot-interval=seconds]` save viewport screenshots after the delay and quit. Used for look comparisons
 ## (before/after lighting changes) without a human at the screen. Combine with `--endless`/`--arena`.
 
@@ -13,6 +13,8 @@ var _taken := 0
 var _frames := 0
 
 static func wanted() -> bool:
+	if not OS.is_debug_build():
+		return false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			return true

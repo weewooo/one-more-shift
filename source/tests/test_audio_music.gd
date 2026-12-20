@@ -1,5 +1,5 @@
 extends RefCounted
-## Headless tests for adaptive music (CombatIntensity levels, track files, loop-exact stems), the new bus effects
+## Headless tests for adaptive music (CombatIntensity levels, score, ducking), the new bus effects
 ## (Ambience bus, Master limiter last, Music side-chain) and the player weapon sound aliases.
 
 func run() -> Array:
@@ -38,43 +38,11 @@ func run() -> Array:
 		ci.add_heat(1.0)
 	if ci.target() != CombatIntensity.PEAK:
 		f.append("heavy activity heat must reach peak")
-	# A complete optional library is checked strictly. Partial imports must still fail.
-	var tracks_present := false
-	if DirAccess.dir_exists_absolute(MusicDirector.DIR):
-		for file in DirAccess.get_files_at(MusicDirector.DIR):
-			if file.ends_with(".ogg") or file.ends_with(".ogg.import"):
-				tracks_present = true
-	if tracks_present:
-		for t in [&"foundry", &"skyline"]:
-			if not MusicDirector.has_track(t):
-				f.append("music track missing: %s" % t)
-				continue
-			var len0 := -1.0
-			for s in MusicDirector.STEMS:
-				var st := load(MusicDirector.DIR + "%s_%s.ogg" % [t, s]) as AudioStream
-				if st == null:
-					f.append("stem not loadable %s_%s" % [t, s])
-					continue
-				if len0 < 0.0:
-					len0 = st.get_length()
-				elif absf(st.get_length() - len0) > 0.002:
-					f.append("stems of %s differ in length (%f vs %f)" % [t, st.get_length(), len0])
-		for b in MusicDirector.BIOME_TRACK.values():
-			if not MusicDirector.has_track(b):
-				f.append("biome maps to missing track %s" % b)
-		for s in [&"music_sting_combat", &"music_sting_clear"]:
-			if not ResourceLoader.exists(MusicDirector.DIR + String(s) + ".ogg"):
-				f.append("stinger missing: %s" % s)
-	else:
-		var optional := MusicDirector.new()
-		if MusicDirector.has_library() or optional.play_track(&"foundry") or optional.track != &"":
-			f.append("music-free package must stay silent without trying to start a track")
-		optional.free()
-	if MusicDirector.MIX.size() != 4:
-		f.append("one mix row per intensity level")
-	for row in MusicDirector.MIX:
-		if row.size() != MusicDirector.STEMS.size():
-			f.append("mix row width must match stems")
+	var music := load(MusicDirector.SCORE) as AudioStreamOggVorbis
+	if music == null or music.loop or music.get_length() < 100.0:
+		f.append("The interlude must load, finish and leave a quiet gap")
+	if MusicDirector.LEVEL_DB.size() != 4 or MusicDirector.LEVEL_DB[2] > MusicDirector.LEVEL_DB[0] - 10.0:
+		f.append("Music must duck by at least 10 dB in combat")
 	# --- buses
 	AudioBuses.ensure()
 	AudioBuses.ensure()

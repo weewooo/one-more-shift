@@ -4,6 +4,7 @@ extends RefCounted
 ## Totals, skillshot discoveries and Arena progress count for all runs. Personal bests and boards require ranked play.
 ## Pure helpers (`merge_run`, `new_records`) are static and headless-testable; `load_records`/`save_records` do file I/O.
 
+const SafeConfig := preload("res://game/core/safe_config.gd")
 const PATH := "user://records.cfg"
 const VERSION := 1
 ## Run stat keys that are compared as "higher is better" (RunStats.data keys).
@@ -98,10 +99,40 @@ static func format_value(key: String, v: Variant) -> String:
 			return "x%d" % maxi(1, int(v))
 	return str(int(v))
 
+static func _validate_records(cf: ConfigFile) -> Error:
+	var version: Variant = cf.get_value("meta", "version", 1)
+	if not version is int or version < 1:
+		return ERR_FILE_CORRUPT
+	if version > VERSION:
+		return ERR_UNAVAILABLE
+	if not cf.has_section("totals") and not cf.has_section("best"):
+		return ERR_FILE_CORRUPT
+	for section in ["totals", "best", "codex"]:
+		if not cf.has_section(section):
+			continue
+		for key in cf.get_section_keys(section):
+			var value: Variant = cf.get_value(section, key)
+			if not (value is int or value is float) or not is_finite(value) or value < 0:
+				return ERR_FILE_CORRUPT
+	var top: Variant = cf.get_value("board", "top", [])
+	var daily: Variant = cf.get_value("board", "daily", {})
+	if not top is Array or not daily is Dictionary:
+		return ERR_FILE_CORRUPT
+	for row in top:
+		if not row is Dictionary or not row.get("score") is int:
+			return ERR_FILE_CORRUPT
+		for key in ["distance", "room", "chain"]:
+			if not row.get(key, 0) is int:
+				return ERR_FILE_CORRUPT
+	for key in daily:
+		if not key is String or not daily[key] is int:
+			return ERR_FILE_CORRUPT
+	return OK
+
 static func load_records(path := PATH) -> Dictionary:
 	var rec := new_records()
 	var cf := ConfigFile.new()
-	if cf.load(path) != OK:
+	if SafeConfig.read(path, cf, _validate_records) != OK:
 		return rec
 	rec["runs"] = int(cf.get_value("totals", "runs", 0))
 	rec["arena_room"] = int(cf.get_value("totals", "arena_room", 0))
@@ -129,4 +160,4 @@ static func save_records(rec: Dictionary, path := PATH) -> int:
 	cf.set_value("board", "daily", rec.get("daily", {}))
 	for id in rec.get("codex", {}):
 		cf.set_value("codex", str(id), int(rec["codex"][id]))
-	return cf.save(path)
+	return SafeConfig.write(path, cf, _validate_records)

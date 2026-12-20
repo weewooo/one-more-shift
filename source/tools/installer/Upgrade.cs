@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace OneMoreShift {
     internal static class Upgrade {
-        // These manifests describe only the published 0.3.1 through 0.3.3 packages. They do
+        // These manifests describe only the published 0.3.1 through 0.3.4 packages. They do
         // not trust a manifest from the old installation or any external input.
         static Dictionary<string,string> Package(string build, string uninstall, string game) {
             var files = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
@@ -23,7 +23,28 @@ namespace OneMoreShift {
             files.Add(@"OneMoreShift.exe", game);
             return files;
         }
-        static readonly Dictionary<string,Dictionary<string,string>> Previous = new Dictionary<string,Dictionary<string,string>> {
+        internal static readonly Dictionary<string,Dictionary<string,string>> Previous = new Dictionary<string,Dictionary<string,string>> {
+            { "0.3.4", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+                { @"OneMoreShift.exe", "F31F8249C3F638064B6742F4595FAC8637771EBD2ABE1C117B77153AEB674ED0" },
+                { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },
+                { @"BUILD.txt", "9490EB63925DD4712988EFCD6A992EE661624023EFAF258A506A2113FEF25C77" },
+                { @"libwebrtc_native.windows.template_release.x86_64.dll", "3A8053D325A874493F596630B0F165F3A83E265C61D9FD87D82DA6CB4C2A81FD" },
+                { @"licenses\LICENSE.libdatachannel", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libjuice", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libsrtp", "56151B4ACF86106F0756D130187FB9C855D07B0378933CB245DED359DC39F682" },
+                { @"licenses\LICENSE.mbedtls", "F8582E76DE1B7DD1CAA680AB9A82CF2455B4392F00613B68A63DF88121909175" },
+                { @"licenses\LICENSE.plog", "B88260CD359627F608E831653DB4E23E639A6C044CB4E4BABDFF51898C7BC7E5" },
+                { @"licenses\LICENSE.usrsctp", "654779A3C456296FE43D4F452A441A257F0AFB2F3A7495CDE5D35D02F08E916D" },
+                { @"licenses\LICENSE.webrtc-native", "404B8C5BED5207C71762B18652F6D397667ACF9946C8D1FFBCA5DEEE77B56415" },
+                { @"GUIDE.txt", "A26284A9C0D40231B28A4D7CC069B5BBDD6104C9E82EE3C33C52B996BC6928F5" },
+                { @"KNOWN_ISSUES.txt", "4C9464742054A12A94A8CFA24BE9464816386C7AB672E6F5472A50F4F8FF0049" },
+                { @"licenses\ASSET_LICENSES.md", "B679768037A052FCD454570013C7923BDE9AAA2B73859724A4A32BA37D774E7B" },
+                { @"licenses\Godot-LICENSE.txt", "0CC27400B8DA8C06BB35350422C14715647CD2632C138921FD49CAA6610A1EF6" },
+                { @"licenses\Godot-COPYRIGHT.txt", "20D4FFBAC283F89EEA28CC5395D9B4E62DEA3647A87F1B75A93A78A76C9219F5" },
+                { @"licenses\OFL_Barlow.txt", "B4CC842153E834885F3F9385CE26DE4E1213D3FFBE473A6C0519E5522A8E3608" },
+                { @"licenses\credits.json", "84C3E58B1013D3235D8AEF6AC700E6EC78EAA4ACF520EFB05929EA1F4D434024" },
+                { @"OneMoreShift-Uninstall.exe", "451FAFF6DE696CB1CC906AC1FED30CB9B25DD51E9C323BF1C9F8C8007F715380" },
+            } },
             { "0.3.3", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
                 { @"OneMoreShift.exe", "B4350A91FB39C775D761B2A59A0DE49E76B3672C138380A1C58C8CAF2BCF1DF9" },
                 { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },
@@ -54,7 +75,7 @@ namespace OneMoreShift {
             using (var hive = p.RegistryRoot())
             using (var key = hive.OpenSubKey(Profile.RegistryPath))
                 desktop = Equals(key.GetValue("DesktopShortcut"), 1);
-            var expected = p.IsTest ? Payload.Files.ToDictionary(f => f.Name, f => f.Hash) : Previous[from];
+            var expected = Previous[from];
             var files = new List<string>();
             foreach (var item in expected) {
                 var path = Profile.Child(p.Root, item.Key);
@@ -63,7 +84,7 @@ namespace OneMoreShift {
                 files.Add(path);
             }
             // Earlier packages created German Start menu names; the new package creates English ones.
-            var links = new Dictionary<string,string>(p.IsTest || from == "0.3.3" ? p.Links : p.LegacyLinks);
+            var links = new Dictionary<string,string>(from == "0.3.1" || from == "0.3.2" ? p.LegacyLinks : p.Links);
             if (desktop) links.Add(p.DesktopLink, Profile.Game);
             foreach (var item in links)
                 Profile.Require(p.Shortcut(item.Key, item.Value, false, true), "A shortcut has been modified.");

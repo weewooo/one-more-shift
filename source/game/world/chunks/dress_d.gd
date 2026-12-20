@@ -2,18 +2,20 @@ class_name DressD
 extends RefCounted
 ## Interior fittings and guards shared by the corridor and shaft chunks.
 
-## Guard a horizontal deck edge with a single collision strip and an open railing.
+## Keep the deck edge closed to navigation. Only the steel blocks a ray.
 static func guard(c: ChunkBase, a: Vector3, b: Vector3) -> void:
 	var run := b - a
-	c.colbox((a + b) * 0.5, run.abs() + Vector3(0.06, 1.02, 0.06))
+	var mid := (a + b) * 0.5
+	c._nav_box(Transform3D(Basis.IDENTITY, mid + Vector3.UP * 0.51), run.abs() + Vector3(0.06, 1.02, 0.06))
 	var n := ceili(run.length() / 1.55)
 	for i in n + 1:
 		var p := a.lerp(b, float(i) / n)
-		c.vbar(p, p + Vector3.UP, 0.06, &"steel")
+		c.box(p, Vector3(0.06, 1.0, 0.06), &"steel")
 		c.vbox(p + Vector3.UP * 0.82, Vector3(0.065, 0.09, 0.065), &"paint_yellow")
 	for y in [0.47, 1.0]:
 		c.vpipe(a + Vector3.UP * y, b + Vector3.UP * y, 0.035, &"steel_light")
-	c.vbar(a + Vector3.UP * 0.07, b + Vector3.UP * 0.07, 0.05, &"trim", 0.14)
+		c.colbox(mid + Vector3.UP * (y - 0.035), run.abs().max(Vector3.ONE * 0.07))
+	c.box(mid, run.abs().max(Vector3(0.05, 0.14, 0.05)), &"trim")
 
 ## Twin tubes, housing and end caps, mounted directly below a ceiling or girder.
 static func strip_light(c: ChunkBase, mount: Vector3, lamp: StringName) -> void:

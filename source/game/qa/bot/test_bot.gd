@@ -96,6 +96,8 @@ var _phase := "boot"
 var _last_event_chunk := ""
 
 static func wanted() -> bool:
+	if not OS.is_debug_build():
+		return false
 	for a in OS.get_cmdline_user_args():
 		if a == "--bot" or a.begins_with("--bot="):
 			return true
@@ -283,7 +285,7 @@ func _tick_timers(dt: float) -> void:
 	_aim_noise_t -= dt
 	if _aim_noise_t <= 0.0:
 		_aim_noise_t = 0.35
-		var m := 0.16
+		var m := 0.08
 		_aim_noise = Vector3(rng.randf_range(-m, m), rng.randf_range(-m, m) * 1.4, rng.randf_range(-m, m))
 
 ## Prefer a loaded, nearby exit. Once a branch is chosen, keep it unless its route breaks.
@@ -443,10 +445,18 @@ func _route(dt: float) -> void:
 		var hd := _hook_target - eye
 		_look_toward(yaw_of(hd), pitch_of(hd), dt, 14.0)
 	elif engaging:
-		var ap: Vector3 = tgt.aim_point() + _aim_noise
-		var d := ap - eye
-		aim_err = rad_to_deg(_look_toward(yaw_of(d), pitch_of(d), dt, 12.0))
-		firing_ok = aim_err < 4.0
+		# Compensate for the view's exponential tracking lag while strafing.
+		const TRACK_RATE := 15.0
+		var relative: Vector3 = (tgt.velocity if tgt is CharacterBody3D else Vector3.ZERO) - pl.velocity
+		var d: Vector3 = tgt.aim_point() + _aim_noise + relative / TRACK_RATE - eye
+		aim_err = rad_to_deg(_look_toward(yaw_of(d), pitch_of(d), dt, TRACK_RATE))
+		# Four degrees can miss by metres at range. Check the actual crosshair before firing.
+		if aim_err < 8.0:
+			var q := PhysicsRayQueryParameters3D.create(eye, eye - rig.camera.global_basis.z * 40.0, 3 | EnemyPhysical.CORPSE_LAYER)
+			q.collide_with_areas = true
+			var hit := pl.get_world_3d().direct_space_state.intersect_ray(q)
+			var zone := hit.get("collider") as Hitbox
+			firing_ok = zone != null and zone.damageable != null and zone.damageable.get_parent() == tgt
 	else:
 		if not _direct and to_wp.y > 0.5:
 			look_pitch = 0.2
@@ -551,8 +561,11 @@ func _route(dt: float) -> void:
 	var st := holder.state()
 	var fire := false
 	if engaging and firing_ok and not st.reloading and st.mag > 0:
-		_fire_phase += dt
-		fire = fmod(_fire_phase, 0.55) < 0.32
+		if st.def.auto:
+			_fire_phase += dt
+			fire = fmod(_fire_phase, 0.55) < 0.32
+		else:
+			fire = st.can_fire() and not Input.is_action_pressed(&"fire")
 	else:
 		_fire_phase = 0.0
 	_act(&"fire", 1.0 if fire else 0.0)

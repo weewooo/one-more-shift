@@ -45,16 +45,13 @@ var peers := {}                  ## peer id -> PeerInfo (host); the host peer 1 
 var max_players := 4
 var seed := -1                   ## world seed, set by the host world and sent in WELCOME
 var world_key := ""
-var game_version := ""
+var game_version := Wire.MATCH_VERSION
 var player_name := "player"
 var refuse_reason := ""
 var counters := {"strikes": 0, "rate_drops": 0, "size_drops": 0, "bad_packets": 0, "kicks": 0}
 var _t_open := 0.0
 var _t_hello_sent := -1.0
 var _kick_at := {}              ## peer -> time its link is cut after a REFUSE
-
-func _init() -> void:
-	game_version = str(ProjectSettings.get_setting("application/config/version", "0"))
 
 func set_state(s: int) -> void:
 	if state != s:
@@ -71,7 +68,8 @@ func host(t: NetTransport, cfg: Dictionary, now: float) -> Error:
 	if e != OK:
 		return e
 	_t_open = now
-	t.peer_connected.connect(_on_connected.bind(now))
+	_last_now = now
+	t.peer_connected.connect(_on_connected)
 	t.peer_disconnected.connect(_on_disconnected)
 	set_state(State.LOBBY)
 	return OK
@@ -83,7 +81,8 @@ func join(t: NetTransport, cfg: Dictionary, now: float) -> Error:
 	if e != OK:
 		return e
 	_t_open = now
-	t.peer_connected.connect(_on_connected.bind(now))
+	_last_now = now
+	t.peer_connected.connect(_on_connected)
 	t.peer_disconnected.connect(_on_disconnected)
 	set_state(State.CONNECTING)
 	return OK
@@ -104,7 +103,8 @@ func close(reason := "closed") -> void:
 
 # --- handshake --------------------------------------------------------------------------
 
-func _on_connected(id: int, now: float) -> void:
+func _on_connected(id: int) -> void:
+	var now := _last_now
 	var p := PeerInfo.new()
 	p.id = id
 	p.t_connect = now
@@ -332,10 +332,10 @@ func _host_hello(p: PeerInfo, data: PackedByteArray, _now: float) -> void:
 		refuse(p.id, Wire.Refuse.FULL)
 		return
 	p.admitted = true
-	p.name = pname
+	p.name = Wire.display_name(pname)
 	if state == State.LOBBY:
 		set_state(State.IN_MATCH)
-	peer_hello.emit(p.id, {"name": pname})
+	peer_hello.emit(p.id, {"name": p.name})
 
 # --- sending ----------------------------------------------------------------------------
 

@@ -64,7 +64,14 @@ func _ready() -> void:
 		s = net.session.seed   # a joined client builds the host world from the host seed
 	if s < 0:
 		s = randi()
-	var ms := streamer.regenerate(s)
+	var rooms: Array = []
+	if get_tree().has_meta(&"custom_route"):
+		var route: Variant = get_tree().get_meta(&"custom_route")
+		get_tree().remove_meta(&"custom_route")
+		if daily.is_empty() and (net == null or not net.active) and ChunkGenerator.valid_route(route):
+			s = int(route.seed)
+			rooms = route.rooms
+	var ms := streamer.regenerate(s, rooms)
 	print("ENDLESS seed %d regenerate %.1f ms" % [s, ms])
 	player.get_node("CameraRig").yaw = 0.0   # face -Z
 	if net != null and net.active:

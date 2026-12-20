@@ -43,8 +43,15 @@ func _run() -> void:
 			var blocked := Sfx._spatial.get_child((Sfx._cursor + Sfx.POOL_SIZE - 1) % Sfx.POOL_SIZE) as AudioStreamPlayer3D
 			assert(blocked.volume_db < direct.volume_db and blocked.attenuation_filter_cutoff_hz < direct.attenuation_filter_cutoff_hz)
 		if number == 1:
+			# Check the opening group before moving enemies can free spawn markers.
+			var homes := {}
+			for enemy in tree.get_nodes_in_group("enemy"):
+				if not enemy.is_dead():
+					homes[enemy.home] = true
+			assert(homes.size() >= 4, "hall 1 needs 4+ distinct opening positions")
 			await U.wait(self, 480)
 			var alive := tree.get_nodes_in_group("enemy").filter(func(e: Node) -> bool: return not e.is_dead())
+			assert(alive.size() <= EnemyArena.TARGET_ALIVE, "initial timers overfilled hall 1")
 			assert(alive.size() >= 4 and alive.any(func(e: Node) -> bool: return e.variant != &"rifleman"), "hall 1 needs 4+ enemies incl. a non-rifleman")
 		for enemy in tree.get_nodes_in_group("enemy"):
 			enemy.ai_enabled = false
@@ -87,6 +94,8 @@ func _run() -> void:
 					break
 			Input.action_release("jump")
 			await tree.scene_changed
+			assert(tree.current_scene.scene_file_path == "res://game/ui/shift_loading.tscn")
+			await tree.scene_changed
 			Input.action_release("move_forward")
 		elif number == 2:
 			# Breach route is open from the start; complete the goal for the roller-door bonus and cache, then use the shortcut.
@@ -112,6 +121,8 @@ func _run() -> void:
 			U.aim(player, Vector3(27, 1.6, 0))
 			Input.action_press("move_forward")
 			await tree.scene_changed
+			assert(tree.current_scene.scene_file_path == "res://game/ui/shift_loading.tscn")
+			await tree.scene_changed
 			Input.action_release("move_forward")
 		else:
 			# Catwalk route from the mezzanine; the explosion opens the roller door without the goal.
@@ -123,6 +134,8 @@ func _run() -> void:
 			await U.wait(self, 8)
 			await _shot("catwalk%d" % number)
 			Input.action_press("move_forward")
+			await tree.scene_changed
+			assert(tree.current_scene.scene_file_path == "res://game/ui/shift_loading.tscn")
 			await tree.scene_changed
 			Input.action_release("move_forward")
 	var last := tree.current_scene as EnemyArena

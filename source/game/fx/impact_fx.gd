@@ -163,9 +163,18 @@ func character_hit(target: Node, info: Dictionary, gore: float) -> void:
 	if gore >= 0.75 and (gun or hazard in ["spikes", "press", "fan"]):
 		var forward := dir.normalized() if not dir.is_zero_approx() else -n.normalized()
 		var strength := gore * (1.22 if hazard == "spikes" else 0.16 + 0.84 * power)
+		var corpse: bool = target is Rifleman and target.is_dead() and not info.has("lethal")
+		var detached := false
+		if corpse and gun:
+			detached = preload("res://game/fx/gore_parts.gd").on_corpse_hit(target, info, forward, strength)
+		if power >= 0.75:
+			strength *= 1.25 if corpse else 1.15
 		end = pt + forward * (1.45 + power * 2.85) + Vector3.DOWN * 2.55
 		spray(pt, forward, strength, end, true)
-		if target is Rifleman and (not info.get("lethal", false) or hazard == "spikes"):
+		if target is Rifleman and gun and power >= 0.75 and pools.quality.blood_slots > 4 and not info.get("lethal", false):
+			# Short entry fan. The exit spray owns the only surface ray and stain.
+			blood(pt, (n - forward + Vector3.UP * 0.28).normalized(), strength * 0.72, Vector3.INF, Vector3.UP, true)
+		if target is Rifleman and not detached and (not info.get("lethal", false) or hazard == "spikes"):
 			_wound(target, site, pt, n if gun else -forward, strength)
 	else:
 		spray(pt, n + Vector3.UP * 0.28, gore * power, end)
@@ -198,9 +207,12 @@ func spray(pos: Vector3, normal: Vector3, strength: float, end: Vector3, wet := 
 		blood(pos, normal, strength, Vector3.INF, Vector3.UP, wet)
 		return
 	var hit := pools.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pos, end, 1))
-	blood(pos, normal, strength, hit.get("position", Vector3.INF), hit.get("normal", Vector3.UP), wet)
+	var surface := FxSurface.of(hit.collider) if wet and not hit.is_empty() else &"concrete"
+	# Breakable panes must not leave a floating stamp when shattered.
+	var stain: Vector3 = Vector3.INF if surface == &"glass" else hit.get("position", Vector3.INF)
+	blood(pos, normal, strength, stain, hit.get("normal", Vector3.UP), wet, surface)
 
-func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF, floor_normal := Vector3.UP, wet := false) -> bool:
+func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF, floor_normal := Vector3.UP, wet := false, surface := &"concrete") -> bool:
 	if gore <= 0.01:
 		return false
 	counts["blood"] += 1
@@ -235,12 +247,19 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 			puff.amount_ratio = 0.42 + 0.58 * strength
 			mat.color = Color(1.48, 0.8, 0.71, 1.0)
 			var force := clampf(gore, 0.0, 1.45)
-			mat.scale_max = 0.092 + 0.106 * sqrt(force)
-			mat.initial_velocity_max = 4.0 + 4.1 * force
+			mat.scale_max = 0.092 + 0.135 * sqrt(force)
+			mat.initial_velocity_max = 4.0 + 4.8 * force
+		if pools.quality.blood_slots <= 4:
+			# Limit transparent overdraw without resizing live GPU buffers.
+			puff.amount_ratio *= 0.65
 	if floor_hit != Vector3.INF:
 		var size := tuning.blood_decal_size * (0.55 + 1.65 * strength)
 		if wet:
-			size *= 1.18 + 0.30 * clampf(gore - 1.0, 0.0, 0.45)
+			size *= 1.22 + 0.55 * clampf(gore - 0.70, 0.0, 0.75)
+			if surface == &"metal":
+				size *= 1.16
+			elif surface == &"wood":
+				size *= 0.78
 		var d := decals.add("blood", floor_hit + floor_normal * 0.01, floor_normal, size, Color(1, 1, 1, strength))
 		if d:
 			_flow.cancel(d)

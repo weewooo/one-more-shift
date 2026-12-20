@@ -96,7 +96,12 @@ static func _apply_content_scale(res: Vector2i) -> void:
 		w.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 
+static func compatibility() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
 static func apply_render(viewport: Viewport, scale: float, fps_cap: int, aa := 1, sharpen := 0.3) -> void:
+	if compatibility():
+		aa = 0
 	Engine.max_fps = maxi(fps_cap, 0)
 	if viewport != null:
 		## aa: 0 off, 1 FXAA, 2 TAA, 3 FSR 2 (upscaler; render scale below 1 renders fewer pixels, FSR sharpness 0 = sharpest)
@@ -118,6 +123,9 @@ static func apply_render_settings(viewport: Viewport, s: Node) -> void:
 		return
 	var aa := int(s.get_value(&"gfx_aa"))
 	var up := int(s.get_value(&"gfx_upscaler"))
+	if compatibility():
+		aa = 0
+		up = 0
 	var scale := clampf(float(s.get_value(&"render_scale")), 0.25, 1.0)
 	if up == 2 or aa == 3:
 		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2

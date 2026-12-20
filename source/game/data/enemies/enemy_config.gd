@@ -126,6 +126,9 @@ extends Resource
 @export var corpse_time := 12.0           ## s a dead ragdoll stays before it fades and is freed
 @export var corpse_fade := 1.2
 @export var max_corpses := 6
+@export_range(0, 64) var max_active_corpses := 3  ## Newest bodies kept active. Older ones sleep once supported.
+@export_range(0.1, 10.0) var corpse_sleep_delay := 1.25  ## Seconds of motion after death or a weapon hit.
+@export_range(0.01, 5.0) var corpse_sleep_speed := 0.65  ## Maximum hip speed in m/s before sleeping.
 
 ## Cone half-angle (deg) for a shot fired `t` seconds into an engagement. Never zero: the enemy is never perfect.
 func spread_deg(t: float) -> float:

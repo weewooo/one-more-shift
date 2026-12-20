@@ -4,6 +4,7 @@ extends InputSource
 ## used to read themselves, so single-player behaviour is unchanged. `record` keeps every command for replay.
 
 var rig: CameraRig
+var menu_open := false
 var record := false
 var recording: Array[InputCmd] = []
 
@@ -24,15 +25,18 @@ func sample(tick: int) -> InputCmd:
 	var c := InputCmd.new()
 	c.seq = tick
 	c.live = ToggleState.input_live()
-	c.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+
 	if rig != null:
 		c.yaw = rig.yaw
 		c.pitch = rig.pitch
-	# Not gated by input_live (as before): movement keys, jump and the resolved sprint / crouch.
-	c.set_held(InputCmd.B.JUMP, _down(&"jump"))
-	c.set_held(InputCmd.B.SPRINT, ToggleState.active(&"sprint"))
-	c.set_held(InputCmd.B.CROUCH, ToggleState.active(&"crouch"))
+	if menu_open:
+		c.live = false
+		return c
 	if c.live:
+		c.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		c.set_held(InputCmd.B.JUMP, _down(&"jump"))
+		c.set_held(InputCmd.B.SPRINT, ToggleState.active(&"sprint"))
+		c.set_held(InputCmd.B.CROUCH, ToggleState.active(&"crouch"))
 		c.set_held(InputCmd.B.ADS, ToggleState.active(&"ads"))
 		c.set_held(InputCmd.B.FIRE, _down(&"fire"))
 		c.set_held(InputCmd.B.GRAPPLE, _down(&"grapple"))
@@ -58,7 +62,7 @@ static func _edge(c: InputCmd, bit: int, action: StringName) -> void:
 		c.edges |= bit
 
 func resolve_now(action: StringName, _cmd: InputCmd) -> bool:
-	return ToggleState.active(action)
+	return not menu_open and ToggleState.input_live() and ToggleState.active(action)
 
 func unlatch(action: StringName) -> void:
 	ToggleState.latched.erase(action)

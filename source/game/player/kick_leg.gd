@@ -7,6 +7,7 @@ const KICK_LEN := 0.38
 const TUNING := "res://game/data/default_fp_legs.tres"
 var since_kick := 99.0   ## s since the last kick (RevolverView reads it for the body counter-motion)
 var sliding := false
+var locomotion: Locomotion
 var tuning: FpLegsTuning
 var off: Node3D          ## second leg, only visible during slides / landings
 var _slide := 0.0
@@ -41,7 +42,11 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_landing = move_toward(_landing, 0.0, dt * 3.5)
 	since_kick += dt
-	_clock += dt
+	if locomotion != null:
+		sliding = locomotion.is_sliding()
+		if sliding:
+			var body := locomotion.get_parent() as CharacterBody3D
+			_clock += dt * MovementMath.hspeed(body.get_real_velocity()) / locomotion.tuning.sprint_speed
 	_slide = move_toward(_slide, 1.0 if sliding else 0.0, dt * _t().slide_blend)
 	visible = since_kick < KICK_LEN or _slide > 0 or _landing > 0
 	if visible:
@@ -57,6 +62,8 @@ func _pose() -> void:
 	var rest := _t().rest_hidden.lerp(_t().slide_main, reach)
 	var tilt := hidden_rot.lerp(_t().slide_rot_main, reach)
 	var vibe := _t().slide_vibe * _slide * motion_scale()
+	if sliding and locomotion != null:
+		tilt.z += rad_to_deg(locomotion.roll_target) * reach * motion_scale()
 	rest += Vector3(sin(_clock * 53.0), sin(_clock * 71.0 + 1.0), 0.0) * vibe
 	if since_kick >= KICK_LEN:
 		position = rest
@@ -86,16 +93,16 @@ func _pose_off(extension: float, vibe: float) -> void:
 	off.transform = Transform3D(local.basis.orthonormalized(), local.origin) 
 
 ## Kick with weight: a short pull-back (anticipation), the knee chambers (boot rises close to the body, sole tilted),
-## the leg snaps out past full extension arcing in from the right (overshoot), holds a beat and drops away
+## the leg snaps out past full extension arcing in from the left (overshoot), holds a beat and drops away
 ## (ViewChoreo.kick_leg owns the timing).
 func _kick_pose(t: float) -> void:
 	var e := ViewChoreo.kick_leg(t).x
 	var start := _t().kick_start
 	var chamber := _t().kick_chamber
 	var strike := _t().kick_strike
-	var r0 := Vector3(-10.0, 8.0, 0.0)
-	var rc := Vector3(-38.0, 6.0, -4.0)
-	var rs := Vector3(13.0, -4.0, -5.0)
+	var r0 := Vector3(-10.0, -8.0, 0.0)
+	var rc := Vector3(-38.0, -6.0, 4.0)
+	var rs := Vector3(13.0, -7.0, 5.0)
 	var p: Vector3
 	var r: Vector3
 	var sweep := 0.0
@@ -118,14 +125,14 @@ func _kick_pose(t: float) -> void:
 		var compression := ViewChoreo.smooth(0.10, 0.135, t) * (1.0 - ViewChoreo.smooth(0.135, 0.20, t))
 		p.z += compression * 0.055
 		r.x -= compression * 8.0
-	p.x += _t().side_sweep * sweep
-	r.y += 22.0 * sweep
+	p.x -= _t().side_sweep * (1.0 + sweep)
+	r.y -= 16.0 * sweep
 	# anticipation: the boot tucks back and the toe dips just before the chamber
 	var pull := sin(PI * clampf(t / _t().anticipation_time, 0.0, 1.0))
 	p += Vector3(0.0, 0.0, _t().anticipation) * pull
 	r.x -= 12.0 * pull
 	var drop := ViewChoreo.smooth(0.18, 0.36, t)
-	p += Vector3(0.05, -0.5, 0.2) * drop
+	p += Vector3(-0.05, -0.5, 0.2) * drop
 	position = p
 	rotation = _rad(r)
 

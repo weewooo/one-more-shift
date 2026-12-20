@@ -78,15 +78,19 @@ func _ready() -> void:
 func _weapon_poses(arena: EnemyArena, cam: Camera3D) -> bool:
 	var row: Array[Rifleman] = []
 	var ok := true
-	for role in [&"rifleman", &"grenadier", &"marksman", &"flanker", &"shotgunner"]:
+	for role in [&"rifleman", &"grenadier", &"marksman", &"flanker", &"shotgunner", &"sentinel", &"heavy", &"marksman_dmr"]:
 		var e := preload("res://game/enemies/rifleman.tscn").instantiate() as Rifleman
 		e.ai_enabled = false
 		e.skin_b = role == &"grenadier"
-		e.variant = role
+		e.variant = &"marksman" if role == &"marksman_dmr" else role
+		if role == &"marksman_dmr":
+			e.equipment_seed = 1
 		arena.add_child(e)
 		e.set_physics_process(false)
 		row.append(e)
 		var id := e.config.weapon
+		if role == &"marksman_dmr":
+			ok = ok and id == &"dmr"
 		var far := e._gear.find_child("DistantWeapon", true, false) as MeshInstance3D
 		if role == &"marksman":
 			var scope := e._gear.find_child("Scope", true, false) as MeshInstance3D
@@ -96,7 +100,7 @@ func _weapon_poses(arena: EnemyArena, cam: Camera3D) -> bool:
 				var piece := e._gear.find_child(hidden, true, false) as Node3D
 				ok = ok and (piece == null or not piece.visible)
 		else:
-			ok = ok and e._gear.scene_file_path.ends_with("/%s_v2.glb" % id)
+			ok = ok and e._gear.scene_file_path == RevolverView.MODELS[id].path
 		for p in e._gear.find_children("*", "MeshInstance3D", true, false):
 			var part := p as MeshInstance3D
 			if part.get_parent() == far.get_parent() and part != far:

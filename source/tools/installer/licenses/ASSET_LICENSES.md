@@ -1,4 +1,4 @@
-# One More Shift · Asset credits and notices
+# One More Shift · Asset credits and notices · 0.3.4.1
 
 The Windows game uses the Godot 4.8 stable engine. Its copyright notices and MIT license are in [Godot-LICENSE.txt](Godot-LICENSE.txt). Third-party library notices are in [Godot-COPYRIGHT.txt](Godot-COPYRIGHT.txt).
 
@@ -222,6 +222,35 @@ The lists below identify source effects used in production. Sound identifiers re
 | DRAGON-STUDIO / dragon | gun-reload-511309 whip-386179 zap-hit-474055 electric-discharge-386160 horror-explosion-with-debris-494320 household-glass-breaking-504033 |
 | various | gunshot-smg-shot-1-203471 (moniker_subriquet); shotgun-blast-381974 (u_xg7ssi08yr); 50-caliber-rifle-shot-with-shell-ping-132079 (ajhartman42295); bolt-action-rifle-643744 (u_lgzsjxbouw, downloaded, unused); gun-mag-insert-1-395178 / -2-395172 (freesounds); m4a1-reload-sound-316890 (squarebun); dry-fire-gun-364844 / dry-fire-364846 (spinopel); gun-dry-fire-611057 (creator); whoosh-high-kick-243490 (soundreality); near-miss-swing-whoosh-18-233442 / -3-233426 (floraphonic); debris-break-253779 (lordsonny_two); button-click-514785 (tonemarrow); glass-break-316720 (kave_msri); shards-of-glass-456414 (spinopel); broken-glass-403772 (wings_of_freedom, unused); rope-creak-01-sound-effect-340131 (u_9eiwhfb0nv); rope-pull-stress-creak-329906 (u_z4py4r8f4n) |
 
+## Original project models
+
+One More Shift / Codex created these procedural models without external inputs.
+
+- assets/models/oms_industrial/power_reel.glb
+- assets/models/oms_industrial/service_barrier.glb
+- assets/models/oms_industrial/switchgear.glb
+- assets/models/oms_carbine/carbine.glb
+- assets/models/oms_utilities/coolant_station.glb
+- assets/models/oms_utilities/roof_fan.glb
+- assets/models/oms_utilities/twin_worklight.glb
+- assets/models/oms_arsenal/dmr.glb
+- assets/models/oms_arsenal/lmg.glb
+- assets/models/oms_hoist/bridge_hoist.glb
+- assets/models/oms_hoist/lashed_freight.glb
+
 ## WebRTC
 
-Godot webrtc-native 1.2.2 (MIT) includes libdatachannel, libjuice, libsrtp, mbedtls, plog and usrsctp. See the accompanying LICENSE.* files for copyright and license terms.
+The Windows x64 release includes libwebrtc_native.windows.template_release.x86_64.dll from [Godot webrtc-native 1.2.2](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) by the Godot Engine contributors (MIT). It bundles libdatachannel, libjuice, libsrtp, mbedtls, plog and usrsctp. See the accompanying LICENSE.* files for copyright and license terms.
+
+## Music
+
+[J. S. Bach, Prelude in C major, BWV 846](https://imslp.org/wiki/Special:ReverseLookup/2206), bars 1–19 (assets/audio/score/bwv846.ogg). Adapted for soft keyboard from the public-domain Franz Kroll edition, Bach-Gesellschaft XIV, Breitkopf & Härtel, Leipzig 1866, page 3. Rendered with no third-party recordings.
+
+### WebRTC source code
+
+The Windows package includes [Godot webrtc-native 1.2.2](https://github.com/godotengine/webrtc-native/tree/1.2.2-stable). Its [dependency list](https://github.com/godotengine/webrtc-native/blob/1.2.2-stable/thirdparty/README.md) identifies these MPL 2.0 components. To obtain the corresponding source, open each pinned revision and choose **Code** then **Download ZIP**.
+
+- [libdatachannel 0.24.6](https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd)
+- [libjuice 1.7.4](https://github.com/paullouisageneau/libjuice/tree/b89c792e3612faf2f12cf35bcc56857313a06be3)
+
+The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to these components. See the installed licenses folder for the individual notices.

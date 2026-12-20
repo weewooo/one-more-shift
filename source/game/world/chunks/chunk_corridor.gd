@@ -10,8 +10,8 @@ const LAB_PANES := [
 ]
 
 func meta() -> Dictionary:
-	var biome := &"lab" if variant == "lab" else &"corridor"
-	return {"biome": biome, "weight": 0.55, "tags": PackedStringArray(["lane", "transit", "combat_room"])}
+	var biome := &"lab" if _is_lab() else &"corridor"
+	return {"biome": biome, "weight": 0.275 if _is_lab() else 0.55, "tags": PackedStringArray(["lane", "transit", "combat_room"])}
 
 func fx_biome() -> StringName:
 	return &"tunnel" if variant == "tunnel" else &"hall"
@@ -20,7 +20,7 @@ func _layout() -> void:
 	set_bounds(-3, 3, -0.5, H + 0.5, -L, 0)
 	entry(Vector3(0, 0, 0))
 	exit_(Vector3(0, 0, -L))
-	var lab := variant == "lab"
+	var lab := _is_lab()
 	var tunnel := variant == "tunnel"
 	var wall_mat: StringName = &"lab" if lab else &"concrete_dark"
 	floor_(-3, 3, -L, 0, 0, &"concrete_wet" if tunnel else wall_mat)
@@ -127,41 +127,144 @@ func _tunnel() -> void:
 	for z in [-4.4, -7.6]:
 		anchor(Vector3(0, H - 0.25, z))
 
-## Glazed observation bay. The splayed faces leave a 3.8 m opening between the benches.
-func _lab() -> void:
+const COOLANT := "res://assets/models/oms_utilities/coolant_station.glb"
+const Insulator := preload("res://game/world/hazards/relay_insulator.gd")
+const RELAY_Z := [-6.38, -7.28]
+
+func _is_lab() -> bool:
+	return variant == "lab" or variant == "lab_relay"
+
+func _lab_panes() -> Array:
+	if variant == "lab":
+		return LAB_PANES
+	var mirrored := []
 	for pane in LAB_PANES:
+		# Leave a wider aisle by the taller deck for the baked navigation radius.
 		var a: Vector3 = pane[0]
 		var b: Vector3 = pane[1]
-		for p in [a, b]:
-			box(p, Vector3(0.16, 3.9, 0.16), &"paint_blue")
-		vbar(a + Vector3.UP * 3.42, b + Vector3.UP * 3.42, 0.2, &"panel_blue", 1.04)
+		a.x = maxf(1.18, -a.x)
+		b.x = maxf(1.18, -b.x)
+		mirrored.append([a, b])
+	return mirrored
+
+## The glazed bays can be breached from either approach, opposite a raised service route.
+func _lab() -> void:
+	var relay := variant == "lab_relay"
+	var side := -1.0 if relay else 1.0
+	var accent := &"paint_yellow" if relay else &"paint_blue"
+	var lamp := &"lamp_warm" if relay else &"lamp_cool"
+	for pane in _lab_panes():
+		var a: Vector3 = pane[0]
+		var b: Vector3 = pane[1]
+		for p: Vector3 in [a, b]:
+			box(p, Vector3(0.16, 3.9, 0.16), accent)
+			vbox(p, Vector3(0.19, 0.25, 0.19), &"trim")
+			vbox(p + Vector3.UP * 2.5, Vector3(0.17, 0.09, 0.17), lamp)
+		vbar(a + Vector3.UP * 3.16, b + Vector3.UP * 3.16, 0.2, &"panel_blue", 0.48)
 		vbar(a + Vector3.UP * 2.89, b + Vector3.UP * 2.89, 0.24, &"trim_light", 0.09)
 		vbar(a + Vector3.UP * 0.06, b + Vector3.UP * 0.06, 0.22, &"trim", 0.12)
-	for bench in [Vector3(-2.03, 0, -6), Vector3(2.03, 0, -2.9)]:
-		var side := signf(bench.x)
-		cover_col(bench, Vector3(0.9, 0.75, 2.3))
-		DressD.bench(self, side, side * 2.5, bench.z, 0.9, 2.3, side < 0)
-	_wall_kit(1, -8.85, &"rack_worn_metal", 0.6, 0.92, 1.9)
-	ChunkDress.bay_window_cool(self, Vector3(2.5, 2.16, -6), 2.45, 1.48, Vector3.LEFT)
-	DressD.grille(self, Vector3(2.5, 2.7, -9.12), -1.0, 1.4, 0.65)
+		vbar(a.lerp(b, 0.1) + Vector3.UP * 2.83, a.lerp(b, 0.9) + Vector3.UP * 2.83, 0.13, lamp, 0.04)
+	_lab_walkway(side, relay)
+	if relay:
+		_relay_bay()
+	else:
+		_cooling_bay()
 	DressD.drop_ceiling(self, -2.5, 2.5, -11.5, -0.5, H - 0.2,
-		[[0.0, -3.2, &"lamp_cool"], [0.0, -6.1, &"lamp_cool_dim"], [0.0, -9.0, &"lamp_warm"]])
-	ChunkDress.cable_tray(self, Vector3(2.1, 3.68, -0.5), Vector3(2.1, 3.68, -11.5), 0.36)
-	ChunkDress.hung_pipe(self, Vector3(-1.35, 3.68, -0.5), Vector3(-1.35, 3.68, -11.5), 0.13, &"steel_light", 4)
+		[[0.0, -2.4, lamp], [side * 1.35, -6.1, &"lamp_cool_dim"], [0.0, -9.6, lamp]])
+	ChunkDress.cable_tray(self, Vector3(side * 2.1, 3.68, -0.5), Vector3(side * 2.1, 3.68, -11.5), 0.36)
+	for x in [1.44, 1.78]:
+		ChunkDress.hung_pipe(self, Vector3(-side * x, 3.68, -0.5), Vector3(-side * x, 3.68, -11.5),
+			0.115, &"steel_light" if x < 1.5 else accent, 4)
 	for i in range(1, 11):
 		ChunkDress.lane_x(self, -0.5 - i, -2.45, 2.45, 0.012, 0, &"trim_light")
-	for x in [-1.5, -0.5, 0.5, 1.5]:
-		ChunkDress.lane(self, x, -11.5, -0.5, 0.012, 0, &"trim_light")
-	ChunkDress.stain(self, 0.62, -6.55, 1.4, 2.1)
-	slot(Vector3(-1.15, 0, -1.65), &"ground")
-	slot(Vector3(1.2, 0, -7), &"ground")
-	slot(Vector3(-1.15, 0, -10.5), &"flank")
+	for x in [-0.46, 0.46]:
+		ChunkDress.lane(self, x, -11.5, -0.5, 0.055, 0, accent)
+	ChunkDress.stain(self, -side * 0.77, -6.55, 1.4, 2.1)
+	slot(Vector3(-side * 1.15, 0, -1.65), &"ground")
+	slot(Vector3(-side * 1.15, 0, -10.5), &"flank")
 	anchor(Vector3(0, 3.92, -6))
 
+func _lab_walkway(side: float, relay: bool) -> void:
+	var height := 1.0 if relay else 0.72
+	var x := side * 1.55
+	var span := 2.2 if relay else 1.7
+	var edge := &"paint_yellow" if relay else &"paint_white"
+	alt("relay_gap" if relay else "coolant_walk")
+	for end: float in [-1.0, 1.0]:
+		var low := Vector3(x, 0, -6 + 4.4 * end)
+		var high := Vector3(x, height, -6 + span * end)
+		ramp(low, high, 1.6, &"steel_light", 0.19)
+		for offset: float in [-0.72, 0.72]:
+			var shift := Vector3(offset, 0.01, 0)
+			vbar(low + shift, high + shift, 0.065, edge, 0.01)
+		# Steel stringers and triangular braces under the inclined decks.
+		var foot := Vector3(x - side * 0.69, 0, high.z)
+		vbar(foot, high - Vector3.RIGHT * side * 0.69 - Vector3.UP * 0.12, 0.12, &"trim")
+		vbar(foot, low.lerp(high, 0.52) - Vector3.RIGHT * side * 0.69 - Vector3.UP * 0.12, 0.085, &"trim")
+		var inner := -6.0 + (0.9 * end if relay else 0.0)
+		var length := absf(high.z - inner)
+		var mid := (inner + high.z) * 0.5
+		box(Vector3(x, 0, mid), Vector3(1.6, height, length), &"steel")
+		ChunkDress.lane(self, side * 0.83, high.z, inner, 0.065, height, edge)
+		vboxc(Vector3(side * 0.745, height * 0.5, mid), Vector3(0.02, height * 0.7, length - 0.12), &"trim")
+		for i in 6:
+			vboxc(Vector3(side * 0.724, height * 0.5, mid + (i - 2.5) * 0.14), Vector3(0.025, height * 0.45, 0.069), &"steel_light")
+		if relay:
+			ChunkDress.lane_x(self, inner + end * 0.09, x - 0.77, x + 0.77, 0.17, height, &"hazard")
+			DressD.grille(self, Vector3(-2.5, 2.45, high.z), 1.0, 1.7, 0.68)
+	if relay:
+		ChunkDress.wall_pipe(self, -2.5, 1, 3.24, -11.5, -0.5, 0.125, &"pipe_brass")
+		ChunkDress.valve(self, Vector3(-2.2, 3.24, -6), Vector3.RIGHT)
+		slot(Vector3(x, 0, -6), &"ground")
+	else:
+		ChunkDress.bay_window_cool(self, Vector3(2.5, 2.16, -6), 3.25, 1.48, Vector3.LEFT)
+		slot(Vector3(x, height, -6), &"elevated")
+
+func _cooling_bay() -> void:
+	var p := Vector3(-1.99, 0, -5.14)
+	cover_col(p, Vector3(0.73, 2.02, 1.19))
+	if ResourceLoader.exists(COOLANT):
+		var station := (load(COOLANT) as PackedScene).instantiate() as Node3D
+		station.position = p
+		station.rotation.y = PI * 0.5
+		add_child(station)
+		_register_kit(station, &"coolant_station")
+	else:
+		ChunkDress.tank_caged(self, p, 0.73, 2.02)
+	for dz in [-0.22, 0.22]:
+		var start := p + Vector3(0, 1.9, dz)
+		var joint := start + Vector3.UP * 1.34
+		vpipe(start, joint, 0.074, &"steel_light")
+		vpipe(joint, Vector3(-1.78, 3.68, joint.z), 0.074, &"steel_light")
+		ChunkDress.valve(self, start + Vector3.UP * 0.54, Vector3.RIGHT, 0.12)
+	cover_col(Vector3(-2.03, 0, -6.83), Vector3(0.9, 0.75, 1.65))
+	DressD.bench(self, -1, -2.5, -6.83, 0.9, 1.65, true)
+	DressD.grille(self, Vector3(-2.5, 2.35, -6.83), 1.0, 1.35, 0.65)
+
+## Ceramic insulators, conductor rails and panel wiring distinguish the relay from the wet lab.
+func _relay_bay() -> void:
+	_wall_kit(1, -5.0, &"electrical_cabinet_wide", 0.59, 1.2, 1.85)
+	for dz in [-0.34, 0.0, 0.34]:
+		ChunkDress.conduit(self, Vector3(2.28, 1.84, -5.0 + dz), Vector3(2.28, 3.94, -5.0 + dz), 0.048)
+	cover(Vector3(1.99, 0, -6.83), Vector3(0.87, 0.59, 1.68), &"paint_blue")
+	for z in RELAY_Z:
+		var base := Vector3(1.99, 0.59, z)
+		colbox(base, Vector3(0.68, 1.24, 0.68))
+		vcyl(base, 0.31, 1.24, &"steel_light", 18)
+		for y in [0.06, 1.12]:
+			vcyl(base + Vector3.UP * y, 0.345, 0.075, &"pipe_brass", 18)
+		vpipe(base + Vector3.UP * 2.0, Vector3(1.78, 3.68, z), 0.072, &"pipe_brass")
+	vbar(Vector3(1.99, 2.57, -6.38), Vector3(1.99, 2.57, -7.28), 0.09, &"pipe_brass")
+
 func _build_extra_dynamic() -> void:
-	if variant != "lab":
+	if not _is_lab():
 		return
-	for pane in LAB_PANES:
+	if variant == "lab_relay":
+		for z in RELAY_Z:
+			var insulator := Insulator.new()
+			insulator.position = Vector3(1.99, 1.83, z)
+			_dyn.add_child(insulator)
+	for pane in _lab_panes():
 		var a: Vector3 = pane[0]
 		var b: Vector3 = pane[1]
 		var window := BreakableGlass.new()
@@ -177,9 +280,13 @@ func _prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0, sidew
 
 ## Warm key near the entry, cool fill toward the exit: colour contrast instead of one flat bulb. Lab: clinical cool entry, warm desk end.
 func _lights() -> void:
-	if variant == "lab":
-		light(Vector3(0, 3.5, -3.2), 8.5, 1.85, Color(0.84, 0.92, 1.0))
-		light(Vector3(0, 3.5, -9.0), 8.5, 1.65, Color(1.0, 0.9, 0.74))
+	if _is_lab():
+		var relay := variant == "lab_relay"
+		var key := Color(1.0, 0.74, 0.42) if relay else Color(0.63, 0.88, 1.0)
+		light(Vector3(0, 3.5, -2.4), 6.5, 1.65, key)
+		light(Vector3(0, 3.5, -9.6), 6.5, 1.45, key)
+		light(Vector3(1.05 if relay else -1.05, 2.65, -6.0), 4.5, 1.55,
+			Color(0.58, 0.84, 1.0) if relay else Color(1.0, 0.8, 0.56))
 		return
 	DressD.strip_light(self, Vector3(0, H, -3.2), &"lamp_warm")
 	DressD.strip_light(self, Vector3(0, H, -9.0), &"lamp_cool")

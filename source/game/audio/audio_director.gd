@@ -10,9 +10,12 @@ extends Node
 
 const SCAN_INTERVAL := 0.25
 const ENEMY_RANGE := 80.0
-const WEIGHT := {&"revolver": 0.0, &"pump": 1.0, &"sniper": 2.0, &"ar": -2.0, &"smg": -4.0}   ## sub/tail trim: GP-2.3 shot files carry their own crack + low end
+const WEIGHT := {&"revolver": 0.0, &"pump": 1.0, &"sniper": 2.0, &"ar": -2.0, &"carbine": -3.0, &"smg": -4.0,
+	&"dmr": 0.5, &"lmg": -1.0}
 const RICOCHET_CHANCE := {&"metal": 0.22, &"concrete": 0.07}
-const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25], &"ar": [&"shell_brass", 0.28], &"sniper": [&"shell_brass", 0.6]}
+const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25], &"ar": [&"shell_brass", 0.28],
+	&"carbine": [&"shell_brass", 0.25], &"sniper": [&"shell_brass", 0.6],
+	&"dmr": [&"shell_brass", 0.36], &"lmg": [&"shell_brass", 0.32]}
 
 var intensity := CombatIntensity.new()
 var music: MusicDirector
@@ -29,7 +32,6 @@ var _fly_t := 0.0
 var _flying := {}                   ## enemy instance id -> true while launched (whoosh plays once per launch)
 var _enemy_impact_cool := 0.0
 var _connected := {}                ## enemy instance id -> true (shot signal hooked)
-var _prev_level := 0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -66,8 +68,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	music = MusicDirector.new()
 	music.name = "Music"
-	# The Windows package omits the local music library. Keep ambience and effects independent.
-	music.enabled = not args.has("--no-music") and MusicDirector.has_library()
+	music.enabled = not args.has("--no-music") and ResourceLoader.exists(MusicDirector.SCORE)
 	add_child(music)
 	ambience = Ambience.new()
 	ambience.name = "Ambience"
@@ -235,11 +236,8 @@ func _process(dt: float) -> void:
 	var paused := get_tree().paused
 	if not paused:
 		var lvl := intensity.step(dt)
-		if lvl != _prev_level:
-			if _prev_level >= CombatIntensity.COMBAT and lvl < CombatIntensity.COMBAT and intensity.aware == 0 and intensity.kills_in_fight > 0:
-				music.sting(&"music_sting_clear", -6.0)
-			_prev_level = lvl
-		music.set_level(lvl)
+		var net := get_node_or_null("/root/Net")
+		music.level = maxi(lvl, CombatIntensity.COMBAT) if net != null and net.online and net.in_session() else lvl
 
 func _scan() -> void:
 	var tree := get_tree()
@@ -247,13 +245,10 @@ func _scan() -> void:
 	music.menu = player == null or tree.paused
 	var fx := get_node_or_null("/root/FxDirector")
 	var biome: StringName = StringName(fx.get("biome")) if fx and fx.get("biome") != null else &"hall"
-	if music.enabled:
-		music.play_track(music.track_for_biome(biome) if player else (music.track if music.track != &"" else &"foundry"))
 	if player == null:
 		if ambience.biome != &"":
 			ambience.stop()
 		intensity.reset()
-		_prev_level = 0
 		return
 	ambience.set_biome(biome)
 	var aware := 0

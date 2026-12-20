@@ -147,7 +147,7 @@ static func choose_lead(entries: Array, plan_: Dictionary, incumbent: int = 0) -
 			cost -= 18.0
 		elif assignment == Order.FLANK:
 			cost -= 13.0
-		elif entry.get("role") in [&"heavy", &"marksman"]:
+		elif entry.get("role") in [&"heavy", &"marksman", &"sentinel"]:
 			cost += 18.0
 		if id == incumbent:
 			cost -= 8.0
@@ -201,7 +201,7 @@ static func plan(entries: Array, strength_frac: float, peak_count: int, retreat_
 	# Flanker: the most aggressive of the rest (never a heavy), ties by distance.
 	var fl: Dictionary = {}
 	for e in hostile:
-		if e == sup or e.get("role") == &"heavy" or e.get("role") == &"marksman":
+		if e == sup or e.get("role") in [&"heavy", &"marksman", &"sentinel"]:
 			continue
 		if fl.is_empty() or float(e["aggression"]) > float(fl["aggression"]) \
 				or (is_equal_approx(float(e["aggression"]), float(fl["aggression"])) and float(e["dist"]) > float(fl["dist"])):

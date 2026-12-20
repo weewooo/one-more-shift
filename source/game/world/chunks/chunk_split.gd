@@ -133,13 +133,75 @@ func _elbow(a: Vector3, bend: Vector3, b: Vector3, r: float, mat: StringName) ->
 	vpipe(first - incoming * 0.06, first + incoming * 0.025, r * 1.14, &"trim_light", 12)
 	vpipe(last - outgoing * 0.025, last + outgoing * 0.06, r * 1.14, &"trim_light", 12)
 
-## Two filter vessels feed the upper distribution line or the receiver in the service pit.
+## A loaded lifting frame turns the west lane into a wallrun beside the quicker centre aisle.
+func _loading_crane() -> void:
+	var x := -4.7 if not _m else -2.65
+	var u := 12.35
+	var cargo := _p(x, 0, u)
+	var size := Vector3(2.6, 2.6, 6)
+	colbox(cargo, size, true)
+	ChunkDress.kit(self, &"container_20ft_rust" if not _m else &"container_20ft_green", cargo, size, true)
+	alt("container wallrun")
+	for side: float in [-1, 1]:
+		var beam_x := side * 9.5
+		box(_p(beam_x, 9.32, 12), Vector3(0.39, 0.66, 15), &"steel")
+		var rail := u + side * 1.05
+		box(_p(0, 8.52, rail), Vector3(19.8, 0.8, 0.42), &"paint_yellow")
+		for y in [8.52, 9.26]:
+			box(_p(0, y, rail), Vector3(19.95, 0.075, 0.58), &"trim")
+		for i in 12:
+			vbox(_p(-9.24 + i * 1.68, 8.59, rail), Vector3(0.09, 0.67, 0.5), &"paint_yellow")
+		var z := u + side * 2.81
+		box(_p(x, 2.6, z), Vector3(2.7, 0.33, 0.27), &"hazard")
+		for dx: float in [-1.08, 1.08]:
+			vbar(_p(x + dx, 2.93, z), _p(x + dx, 7.93, rail), 0.05, &"trim")
+		vbox(_p(x + side * 1.08, 2.6, u), Vector3(0.17, 0.18, 5.37), &"paint_yellow")
+		var lamp := _p(2.1, 8.44, rail)
+		vboxc(lamp, Vector3(2.82, 0.15, 0.37), &"trim")
+		vboxc(lamp + Vector3.DOWN * 0.086, Vector3(2.66, 0.024, 0.25), &"lamp_warm")
+		vbox(_p(x + side * 1.62, 0.005, u), Vector3(0.16, 0.007, 6.72), &"hazard")
+	box(_p(x, 7.92, u), Vector3(3.2, 0.6, 2.64), &"paint_yellow")
+	for side: float in [-1, 1]:
+		vbox(_p(x, 8.04, u + side * 1.33), Vector3(2.75, 0.36, 0.04), &"hazard")
+	anchor(_p(2.1, 8.23, u - 1.05))
+	light(_p(2.1, 7.96, u), 10, 2.6, Color("ffd093"))
+
+## The tall pressure receiver splits the service aisle into a safe flank and an exposed pit edge.
+func _separator() -> void:
+	var x := -3.38 if not _m else -2.4
+	var u := 21.2 if not _m else 23.4
+	var p := _p(x, 0, u)
+	var h := 6.45
+	box(p, Vector3(3.4, 0.34, 3.4), &"concrete_dark")
+	for k in 4:
+		_col_xf(Transform3D(Basis(Vector3.UP, k * PI / 4.0), p + Vector3.UP * 3.06), Vector3(2.66, 5.44, 1.05), true)
+	colbox(p + Vector3.UP * 5.78, Vector3(1.42, 0.67, 1.42))
+	vcyl(p + Vector3.UP * 0.34, 1.5, 0.4, &"trim", 24, Basis.IDENTITY, 1.37)
+	vcyl(p + Vector3.UP * 0.74, 1.37, 5.03, &"corrugated_rust", 24)
+	vcyl(p + Vector3.UP * 5.77, 1.37, 0.68, &"steel_light", 24, Basis.IDENTITY, 0.51)
+	for y in [0.74, 2.05, 4.7, 5.71]:
+		vcyl(p + Vector3.UP * y, 1.43, 0.12, &"steel", 24)
+	vcyl(p + Vector3.UP * 4.15, 1.38, 0.55, &"paint_yellow", 24)
+	vcyl(p + Vector3.UP * h, 0.48, 0.25, &"trim", 16)
+	_elbow(_p(x, 6.7, u), _p(x, 8.65, u), _p(x, 8.65, 39.5), 0.32, &"steel_light")
+	for d in [26.0, 33.0]:
+		vbar(_p(x, 8.28, d), _p(x, TRUSS_BOTTOM, d), 0.12, &"trim")
+		vpipe(_p(x, 8.65, d - 0.11), _p(x, 8.65, d + 0.11), 0.39, &"trim", 16)
+	for side: float in [-1, 1]:
+		var face := _p(x, 0, u + side * 1.39)
+		vbox(face + Vector3.UP * 2.34, Vector3(0.44, 1.5, 0.17), &"trim")
+		for j in 6:
+			vbox(face + Vector3(0, 2.47 + j * 0.21, 0), Vector3(0.29, 0.15, 0.19), &"lamp_green" if j < 4 else &"steel")
+	anchor(_p(x, 8.15, 26))
+	light(_p(x + 2.2, 4.5, u - 2.7), 8, 2.6, Color("ffc084"))
+
+## Two filter vessels feed the receiver in the service pit.
 func _manifold() -> void:
 	var front := Vector3.FORWARD if _m else Vector3.BACK
 	var base := _p(-4.9, 0, 12.0)
 	cover_col(base, Vector3(3.55, 0.23, 2.4))
 	ChunkDress.bevel_box(self, base + Vector3.UP * 0.115, Vector3(3.55, 0.23, 2.4), &"concrete_dark", 0.065)
-	var rail_y := 5.1 if _dn else 8.6
+	var rail_y := 5.1
 	for i in 2:
 		var x := -5.72 + i * 1.65
 		var u := 11.6 + i * 0.85
@@ -162,15 +224,11 @@ func _manifold() -> void:
 		vpipe(dial + front * 0.04, dial + front * 0.056, 0.14, &"paint_white", 16)
 		var needle := dial + front * 0.06
 		vbar(needle, needle + Vector3(-0.06 + i * 0.13, 0.082, 0), 0.014, &"paint_red")
-		var end_x := 8.31 if _dn else 6.35 + i * 0.88
+		var end_x := 8.31
 		_elbow(_p(x, 2.69, u), _p(x, rail_y, u), _p(0, rail_y, u), 0.205, pipe_mat)
-		if _dn:
-			_elbow(_p(0, rail_y, u), _p(end_x, rail_y, u), _p(end_x, DN_Y, u), 0.205, pipe_mat)
-			vcyl(_p(end_x, DN_Y, u), 0.36, 0.22, &"steel", 12)
-			colbox(_p(end_x, DN_Y, u), Vector3(0.42, rail_y - DN_Y, 0.42))
-		else:
-			_elbow(_p(0, rail_y, u), _p(end_x, rail_y, u), _p(end_x, H, u), 0.205, pipe_mat)
-			vcyl(_p(end_x, H - 0.2, u), 0.36, 0.2, &"trim_light", 12)
+		_elbow(_p(0, rail_y, u), _p(end_x, rail_y, u), _p(end_x, DN_Y, u), 0.205, pipe_mat)
+		vcyl(_p(end_x, DN_Y, u), 0.36, 0.22, &"steel", 12)
+		colbox(_p(end_x, DN_Y, u), Vector3(0.42, rail_y - DN_Y, 0.42))
 		colbox(_p(x, 2.69, u), Vector3(0.41, rail_y - 2.69, 0.41))
 		colbox(_p((x + end_x) * 0.5, rail_y - 0.2, u), Vector3(end_x - x - 0.5, 0.4, 0.4))
 		vpipe(_p(-0.06, rail_y, u), _p(0.06, rail_y, u), 0.25, &"trim", 12)
@@ -208,7 +266,6 @@ func _layout() -> void:
 		_basement()
 	else:
 		_gallery()
-	_manifold()
 	_recess(0, 0, true)
 	_recess(-9, 0, false)
 	_recess(9, yu, false)
@@ -303,6 +360,7 @@ func _lights() -> void:
 
 # ---- up variants ----------------------------------------------------------------------------------------------------
 func _gallery() -> void:
+	_loading_crane()
 	# Turn the first flight into the hall so the ascent is visible from the entrance.
 	_st(5, 0, 8.5, 11, 3, 8.5, 3.0)
 	_slab(11, W, 7, 10, 3.0, &"steel_light")
@@ -411,6 +469,8 @@ func _dispatch_bridge() -> void:
 
 # ---- down variants ------------------------------------------------------------------------------------------------
 func _basement() -> void:
+	_manifold()
+	_separator()
 	# retaining walls under the ground slab edge
 	var zc := (_z(6.0) + _z(L)) * 0.5
 	box(_p(2.75, DN_Y, 17.5), Vector3(0.5, -DN_Y, 23), &"concrete")

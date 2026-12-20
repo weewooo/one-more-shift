@@ -23,6 +23,8 @@ var _tabs: TabContainer
 var _status: Label
 var _bind_buttons := {}          ## "action:slot" -> Button
 var _listening := ""             ## "action:slot" while waiting for input
+var _pending_pad := ""
+var _waiting_for_release := false
 var _content: CenterContainer
 var _confirm: Control
 var _confirm_label: Label
@@ -269,7 +271,7 @@ func _build_controls(v: VBoxContainer) -> void:
 		_status.text = "Hints will show again.")
 	v.add_child(rh)
 	_section(v, "KEY BINDINGS")
-	var bind_help := UiStyle.label("Choose a slot, then press a key, mouse button or controller input. Delete clears a spare binding. Esc or Start cancels.", true, 18)
+	var bind_help := UiStyle.label("Choose a slot and press a control. Repeat a used controller input to swap. Delete clears a spare key. Esc or Start cancels.", true, 18)
 	bind_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bind_help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bind_help.custom_minimum_size = Vector2(200, 0)
@@ -327,13 +329,44 @@ func _refresh_binds() -> void:
 		_bind_buttons[id].text = Keybinds.label(codes[slot]) if slot < codes.size() else "-"
 
 func _start_listening(id: String) -> void:
+	_pending_pad = ""
+	_waiting_for_release = false
 	_listening = id
 	_bind_buttons[id].text = "Press controller" if int(id.split(":")[1]) >= Keybinds.MAX_SLOTS else "Press key or mouse"
 	_status.text = ""
 
 func _stop_listening() -> void:
 	_listening = ""
+	_pending_pad = ""
+	_waiting_for_release = false
 	_refresh_binds()
+
+## A held trigger can emit many motion events. Require a release and a
+## second deliberate press before swapping two controller assignments.
+func _capture_pad(event: InputEvent) -> String:
+	var code := Keybinds.encode(event)
+	if event is InputEventJoypadMotion:
+		if absf(event.axis_value) < 0.25 and _pending_pad.begins_with("axis:%d:" % event.axis):
+			_waiting_for_release = false
+		if absf(event.axis_value) <= 0.6:
+			return ""
+	elif event is InputEventJoypadButton and not event.pressed:
+		if code == _pending_pad:
+			_waiting_for_release = false
+		return ""
+	if not Keybinds.is_bindable(code):
+		_status.text = "Reserved control. Choose another input."
+		return ""
+	if _pending_pad == code:
+		return "" if _waiting_for_release else code
+	var action := StringName(_listening.get_slice(":", 0))
+	var other := Keybinds.find_conflict(action, code)
+	if other == &"" or Keybinds.get_pad_binding(action).is_empty():
+		return code
+	_pending_pad = code
+	_waiting_for_release = true
+	_status.text = "Repeat %s to swap with %s. Start cancels." % [Keybinds.label(code), String(other).capitalize()]
+	return ""
 
 func _input(event: InputEvent) -> void:
 	if _listening == "" or not visible:
@@ -342,15 +375,14 @@ func _input(event: InputEvent) -> void:
 	var on_pad_slot := int(_listening.split(":")[1]) >= Keybinds.MAX_SLOTS
 	if event.is_action_pressed(&"pause"):
 		get_viewport().set_input_as_handled()
+		_status.text = "Binding unchanged."
 		_stop_listening()
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if not on_pad_slot:
 			return
-		if event is InputEventJoypadButton and event.pressed:
-			code = Keybinds.encode(event)
-		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.6:
-			code = Keybinds.encode(event)
+		get_viewport().set_input_as_handled()
+		code = _capture_pad(event)
 	elif on_pad_slot and not (event is InputEventKey and event.pressed and event.physical_keycode in [KEY_ESCAPE, KEY_DELETE]):
 		return
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -365,6 +397,8 @@ func _input(event: InputEvent) -> void:
 			if ok:
 				GameSettings.save_settings()
 			_status.text = "Binding cleared." if ok else "Keep at least one keyboard or mouse binding."
+			if on_pad_slot:
+				_status.text = "Keep the controller binding."
 			_stop_listening()
 			return
 		code = Keybinds.encode(event)
@@ -402,6 +436,7 @@ func _build_camera(v: VBoxContainer) -> void:
 	_slider(v, "Controller look speed", &"pad_sensitivity", 0.05, "%.2fx", "Turn speed for the right stick. Applies to both response curves.").name = "PadSpeed"
 	_slider(v, "Controller ADS multiplier", &"pad_ads_sensitivity", 0.01, "%.2fx", "Right-stick speed while aiming. A value of 1 keeps the base look speed before scope zoom.").name = "PadADS"
 	_slider(v, "Right-stick deadzone", &"pad_deadzone", 0.01, "%.2f", "Radial deadzone. Increase only until the camera stops drifting. 0.14 ignores the inner 14 percent.").name = "PadDeadzone"
+	_slider(v, "Movement deadzone", &"pad_move_deadzone", 0.01, "%.2f", "Raise this if you walk while the left stick is centred. A value of 0.20 ignores the inner 20 percent.").name = "PadMoveDeadzone"
 	_check(v, "Controller aim assist", &"aim_assist_pad", "Help tracking nearby targets. Independent of controller response.")
 	_section(v, "MOUSE AND VIEW")
 	_slider(v, "Mouse sensitivity", &"sensitivity", 0.01, "%.2f", "How far the view turns per mouse movement.")
@@ -576,7 +611,7 @@ func _build_graphics(v: VBoxContainer) -> void:
 		GameSettings.apply_preset(pre.get_item_id(i))
 		_rebuild("Graphics")
 		_tabs.get_tab_bar().grab_focus.call_deferred())
-	_row(v, "Preset", pre, "Competitive: clean image, max FPS. Low to Ultra: rising quality. Custom appears when you change a single option.")
+	_row(v, "Preset", pre, "Laptop targets integrated graphics with 75% render scale and no shadows. Manual changes switch to Custom.")
 	v.add_child(UiStyle.heading("UPSCALING AND ANTI-ALIASING", 22, UiStyle.TEXT_DIM))
 	var up := OptionButton.new()
 	for n in ["Off", "AMD FSR 1.0", "AMD FSR 2.2"]:
@@ -588,8 +623,13 @@ func _build_graphics(v: VBoxContainer) -> void:
 	up.item_selected.connect(func(i: int) -> void: GameSettings.set_value(&"gfx_upscaler", i))
 	_row(v, "Upscaler", up, "Renders 3D at the render scale below and upscales. FSR 2 looks best. DLSS and XeSS are not supported by the Godot engine.")
 	_slider(v, "Render scale (3D)", &"render_scale", 0.05, "%.2f", "Resolution of the 3D image relative to the window. Lower is faster; combine with an upscaler.")
-	_choice(v, "Anti-aliasing", &"gfx_aa", ["Off", "FXAA", "TAA", "FSR 2 native", "SMAA"],
+	var aa := _choice(v, "Anti-aliasing", &"gfx_aa", ["Off", "FXAA", "TAA", "FSR 2 native", "SMAA"],
 		"FXAA: cheapest. SMAA: sharper edge smoothing. TAA: smoothest, slightly soft. FSR 2 native: FSR 2 as AA at full resolution.")
+	if DisplayApplier.compatibility():
+		for control in [aa, up]:
+			control.select(0)
+			control.disabled = true
+			control.tooltip_text = "Unavailable in Compatibility mode. Use MSAA for edge smoothing."
 	_choice(v, "MSAA", &"gfx_msaa", ["Off", "2x", "4x", "8x"], "Multisampling on geometry edges. Expensive at high levels.")
 	_slider(v, "Sharpening", &"gfx_sharpen", 0.05, "%.2f", "Sharpens the image, useful with TAA or a lowered render scale.")
 	v.add_child(UiStyle.heading("LIGHTING AND SHADOWS", 22, UiStyle.TEXT_DIM))

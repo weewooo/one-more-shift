@@ -4,6 +4,13 @@ extends Node
 const DROP := preload("res://game/combat/weapon_drop.gd")
 const PLAYER := preload("res://game/player/player.tscn")
 var failures: Array[String] = []
+var _stationary_player: Player
+
+func _physics_process(_dt: float) -> void:
+	# The fixture has no floor. Sample actual local commands while gravity is off.
+	if is_instance_valid(_stationary_player):
+		_stationary_player.cmd = _stationary_player.input.sample(_stationary_player.tick)
+		_stationary_player.tick += 1
 
 func _check(ok: bool, message: String) -> void:
 	if not ok:
@@ -187,11 +194,12 @@ func _ready() -> void:
 	for file in ["test_weapon", "test_weapons_m5", "test_gp_wpn_reload", "test_player_polish_reload"]:
 		for problem in load("res://tests/%s.gd" % file).new().run():
 			failures.append("%s: %s" % [file, problem])
-	for pair in [[&"smg", &"ar"], [&"pump", &"revolver"], [&"revolver", &"sniper"]]:
+	for pair in [[&"smg", &"ar"], [&"pump", &"revolver"], [&"revolver", &"sniper"], [&"dmr", &"lmg"]]:
 		_check(Loadout.set_slots(pair[0], pair[1]), "invalid test pair")
 		var player := PLAYER.instantiate() as Player
 		add_child(player)
 		player.set_physics_process(false)
+		_stationary_player = player
 		await _wait(3)
 		var h := player.weapon_holder
 		if pair[0] == &"revolver":

@@ -2,6 +2,10 @@ extends RefCounted
 ## Stable pairs chosen from the same workshop parts the player can recover.
 const Mods = preload("res://game/weapons/attachment_catalog.gd")
 const PAIRS := {
+	&"revolver": [["brake", "wrap"], ["extension", "brace"], ["rail", "quickgrip"]],
+	&"dmr": [["extension", "brace"], ["extension", "quickgrip"], ["brace", "wrap"], ["brake", "rail"]],
+	&"lmg": [["brake", "brace"], ["extension", "wrap"], ["rail", "quickgrip"]],
+	&"carbine": [["brake", "rail"], ["extension", "wrap"], ["brace", "quickgrip"]],
 	&"sniper": [["extension", "brace"], ["extension", "wrap"], ["brace", "wrap"], ["brake", "rail"], ["extension", "quickgrip"]],
 	&"ar": [["brake", "brace"], ["extension", "wrap"], ["rail", "wrap"], ["brace", "quickgrip"]],
 	&"smg": [["brake", "rail"], ["extension", "quickgrip"], ["rail", "wrap"], ["brace", "quickgrip"]],

@@ -183,18 +183,34 @@ func _check_machines(room: ChunkBase, factory: bool, errors: Array) -> void:
 	var required := {&"roller": 6, &"press": 1, &"coiler": 1} if factory else {&"roller": 4, &"hoist": 2}
 	if room.variant == "start":
 		required[&"press"] = 1
+	elif not factory:
+		required[&"lashed_freight"] = 1
 	for child in room.get_children():
-		if not child.has_meta(&"machine"):
+		var freight := child.scene_file_path.ends_with("/lashed_freight.glb")
+		if not freight and not child.has_meta(&"machine"):
 			continue
-		var id: StringName = child.get_meta(&"machine")
+		var id: StringName = &"lashed_freight" if freight else child.get_meta(&"machine")
 		required[id] = required.get(id, 0) - 1
 		var surfaces := 0
+		var colored := freight or (id == &"hoist" and not factory)
 		for model: MeshInstance3D in child.find_children("*", "MeshInstance3D", true, false):
 			for surface in model.mesh.get_surface_count():
 				surfaces += 1
-				if not model.get_surface_override_material(surface):
+				if colored:
+					# The crane and its freight bake multiple finishes into one vertex-color material.
+					var finish := model.get_active_material(surface) as BaseMaterial3D
+					var colors: Variant = model.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
+					if not finish or not finish.vertex_color_use_as_albedo or colors == null or colors.size() < 2000:
+						errors.append("%s missing detailed vertex-colored geometry" % id)
+					else:
+						var finishes := {}
+						for c: Color in colors:
+							finishes[c] = true
+						if finishes.size() < 3:
+							errors.append("%s is missing distinct finishes" % id)
+				elif not model.get_surface_override_material(surface):
 					errors.append("Machine %s has an unbound finish at surface %d" % [id, surface])
-		if surfaces < 3:
+		if surfaces < (1 if colored else 3):
 			errors.append("Missing detailed geometry for %s" % id)
 	for id in required:
 		if required[id] != 0:

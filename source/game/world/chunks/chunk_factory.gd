@@ -104,8 +104,11 @@ func _layout() -> void:
 	Machine.guards(self, Vector3(-15.16, 0.98, -22.6), PI * 0.5, true)
 	fixture(Vector3(-4, H - 1.4, -20), 0, 4.0)
 	_finishing_bay()
+	_service_bay()
 	reverb(Vector3(0, 7, -L * 0.5), Vector3(2 * W, 14, L), &"hall")
 	_factory_dress(ins, outs)
+	if variant == "fork":
+		_dispatch_gates()
 
 # Slit steel leaves the line on a coiler. The cross-travel crane serves the opposite cradles.
 func _finishing_bay() -> void:
@@ -313,3 +316,77 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 		_prop_cols[_cols.size()] = true
 		colbox(base, Vector3(0.43, 1.12, 0.92))
 		D.kit(self, &"electrical_cabinet_wide", base, Vector3(0.43, 1.12, 0.92), true, 0.0 if sx < 0 else PI)
+
+# Cable maintenance under the east booth. Keep the 12 m safety lane and cabinet access clear.
+func _service_bay() -> void:
+	var guard := Vector3(13.55, 0, -24.88)
+	var reel := Vector3(14.78, 0, -23.73)
+	var cabinet := Vector3(15.09, 0, -26.15)
+	var fitted := _service_model(&"service_barrier", guard)
+	Machine.part(self, fitted, guard, Vector3(0.61, 0.32, 2.24), &"concrete")
+	Machine.part(self, fitted, guard + Vector3.UP * 0.32, Vector3(0.27, 0.63, 2.24), &"hazard")
+	fitted = _service_model(&"power_reel", reel)
+	Machine.part(self, fitted, reel, Vector3(0.92, 1.17, 0.71), &"steel")
+	Machine.part(self, fitted, reel + Vector3.UP * 0.23, Vector3(0.92, 0.71, 1.17), &"steel")
+	fitted = _service_model(&"switchgear", cabinet)
+	Machine.part(self, fitted, cabinet, Vector3(0.6, 1.87, 0.94), &"panel_blue")
+	DressB.wall_lamp(self, Vector3(15.5, 2.85, -25.3), Vector3.LEFT, &"lamp_cool")
+
+func _service_model(id: StringName, base: Vector3) -> bool:
+	var scene := ChunkLvl._scene("res://assets/models/oms_industrial/%s.glb" % id)
+	if scene == null:
+		return false
+	var model := scene.instantiate() as Node3D
+	model.position = base
+	model.rotation.y = -PI * 0.5
+	add_child(model)
+	_register_kit(model, id)
+	var size := model_aabb(model).size
+	_kits[-1]["footprint"] = Vector3(size.z, size.y, size.x)
+	return true
+
+## Raised dispatch fascias stay visible beyond the coil beds from the central approach.
+func _dispatch_gates() -> void:
+	var face := -L + 0.5
+	# Twin extraction grilles fill the dead wall between the doors, under the existing pipe rack.
+	for side: float in [-1, 1]:
+		var duct := Vector3(side * 1.65, 2.98, face + 0.09)
+		vboxc(duct, Vector3(3.21, 4.12, 0.18), &"steel")
+		vboxc(duct + Vector3.BACK * 0.11, Vector3(2.78, 3.7, 0.06), &"cable")
+		for row in 11:
+			vboxc(duct + Vector3(0, -1.6 + row * 0.32, 0.2), Vector3(2.8, 0.12, 0.19), &"trim", Basis(Vector3.RIGHT, 0.32))
+		for y in [0.83, 5.13]:
+			boxc(Vector3(side * 1.65, y, face + 0.17), Vector3(3.29, 0.14, 0.34), &"trim_light")
+		var x := side * 9.0
+		var paint := &"paint_blue" if side < 0 else &"paint_red"
+		var lens := &"lamp_cool_dim" if side < 0 else &"lamp_dim"
+		for j: float in [-1, 1]:
+			var upright := Vector3(x + j * 2.34, 0, face + 0.11)
+			vbox(upright, Vector3(0.35, 6.01, 0.22), &"steel")
+			vbox(upright + Vector3(0, 0.33, 0.13), Vector3(0.24, 4.56, 0.052), paint)
+			vbox(upright + Vector3(0, 0.18, 0.17), Vector3(0.39, 0.87, 0.08), &"hazard")
+		var fascia := Vector3(x, 5.45, face + 0.16)
+		ChunkDress.bevel_box(self, fascia, Vector3(5.18, 1.32, 0.33), &"trim", 0.06)
+		vboxc(fascia + Vector3.BACK * 0.18, Vector3(4.98, 1.11, 0.06), paint)
+		vboxc(fascia + Vector3.BACK * 0.22, Vector3(4.48, 0.9, 0.05), &"cable")
+		for i in 3:
+			var tip := fascia + Vector3(side * (0.65 * i - 1.32), 0, 0.28)
+			for y: float in [-0.31, 0.31]:
+				vbar(tip, tip + Vector3(-side * 0.32, y, 0), 0.046, lens, 0.155)
+		for i in range(1 if side < 0 else 2):
+			vboxc(fascia + Vector3(side * (1.72 - i * 0.31), 0, 0.28), Vector3(0.16, 0.62, 0.05), lens)
+		# The inner lane passes between the reels and bends out behind the final bed.
+		var path: Array[Vector3] = [Vector3(side * 0.16, 0.011, -28), Vector3(side * 1.25, 0.011, -30),
+			Vector3(side * 1.25, 0.011, -42.1), Vector3(side * 2.64, 0.011, -43.49),
+			Vector3(x - side * 0.8, 0.011, -43.49), Vector3(x, 0.011, -44.29), Vector3(x, 0.011, -45.4)]
+		for i in range(path.size() - 1):
+			var lap := path[i].direction_to(path[i + 1]) * 0.031
+			vbar(path[i] - lap, path[i + 1] + lap, 0.15, &"paint_yellow", 0.004 + (i % 2) * 0.001)
+		for z in [-32.0, -36.0]:
+			var point := Vector3(side * 1.25, 0.015, z)
+			for dx in [-0.42, 0.42]:
+				vbar(point, point + Vector3(dx, 0, 0.64), 0.15, &"paint_white", 0.003)
+		for lateral in [3.1, 6.7]:
+			var turn := Vector3(side * lateral, 0.015, -43.49)
+			for dz in [-0.38, 0.38]:
+				vbar(turn, turn + Vector3(-side * 0.55, 0, dz), 0.15, &"paint_white", 0.003)

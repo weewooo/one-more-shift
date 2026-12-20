@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="EnemyConfig" format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Bloom Tyrant"
+role = &"infected_elite"
+weapon = &"claws"
+model_path = "res://assets/characters/mercenary_b.glb"
+tint = Color(0.93, 0.43, 0.16, 1)
+step_sound = &"enemy_step_heavy"
+max_health = 420.0
+run_speed = 3.9
+walk_speed = 2.7
+turn_speed = 5.5
+melee_range = 2.0
+melee_damage = 29.0
+melee_windup = 0.9
+melee_cooldown = 1.65
+fire_range = 0.0
+fov_deg = 230.0
+peripheral_fov_deg = 280.0
+sight_range = 70.0
+lose_sight_time = 6.0
+search_time = 14.0
+aggression = 1.0
+preferred_min = 0.0
+preferred_max = 2.0
+cover_health_frac = 0.0
+retreat_fraction = 0.0
+reaction_min = 0.19
+reaction_max = 0.3
+stagger_threshold = 118.0
+knockdown_damage = 165.0
+suppression_resist = 1.0
+drop_weapon = false

@@ -544,7 +544,6 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		casting = player.lash.get_child_count() > 0 or player.grapple.phase != Grapple.Phase.IDLE
 		attached = player.grapple.phase == Grapple.Phase.ATTACHED
 		taut = attached and player.grapple.taut
-		player.kick.leg.sliding = player.locomotion.is_sliding()
 		_mantle = move_toward(_mantle, 1.0 if player.locomotion.state == Locomotion.State.MANTLE else 0.0, dt * 9.0)
 	if casting and not _was_casting:
 		_throw_t = 0.0
@@ -628,11 +627,15 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		rest = Basis(Vector3.BACK, -0.66) * Basis.from_euler(Vector3(0, -1.28, PI * 0.5))
 	left.basis = Basis.from_euler(left_rot).slerp(rest, cradle)
 	if throwing > 0.0:
-		# Match the held model at release, follow through, then recover to the moving socket.
-		var sweep := smoothstep(0.19, 0.55, phase)
-		var arc := Vector3(-0.25, -0.085, -0.27).lerp(Vector3(-0.14, -0.15, -0.615), sweep)
-		arc.y += 0.047 * sin(PI * sweep)
-		var aim := Basis.from_euler(Vector3(0.36 - sweep * 0.50, -0.40, -0.57 + sweep * 0.35))
+		# Wind back, then cross the projectile sweep endpoint while the wrist is still moving.
+		var windup := smoothstep(0.0, 0.20, phase)
+		var sweep := smoothstep(0.20, 0.58, phase) / smoothstep(0.20, 0.58, player.grenade.RELEASE)
+		var drawn := Vector3(-0.20, -0.21, -0.40).lerp(Vector3(-0.27, -0.08, -0.25), windup)
+		var arc := drawn.lerp(Vector3(-0.15, -0.14, -0.58), sweep)
+		arc.y += 0.042 * sin(PI * sweep)
+		var follow := smoothstep(player.grenade.RELEASE, 0.72, phase)
+		arc += Vector3(0.02, -0.035, 0.0) * follow
+		var aim := Basis.from_euler(Vector3(0.38 * windup - sweep * 0.50, -0.40, -0.57 + sweep * 0.35 + follow * 0.20))
 		left.position = left.position.lerp(inv * (arc - aim * Vector3(0.035, 0.023, -0.030)), throwing)
 		left.basis = left.basis.slerp(inv.basis.orthonormalized() * aim, throwing)
 	_support_palm.position.x = 0.013 * bank

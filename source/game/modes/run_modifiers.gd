@@ -4,6 +4,9 @@ extends RefCounted
 ## `run_modifiers`; `RunModifiers.of(tree)` returns it, or a neutral instance when no arena run is active (Endless/Training).
 ## All values are 1.0 / 0.0 / false = neutral. Gameplay only multiplies; never writes.
 
+const TUNE := preload("res://game/data/arena_rewards.tres")
+var base_reload_speed := 1.0
+
 const META := &"run_modifiers"
 
 var damage_mult := 1.0            ## weapon damage dealt by the player
@@ -55,3 +58,23 @@ func to_dict() -> Dictionary:
 		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			d[p["name"]] = get(p["name"])
 	return d
+
+
+func update_reload(sliding: bool) -> void:
+	reload_speed_mult = base_reload_speed
+	if sliding and count(&"slide_reload") > 0:
+		reload_speed_mult *= TUNE.slide_reload_mult
+
+func trap_reward() -> void:
+	if count(&"salvage") > 0 and super_kick_charges < TUNE.trap_charge_limit:
+		super_kick_charges += 1
+
+func movement(base: MovementTuning) -> MovementTuning:
+	var t := base.duplicate() as MovementTuning
+	var slide := count(&"drift")
+	var swing := count(&"sling")
+	t.slide_steer_rate *= 1.0 + TUNE.steer_bonus * slide
+	t.slide_friction_ramp *= 1.0 + TUNE.slide_ramp_bonus * slide
+	t.reel_ang_momentum = minf(1.0, base.reel_ang_momentum + TUNE.momentum_bonus * swing)
+	t.grapple_cap_grace += TUNE.release_bonus * swing
+	return t

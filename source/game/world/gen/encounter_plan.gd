@@ -94,6 +94,13 @@ static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", de
 			kinds[bounty_slot] = &"shotgunner"
 		points = BOUNTY_BASE * (tier + 1)
 	var compact_slot := _mix_weapons(kinds, hall, seed_, depth, lane, first)
+	# Substitute a rifleman on one branch only. Reserve the opening halls and sniper teams.
+	if tier > 0 and (lane == "" or lane == first) and not kinds.has(&"marksman") and posmod(seed_ + depth, 3) == 1:
+		var guard := kinds.rfind(&"rifleman")
+		if guard >= 0:
+			kinds[guard] = &"sentinel"
+			if compact_slot == guard:
+				compact_slot = -1
 	return {"hall": hall, "tier": tier, "want": want, "kinds": kinds, "compact_slot": compact_slot,
 		"hot": hot, "bounty_slot": bounty_slot, "bounty_points": points}
 

@@ -22,6 +22,7 @@ func _layout() -> void:
 	exit_(Vector3(0, 0, -L))
 	_ground()
 	_yard()
+	_canopy()
 	_shelter(-1.0)
 	_shelter(1.0)
 	_ring()
@@ -81,6 +82,42 @@ func _yard() -> void:
 	_pallet(Vector3(4.65, 0, -12.8), true)
 	_pallet(Vector3(-5.3, 0, -39.4), false)
 	_pallet(Vector3(6.4, 0, -30.8), false)
+
+## The perimeter walls used to end within grapple reach of the galleries. Tie them
+## together with a daylight roof above the pipe bridge, inside the existing bounds.
+func _canopy() -> void:
+	const EAVE := 8.4
+	const PANE := 8.7
+	for side: float in [-1, 1]:
+		box(Vector3(side * 15.75, EAVE, -26), Vector3(0.5, PANE - EAVE, 51), &"steel")
+		box(Vector3(0, EAVE, -26 + side * 25.75), Vector3(32, PANE - EAVE, 0.5), &"steel")
+	# The main beams sit on the piers between the six pairs of side windows.
+	for bay in range(1, 6):
+		var z := -0.5 - bay * 8.5
+		box(Vector3(0, EAVE, z), Vector3(31, PANE - EAVE, 0.2), &"steel")
+		vbox(Vector3(0, EAVE - 0.04, z), Vector3(31, 0.04, 0.33), &"trim_light")
+	for i in range(-7, 8):
+		vbox(Vector3(i * 2.0, PANE - 0.09, -26), Vector3(0.08, 0.11, 51), &"trim")
+	for bay in 6:
+		vbox(Vector3(0, PANE - 0.065, -4.75 - bay * 8.5), Vector3(31, 0.08, 0.07), &"trim")
+	# Laminated glazing spans all bays. A single pane keeps the skyline visible.
+	colbox(Vector3(0, PANE, -26), Vector3(32, 0.16, L))
+	var glass_mat := ChunkMats.get_mat(&"pane_cool").duplicate() as StandardMaterial3D
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.albedo_color = Color(0.54, 0.72, 0.8, 0.27)
+	glass_mat.emission_energy_multiplier = 0.16
+	glass_mat.uv1_scale = Vector3(16, 12, 1)
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pane := QuadMesh.new()
+	pane.size = Vector2(32, L)
+	pane.material = glass_mat
+	var roof := MeshInstance3D.new()
+	roof.name = "YardGlazing"
+	roof.mesh = pane
+	roof.position = Vector3(0, PANE, -26)
+	roof.rotation.x = PI * 0.5
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(roof)
 
 ## Reinforced transfer aprons let each corridor emerge under cover before the yard opens out.
 func _apron(z: float, inward: float) -> void:

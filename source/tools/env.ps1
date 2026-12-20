@@ -1,7 +1,7 @@
 # Dot-source: . .\tools\env.ps1   Sets tool paths for this session.
-$env:GODOT = 'D:\DevTools\godot\4.8\Godot_v4.8-stable_win64_console.exe'
-$env:GODOT_GUI = 'D:\DevTools\godot\4.8\Godot_v4.8-stable_win64.exe'
-$env:BLENDER = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
+if (-not $env:GODOT) { $env:GODOT = (Get-Command 'Godot_v4.8-stable_win64_console.exe' -CommandType Application -ErrorAction SilentlyContinue).Source }
+if (-not $env:GODOT_GUI) { $env:GODOT_GUI = (Get-Command 'Godot_v4.8-stable_win64.exe' -CommandType Application -ErrorAction SilentlyContinue).Source }
+if (-not $env:BLENDER) { $env:BLENDER = (Get-Command 'blender.exe' -CommandType Application -ErrorAction SilentlyContinue).Source }
 $env:FPS_ROOT = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 # Automated runs must never capture/clip the owner's real mouse (read by game/core/mouse_lock.gd).

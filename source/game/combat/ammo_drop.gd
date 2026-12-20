@@ -14,6 +14,46 @@ static var _case_mesh: Mesh
 static var _finish: ShaderMaterial
 var _case: MeshInstance3D
 
+## Training dummies and fixed caches bypass this roll. Difficulty and perks
+## already scale the rounds granted at pickup, so don't apply them twice.
+static func drop_chance(states: Array[WeaponState], role: StringName, nearby: bool) -> float:
+	var mags := 0.0
+	for state in states:
+		mags += float(state.mag + state.reserve) / state.mag_cap()
+	if mags <= 1.0:
+		return 1.0
+	var stocked := smoothstep(1.0, 4.0, mags / maxf(states.size(), 1))
+	var chance := lerpf(0.75, 0.15, stocked)
+	if role == &"heavy":
+		chance += 0.15
+	return chance * (0.5 if nearby else 1.0)
+
+static func begin_survival(holder: Node) -> void:
+	for state: WeaponState in holder.states:
+		state.reserve = mini(state.reserve, state.mag_cap())
+	holder._publish_ammo()
+
+static func survival_chance(states: Array[WeaponState], nearby: bool) -> float:
+	var remaining := 0.0
+	for state in states:
+		remaining += float(state.mag + state.reserve) / state.mag_cap()
+	if remaining <= 0.25:
+		return 0.65 if not nearby else 0.12
+	var chance := lerpf(0.26, 0.045, smoothstep(0.25, 2.5, remaining))
+	return chance * (0.25 if nearby else 1.0)
+
+static func should_spawn(player: Node, role: StringName, point: Vector3, roll: float) -> bool:
+	var holder: Variant = player.get("weapon_holder") if player != null else null
+	if holder == null:
+		return true
+	var nearby := false
+	for item in player.get_tree().get_nodes_in_group(&"ammo_drop"):
+		if item is AmmoDrop and not item.collected and item.global_position.distance_squared_to(point) < 36.0:
+			nearby = true
+			break
+	var chance := survival_chance(holder.states, nearby) if player.get_tree().has_meta(&"oms_survival") else drop_chance(holder.states, role, nearby)
+	return chance >= 1.0 or roll < chance
+
 ## Pure: adds `mags` magazines to each weapon's reserve (capped). True if anything changed.
 static func give(states: Array[WeaponState], mags: float) -> bool:
 	var changed := false

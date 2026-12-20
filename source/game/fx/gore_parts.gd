@@ -1,5 +1,5 @@
 extends RefCounted
-## Split only on lethal hits. The original skeleton continues to drive the remaining clothing.
+## Split only after death. The original skeleton continues to drive the remaining clothing.
 const PARTS := ["Core", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg", "Head"]
 const KITS := [
 	[
@@ -65,6 +65,12 @@ static func cuts(info: Dictionary, strength: float, sk: Skeleton3D) -> Array:
 			return [(1 if part.ends_with("Arm") else 3) + int(part.contains("Right"))]
 	return []
 
+## Character impacts already emit the primary burst. Reserve the rest of a
+## small ring for other victims instead of replacing it all on a single kill.
+static func extra_jets(blast: bool, intensity: float, slots: int) -> int:
+	var cap := 1 if slots <= 4 else 4
+	return clampi(roundi((3.0 if blast else 2.0) * intensity), 0, cap)
+
 static func on_death(e: Rifleman, info: Dictionary) -> void:
 	var strength := FxQuality.gore() * clampf(info.get("blast_falloff", 1.0), 0.0, 1.0)
 	var gun := info.get("weapon") as WeaponDef
@@ -89,7 +95,7 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 	var fx := e.get_node_or_null("/root/FxDirector")
 	if fx != null and fx.impacts != null:
 		# Preserve the entry puff. A tight exit fan follows shots, a radial fan follows a blast.
-		var jets := mini(4, roundi((3.0 if blast else 2.0) * intensity))
+		var jets := extra_jets(blast, intensity, fx.quality.blood_slots)
 		var across := dir.cross(Vector3.UP).normalized()
 		for i in jets:
 			var angle := TAU * i / jets
@@ -115,6 +121,41 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 				start = pt if back else pt + dir * 0.12
 			var end := start + spray * (1.0 + intensity * 1.5) + Vector3.DOWN * 3.0
 			fx.impacts.spray(start, spray, intensity, end, wet)
+	_split(e, sever, dir, intensity, info)
+
+## Physical bone shots come through ImpactFx without a second death event.
+static func corpse_part(bone: String, gun: WeaponDef, gore: float) -> int:
+	if gore < 0.75 or gun == null or gun.id not in [&"pump", &"sniper"]:
+		return 0
+	match bone.trim_prefix(EnemyRig.P):
+		"LeftArm", "LeftForeArm": return 1
+		"RightArm", "RightForeArm": return 2
+		"LeftUpLeg", "LeftLeg", "LeftFoot": return 3
+		"RightUpLeg", "RightLeg", "RightFoot": return 4
+		"Head": return 5
+	return 0
+
+static func on_corpse_hit(e: Rifleman, info: Dictionary, dir: Vector3, strength: float) -> bool:
+	var index := corpse_part(info.get("hit_bone", ""), info.get("weapon"), strength)
+	if index == 0 or not e.is_dead() or e._mesh == null or e.get_tree().get_node_count_in_group(&"gore_parts") >= LIMIT:
+		return false
+	var kit: Array = KITS[int(e.config.model_path.get_file() == "mercenary_b.glb")]
+	if e._mesh.mesh != kit[0]:
+		_split(e, [index], dir, strength, info)
+		return true
+	if index == 5 and e.helmet_on:
+		e._knock_helmet(info)
+	# Never rebuild the core or regrow an already detached piece.
+	for piece in e._gear_meshes:
+		if piece.mesh == kit[index]:
+			e._gear_meshes.erase(piece)
+			piece.get_parent().remove_child(piece)
+			piece.skin = null
+			_detach(e, piece, index, dir, strength)
+			return true
+	return false
+
+static func _split(e: Rifleman, sever: Array, dir: Vector3, intensity: float, info: Dictionary) -> void:
 	if sever.is_empty() or e._mesh == null:
 		return
 	var kit: Array = KITS[int(e.config.model_path.get_file() == "mercenary_b.glb")]
@@ -163,6 +204,7 @@ static func _cap(parent: Node3D, radius: float, offset: Vector3) -> MeshInstance
 	cap.material = preload("res://game/fx/gore_cut.tres")
 	cut.mesh = cap
 	cut.position = offset
+	cut.add_to_group(&"gore_wounds")
 	parent.add_child(cut)
 	return cut
 

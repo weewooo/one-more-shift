@@ -591,6 +591,49 @@ func _dispatch() -> void:
 	slot(Vector3(4, YG, -42), &"elevated")
 	slot(Vector3(-4.8, YB, -43), &"flank")
 
+## Shallow fittings on the existing end wall. The two painted lanes and door opening stay clear.
+func _dispatch_exit() -> void:
+	var face := -L + 0.5
+	var rising := _dy == YG
+	var enamel := &"paint_red" if rising else &"panel_blue"
+	ChunkDress.door_surround(self, _exit_x, face, 1.0, _dy, DOOR_W, DOOR_H, false)
+	for side: float in [-1, 1]:
+		var edge := _exit_x + side * 1.85
+		var span := absf(side * 14.5 - edge)
+		var foot := Vector3(edge + side * span * 0.5, _dy, face)
+		vbox(foot + Vector3.BACK * 0.05, Vector3(span, 1.04, 0.10), enamel)
+		vbox(foot + Vector3(0, 1.04, 0.06), Vector3(span, 0.07, 0.13), &"steel_light")
+		vbox(foot + Vector3(0, 0, 0.12), Vector3(span, 0.16, 0.055), &"trim")
+		# Painted jambs visible across the gallery or through the pipework.
+		var strip := Vector3(edge + side * 0.26, _dy, face + 0.08)
+		vbox(strip, Vector3(0.52, 3.8, 0.16), enamel)
+		vbox(strip + Vector3(0, 0.32, 0.09), Vector3(0.44, 0.86, 0.035), &"hazard")
+	if rising:
+		# The crane operator's two observation windows overlook the hoist.
+		for x: float in [-5.62, -0.46]:
+			ChunkDress.bay_window(self, Vector3(x, YG + 2.24, face), 4.65, 1.86, Vector3.BACK, int(absf(x) * 2))
+		vbox(Vector3(-3.04, YG + 3.47, face + 0.32), Vector3(10.72, 0.22, 0.65), &"trim")
+		vbox(Vector3(-3.04, YG + 3.52, face + 0.66), Vector3(10.72, 0.12, 0.04), enamel)
+		for x: float in [-7.96, -3.04, 1.88]:
+			vbar(Vector3(x, YG + 4.21, face), Vector3(x, YG + 3.66, face + 0.6), 0.065, &"steel")
+		ChunkDress.truss_span(self, -8.55, 8.55, face + 0.18, 10.96, 1.28)
+	else:
+		# Three isolation valves and the return header in the plant room.
+		var main := Vector3(0, YB + 3.18, face + 0.26)
+		ChunkDress.pipe_collars(self, main + Vector3.LEFT * 2, main + Vector3.RIGHT * 8.55, 0.18, &"pipe_brass")
+		vpipe(main + Vector3.LEFT * 2, main + Vector3(-2, 0, -0.26), 0.18, &"pipe_brass")
+		for x: float in [-1.34, 0.48, 2.30]:
+			var base := Vector3(x, YB, face + 0.26)
+			ChunkDress.pipe_collars(self, base, base + Vector3.UP * 3.18, 0.14, &"steel_light")
+			ChunkDress.valve(self, base + Vector3.UP * 1.55, Vector3.BACK, 0.39)
+			vcyl(base, 0.27, 0.18, &"trim", 12)
+			vcyl(base + Vector3.UP * 2.61, 0.15, 0.18, &"paint_yellow", 12)
+		for x: float in [4.24, 6.62]:
+			var panel := Vector3(x, YB + 1.94, face + 0.08)
+			vboxc(panel, Vector3(2.16, 1.4, 0.16), &"trim")
+			for j in 7:
+				vboxc(panel + Vector3(0, j * 0.17 - 0.51, 0.11), Vector3(1.95, 0.06, 0.13), &"steel_light", Basis(Vector3.RIGHT, 0.36))
+
 # ---- dressing: wall trims, windows, skylights, ceiling ----------------------------------------------------------------
 func _dress() -> void:
 	for s in [-1.0, 1.0]:
@@ -675,6 +718,7 @@ func _dress() -> void:
 	vbox(Vector3(_exit_x, _dy + 3.58, -L + 0.57), Vector3(3.42, 0.44, 0.14), &"trim")
 	vbox(Vector3(_exit_x, _dy + 3.7, -L + 0.66), Vector3(2.6, 0.18, 0.04), &"lamp_cool")
 	if _dy != 0.0:
+		_dispatch_exit()
 		# From the lobby, point to the northeast ascent or northwest descent.
 		var dir := signf(_dy)
 		var center := Vector3(0, 2.1, -L + 0.66)

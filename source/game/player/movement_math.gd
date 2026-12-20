@@ -36,7 +36,8 @@ static func apply_slide_boost(vel: Vector3, t: MovementTuning) -> Vector3:
 	return Vector3(vel.x * k, vel.y, vel.z * k)
 
 static func slide_friction(slide_time: float, t: MovementTuning) -> float:
-	return lerpf(t.slide_friction_start, t.slide_friction_end, clampf(slide_time / t.slide_friction_ramp, 0.0, 1.0))
+	var phase := clampf(slide_time / t.slide_friction_ramp, 0.0, 1.0)
+	return lerpf(t.slide_friction_start, t.slide_friction_end, phase * phase)
 
 ## One slide step on the ground: low decaying friction, steer toward wish_dir, gravity along the slope
 ## (floor_normal) accelerates downhill / slows uphill. Returns the new velocity (vertical part untouched).
@@ -44,8 +45,7 @@ static func slide_step(vel: Vector3, floor_normal: Vector3, wish_dir: Vector3, s
 	var h := horizontal(vel)
 	var speed := h.length()
 	if speed > 0.001:
-		var drop := speed * slide_friction(slide_time, t) * dt
-		h *= maxf(speed - drop, 0.0) / speed
+		h *= exp(-slide_friction(slide_time, t) * dt)
 		if wish_dir != Vector3.ZERO and h.length() > 0.5:
 			var ang := h.signed_angle_to(wish_dir, Vector3.UP)
 			if absf(ang) < deg_to_rad(100.0):
@@ -89,7 +89,11 @@ static func wallrun_gravity_scale(run_time: float, t: MovementTuning) -> float:
 static func wallrun_step(vel: Vector3, wall_normal: Vector3, run_time: float, t: MovementTuning, dt: float) -> Vector3:
 	var n := horizontal(wall_normal).normalized()
 	var h := horizontal(vel)
-	var tangent := h - n * h.dot(n)   # only the into-the-wall part is removed: no speed gain from the stick push
+	var tangent := h - n * h.dot(n)
+	# Redirect once, excluding the stick push. Repeated wall ticks cannot build speed.
+	if run_time == 0.0 and h.dot(n) < -t.wallrun_stick:
+		var budget := sqrt(maxf(0.0, h.length_squared() - t.wallrun_stick * t.wallrun_stick))
+		tangent = tangent.normalized() * lerpf(tangent.length(), budget, t.wallrun_redirect)
 	var y := vel.y - t.gravity * wallrun_gravity_scale(run_time, t) * dt
 	var v := tangent - n * t.wallrun_stick
 	return Vector3(v.x, y, v.z)

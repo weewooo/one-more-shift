@@ -121,9 +121,21 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 		rotate_bone(skeleton, int(_bones["Neck"]), axis.normalized(), angle * 0.4)
 		rotate_bone(skeleton, head, axis.normalized(), angle * 0.6)
 
+# Animation changes poses, never the bind direction or bone indices.
+var _head := -1
+var _neck := -1
+var _head_top := -1
+var _rest_dir := Vector3.ZERO
+
 func setup(sk: Skeleton3D, owner_body: Node3D) -> void:
 	skeleton = sk
 	body = owner_body
+	_bones.clear()
+	_head = sk.find_bone(P + "Head")
+	_neck = sk.find_bone(P + "Neck")
+	_head_top = sk.find_bone(P + "HeadTop_End")
+	if _head >= 0 and _head_top >= 0:
+		_rest_dir = (sk.get_bone_global_rest(_head_top).origin - sk.get_bone_global_rest(_head).origin).normalized()
 	_trigger_arm = _arm_joints("Right")
 	_support_arm = _arm_joints("Left")
 	_trigger_offset = _trigger_wrist * skeleton.get_bone_rest(skeleton.find_bone(P + "RightHandMiddle1")).origin
@@ -193,11 +205,16 @@ func wound(region: StringName, bone: String, point: Vector3) -> void:
 		var side := -1.0 if bone.begins_with("Left") else 1.0
 		_leg_age = minf(_leg_age, 0.16) if side == _leg_side and _leg_age < 1.25 else 0.0
 		_leg_side = side
-	elif region == &"torso" and _guard_age > 1.08:
+	elif _guard_age > 1.08 and (region in [&"torso", &"hips"] or bone == "RightArm"):
+		# The free hand can brace the opposite shoulder or the abdomen against the vest.
 		var chest := skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin
 		var delta := skeleton.to_local(point) - chest
 		var axes := _chest_axes()
 		_wound_xy = Vector2(clampf(delta.dot(axes.x), -0.105, 0.105), clampf(delta.dot(axes.y), -0.115, 0.085))
+		if region == &"hips":
+			_wound_xy.y = -0.20
+		elif bone == "RightArm":
+			_wound_xy = Vector2(0.15, 0.065)
 		_guard_age = 0.0
 
 func _chest_axes() -> Basis:
@@ -228,6 +245,22 @@ func guard_wound(_aimed: float) -> void:
 	var wrist := skeleton.get_bone_global_pose(_support_arm.z)
 	var target := palm - hold.y * 0.078
 	_reach(_support_arm, wrist.origin.lerp(target, w), wrist.basis.orthonormalized().slerp(hold, w))
+
+## An asymmetric dragging gait. Pull the striking arm back during the warning,
+## then extend it in the final quarter. The support arm stays out to catch.
+func infected_reach(age: float, remaining: float) -> void:
+	var sway := sin(age * 5.2)
+	var pull := smoothstep(0.0, 0.32, remaining)
+	_rot("Spine", _skel_axis(Vector3.RIGHT), -0.22 + 0.04 * sway + 0.12 * pull)
+	_rot("Spine2", _skel_axis(Vector3.FORWARD), 0.09 + 0.05 * sway)
+	var axes := _chest_axes()
+	for joints: Vector3i in [_trigger_arm, _support_arm]:
+		var start := skeleton.get_bone_global_pose(joints.x).origin
+		var offset := Vector3(-0.06, -0.02 + 0.09 * sway, -0.47)
+		if joints == _trigger_arm:
+			offset = Vector3(0.07, -0.14 - 0.07 * sway + 0.36 * pull, -0.49 + 0.31 * pull)
+		var wrist := skeleton.get_bone_global_pose(joints.z).basis.orthonormalized()
+		_reach(joints, start + axes * offset, wrist)
 
 ## Knife stab: arm swings forward, torso leans into it. `t` 0..1 over the stab.
 func stab(t: float) -> void:
@@ -364,23 +397,19 @@ func aim_correct(right_hand: int, left_hand: int, target: Vector3, weight: float
 ## leans more than `max_extra_deg` away from its rest direction. Runs last; a live head hit reaction relaxes the limit so
 ## flinches still read. Returns the lean in degrees after the correction.
 func level_head(max_extra_deg := 14.0) -> float:
-	var head := int(_bones.get("Head", -1))
-	var neck := int(_bones.get("Neck", -1))
-	var top := skeleton.find_bone(P + "HeadTop_End")
-	if head < 0 or neck < 0 or top < 0:
+	if _head < 0 or _neck < 0 or _head_top < 0:
 		return 0.0
-	var rest_dir := (skeleton.get_bone_global_rest(top).origin - skeleton.get_bone_global_rest(head).origin).normalized()
-	var cur := (skeleton.get_bone_global_pose(top).origin - skeleton.get_bone_global_pose(head).origin).normalized()
-	var lean := rad_to_deg(cur.angle_to(rest_dir))
+	var cur := (skeleton.get_bone_global_pose(_head_top).origin - skeleton.get_bone_global_pose(_head).origin).normalized()
+	var lean := rad_to_deg(cur.angle_to(_rest_dir))
 	var reaction := (_spring[&"head"] as Vector3).length()
 	var limit := max_extra_deg + minf(reaction * 40.0, 18.0)   # flinches read, but the head never sinks into the shoulders
 	if lean <= limit:
 		return lean
-	var axis := cur.cross(rest_dir)
+	var axis := cur.cross(_rest_dir)
 	if axis.length_squared() < 1e-10:
 		return lean
 	axis = axis.normalized()
 	var ang := deg_to_rad(lean - limit)
-	rotate_bone(skeleton, neck, axis, ang * 0.4)
-	rotate_bone(skeleton, head, axis, ang * 0.6)
+	rotate_bone(skeleton, _neck, axis, ang * 0.4)
+	rotate_bone(skeleton, _head, axis, ang * 0.6)
 	return limit

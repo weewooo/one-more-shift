@@ -150,6 +150,10 @@ var knockdowns := 0       ## s left of the per-hit flinch (no walking, no turnin
 func _ready() -> void:
 	if config == null:
 		match variant:
+			&"infected":
+				config = load("res://game/data/enemies/infected.tres")
+			&"infected_elite":
+				config = load("res://game/data/enemies/infected_elite.tres")
 			&"flanker":
 				config = load("res://game/data/enemies/flanker.tres")
 			&"heavy":
@@ -159,7 +163,12 @@ func _ready() -> void:
 			&"rusher":
 				config = load("res://game/data/enemies/rusher.tres")
 			&"marksman":
-				config = load("res://game/data/enemies/marksman.tres")
+				if equipment_seed >= 0 and equipment_seed % 2 == 1:
+					config = load("res://game/data/enemies/marksman_dmr.tres")
+				else:
+					config = load("res://game/data/enemies/marksman.tres")
+			&"sentinel":
+				config = load("res://game/data/enemies/sentinel.tres")
 			&"grenadier":
 				config = load("res://game/data/enemies/rifleman_b.tres")
 			_:
@@ -312,6 +321,20 @@ func _build_gear() -> void:
 	_right_hand = skeleton.find_bone(EnemyRig.P + "RightHandMiddle1")
 	_left_hand = skeleton.find_bone(EnemyRig.P + "LeftHandMiddle1")
 	assert(_left_hand >= 0 and _right_hand >= 0)
+	if config.weapon == &"claws":
+		var bloom := BoneAttachment3D.new()
+		bloom.name = "Bloom"
+		bloom.bone_name = EnemyRig.P + "Spine2"
+		skeleton.add_child(bloom)
+		_gear = bloom
+		_tip = bloom
+		var spores := MeshInstance3D.new()
+		spores.mesh = EnemySkin.bloom(config.role == &"infected_elite")
+		var rest := skeleton.get_bone_global_rest(skeleton.find_bone(bloom.bone_name))
+		spores.basis = (skeleton.global_basis * rest.basis).inverse() * global_basis
+		bloom.add_child(spores)
+		_gear_meshes.append(spores)
+		return
 	if config.melee_range > 0.0:
 		_build_knife()
 		return
@@ -617,6 +640,8 @@ func _on_died(info: Dictionary) -> void:
 		_enter_ragdoll()
 	# Mid-flight damage was already applied by _on_damaged. Keep every bone's momentum.
 	mode = Mode.DYING
+	for bone in physical.bones:
+		bone.collision_layer = EnemyPhysical.CORPSE_LAYER
 	_register_corpse()
 
 func _register_corpse() -> void:
@@ -629,6 +654,8 @@ func _register_corpse() -> void:
 		old._dead_t = old.config.corpse_time
 
 func _drop_ammo() -> void:
+	if _player_ok() and not AmmoDrop.should_spawn(_player, config.role, aim_point(), brain.rng.randf()):
+		return
 	var drop := AmmoDrop.new()
 	drop.name = "AmmoDrop"
 	get_parent().add_child(drop)
@@ -638,6 +665,8 @@ func _tick_corpse(delta: float) -> void:
 	_dead_t += delta
 	if _fade < 0.0 and _dead_t >= config.corpse_time:
 		_fade = 0.0
+		for bone in physical.bones:
+			bone.collision_layer = 0
 
 	if _fade >= 0.0:
 		_fade += delta
@@ -706,10 +735,11 @@ func _on_damaged(amount: float, info: Dictionary) -> void:
 		region = _hit_reaction(amount, info, local_dir)
 		_apply_stagger(react.on_hit(amount, region == &"legs", bool(info.get("lethal", false))), d)
 	if mode == Mode.ALIVE and not info.get("lethal", false) and _hit_cd <= 0.0:
-		_hit_cd = HIT_COOLDOWN
 		# every hit checks the stride (owner playtest: "plays an animation and keeps walking"): brake hard, a short
 		# shove along the round, a flinch window without walking or shooting; tough enemies recover faster
 		var flinch := clampf(0.2 + amount / 90.0, 0.25, 0.55) * (1.0 - config.suppression_resist * 0.5)
+		# Keep a recovery window even under sustained leg fire or after a full stagger.
+		_hit_cd = maxf(flinch, react.stagger_t) + HIT_COOLDOWN
 		var clip := EnemyAnim.hit_clip(local_dir, region)
 		if clip != &"":
 			anim.play_hit(clip, amount / maxf(config.stagger_threshold, 1.0))
@@ -718,7 +748,8 @@ func _on_damaged(amount: float, info: Dictionary) -> void:
 		_stun = maxf(_stun, flinch)
 		_flinch_t = maxf(_flinch_t, flinch)
 		var shove := Vector3(d.x, 0.0, d.z)
-		_hv = _hv * 0.25 + (shove.normalized() * clampf(amount / 25.0, 0.4, 1.4) if shove.length() > 0.1 else Vector3.ZERO)
+		if not react.staggered():
+			_hv = _hv * 0.25 + (shove.normalized() * clampf(amount / 25.0, 0.4, 1.4) if shove.length() > 0.1 else Vector3.ZERO)
 
 ## Helmet and plates absorb part of a weapon hit (hits carry a "zone"; blasts, impacts and hazards go straight through).
 func _protect(amount: float, info: Dictionary) -> void:
@@ -801,8 +832,6 @@ func _hit_reaction(amount: float, info: Dictionary, local_dir: Vector3) -> Strin
 	if config.partial_ragdoll and not info.get("lethal", false) and (region == &"l_arm" or region == &"r_arm"):
 		var side := "Left" if region == &"l_arm" else "Right"
 		physical.pulse([side + "Arm", side + "ForeArm"], info.get("dir", Vector3.ZERO), 3.0 * strength, 0.28)
-	if region == &"legs":
-		_stun = maxf(_stun, 0.2)
 	return region
 
 # ---------------------------------------------------------------- tick
@@ -812,7 +841,7 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		_tick_corpse(delta)
 	if not _dropped:
-		_gear.visible = damageable.alive
+		_gear.visible = damageable.alive or config.weapon == &"claws"
 	if mode != Mode.ALIVE and _laser != null and _laser.visible:
 		_laser.visible = false
 	match mode:
@@ -905,10 +934,10 @@ func squad_entry() -> Dictionary:
 			"visible": sees_player, "mobile": mobile and not react.staggered()}
 
 func _say(kind: StringName, audio := true) -> void:
-	if board != null and board.say(kind, self):
+	if config.weapon != &"claws" and board != null and board.say(kind, self):
 		last_callout = kind
 		if audio:
-			Sfx.play_at(self, eye(), config.bark_sound, &"enemy_spotted", 0.08, -5.0)
+			Sfx.play_at(self, eye(), config.bark_sound, &"enemy_spotted", 0.08, -3.0)
 
 func _on_squad_callout(kind: StringName, who: Object) -> void:
 	if who == self or not ai_enabled or mode != Mode.ALIVE or not is_inside_tree():
@@ -1059,7 +1088,8 @@ func _stab(dist: float) -> void:
 				"enemy": config.display_name, "melee": true})
 		melee_strikes += 1
 		melee_hit.emit(self)
-		Sfx.play_at(self, _player_chest(), &"enemy_stab", &"hit_body", 0.1, -2.0)
+		var sound := &"hit_body" if config.weapon == &"claws" else &"enemy_stab"
+		Sfx.play_at(self, _player_chest(), sound, &"hit_body", 0.1, -2.0)
 
 func _tick_alive(dt: float) -> void:
 	_hit_cd = maxf(0.0, _hit_cd - dt)
@@ -1077,9 +1107,10 @@ func _tick_alive(dt: float) -> void:
 	sees_player = false
 	if alive_player:
 		var pc := _player_chest()
-		var clear := los(eye(), pc) or los(eye(), _player_head())
-		var fov := _view_cone(_flat_dist(_player.global_position))
-		sees_player = EnemyBrain.can_see(eye(), -global_basis.z, pc, fov, config.sight_range, clear)
+		var origin := eye()
+		var fov := brain.view_cone(_flat_dist(_player.global_position))
+		sees_player = EnemyBrain.can_see(origin, -global_basis.z, pc, fov, config.sight_range, true) \
+				and (los(origin, pc) or los(origin, _player_head()))
 		brain.tick(dt, sees_player, _player.global_position, damageable.health / damageable.max_health)
 	elif ai_enabled:
 		brain.tick(dt, false, global_position, 1.0)
@@ -1087,7 +1118,8 @@ func _tick_alive(dt: float) -> void:
 		if board != null and sees_player:
 			board.report_contact(brain.last_known)
 		spotted.emit(self)
-		Sfx.play_at(self, eye(), &"enemy_spotted")
+		if config.weapon != &"claws":
+			Sfx.play_at(self, eye(), &"enemy_spotted", &"", 0.05, -5.0)
 		_say(&"contact", false)
 		_turn_hold = 0.2          # head snaps first, the body follows a beat later
 		if _player_ok() and _flat_dist(_player.global_position) < 5.0:
@@ -1109,9 +1141,10 @@ func _tick_alive(dt: float) -> void:
 		_mark.text = "!"
 		_mark.modulate = Color(1.0, 0.25, 0.15)
 	if ai_enabled:
-		_follow_order(dt)
-		_scan_projectiles(dt)
-		_tick_grenade(dt)
+		if config.weapon != &"claws":
+			_follow_order(dt)
+			_scan_projectiles(dt)
+			_tick_grenade(dt)
 		match brain.state:
 			EnemyBrain.State.IDLE:
 				if brain.aware:
@@ -1183,17 +1216,6 @@ func _face_cap(want: Vector3, face: Vector3) -> Vector3:
 	if absf(off) <= 70.0:
 		return want
 	return want.limit_length(config.strafe_speed * 1.15)
-
-func _view_cone(dist: float) -> float:
-	if brain.is_hostile() and brain.since_seen < config.reaction_max:
-		return 360.0
-	if dist <= config.notice_radius:
-		return 360.0
-	if brain.aware and dist <= config.peripheral_range:
-		return maxf(240.0, config.peripheral_fov_deg)
-	if dist <= config.peripheral_range:
-		return maxf(config.fov_deg, config.peripheral_fov_deg)
-	return config.fov_deg
 
 func _on_state_change(from: EnemyBrain.State, to: EnemyBrain.State) -> void:
 	if to == EnemyBrain.State.SEARCH:
@@ -1400,7 +1422,7 @@ func _nav_dir_or(fallback: Vector3) -> Vector3:
 	return _hv if _hv.length() > 1.0 else fallback
 
 func _may_advance() -> bool:
-	return board == null or board.may_advance(self)
+	return config.weapon == &"claws" or board == null or board.may_advance(self)
 
 func _investigate(speed: float) -> Vector3:
 	if not brain.ready_to_pursue() or not _may_advance():
@@ -1551,7 +1573,7 @@ func _update_fire(dt: float) -> void:
 	if not can:
 		_stop_burst()
 		return
-	var suppressing := order == SquadBoard.Order.SUPPRESS and config.role != &"marksman"
+	var suppressing := order == SquadBoard.Order.SUPPRESS and config.weapon in [&"ar", &"smg", &"lmg"]
 	var extra := 2 if suppressing else 0
 	if _tele_t > 0.0:
 		# telegraph: glint grows at the muzzle, then the burst starts
@@ -1595,6 +1617,7 @@ func _update_fire(dt: float) -> void:
 		_fire_cd = 1.0 / maxf(config.fire_rate, 0.1)
 		if _burst_left <= 0:
 			_stop_burst()
+			brain.after_burst()
 			_pause = brain.rng.randf_range(config.burst_pause_min, config.burst_pause_max) * (0.6 if suppressing else 1.0) * react.pause_mult() * _reload_scale
 
 func _stop_burst() -> void:
@@ -1613,7 +1636,7 @@ func muzzle() -> Vector3:
 	return _tip.global_position
 
 func _fire_once() -> void:
-	var from := eye() + (-global_basis.z) * 0.3
+	var from := muzzle()
 	var target := _player_chest().lerp(_player_head(), 0.3)
 	var warn := _warn_shot
 	if warn:
@@ -1625,7 +1648,6 @@ func _fire_once() -> void:
 	if not warn:
 		base_dir = _weapon_dir(base_dir, target)
 	var wild := 3.5 if _blind else 1.0
-	var m := muzzle()
 	var worst := 0.0
 	var n := maxi(config.pellets, 1)
 	for i in n:
@@ -1651,22 +1673,22 @@ func _fire_once() -> void:
 		if not hit_player and _player_ok():
 			worst = maxf(worst, maxf(EnemyBrain.suppression(from, end, _player_head()), EnemyBrain.suppression(from, end, _player_chest())))
 		if i < 3:
-			EnemyFx.tracer(get_parent(), m, end)
+			EnemyFx.tracer(get_parent(), from, end)
 		shots_fired += 1 if i == 0 else 0
 		if i == 0:
-			shot.emit(self, m, end)
+			shot.emit(self, from, end)
 	anim.fire()
 	look.react(&"torso", Vector3(0, 0, 1), 0.25 if n == 1 else 0.7)
-	EnemyFx.muzzle_flash(get_parent(), m)
-	var sound := &"sniper_shot" if config.weapon == &"sniper" else &"enemy_shot"
-	Sfx.play_at(self, m, sound, &"revolver_shot", 0.15, -9.0)
+	EnemyFx.muzzle_flash(get_parent(), from)
+	var sound := StringName(String(config.weapon) + "_shot")
+	Sfx.play_at(self, from, sound, &"enemy_shot", 0.08, -7.0)
 	if worst > 0.02:
 		var events := get_node_or_null("/root/Events")
 		if events:
 			events.player_suppressed.emit(worst)
 
 ## Shot direction from the aimed weapon: the barrel axis while the aim layer has it on the target, otherwise the ideal line
-## (never a fixed body-forward). `ideal` is the unit vector from the eye to the target.
+## (never a fixed body-forward). `ideal` is the unit vector from the muzzle to the target.
 func _weapon_dir(ideal: Vector3, target: Vector3) -> Vector3:
 	if _gear == null or not _gear.visible:
 		return ideal
@@ -1676,7 +1698,7 @@ func _weapon_dir(ideal: Vector3, target: Vector3) -> Vector3:
 		return ideal
 	if rad_to_deg(barrel.angle_to(gun_ideal)) > 10.0:
 		return ideal       # the gun is not on target (mid turn, odd clip pose): the shot is not allowed to leave sideways
-	# keep the eye origin (no shooting through the wall the muzzle is pressed against) but carry the weapon's real aim error
+	# The eye-to-muzzle clearance check has already ruled out shooting through cover.
 	var axis := gun_ideal.cross(barrel)
 	if axis.length_squared() < 1e-10:
 		return ideal
@@ -1753,6 +1775,8 @@ func _animate(dt: float) -> void:
 	look.step(step)
 	if lod < 2 and look.is_active():
 		look.apply()
+	if config.weapon == &"claws" and lod < 2 and not react.staggered() and _flinch_t <= 0.0:
+		look.infected_reach(brain.time_in_state, _melee_t / config.melee_windup)
 	_aim_layer(lod)
 	_fit_grip(lod)
 	if lod == 0 and config.melee_range <= 0.0 and _burst_left <= 0 and _tele_t <= 0.0 \
@@ -1774,8 +1798,7 @@ func _footsteps(dt: float, distance: float) -> void:
 	var stride := 1.7 if speed < 3.0 else 2.4
 	if _step_dist >= stride:
 		_step_dist = 0.0
-		if anim_lod() < 2:
-			Sfx.play_at(self, global_position, config.step_sound, &"", 0.1, -12.0)
+		Sfx.play_at(self, global_position + Vector3.UP * 0.12, config.step_sound, &"", 0.07, -5.0)
 
 func effective_gravity() -> float:
 	return Launch.gravity() * config.ragdoll_gravity
@@ -1832,8 +1855,8 @@ func _near_miss(md: float, origin: Vector3) -> void:
 		brain.hear(estimate, false)
 	if first:
 		look.surprise(signf(angle_difference(global_rotation.y, atan2(global_position.x - estimate.x, global_position.z - estimate.z))))
-	if config.melee_range <= 0.0 and brain.state == EnemyBrain.State.ENGAGE and react.wants_duck():
-		brain.duck(estimate)
+	if brain.on_pressure(react, estimate):
+		_stop_burst()
 		_say(&"pinned")
 
 ## Marksman laser: faint while it has the player in view, bright and thick during the telegraph.
@@ -1857,7 +1880,7 @@ func _update_laser() -> void:
 
 ## The weapon (or knife) falls out of the dead hands as a physics prop; it fades and is freed with the corpse.
 func _drop_weapon(info: Dictionary) -> void:
-	if _gear == null or _dropped or get_parent() == null or not is_inside_tree():
+	if config.weapon == &"claws" or _gear == null or _dropped or get_parent() == null or not is_inside_tree():
 		return
 	var pieces: Array = []
 	if config.melee_range > 0.0:

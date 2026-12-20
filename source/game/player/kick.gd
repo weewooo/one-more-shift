@@ -31,6 +31,7 @@ func _t() -> CombatTuning:
 
 func _ready() -> void:
 	leg = KickLeg.new()
+	leg.locomotion = locomotion
 	camera.add_child(leg)
 	get_node("/root/Events").skillshot.connect(_on_skillshot)
 

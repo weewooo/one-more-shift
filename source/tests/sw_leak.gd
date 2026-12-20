@@ -22,7 +22,7 @@ func _ready() -> void:
 		printerr("Shutdown probe did not start every effect.")
 		get_tree().quit(1)
 		return
-	if audio.music.enabled != (audio.music.track != &"") or audio.ambience.enabled != (audio.ambience.biome != &""):
+	if audio.music.enabled != audio.music.playing or audio.ambience.enabled != (audio.ambience.biome != &""):
 		printerr("Audio state differs from the requested configuration.")
 		get_tree().quit(1)
 		return
