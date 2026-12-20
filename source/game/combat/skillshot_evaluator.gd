@@ -28,6 +28,8 @@ static func scores(target: Node) -> bool:
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if not scores(target) or info.get("source") == "enemy":
 		return
+	if info.has("attacker") and holder != null and info["attacker"] != holder.player:
+		return   # multiplayer: only the shooter scores (offline kills carry no attacker)
 	handle_kill(SkillshotScorer.with_context(info, target, _hp_frac), _clock)
 
 ## Scores a kill and pays out. Returns the award dictionaries (id, name, points, ammo).

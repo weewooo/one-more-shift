@@ -70,6 +70,8 @@ signal roll_started
 signal wallrun_started
 signal mantled
 
+var muted := false   ## true while the net layer resimulates commands: movement runs, cosmetic signals stay quiet
+
 func is_grappling() -> bool: return grapple != null and grapple.is_attached()
 func is_sliding() -> bool: return _sliding
 func is_rolling() -> bool: return _roll_elapsed < ROLL_TIME
@@ -79,6 +81,17 @@ func wallrun_time() -> float: return _wall_t if _wallrunning else 0.0
 func slide_time() -> float: return _slide_t if _sliding else 0.0
 func wall_side() -> float: return _wall_side if _wallrunning else 0.0
 func slide_boost_ready() -> bool: return _slide_cd <= 0.0 and not _boost_contact
+
+## Resolved (hold or toggle) state of a toggleable action, straight from the command source.
+static func _resolve(body: Node, action: StringName) -> bool:
+	var src := InputSource.source_of(body)
+	var c := InputSource.cmd_of(body)
+	return src.resolve_now(action, c) if src != null else c.held(InputSource.bit_of(action))
+
+static func _unlatch_crouch(body: Node) -> void:
+	var src := InputSource.source_of(body)
+	if src != null:
+		src.unlatch(&"crouch")
 
 # --- pure math -------------------------------------------------------------
 
@@ -172,24 +185,25 @@ func reset_traversal() -> void:
 	_boost_contact = false
 	air_jumps_left = tuning.air_jumps
 	roll_target = 0.0
-	ToggleState.latched.erase(&"crouch")
+	_unlatch_crouch(get_parent())
 	crouching = false
 	_crouch_suppress = false
-	_crouch_prev = ToggleState.active(&"crouch")
-	_jump_prev = Input.is_action_pressed(&"jump")
+	_crouch_prev = _resolve(get_parent(), &"crouch")
+	_jump_prev = InputSource.cmd_of(get_parent()).held(InputCmd.B.JUMP)
 	_height = tuning.stand_height
 	eye_height = tuning.stand_eye
 
 func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 	step_delta = 0.0
 	var t := tuning
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var cmd := InputSource.cmd_of(body)
+	var input := cmd.move
 	var basis_y := Basis(Vector3.UP, yaw)
 	var wish := basis_y * Vector3(input.x, 0.0, input.y)
 	var wish_dir := wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
 	var facing := basis_y * Vector3.FORWARD
 	var on_floor := body.is_on_floor()
-	var jump_down := Input.is_action_pressed("jump")
+	var jump_down := cmd.held(InputCmd.B.JUMP)
 	var jump_edge := jump_down and not _jump_prev   # own edge detect: independent of physics/idle frame timing
 	_jump_prev = jump_down
 	_yaw = yaw
@@ -204,14 +218,14 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			if not on_floor:
 				rope_jump = true
 				jump_edge = false   # the rope jump replaces the air jump
-	var crouch_now := ToggleState.active(&"crouch")
+	var crouch_now := _resolve(body, &"crouch")
 	var crouch_edge := crouch_now and not _crouch_prev
 	_crouch_prev = crouch_now
 	_tick_timers(dt, on_floor)
 
 	var landing := on_floor and _was_air
 	if landing and _pre_vy < -t.landing_min_speed:
-		landed.emit(-_pre_vy)
+		if not muted: landed.emit(-_pre_vy)
 	_was_air = not on_floor
 	if on_floor:
 		air_jumps_left = t.air_jumps
@@ -221,15 +235,14 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 
 	_update_crouch(body, dt)
 	if on_floor and roll_cooldown <= 0.0 and not _sliding and not _wallrunning and not _mantling \
-			and (grapple == null or not grapple.is_active()) and InputMap.has_action(&"combat_roll") \
-			and Input.is_action_just_pressed(&"combat_roll") and ToggleState.input_live():
+			and (grapple == null or not grapple.is_active()) and cmd.live and cmd.pressed(InputCmd.B.ROLL):
 		_roll_dir = wish_dir if wish_dir != Vector3.ZERO else facing
 		_roll_side = -1.0 if input.x < 0.0 else 1.0
 		_roll_elapsed = 0.0
 		roll_cooldown = ROLL_COOLDOWN
 		_buffer = 0.0
 		_coyote = 0.0
-		roll_started.emit()
+		if not muted: roll_started.emit()
 	if is_rolling():
 		_tick_roll(body, wish_dir, dt)
 		_finish(body, input)
@@ -255,7 +268,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 	if rope_jump:
 		v.y = maxf(v.y, 0.0) + t.grapple_jump_boost
 		jump_kind = &"air"
-		jumped.emit()
+		if not muted: jumped.emit()
 	var space := body.get_world_3d().direct_space_state
 	var chest := body.global_position + Vector3(0.0, 0.9, 0.0)
 	var handled := false   # velocity already decided by a wall action this tick
@@ -301,7 +314,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 					v = MovementMath.wallrun_step(v, _wall_n, 0.0, t, dt)
 					handled = true
 
-	var sprint := ToggleState.active(&"sprint") and input.length() > 0.1 and not crouching
+	var sprint := cmd.held(InputCmd.B.SPRINT) and input.length() > 0.1 and not crouching
 	var speed := target_speed(t, sprint, crouching) * minf(input.length(), 1.0)
 
 	if roped:
@@ -318,14 +331,14 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			_slide_t += dt
 			if not on_floor or not crouch_now or MovementMath.hspeed(v) < t.slide_end_speed or _slide_t > t.slide_max_time:
 				_end_slide()
-		var do_jump := update_jump_timers(on_floor, jump_edge, Input.is_action_pressed("jump"), not crouching or _sliding, dt)
+		var do_jump := update_jump_timers(on_floor, jump_edge, jump_down, not crouching or _sliding, dt)
 		if do_jump:
 			if _sliding:
 				_sliding = false   # slide-hop: jump keeps the crouch state rules below
-				ToggleState.latched.erase(&"crouch")   # stand up out of the slide-hop (toggle mode); hold mode follows the key
+				_unlatch_crouch(body)   # stand up out of the slide-hop (toggle mode); hold mode follows the key
 			v = step_velocity(v, true, wish_dir, speed, true, t, dt)
 			jump_kind = &"ground"
-			jumped.emit()
+			if not muted: jumped.emit()
 		elif _sliding:
 			v = MovementMath.slide_step(v, body.get_floor_normal(), wish_dir, _slide_t, t, dt)
 		else:
@@ -335,7 +348,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 				air_jumps_left -= 1
 				_buffer = 0.0
 				jump_kind = &"air"
-				jumped.emit()
+				if not muted: jumped.emit()
 	else:
 		update_jump_timers(false, false, false, false, dt)   # keep coyote/buffer decaying while a wall action owns the tick
 	v = MovementMath.soft_cap(v, t, dt, t.grapple_soft_cap if (grapple != null and grapple.cap_active()) else -1.0)
@@ -359,7 +372,7 @@ func _step(distance: float) -> void:
 	step_phase += step_delta
 	if step_phase >= 1.0:
 		step_phase -= 1.0
-		footstep.emit()
+		if not muted: footstep.emit()
 
 func _tick_timers(dt: float, on_floor: bool) -> void:
 	roll_cooldown = maxf(0.0, roll_cooldown - dt)
@@ -375,6 +388,7 @@ func _tick_timers(dt: float, on_floor: bool) -> void:
 
 func _finish(body: CharacterBody3D, input: Vector2) -> void:
 	var t := tuning
+	var cmd := InputSource.cmd_of(body)
 	roll_target = 0.0
 	if is_rolling():
 		roll_target = -_roll_side * deg_to_rad(11.0) * roll_weight
@@ -398,7 +412,7 @@ func _finish(body: CharacterBody3D, input: Vector2) -> void:
 		state = State.SLIDE
 	elif crouching:
 		state = State.CROUCH
-	elif ToggleState.active(&"sprint") and input.length() > 0.1 and MovementMath.hspeed(body.velocity) > 0.5:
+	elif cmd.held(InputCmd.B.SPRINT) and input.length() > 0.1 and MovementMath.hspeed(body.velocity) > 0.5:
 		state = State.SPRINT
 	else:
 		state = State.GROUND
@@ -431,14 +445,14 @@ func _start_slide(v: Vector3) -> Vector3:
 		v = MovementMath.apply_slide_boost(v, tuning)
 		_boost_contact = true
 		_slide_cd = tuning.slide_cooldown
-	slide_started.emit()
+	if not muted: slide_started.emit()
 	return v
 
 ## Every slide end except a slide-jump: stand up automatically (when headroom allows) even with toggle crouch on.
 func _end_slide() -> void:
 	_sliding = false
 	_crouch_suppress = true
-	ToggleState.latched.erase(&"crouch")
+	_unlatch_crouch(get_parent())
 
 func _on_grapple_attached() -> void:
 	if _sliding:
@@ -460,7 +474,7 @@ func _start_wallrun(w: Dictionary, id: int) -> void:
 	air_jumps_left = tuning.air_jumps   # wallrun refreshes the double jump
 	if _sliding:
 		_end_slide()
-	wallrun_started.emit()
+	if not muted: wallrun_started.emit()
 
 func _end_wallrun(lock: bool) -> void:
 	if not _wallrunning:
@@ -482,7 +496,7 @@ func _walljump(v: Vector3, n: Vector3) -> Vector3:
 	_buffer = 0.0
 	_coyote = 0.0
 	jump_kind = &"wall"
-	jumped.emit()
+	if not muted: jumped.emit()
 	return out
 
 # --- mantle / vault -------------------------------------------------------------
@@ -505,7 +519,7 @@ func _start_mantle(body: CharacterBody3D, ledge: Dictionary, facing: Vector3) ->
 		_end_wallrun(false)
 	_buffer = 0.0
 	_coyote = 0.0
-	mantled.emit()
+	if not muted: mantled.emit()
 
 func _tick_mantle(body: CharacterBody3D, dt: float) -> void:
 	_mantle_t += dt
@@ -532,7 +546,7 @@ func _ground_near(body: CharacterBody3D, dt: float) -> bool:
 
 func _update_crouch(body: CharacterBody3D, dt: float) -> void:
 	var t := tuning
-	var want := ToggleState.active(&"crouch")
+	var want := _resolve(body, &"crouch")
 	if not want:
 		_crouch_suppress = false
 	# Releasing crouch and jumping together must skip ground friction this tick.
@@ -545,6 +559,10 @@ func _update_crouch(body: CharacterBody3D, dt: float) -> void:
 	var k := 1.0 - exp(-t.crouch_blend_speed * dt)
 	_height = lerpf(_height, target_h, k)
 	eye_height = lerpf(eye_height, target_eye, k)
+	apply_shape(body)
+
+## Capsule height follows the smoothed crouch height.
+func apply_shape(body: CharacterBody3D) -> void:
 	var shape_node := body.get_node("CollisionShape3D") as CollisionShape3D
 	var cap := shape_node.shape as CapsuleShape3D
 	cap.height = _height
@@ -564,3 +582,33 @@ func update_jump_timers(on_floor: bool, pressed_edge: bool, held: bool, can_jump
 		_buffer = 0.0
 		return true
 	return false
+
+# --- state export / import (prediction, replay) ------------------------------------
+# Everything physics_tick keeps between ticks, except the body (position, velocity, floor) which the caller owns and the
+# collider instance ids (_wall_id, _wall_lock_id): those are local to a process. A running wallrun re-probes its wall id on
+# the next tick; a wall lock is carried by its timer only (a lock on another wall cannot be told apart after import).
+
+const STATE_KEYS: Array[StringName] = [
+	&"state", &"crouching", &"eye_height", &"air_jumps_left", &"_height", &"_coyote", &"_buffer", &"_was_air", &"_pre_vy",
+	&"_air_time", &"_crouch_prev", &"_jump_prev", &"_sliding", &"_slide_t", &"_slide_cd", &"_boost_contact",
+	&"_wallrunning", &"_wall_t", &"_wall_n", &"_wall_side", &"_wall_lost", &"_wall_lock_t", &"_wall_coyote", &"_wall_n_last",
+	&"_mantling", &"_mantle_t", &"_mantle_dur", &"_mantle_start", &"_mantle_end", &"_mantle_exit", &"_mantle_cd",
+	&"_crouch_suppress", &"jump_kind", &"roll_cooldown", &"roll_weight", &"_roll_elapsed", &"_roll_dir", &"_roll_side",
+	&"step_phase", &"step_delta", &"roll_target", &"_yaw",
+]
+
+func export_state() -> PackedByteArray:
+	var d := {}
+	for k in STATE_KEYS:
+		d[k] = get(k)
+	return var_to_bytes(d)
+
+func import_state(b: PackedByteArray) -> void:
+	var d: Variant = bytes_to_var(b)
+	if not (d is Dictionary):
+		return
+	for k in STATE_KEYS:
+		if (d as Dictionary).has(k):
+			set(k, (d as Dictionary)[k])
+	_wall_id = 0
+	_wall_lock_id = 0

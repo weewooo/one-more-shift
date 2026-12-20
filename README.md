@@ -7,7 +7,7 @@
 
 Single-player, offline first-person shooter for Windows. Swing up to the factory gallery, take the alley through the city, chain skillshots for your multiplier — and pull an enemy in with the hook to kick them into the press at just the right moment.
 
-**[⬇ Download OneMoreShift-Setup.exe (v0.3.3, Windows 10/11 x64)](https://github.com/weewooo/one-more-shift/releases/download/v0.3.3/OneMoreShift-Setup.exe)**
+**[⬇ Download OneMoreShift-Setup.exe (v0.3.4, Windows 10/11 x64)](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4/OneMoreShift-Setup.exe)**
 
 ![Hook and kick: an enemy gets pulled in and kicked into the barrels](images/hook-kick.jpg)
 
@@ -33,18 +33,17 @@ This build is here so people can play it and say what works and what does not. F
 
 ## Install
 
-1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.3).
+1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4).
 2. Run it and follow the installer. Windows SmartScreen may warn because the installer is not code-signed: click **More info → Run anyway**.
 3. Start **One More Shift** from the Start menu.
 
 Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or DirectX 12 support.
 
-## Is it safe? Virus check and source code
+## Verify the installer and inspect the source
 
-- **Read the code yourself.** The full game code of v0.3.3 is in [`source/`](source/): all GDScript, scenes, shaders and tests, plus the C# source of the installer in [`source/tools/installer/`](source/tools/installer/). Nothing in the game talks to the internet.
-- **VirusTotal scan** of the exact installer: **62 of 63 engines report it clean.** The single hit (SecureAge) is a common false positive for unsigned game installers. [Full VirusTotal report](https://www.virustotal.com/gui/file/97363c8513f01564ae9eb10a037a13c1772a847decaa1fb11c36dabaacbcff1c?nocache=1)
-- **SHA-256** of `OneMoreShift-Setup.exe` v0.3.3:
-  `97363c8513f01564ae9eb10a037a13c1772a847decaa1fb11c36dabaacbcff1c`
+- **Read the code yourself.** The full game code of v0.3.4 is in [`source/`](source/): all GDScript, scenes, shaders and tests, plus the C# source of the installer in [`source/tools/installer/`](source/tools/installer/). The installer includes the WebRTC library. Multiplayer movement is under development. The packaged game runs offline and has no online menu.
+- **SHA-256** of `OneMoreShift-Setup.exe` v0.3.4:
+  `1496b28a961824116d1e07bfbaae3deb1103610d491537e144b3b2e9d9bb7c54`
 
 Check your download in PowerShell; the output must match the hash above:
 
@@ -52,7 +51,6 @@ Check your download in PowerShell; the output must match the hash above:
 (Get-FileHash .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
 ```
 
-![VirusTotal result for OneMoreShift-Setup.exe v0.3.3: 1 of 63 engines](images/virustotal.png)
 
 ## About the source
 
