@@ -1,9 +1,9 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the Windows installer · v0.3.5.1](https://github.com/weewooo/one-more-shift/releases/download/v0.3.5.1/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.3.5.2](https://github.com/weewooo/one-more-shift/releases/download/v0.3.5.2/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> Choose **OneMoreShift-Setup.exe** on the [v0.3.5.1 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.1) to play. GitHub’s source archives omit game assets and cannot run on their own.
+> Choose **OneMoreShift-Setup.exe** on the [v0.3.5.2 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.2) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
 > **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
@@ -36,7 +36,7 @@ Tell us where you got stuck, what felt satisfying and what you would change. For
 
 ## Play online with one friend
 
-1. Install **v0.3.5.1** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
+1. Install **v0.3.5.2** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
 2. Choose **Play → Private multiplayer**. The **Nametag** panel saves your display name, callsign, badge and accent colour on this PC. Choose a name you are comfortable sharing. The host chooses a mode. The map selector applies to Training and 1v1.
 3. The host selects **Copy code** and shares the six-character invitation privately. The guest selects **Paste**, then **Join**. If guest approval is enabled, the host must accept the request.
 
@@ -52,22 +52,22 @@ For an optional **LAN duel**, a separate host runs the [Windows launcher](source
 
 ## Offline play and updates
 
-Solo modes work without an account or an internet connection. Once per session, the title screen checks GitHub for a newer Windows installer. You can also choose **Patch notes → Check releases**. GitHub receives your IP address during the check. An available update opens its release page in your browser when selected. You decide whether to download and install it.
+Solo modes work without an account or an internet connection. Once per session, the title screen checks GitHub for a newer Windows installer. You can also choose **Patch notes → Check releases**. GitHub receives your IP address during the check. Starting with 0.3.5.2, choose **Update** to download a newer installer, check its size and SHA-256 against GitHub, close the game, install the update and restart. Windows may ask for confirmation. On 0.3.5.1 or earlier, run the setup below once to enable this feature. The game never installs updates merely because a check ran.
 
 ## Install
 
 Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.1).
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.2).
 2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-The v0.3.5.1 installer is **408,293,191 bytes**. Its SHA-256 is
+The v0.3.5.2 installer is **408,302,837 bytes**. Its SHA-256 is
 
 ```text
-d52990911e04f74d02637d7ea9f6a594063421a869706237c74daf60b2486818
+03c5d77d56ab340a939f9dc123cc5aae4ad875ed842e78b1a88f5defe4b422f5
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.

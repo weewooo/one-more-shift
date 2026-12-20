@@ -147,11 +147,13 @@ namespace OneMoreShift {
         [STAThread]
         static int Main(string[] args) {
             bool currentUser = false;
+            bool restart = false;
 #if !REMOVE
             // Explicit per-user install only. No path argument, elevation, desktop link or game start.
             currentUser = args.Length == 1 && args[0] == "--install-current-user";
+            restart = args.Length == 2 && args[0] == "--update-and-restart";
 #endif
-            if (args.Length != 0 && !currentUser) {
+            if (args.Length != 0 && !currentUser && !restart) {
                 if (args.Length != 2) return 2;
                 Profile test = null;
                 try {
@@ -186,6 +188,10 @@ namespace OneMoreShift {
                     Profile.Require(first, "An installation or uninstallation is already running.");
                     var profile = new Profile("");
 #if !REMOVE
+                    if (restart) {
+                        Upgrade.UpdateAndRestart(profile, args[1]);
+                        return 0;
+                    }
                     if (currentUser) {
                         Operation.Perform(profile, false, delegate(int value) { });
                         return 0;
@@ -197,7 +203,9 @@ namespace OneMoreShift {
                 }
             } catch (Exception e) {
                 if (currentUser) Console.Error.WriteLine(e.Message);
-                else MessageBox.Show(e.Message, Profile.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(e.Message + (restart ?
+                    "\r\n\r\nClose the game and run the verified installer manually. If already updated, use the Start menu." : ""),
+                    Profile.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }

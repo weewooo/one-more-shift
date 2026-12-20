@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 
 namespace OneMoreShift {
     internal static class Upgrade {
-        // These manifests describe only the published 0.3.1 through 0.3.5 packages. They do
+        // These manifests describe only the published 0.3.1 through 0.3.5.1 packages. They do
         // not trust a manifest from the old installation or any external input.
         static Dictionary<string,string> Package(string build, string uninstall, string game) {
             var files = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
@@ -24,6 +26,27 @@ namespace OneMoreShift {
             return files;
         }
         internal static readonly Dictionary<string,Dictionary<string,string>> Previous = new Dictionary<string,Dictionary<string,string>> {
+            { "0.3.5.1", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+                { @"OneMoreShift.exe", "D6FF0394C9E28E23A4DF58D4CDE1BCE5A0DF02C1F6EA1923F6FF91BDCE30BAF2" },
+                { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },
+                { @"BUILD.txt", "283F19E22E1133E2C31585024CF5CDD41D60EB0AEDC00BC19630F902236D7221" },
+                { @"libwebrtc_native.windows.template_release.x86_64.dll", "3A8053D325A874493F596630B0F165F3A83E265C61D9FD87D82DA6CB4C2A81FD" },
+                { @"licenses\LICENSE.libdatachannel", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libjuice", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libsrtp", "56151B4ACF86106F0756D130187FB9C855D07B0378933CB245DED359DC39F682" },
+                { @"licenses\LICENSE.mbedtls", "F8582E76DE1B7DD1CAA680AB9A82CF2455B4392F00613B68A63DF88121909175" },
+                { @"licenses\LICENSE.plog", "B88260CD359627F608E831653DB4E23E639A6C044CB4E4BABDFF51898C7BC7E5" },
+                { @"licenses\LICENSE.usrsctp", "654779A3C456296FE43D4F452A441A257F0AFB2F3A7495CDE5D35D02F08E916D" },
+                { @"licenses\LICENSE.webrtc-native", "404B8C5BED5207C71762B18652F6D397667ACF9946C8D1FFBCA5DEEE77B56415" },
+                { @"GUIDE.txt", "F2F2D5B4D2453F6F0EF3164ECE424096C76560A8059FEDD12546034898D56336" },
+                { @"KNOWN_ISSUES.txt", "2ED3F6F7F57EE5D7357B9DA1544CA4FD2D06E4DAD966614DAE4CC9B25E6516AF" },
+                { @"licenses\ASSET_LICENSES.md", "FC8A686FB597A0A619D855F6CB29ADB52D0F2168D1EF4258DE7A383E85C7F488" },
+                { @"licenses\Godot-LICENSE.txt", "0CC27400B8DA8C06BB35350422C14715647CD2632C138921FD49CAA6610A1EF6" },
+                { @"licenses\Godot-COPYRIGHT.txt", "20D4FFBAC283F89EEA28CC5395D9B4E62DEA3647A87F1B75A93A78A76C9219F5" },
+                { @"licenses\OFL_Barlow.txt", "B4CC842153E834885F3F9385CE26DE4E1213D3FFBE473A6C0519E5522A8E3608" },
+                { @"licenses\credits.json", "853D28EDA7E0DAC3A0D0258BAE46BB5CBF77B4AA582554005361C0420EADDC33" },
+                { @"OneMoreShift-Uninstall.exe", "ADA07D95AE9008DC570C6246F931DC1AAAE2713BF93B28E64AD8A60AE4A1381F" },
+            } },
             { "0.3.5", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
                 { @"OneMoreShift.exe", "8072E1E9D2FE88DF549A0610FFC2EDC62A79EFB6F69EEEFC31F1FE71A3F5C12D" },
                 { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },
@@ -110,6 +133,58 @@ namespace OneMoreShift {
         // Version being replaced by the running upgrade; used to verify and roll back the registry entry.
         internal static string From;
         internal static bool Supports(string version) { return version != null && Previous.ContainsKey(version); }
+
+        internal static void WaitForGame(Profile p, string argument) {
+            int pid;
+            Profile.Require(Int32.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out pid) &&
+                pid > 0 && pid.ToString(CultureInfo.InvariantCulture) == argument, "Invalid game process ID.");
+            Process game;
+            try { game = Process.GetProcessById(pid); }
+            catch (ArgumentException) { return; } // The game can exit before setup initializes.
+            using (game) {
+                try {
+                    if (game.HasExited) return;
+                    string path = game.MainModule.FileName;
+                    Profile.Require(Profile.Same(path, Profile.Child(p.Root, Profile.Game)),
+                                    "The update did not come from this installed game.");
+                } catch (InvalidOperationException) {
+                    if (game.HasExited) return;
+                    throw;
+                } catch (System.ComponentModel.Win32Exception) {
+                    if (game.HasExited) return;
+                    throw;
+                }
+                Profile.Require(game.WaitForExit(45000), "The game is still running.");
+            }
+        }
+
+        internal static void RestartVerified(Profile p) {
+            // Retain read locks on both executable files across validation and launch.
+            string game = Profile.Child(p.Root, Profile.Game);
+            string plugin = Profile.Child(p.Root, "libwebrtc_native.windows.template_release.x86_64.dll");
+            using (File.OpenRead(game))
+            using (File.OpenRead(plugin)) {
+                foreach (var item in Payload.Files)
+                    Profile.Require(Profile.Sha(Profile.Child(p.Root, item.Name)) == item.Hash,
+                                    "The updated game failed verification.");
+                if (p.IsTest) return;
+                using (var started = Process.Start(new ProcessStartInfo(game) {
+                    WorkingDirectory = p.Root, UseShellExecute = false
+                })) Profile.Require(started != null, "Windows could not start the updated game.");
+            }
+        }
+
+        internal static void UpdateAndRestart(Profile p, string argument) {
+            Profile.Require(p.Registered(), "This update requires an existing installation.");
+            string current;
+            using (var hive = p.RegistryRoot())
+            using (var key = hive.OpenSubKey(Profile.RegistryPath))
+                current = key.GetValue("DisplayVersion") as string;
+            Profile.Require(Supports(current), "This installation cannot be upgraded by this installer.");
+            WaitForGame(p, argument);
+            Run(p, current, delegate(int value) { });
+            RestartVerified(p);
+        }
 
         internal static string Run(Profile p, string from, Action<int> progress) {
             From = from;

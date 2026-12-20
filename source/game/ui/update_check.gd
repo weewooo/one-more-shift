@@ -4,6 +4,8 @@ const API := "https://api.github.com/repos/weewooo/one-more-shift/releases?per_p
 const PAGE := "https://github.com/weewooo/one-more-shift/releases/tag/v"
 const INSTALLER := "OneMoreShift-Setup.exe"
 const LIMIT := 2 * 1024 * 1024
+const DOWNLOAD := "https://github.com/weewooo/one-more-shift/releases/download/v"
+const CLEANUP := "user://pending_update.txt"
 const COOLDOWN_MS := 60000
 
 var installed := ""
@@ -11,12 +13,16 @@ var _session: Session
 var title_visible := true
 var _refresh_button: Button
 var _status: Label
+var _transfer: HTTPRequest
+var _dialog: AcceptDialog
+var _folder := ""
 var _shown_seconds := -1
 
 # Owned by the root window for the session, independent of title scene lifetime.
 class Session extends HTTPRequest:
 	signal resolved
 	var version := ""
+	var package := {}
 	var busy := false
 	var attempted := false
 	var retry_at := 0
@@ -60,6 +66,9 @@ static func _receive(result: int, code: int, _headers: PackedStringArray, body: 
 	session.busy = false
 	session.attempted = true
 	session.version = response_version(result, code, body)
+	session.package = {}
+	if not session.version.is_empty():
+		session.package = package_for(JSON.parse_string(body.get_string_from_utf8()), session.version)
 	if result != HTTPRequest.RESULT_SUCCESS:
 		session.feedback = "Offline or GitHub unavailable"
 	elif code in [403, 429]:
@@ -120,6 +129,29 @@ static func latest(releases: Variant) -> String:
 				break
 	return best
 
+static func package_for(releases: Array, version: String) -> Dictionary:
+	if not valid_version(version):
+		return {}
+	var url := DOWNLOAD + version + "/" + INSTALLER
+	for release in releases:
+		if not release is Dictionary or not release.get("draft") is bool or release.draft:
+			continue
+		if release.get("tag_name") != "v" + version or not release.get("assets") is Array:
+			continue
+		for item in release.assets:
+			if not item is Dictionary or item.get("name") != INSTALLER or item.get("state") != "uploaded":
+				continue
+			var digest: Variant = item.get("digest")
+			var size: Variant = item.get("size")
+			if item.get("browser_download_url") != url or not digest is String or not digest.begins_with("sha256:"):
+				continue
+			if not (size is float or size is int) or size <= 0 or size > 1024 * 1024 * 1024 or int(size) != size:
+				continue
+			var hash_hex: String = digest.substr(7)
+			if hash_hex.length() == 64 and hash_hex.is_valid_hex_number(false) and hash_hex[0] not in ["-", "+"]:
+				return {"url": url, "bytes": int(size), "sha": hash_hex.to_lower()}
+	return {}
+
 static func response_version(result: int, code: int, body: PackedByteArray) -> String:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or body.is_empty() or body.size() > LIMIT:
 		return ""
@@ -144,7 +176,8 @@ func bind_details(button: Button, status: Label) -> void:
 func _ready() -> void:
 	set_process(false)
 	hide()
-	tooltip_text = "View the new Windows installer on GitHub."
+	if can_install():
+		get_tree().create_timer(4.0).timeout.connect(_cleanup)
 	add_theme_font_size_override("font_size", 19)
 	pressed.connect(_open_release)
 	# Root may still be adding the initial scene.
@@ -166,7 +199,7 @@ func _subscribe() -> void:
 		refresh_visibility()
 
 func _request(manual: bool) -> void:
-	if _session == null or not _session.begin(manual, Time.get_ticks_msec()):
+	if _transfer != null or _session == null or not _session.begin(manual, Time.get_ticks_msec()):
 		return
 	refresh_visibility()
 	var headers := PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: OneMoreShift-UpdateCheck"])
@@ -174,22 +207,133 @@ func _request(manual: bool) -> void:
 		_receive(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), _session)
 
 func _process(_delta: float) -> void:
-	if _session.remaining(Time.get_ticks_msec()) != _shown_seconds:
+	if _transfer != null:
+		_dialog.dialog_text = "Downloading update   %d%%\nThe game will restart after installation." % int(100.0 * _transfer.get_downloaded_bytes() / _session.package.bytes)
+	elif _session.remaining(Time.get_ticks_msec()) != _shown_seconds:
 		refresh_visibility()
 
 func refresh_visibility() -> void:
+	disabled = _transfer != null
 	visible = title_visible and _session != null and not _session.busy and newer(_session.version, installed)
 	if visible:
-		text = "Update to v" + _session.version
+		var direct := can_install() and not _session.package.is_empty()
+		text = ("Update to v" if direct else "View release v") + _session.version
+		tooltip_text = "Download, install and restart automatically." if direct else "Open the public release page."
 	if _session == null or not is_instance_valid(_refresh_button):
 		return
 	_shown_seconds = _session.remaining(Time.get_ticks_msec())
-	_refresh_button.disabled = _session.busy or _shown_seconds > 0
+	_refresh_button.disabled = disabled or _session.busy or _shown_seconds > 0
 	_refresh_button.text = "CHECK IN %d s" % _shown_seconds if _shown_seconds > 0 else "CHECK RELEASES"
 	_status.text = message(_session, installed)
 	_status.tooltip_text = _status.text
-	set_process(_shown_seconds > 0)
+	set_process(_transfer != null or _shown_seconds > 0)
+
+static func can_install() -> bool:
+	if not OS.has_feature("windows") or not OS.has_feature("production") or OS.is_debug_build() or not automatic():
+		return false
+	var expected := OS.get_environment("LOCALAPPDATA").replace("\\", "/").path_join("Programs/One More Shift/OneMoreShift.exe")
+	return OS.get_executable_path().replace("\\", "/").nocasecmp_to(expected) == 0
+
+static func _location(token: String) -> String:
+	return OS.get_environment("LOCALAPPDATA").path_join("OneMoreShiftUpdate-" + token)
+
+func _cleanup() -> void:
+	if _transfer != null or not FileAccess.file_exists(CLEANUP):
+		return
+	var token := FileAccess.get_file_as_string(CLEANUP)
+	if token.length() != 32 or not token.is_valid_hex_number(false):
+		return
+	var dir := _location(token)
+	var local := DirAccess.open(OS.get_environment("LOCALAPPDATA"))
+	if not local or local.is_link(dir):
+		return
+	var path := dir.path_join(INSTALLER)
+	if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != OK:
+		return
+	DirAccess.remove_absolute(dir)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CLEANUP))
+
+static func transfer() -> HTTPRequest:
+	var dl := HTTPRequest.new()
+	dl.max_redirects = 4
+	dl.timeout = 900
+	dl.accept_gzip = false
+	dl.download_chunk_size = 512 * 1024
+	dl.use_threads = true
+	return dl
+
+static func verified(path: String, package: Dictionary) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file != null and file.get_length() == package.bytes and FileAccess.get_sha256(path) == package.sha
 
 func _open_release() -> void:
-	if is_visible_in_tree() and _session != null and newer(_session.version, installed):
+	if _transfer != null or not is_visible_in_tree() or not _session or _session.busy or not newer(_session.version, installed):
+		return
+	if not can_install() or _session.package.is_empty():
 		OS.shell_open(release_page(_session.version))
+		return
+	var token := Crypto.new().generate_random_bytes(16).hex_encode()
+	var dir := _location(token)
+	if token.length() != 32 or DirAccess.make_dir_absolute(dir) != OK:
+		_failure("Cannot create the download folder.")
+		return
+	_folder = dir
+	var marker := FileAccess.open(CLEANUP, FileAccess.WRITE)
+	if marker:
+		marker.store_string(token)
+		marker.close()
+	_transfer = transfer()
+	_transfer.download_file = dir.path_join(INSTALLER)
+	_transfer.body_size_limit = _session.package.bytes
+	add_child(_transfer)
+	_transfer.request_completed.connect(_downloaded)
+	_dialog = AcceptDialog.new()
+	_dialog.title = "Updating One More Shift"
+	_dialog.get_ok_button().text = "Cancel"
+	_dialog.exclusive = true
+	_dialog.confirmed.connect(_cancel)
+	_dialog.canceled.connect(_cancel)
+	add_child(_dialog)
+	refresh_visibility()
+	_dialog.popup_centered(Vector2i(430, 160))
+	set_process(true)
+	if _transfer.request(_session.package.url) != OK:
+		_failure("Download could not start.")
+
+func _cancel() -> void:
+	if _transfer == null:
+		return
+	_transfer.cancel_request()
+	_transfer.queue_free()
+	_transfer = null
+	_dialog.queue_free()
+	_dialog = null
+	if not _folder.is_empty():
+		DirAccess.remove_absolute(_folder.path_join(INSTALLER))
+		DirAccess.remove_absolute(_folder)
+		_folder = ""
+	refresh_visibility()
+
+func _failure(reason: String) -> void:
+	_cancel()
+	var notice := AcceptDialog.new()
+	notice.title = "Update failed"
+	notice.dialog_text = reason + "\nYour game is still installed. Select Update to retry."
+	add_child(notice)
+	notice.visibility_changed.connect(func():
+		if not notice.visible:
+			notice.queue_free())
+	notice.popup_centered()
+
+func _downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if _transfer == null:
+		return
+	var path := _transfer.download_file
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		_failure("Download interrupted. Check your connection and free space.")
+	elif not verified(path, _session.package):
+		_failure("Installer verification failed.")
+	elif OS.create_process(path, ["--update-and-restart", str(OS.get_process_id())]) <= 0:
+		_failure("Windows could not start the installer.")
+	else:
+		get_tree().quit()

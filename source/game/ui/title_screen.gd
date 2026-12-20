@@ -227,7 +227,7 @@ func _build_notes(surface: Control, updates: UpdateCheck) -> void:
 		["ZOMBIE   /   KILN 09", "Start with the semi-automatic Gale P9. Spend points on wall weapons, ammunition and new rooms."],
 		["CUSTOM ROUTES", "Build a map on the grid or link three stops in Endless. Open Play, then Route editor."],
 		["PRIVATE MULTIPLAYER", "Invite a friend to a duel or co-op. Your friend sees your display name and may see your IP address."],
-		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. Select an available update to open it in your browser."]
+		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. On installed Windows builds, Update downloads the installer, checks it and restarts the game. View release opens GitHub."]
 	]:
 		column.add_child(UiStyle.heading(item[0], 24, UiStyle.TEXT))
 		var body := UiStyle.label(item[1], true, 20)

@@ -95,7 +95,16 @@ namespace OneMoreShift {
                 Check(item.Value == Profile.Sha(Profile.Child(p.Root, item.Key)), "Rollback failed for " + item.Key);
             foreach (var item in p.Links)
                 Check(p.Shortcut(item.Key, item.Value, false), "Rollback failed for " + item.Key);
-            Operation.Perform(p, false, delegate(int value) { });
+            if (version == "0.3.5.1") {
+                Upgrade.UpdateAndRestart(p, "2147483647"); // Already exited. Test profiles never launch the game.
+                var changed = Profile.Child(p.Root, "BUILD.txt");
+                byte[] saved = File.ReadAllBytes(changed);
+                File.AppendAllText(changed, "modified");
+                Reject(delegate { Upgrade.RestartVerified(p); }, "tampered restart");
+                File.WriteAllBytes(changed, saved);
+                Reject(delegate { Upgrade.UpdateAndRestart(p, "2147483647"); }, "same version restart");
+                report.Add("PASS restart guards, registered upgrade and verified launch target without starting a game");
+            } else Operation.Perform(p, false, delegate(int value) { });
             Check(File.ReadAllText(note) == "unrelated-or-saved", "Upgrade touched foreign data.");
             foreach (var item in Payload.Files)
                 Check(item.Hash == Profile.Sha(Profile.Child(p.Root, item.Name)), "Upgrade from " + version + " failed for " + item.Name);
@@ -107,6 +116,10 @@ namespace OneMoreShift {
         internal static void Run(Profile p) {
             Check(p.IsTest && !Directory.Exists(Path.Combine(p.User, "AppData")) &&
                   !File.Exists(Path.Combine(p.User, "Private.hiv")), "A fresh synthetic profile is required.");
+            foreach (var arg in new [] { "", "0", "012", "+1", "-1", " 1", "1 ", "2147483648", "foo.exe" })
+                Reject(delegate { Upgrade.WaitForGame(p, arg); }, "invalid game PID");
+            using (var self = Process.GetCurrentProcess())
+                Reject(delegate { Upgrade.WaitForGame(p, self.Id.ToString()); }, "foreign process");
             Reject(delegate { Profile.Guard(Path.GetPathRoot(p.User)); }, "drive root");
             Reject(delegate { Profile.Child(p.Root, @"..\other"); }, "outside package");
             string link = Path.Combine(p.User, "TestJunction");
@@ -140,6 +153,7 @@ namespace OneMoreShift {
                 Operation.Perform(p, !full, delegate(int value) { });
                 Check(p.Registered(), "Uninstall record missing.");
                 var installed = Profile.Child(p.Root, Profile.Game);
+                if (!full) VerifyUpgrade(p, "0.3.5.1", report);
                 VerifyUpgrade(p, full ? "0.3.5" : "0.3.4.1", report);
                 VerifyUpgrade(p, full ? "0.3.3" : "0.3.4", report);
                 var stamp = File.GetLastWriteTimeUtc(installed);

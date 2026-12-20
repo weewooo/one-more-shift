@@ -7,11 +7,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Setup)
-if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.3.5.1' -or $version.FileVersion -ne '0.3.5.1') {
+if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.3.5.2' -or $version.FileVersion -ne '0.3.5.2') {
     throw "Unexpected Windows file metadata $($version.ProductName) $($version.ProductVersion) $($version.FileVersion)."
 }
 $archives = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'builds'))
 $published = @{
+    '0.3.5.1' = 'D52990911E04F74D02637D7EA9F6A594063421A869706237C74DAF60B2486818'
     '0.3.5' = '71DB2C349E47ACB6CD96FB7A42521CE2BEBBC9A3ECE8C9325E2061227B287D18'
     '0.3.3' = '97363C8513F01564AE9EB10A037A13C1772A847DECAA1FB11C36DABAACBCFF1C'
     '0.3.4.1' = 'AC36DE4805BF66573CE217DD53D786991071ACC6BB5C1C8A7FD15E26C266703C'
@@ -69,6 +70,8 @@ try {
         -not $report.Contains('PASS upgrade from 0.3.4,') -or
         -not $report.Contains('PASS upgrade from 0.3.4.1,') -or
         -not $report.Contains('PASS upgrade from 0.3.5,') -or
+        -not $report.Contains('PASS upgrade from 0.3.5.1,') -or
+        -not $report.Contains('PASS restart guards') -or
         -not $report.Contains('PASS uninstall complete') -or
         -not $report.Contains('PASS uninstall preserving saves') -or
         [regex]::Matches($report, 'EXE SHA256 ' + $GameSHA256.ToUpperInvariant()).Count -ne 2 -or

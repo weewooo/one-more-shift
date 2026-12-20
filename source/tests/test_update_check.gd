@@ -11,6 +11,17 @@ func _release(tag: String) -> Dictionary:
 
 func run() -> Array:
 	var failures := []
+	var release := _release("v0.4.0")
+	var asset: Dictionary = release.assets[0]
+	var hash_hex := "a".repeat(64)
+	asset.merge({"size": 123.0, "digest": "sha256:" + hash_hex, "browser_download_url": Check.DOWNLOAD + "0.4.0/" + Check.INSTALLER}, true)
+	if Check.package_for([release], "0.4.0").get("sha") != hash_hex:
+		failures.append("Pinned installer missing")
+	for bad_item in [{"size": 0}, {"size": 0.1}, {"size": 1100000000}, {"state": "new"}, {"digest": "sha256:z" + hash_hex.substr(1)}, {"digest": null}, {"browser_download_url": "https://example.invalid"}]:
+		var bad_release := release.duplicate(true)
+		bad_release.assets[0].merge(bad_item, true)
+		if not Check.package_for([bad_release], "0.4.0").is_empty():
+			failures.append("Untrusted package metadata accepted")
 	for invalid in ["", "v0.3.4", "0.03.4", "0.3", "0.3.4.5.6", "0.3.4.01", "0.3.4.", "0.3.4.1/../x", "0.3.5-beta", "0.+3.4", "0.3.4/../x", "0.3.4?x", "0.3.4#x", "0.3.4\n", "0.3.4 ", "0.3.99999999999999999999"]:
 		if not Check.release_page(invalid).is_empty() or not Check.latest([_release("v" + invalid)]).is_empty():
 			failures.append("Accepted a noncanonical version " + invalid)
