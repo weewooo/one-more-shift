@@ -1,13 +1,16 @@
 # One More Shift — AI Prototype (Playtest)
 
+**[Download the latest Windows installer · v0.3.4.1 · 405 MB](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4.1/OneMoreShift-Setup.exe)**
+
+> [!NOTE]
+> To play, download **OneMoreShift-Setup.exe** from the [multiplayer playtest release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4.1). GitHub’s **Source code** ZIP and tar.gz archives contain code only. The README inside the v0.3.4.1 archives still links to the older offline installer. Use the [current README on main](https://github.com/weewooo/one-more-shift/blob/main/README.md) for the correct download and checksum.
+
 > [!IMPORTANT]
 > **This is an AI-made prototype, built for playtesting.**
 > The whole game — code, scenes, levels, menus and the installer — was vibe-coded with the AI model **Astra 6.3**. It was not written or designed by hand.
 > It is not a finished or commercial game. Expect bugs, rough edges, placeholder content and big changes between builds.
 
 **This build focuses on the private multiplayer preview.** Play this Windows FPS solo offline or invite a friend for a private online match. Swing up to the factory gallery, take the alley through the city, chain skillshots for your multiplier — and pull an enemy in with the hook to kick them into the press at just the right moment.
-
-**[⬇ Download OneMoreShift-Setup.exe (v0.3.4.1, Windows 10/11 x64, 405 MB)](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4.1/OneMoreShift-Setup.exe)**
 
 ![Hook and kick: an enemy gets pulled in and kicked into the barrels](images/hook-kick.jpg)
 
@@ -39,7 +42,7 @@ This build is here so people can play it and say what works and what does not. F
 3. The host chooses **Training** for movement only, **1v1 Deathmatch**, **Co-op** for three waves in Training Hall, or **Endless Co-op**. The map selector applies to Training and 1v1.
 4. The host selects **Copy code** and sends the six-character code privately. The other player enters it or selects **Paste**, then **Join**.
 
-The session starts when the second player joins. Opening the menu leaves the online match running. If the host leaves, the match ends. To play again, host a new session and share the new code. This is a playtest. Connections can fail and game states may fall out of sync.
+The session starts when the second player joins. Online combat uses revolvers. The first player to five points wins a duel. Enemies in co-op defend fixed positions. Opening the menu leaves the online match running. If the host leaves, the match ends. To play again, host a new session and share the new code. This is a playtest. Restricted networks can block peer or relay connections. Game states may fall out of sync.
 
 ## Offline play and updates
 
