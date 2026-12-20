@@ -34,8 +34,8 @@ This build is here so people can play it and say what works and what does not. F
 ## Install
 
 1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4).
-2. Run it and follow the installer. Windows SmartScreen may warn because the installer is not code-signed: click **More info → Run anyway**.
-3. Start **One More Shift** from the Start menu.
+2. Verify the SHA-256 below before running the installer. This build is unsigned. Stop if the hash differs or Windows reports a threat. Keep Windows security protections enabled.
+3. Follow the installer and start **One More Shift** from the Start menu. Avoid shortcuts or launch arguments from other people. This playtest includes diagnostic options that can write files.
 
 Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or DirectX 12 support.
 
@@ -45,12 +45,21 @@ Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or Direc
 - **SHA-256** of `OneMoreShift-Setup.exe` v0.3.4:
   `1496b28a961824116d1e07bfbaae3deb1103610d491537e144b3b2e9d9bb7c54`
 
-Check your download in PowerShell; the output must match the hash above:
+In the download folder, run this PowerShell command and compare the result with the hash above. A match confirms file integrity only.
 
 ```powershell
 (Get-FileHash .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
 ```
 
+
+### WebRTC source code
+
+The Windows package includes [Godot webrtc-native 1.2.2](https://github.com/godotengine/webrtc-native/tree/1.2.2-stable). Its [dependency list](https://github.com/godotengine/webrtc-native/blob/1.2.2-stable/thirdparty/README.md) identifies these MPL 2.0 components. To obtain the corresponding source, open each pinned revision and choose **Code** then **Download ZIP**.
+
+- [libdatachannel 0.24.6](https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd)
+- [libjuice 1.7.4](https://github.com/paullouisageneau/libjuice/tree/b89c792e3612faf2f12cf35bcc56857313a06be3)
+
+The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to these components. See the installed licenses folder for the individual notices.
 
 ## About the source
 
