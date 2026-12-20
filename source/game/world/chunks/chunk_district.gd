@@ -68,7 +68,7 @@ func _station() -> void:
 		box(Vector3(-8.34, 0, z), Vector3(1.22, h, 3.71), &"brick_dark" if i else &"brick", true)
 		for y: float in [1.85, 5.05, 7.88]:
 			ChunkDress.bay_window_cool(self, Vector3(-7.71, y, z), 3.09, 2.03, Vector3.RIGHT, i)
-		vbox(Vector3(-7.1, 3.05, z), Vector3(1.41, 0.21, 3.63), &"panel_blue")
+		vbox(Vector3(-7.61, 3.84, z), Vector3(0.35, 0.21, 3.63), &"panel_blue")
 		vbox(Vector3(-7.69, h-0.36, z), Vector3(0.45,0.36,3.71), &"trim_light")
 		anchor(Vector3(-7.53, h-0.44, z))
 	var land := Forest.new(self)
@@ -78,7 +78,31 @@ func _station() -> void:
 		land.ferns(root + Vector3.LEFT, 1.2)
 		if i % 2 == 0:
 			land.boulder(root + Vector3.LEFT*0.88, Vector3(1,1.3,1.1))
+	# Broken asphalt gives way to a worn footpath between the two verges.
+	for i in 8:
+		var x := 4.15 + i*0.63
+		var z := -11.9 + sin(i*1.35)*0.32
+		land.patch(Vector3(x,0.011+i*0.0014,z),0.52,0.68+i*0.24,&"earth")
+		for s: float in [-1,1]:
+			_verge(land,Vector3(x,0,z+s*(1.15+i*0.18)),i,0.54)
 	land.finish()
+	# The edge of the crossing lines up with the west carriageway.
+	for i in 8:
+		vbox(Vector3(-7.12,0.006,-9.41-i*0.71),Vector3(1.95,0.009,0.34),&"paint_white")
+	for s: float in [-1,1]:
+		ChunkDress.lane_x(self,-12+s*2.88,-8.99,-3.42,0.12)
+		for j in 4:
+			vbox(Vector3(0,0.01,-8-j*1.33)+Vector3.RIGHT*s*1.65,Vector3(0.10,0.01,0.66),&"paint_yellow")
+	for i in 7:
+		var z := -1.14-i*1.05
+		vbox(Vector3(-6.19,0,z),Vector3(0.24,0.084,1.01),&"concrete")
+		vbox(Vector3(-6.94,0,z),Vector3(1.22,0.06,1.01),&"concrete_dark")
+	for z: float in [-2.37,-6.11]:
+		_awning(-7.7,z,1)
+		vbox(Vector3(-7.5,0.56,z),Vector3(0.41,0.12,3.3),&"trim_light")
+		for side: float in [-1,1]:
+			vbox(Vector3(-7.57,0,z+side*1.69),Vector3(0.21,6.52,0.14),&"trim")
+	_street_light(-6.45,-7.51,1)
 	anchor(Vector3(7.65, 6.8, -4.1))
 	_warehouse()
 	# The west district supplies the town backdrop. Keep the east horizon clear.
@@ -179,6 +203,7 @@ func _grounds(woods: bool) -> void:
 		_storefront(21, 42)
 		hazard_scene(&"live_wire", Vector3(-10, 0, -40.5))
 	_house(woods)
+	_facade(woods)
 	_barricade(-8.1, -9, &"paint_white")
 	_barricade(7.1, -11.8, &"paint_yellow")
 	_barricade(11.9, -24, &"paint_white")
@@ -210,7 +235,7 @@ func _perimeter(w: float, depth: float, woods: bool, side: float, goal_x: float)
 	light(Vector3(1, 5.9, -7.5), 14, 2.1, Color("c2dfe5"))
 	light(Vector3(goal_x, 5, -depth+7), 12, 2.5, Color("ffcc99"))
 	if not woods:
-		skyline(0, w+2)
+		skyline(-10, w+142)
 
 func _plant(w: float, depth: float) -> void:
 	var land := Forest.new(self)
@@ -235,6 +260,24 @@ func _plant(w: float, depth: float) -> void:
 		if depth > 40 and absf(x+12) < 3.3:
 			continue
 		land.pine(Vector3(x, 0, -depth+1.6), 10.4+i%4, 2.1)
+	# Offset understory, gravel and scattered young firs break up the bare plane.
+	for s: float in [-1,1]:
+		for i in 22:
+			var z := -1.52 - i*(depth-3.1)/22
+			if w < 15 and s < 0 and absf(z+12) < 4.25:
+				continue
+			var x := s*(w-2.85 - 1.74*sin(i*1.9+s))
+			_verge(land,Vector3(x,0,z),i,0.78)
+		for j in 9:
+			var z := -1.2 - j*1.59
+			var x := (2.78+1.09*sin(j*0.88))*s
+			_verge(land,Vector3(x,0,z),j,0.42)
+	# Timber crib and safety stripes finish the line at the base of the trail.
+	for i in 5:
+		var p := Vector3((w-0.64), 1.25, -5.0-i*4.8)
+		vbar(p+Vector3.BACK*2.36,p-Vector3.BACK*2.36,0.18,&"wood")
+		vbox(p+Vector3(-0.02,-1.25,2.32), Vector3(0.23,1.59,0.21), &"wood")
+		vbox(p+Vector3(-0.02,0.12,2.32), Vector3(0.25,0.15,0.23), &"paint_yellow")
 	land.finish()
 
 func _storefront(w: float, depth: float) -> void:
@@ -244,6 +287,14 @@ func _storefront(w: float, depth: float) -> void:
 			var z := -3.6-6*i
 			if w < 15 and s > 0 and absf(z+12) < 4:
 				continue
+			_awning(face,z,-s)
+			vbox(Vector3(face-s*1.48,0,z),Vector3(2.84,0.054,5.92),&"concrete_dark")
+			for edge: float in [-1,1]:
+				vbox(Vector3(face-s*2.92,0,z+1.47*edge),Vector3(0.27,0.096,2.91),&"concrete")
+			if i % 3 == 0:
+				_street_light(face-s*0.58,z+2.17,-s)
+			for j in 4:
+				vbox(Vector3(face-s*0.15,0.18+j*0.23,z),Vector3(0.22,0.16,4.76),&"trim")
 			var height := 10.4 + (i*3+int(s)+1)%5
 			box(Vector3(face, 10, z), Vector3(0.78, height-10, 5.82), &"brick")
 			for y: float in [2.4, 6.4, height-1.6]:
@@ -283,3 +334,60 @@ func _house(woods: bool) -> void:
 		light(Vector3(0,y-0.34,-20),8,2,Color("ffce93"))
 	anchor(Vector3(0,7.48,-14.38))
 	anchor(Vector3(0,7.48,-28.62))
+
+# Scenery uses the room's batched surfaces. None of the strips, pebbles or
+# foliage carve the navmesh or move the walkable contact planes.
+func _verge(land: Forest, p: Vector3, index: int, scale_: float) -> void:
+	var r := scale_ * (0.57+0.32*cos(index*3.71))
+	land.patch(p+Vector3.UP*(0.024+index*0.0007),r*1.89,r*1.51,&"moss" if index%3 else &"moss_dark")
+	land.ferns(p, r)
+	for j in 3:
+		var a := p + Vector3(cos(index+j*2.8),0,sin(index+j*2.8))*r
+		var width := 0.06+0.09*absf(sin(index*2.41+j))
+		vcyl(a,width,width*0.71,&"rock" if j else &"earth_dark",5,Basis.IDENTITY,width*0.5)
+
+func _awning(x: float, z: float, d: float) -> void:
+	for i in 9:
+		var a := Vector3(x+d*0.1,3.62,z+0.38*(i-4))
+		var b := a + Vector3(d*1.61,-0.65,0)
+		var fabric := &"panel_green" if i%2 else &"panel_sand"
+		vbar(a,b,0.378,fabric,0.075)
+		vbox(b-Vector3.UP*0.17,Vector3(0.062,0.2,0.377),fabric)
+	for s: float in [-1,1]:
+		var a := Vector3(x+d*0.09,2.18,z+s*1.67)
+		vbar(a,a+Vector3(d*1.48,0.74,0),0.07,&"trim")
+
+func _street_light(x: float, z: float, d: float) -> void:
+	var foot := Vector3(x,0,z)
+	vcyl(foot,0.19,0.58,&"steel",8)
+	vcyl(foot,0.083,4.56,&"trim",8)
+	vbar(foot+Vector3.UP*4.15,foot+Vector3(d*1.51,4.69,0),0.098,&"steel")
+	vbox(foot+Vector3(d*1.8,4.6,0),Vector3(0.82,0.17,0.42),&"trim")
+	vbox(foot+Vector3(d*1.8,4.54,0),Vector3(0.69,0.064,0.35),&"lamp_warm")
+
+func _facade(woods: bool) -> void:
+	var beam := &"earth_dark" if woods else &"trim"
+	for s: float in [-1,1]:
+		for z: float in [-14.68,-28.32]:
+			for x: float in [1.48,5.74]:
+				vbox(Vector3(x*s,0,z),Vector3(0.31,7.53,0.32),beam)
+			vbox(Vector3(3.43*s,3.67,z),Vector3(6.32,0.29,0.35),beam)
+		for i in 9:
+			vbox(Vector3(s*3.71,0.2+i*0.365,-14.725),Vector3(3.97,0.045,0.06),beam)
+		# Slatted shutters and sloping braces framing the loading porch.
+		var x := s*3.78
+		vbox(Vector3(x,0.92,-14.58),Vector3(2.27,1.94,0.17),beam)
+		for j in 7:
+			vbox(Vector3(x,0.99+j*0.248,-14.45),Vector3(2.1,0.202,0.12),&"panel_green" if woods else &"panel_blue")
+		vbox(Vector3(x,0.79,-14.36),Vector3(2.55,0.16,0.62),&"concrete")
+		vbar(Vector3(s*1.52,2.56,-14.52),Vector3(s*1.52,3.52,-12.56),0.17,beam)
+		if woods:
+			vbar(Vector3(s*6.49,7.98,-14.23),Vector3(0,10.68,-14.23),0.28,beam)
+			for i in 4:
+				var ux := i*1.32
+				vbox(Vector3(s*(ux+0.62),7.92,-14.42),Vector3(1.2,2.13-ux*0.39,0.13),&"wood")
+			vbar(Vector3(s*5.56,6.98,-14.44),Vector3(s*2.07,8.96,-14.44),0.21,beam)
+			vbox(Vector3(s*1.54,0,-12.68),Vector3(0.24,3.56,0.24),beam)
+	if woods:
+		vbox(Vector3(0,3.54,-13.53),Vector3(4.41,0.25,2.72),&"panel_green")
+	Fixtures.strip(self,Vector3(0,3.31,-14.14),1.71,true,&"lamp_dim")
