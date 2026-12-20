@@ -221,7 +221,3 @@ The lists below identify source effects used in production. Sound identifiers re
 | ivanisms | first-person-20-gauge-pump-shotgun-blast-standing-variation-a-639574 ...-crouching-639575 ...-standing-variation-b-639579 first-person-pumping-shotgun-variation-a-639573 ...-b-639572 variation-c-insert-shell-into-pump-shotgun-639567 variation-d-...-639568 first-person-9mm-semi-auto-pistol-dry-fire-637500 |
 | DRAGON-STUDIO / dragon | gun-reload-511309 whip-386179 zap-hit-474055 electric-discharge-386160 horror-explosion-with-debris-494320 household-glass-breaking-504033 |
 | various | gunshot-smg-shot-1-203471 (moniker_subriquet); shotgun-blast-381974 (u_xg7ssi08yr); 50-caliber-rifle-shot-with-shell-ping-132079 (ajhartman42295); bolt-action-rifle-643744 (u_lgzsjxbouw, downloaded, unused); gun-mag-insert-1-395178 / -2-395172 (freesounds); m4a1-reload-sound-316890 (squarebun); dry-fire-gun-364844 / dry-fire-364846 (spinopel); gun-dry-fire-611057 (creator); whoosh-high-kick-243490 (soundreality); near-miss-swing-whoosh-18-233442 / -3-233426 (floraphonic); debris-break-253779 (lordsonny_two); button-click-514785 (tonemarrow); glass-break-316720 (kave_msri); shards-of-glass-456414 (spinopel); broken-glass-403772 (wings_of_freedom, unused); rope-creak-01-sound-effect-340131 (u_9eiwhfb0nv); rope-pull-stress-creak-329906 (u_z4py4r8f4n) |
-
-## WebRTC
-
-Godot webrtc-native 1.2.2 (MIT) includes libdatachannel, libjuice, libsrtp, mbedtls, plog and usrsctp. See the accompanying LICENSE.* files for copyright and license terms.

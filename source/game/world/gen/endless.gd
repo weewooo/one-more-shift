@@ -59,13 +59,8 @@ func _ready() -> void:
 	var daily := DailySeed.active(get_tree())
 	if not daily.is_empty():
 		s = int(daily["seed"])   # a ranked Daily always takes precedence over debug seed overrides
-	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
-	if net != null and net.active and net.session != null and net.session.seed >= 0:
-		s = net.session.seed   # a joined client builds the host world from the host seed
 	if s < 0:
 		s = randi()
 	var ms := streamer.regenerate(s)
 	print("ENDLESS seed %d regenerate %.1f ms" % [s, ms])
 	player.get_node("CameraRig").yaw = 0.0   # face -Z
-	if net != null and net.active:
-		net.world_ready.call_deferred(self, player, "endless", s)

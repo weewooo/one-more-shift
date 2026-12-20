@@ -1,4 +1,4 @@
-# Verify the actual packaged binaries, without registering in the user's HKCU or opening a GUI.
+﻿# Verify the actual packaged binaries, without registering in the user's HKCU or opening a GUI.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Setup,
@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Setup)
-if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.3.4' -or $version.FileVersion -ne '0.3.4.0') {
+if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.3.3' -or $version.FileVersion -ne '0.3.3.0') {
     throw "Unexpected Windows file metadata $($version.ProductName) $($version.ProductVersion) $($version.FileVersion)."
 }
 $token = [guid]::NewGuid().ToString('N')

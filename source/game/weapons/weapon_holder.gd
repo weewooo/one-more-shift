@@ -108,8 +108,8 @@ func _on_landed(speed: float) -> void:
 		v.land(s * t.landing_hand_dip)
 
 func _announce() -> void:
-	_bus().weapon_changed.emit(defs[current])
-	_bus().loadout_changed.emit(defs[current], defs[(current + 1) % defs.size()])
+	Events.weapon_changed.emit(defs[current])
+	Events.loadout_changed.emit(defs[current], defs[(current + 1) % defs.size()])
 
 func state() -> WeaponState:
 	return states[current]
@@ -129,7 +129,7 @@ func _play_snd(suffix: String, def: WeaponDef, pitch := 0.04, db := 0.0) -> void
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not ToggleState.input_live() or not _handles_events():
+	if not ToggleState.input_live():
 		return
 	if event.is_action_pressed("fire"):
 		_fire_buffer = FIRE_BUFFER
@@ -177,14 +177,14 @@ func _damage_mult(zone: int) -> float:
 	return m.damage_mult * (m.headshot_mult if zone == WeaponDef.Zone.HEAD else 1.0)
 
 func _publish_ammo() -> void:
-	_bus().ammo_changed.emit(state().mag, state().reserve)
+	Events.ammo_changed.emit(state().mag, state().reserve)
 
 func pickup_candidate() -> WeaponDef:
 	return _pickup.weapon if is_instance_valid(_pickup) and not _pickup.is_queued_for_deletion() else null
 
 func _check_pickup() -> void:
 	_pickup = null
-	if not InputSource.cmd_of(player).live or defs.size() != 2:
+	if not ToggleState.input_live() or defs.size() != 2:
 		return
 	var best := -1.0
 	for node in get_tree().get_nodes_in_group(WeaponDrop.GROUP):
@@ -195,7 +195,7 @@ func _check_pickup() -> void:
 		if score > best:
 			best = score
 			_pickup = drop
-	if _pickup == null or not InputSource.cmd_of(player).pressed(InputCmd.B.PICKUP):
+	if _pickup == null or not Input.is_action_just_pressed(&"weapon_pickup"):
 		return
 	# One loaded magazine only. Loose ammunition is still collected separately.
 	# Keep the dropped weapon's own parts, never the player's saved selection.
@@ -213,7 +213,6 @@ func _check_pickup() -> void:
 	_select(current)
 
 func _physics_process(dt: float) -> void:
-	_apply_cmd_edges()
 	_check_pickup()
 	var s := state()
 	var mods := _mods(get_tree())
@@ -243,14 +242,13 @@ func _physics_process(dt: float) -> void:
 	if carry > 0.0 and shots_fired > before:
 		s.cooldown = maxf(0.0, s.cooldown - carry)
 	_fire_buffer = maxf(0.0, _fire_buffer - dt)
-	var ads := InputSource.cmd_of(player).held(InputCmd.B.ADS)
+	var ads := ToggleState.active(&"ads") and ToggleState.input_live()
 	rig.set_ads(ads, s.def.ads_fov())
 	rig.scope_sens = s.def.scope_sens_scale if s.def.is_scoped() else 1.0
 
 ## Only explicit presses may queue a shot across a cooldown after trigger release.
 func _hold_fire(s: WeaponState) -> void:
-	var c := InputSource.cmd_of(player)
-	if not (c.live and c.held(InputCmd.B.FIRE)):
+	if not (ToggleState.input_live() and Input.is_action_pressed("fire")):
 		_dry_latched = false
 		return
 	if s.def.auto and s.can_fire():
@@ -282,8 +280,7 @@ func _try_fire() -> void:
 
 func _process(dt: float) -> void:
 	_update_crosshair_fade(dt)
-	if _handles_events():
-		_try_fire()
+	_try_fire()
 	var v := Vector3(player.velocity.x, 0.0, player.velocity.z)
 	var s := state()
 	var cock := 1.0 - s.cooldown * view.anim.action_rate / s.def.fire_interval
@@ -312,14 +309,14 @@ func _shoot(def: WeaponDef) -> void:
 	shots_fired += 1
 	var sound := StringName(def.sound + "_shot")
 	Sfx.play_or(sound, &"revolver_shot", 0.04, def.shot_db)
-	_bus().shot_fired.emit(def)   # AudioDirector chooses one tail for the current room.
+	Events.shot_fired.emit(def)   # AudioDirector chooses one tail for the current room.
 	var hs := Vector2(player.velocity.x, player.velocity.z).length() if player != null else 0.0
 	var spread := def.spread_for(ads, hs, bloom, burst)
 	last_spread = spread
 	bloom = minf(def.spread_bloom_max, bloom + def.spread_bloom)
 	burst += 1
 	_since_shot = 0.0
-	var phase := NetRng.spread_phase(spread_salt, player.get(&"peer_id") if player != null else 0, shots_fired) if def.core_radius > 0.0 else 0.0
+	var phase := randf() * TAU if def.core_radius > 0.0 else 0.0
 	var struck := {}   # target -> pellet hits this shot
 	var volley := Volley.new() if def.pellets > 1 else null
 	for i in def.pellets:
@@ -503,38 +500,3 @@ func _hud_cross() -> Control:
 			_cross_ctl = n.get("_cross")
 			return _cross_ctl
 	return null
-
-# --- command routing -------------------------------------------------------------
-
-## Per-session salt for the spread phase: random offline, set to the shared match seed online.
-var spread_salt := randi()
-
-func _bus() -> Node:
-	var e: Variant = player.get(&"events") if player != null else null
-	return e if e is Node else Events
-
-## Local controls shoot, swap and reload from input events (the shot ray follows the crosshair at input time). Scripted and
-## remote commands carry the same presses as edges instead.
-func _handles_events() -> bool:
-	var src := InputSource.source_of(player)
-	return src == null or src.handles_events
-
-func _apply_cmd_edges() -> void:
-	if _handles_events():
-		return
-	var c := InputSource.cmd_of(player)
-	if not c.live:
-		return
-	if c.pressed(InputCmd.B.FIRE):
-		_fire_buffer = FIRE_BUFFER
-		_try_fire()
-	if c.pressed(InputCmd.B.SWAP_NEXT):
-		_swap((current + 1) % states.size())
-	elif c.pressed(InputCmd.B.SWAP_PREV):
-		_swap((current - 1 + states.size()) % states.size())
-	if c.pressed(InputCmd.B.RELOAD):
-		_start_reload()
-	if c.slot == 1:
-		_swap(0)
-	elif c.slot == 2:
-		_swap(1)

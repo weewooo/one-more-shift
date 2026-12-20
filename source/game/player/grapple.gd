@@ -63,7 +63,7 @@ func body_center(body: Node3D) -> Vector3:
 func physics_tick(body: CharacterBody3D, dt: float, allow_fire := true) -> void:
 	since_release += dt
 	_age += dt
-	var held := InputSource.cmd_of(body).held(InputCmd.B.GRAPPLE)
+	var held := Input.is_action_pressed(&"grapple") and ToggleState.input_live()
 	var edge := held and not _held_prev
 	_held_prev = held
 	if allow_fire and edge and (phase == Phase.IDLE or phase == Phase.RETRACT):
@@ -167,7 +167,7 @@ func rebase(shift: Vector3) -> void:
 ## A disabled player cannot keep animating the retraction.
 func interrupt(reason: StringName = &"cancel") -> void:
 	detach(reason)
-	_held_prev = InputSource.cmd_of(player).held(InputCmd.B.GRAPPLE)
+	_held_prev = Input.is_action_pressed(&"grapple")
 	since_release = _t().grapple_cap_grace
 	phase = Phase.IDLE
 	taut = false
@@ -254,54 +254,3 @@ func _process(delta: float) -> void:
 		_sag = lerpf(_sag, want, 1.0 - exp((-32.0 if taut else -14.0) * delta))
 		sag = _sag
 	_vis.show_rope(hand, tip, sag, anchor_normal if phase == Phase.ATTACHED else (hand - tip).normalized(), phase == Phase.ATTACHED)
-
-# --- state export / import (prediction, replay) ------------------------------------
-# The anchor collider is a node of this process: import finds it again with a short ray through the anchor point, and
-# falls back to IDLE if nothing static is there.
-
-const STATE_KEYS: Array[StringName] = [
-	&"phase", &"anchor", &"anchor_normal", &"rope_len", &"taut", &"hook_pos", &"since_release", &"_dir", &"_travel",
-	&"_age", &"_held_prev", &"_retract_t", &"_retract_from", &"_blocked_t",
-]
-
-func export_state() -> PackedByteArray:
-	var d := {}
-	for k in STATE_KEYS:
-		d[k] = get(k)
-	return var_to_bytes(d)
-
-func import_state(b: PackedByteArray, body: CharacterBody3D) -> void:
-	var d: Variant = bytes_to_var(b)
-	if not (d is Dictionary):
-		return
-	for k in STATE_KEYS:
-		if (d as Dictionary).has(k):
-			set(k, (d as Dictionary)[k])
-	_collider = null
-	if phase == Phase.ATTACHED:
-		var hit := _probe_anchor(body)
-		if hit.is_empty():
-			phase = Phase.IDLE
-			taut = false
-		else:
-			_collider = hit["collider"] as Node3D
-			_xf0 = _collider.global_transform   # the collider as it stands now (a mover is where this peer has it)
-
-## Finds the static collider that holds the imported anchor. The anchor is a world point; a collider that moves or that this
-## peer has at a slightly different pose still counts when a short ray through the point, or through a small ring around
-## it, meets a static body within ANCHOR_TOLERANCE.
-const ANCHOR_TOLERANCE := 0.25
-
-func _probe_anchor(body: CharacterBody3D) -> Dictionary:
-	var space := body.get_world_3d().direct_space_state
-	var n := anchor_normal if anchor_normal.length_squared() > 0.0001 else Vector3.UP
-	var t1 := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
-	var t2 := n.cross(t1).normalized()
-	var offsets: Array[Vector3] = [Vector3.ZERO, t1 * 0.1, -t1 * 0.1, t2 * 0.1, -t2 * 0.1]
-	for depth in [0.2, ANCHOR_TOLERANCE + 0.2]:
-		for o in offsets:
-			var q := PhysicsRayQueryParameters3D.create(anchor + n * 0.1 + o, anchor - n * depth + o, WORLD_MASK)
-			var hit := space.intersect_ray(q)
-			if not hit.is_empty() and hit["collider"] is StaticBody3D:
-				return hit
-	return {}

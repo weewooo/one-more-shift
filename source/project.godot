@@ -10,7 +10,7 @@ config/name="One More Shift"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Endless FPS"
 run/main_scene="res://game/ui/title_screen.tscn"
-config/version="0.3.4"
+config/version="0.3.3"
 config/icon="res://assets/branding/OneMoreShift.png"
 config/windows_native_icon="res://assets/branding/OneMoreShift.ico"
 config/features=PackedStringArray("4.8", "Forward Plus")
@@ -40,7 +40,6 @@ Events="*res://game/core/events.gd"
 GameSettings="*res://game/core/game_settings.gd"
 FxDirector="*res://game/fx/fx_director.gd"
 AudioDirector="*res://game/audio/audio_director.gd"
-Net="*res://game/net/net.gd"
 
 [layer_names]
 

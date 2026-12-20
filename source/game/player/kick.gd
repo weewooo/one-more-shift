@@ -43,7 +43,7 @@ func _physics_process(dt: float) -> void:
 			_slid.erase(k)
 	if _contact_left > 0.0:
 		_tick_contact(dt)
-	if InputSource.cmd_of(player).pressed(InputCmd.B.KICK):
+	if Input.is_action_just_pressed(&"kick") and ToggleState.input_live():
 		try_kick()
 	tick_slide_kick()
 
@@ -135,7 +135,7 @@ func _tick_contact(dt: float) -> void:
 	var origin := camera.global_position
 	var fwd := -camera.global_basis.z
 	_contact_left = maxf(0.0, _contact_left - dt)
-	if is_instance_valid(n) and InputSource.cmd_of(player).live and lash.is_pulling(n, true) \
+	if is_instance_valid(n) and ToggleState.input_live() and lash.is_pulling(n, true) \
 			and Lash.live_target(n) and _in_view(n, origin, fwd):
 		var reach := _combo_reach(_t().kick_range * float(_m().kick_distance_mult))
 		if origin.distance_to(Launch.point_of(n)) - Launch.radius_of(n) <= reach:

@@ -76,7 +76,4 @@ func _publish() -> void:
 
 ## Events autoload looked up by path: autoload identifiers do not exist in `-s` test runs.
 func _events() -> Node:
-	var p := get_parent()
-	if p != null and p.get("events") != null:
-		return p.events   # a net-simulated remote player publishes on its own bus, never on the local HUD's
 	return get_node("/root/Events")

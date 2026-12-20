@@ -13,17 +13,9 @@ var skillshots: SkillshotEvaluator
 const GrenadeAbilityScript := preload("res://game/player/grenade_ability.gd")
 var grenade: GrenadeAbilityScript
 var dead := false   ## set on death: input off, camera plays the death fall (CameraRig.start_death)
-var input: InputSource      ## where this player's commands come from (local controls by default)
-var cmd := InputCmd.new()   ## the command of the current physics tick; every gameplay input read goes through it
-var tick := 0               ## physics ticks sampled so far (the command sequence number)
-var peer_id := 0            ## 0 offline; the owning peer in multiplayer
-var events: Node = null     ## per-player event bus (null = the global Events autoload), set by the net layer
-var net_role := 0           ## 0 offline, 1 predicted local player, 2 host-side simulated remote player (Net sets it)
 
 func _ready() -> void:
 	add_to_group(&"player")
-	if input == null:
-		input = LocalInputSource.new(camera_rig)
 	locomotion.grapple = grapple
 	grapple.player = self
 	grapple.camera = camera_rig.camera
@@ -71,32 +63,15 @@ func _on_landed(speed: float) -> void:
 	var c := get_last_slide_collision()
 	if c != null and c.get_collider() is Node:
 		surface = StringName((c.get_collider() as Node).get_meta(&"surface", &"concrete"))
-	var bus: Node = events if events != null else get_node_or_null("/root/Events")
-	if bus != null:
-		bus.player_landed.emit(speed, surface)
+	Events.player_landed.emit(speed, surface)
 
 func _physics_process(delta: float) -> void:
-	cmd = input.sample(tick)
-	tick += 1
-	sim_step(delta)
-
-## One simulation step with the current `cmd`. The net layer calls it directly to run a remote player's commands on the
-## host and to resimulate commands after a reconcile.
-func sim_step(delta: float) -> void:
-	if input.drives_look:
-		camera_rig.sync_aim(global_position + Vector3(0.0, locomotion.eye_height, 0.0), cmd.yaw, cmd.pitch)
 	if dead and health.damageable.alive:
 		_revive()   # a mode reset the health in place
 	if dead:
 		_dead_tick(delta)
 		return
-	locomotion.physics_tick(self, cmd.yaw if (input.drives_look or input.sim_yaw_from_cmd) else camera_rig.yaw, delta)
-
-## Run command `c` as this player's next tick (host side remote players, replay).
-func run_cmd(c: InputCmd, delta: float) -> void:
-	cmd = c
-	tick = c.seq + 1
-	sim_step(delta)
+	locomotion.physics_tick(self, camera_rig.yaw, delta)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	# F9: damage self (test/debug aid for the health + regen loop)
@@ -160,19 +135,3 @@ func _revive() -> void:
 		if n != null:
 			n.process_mode = Node.PROCESS_MODE_INHERIT
 	camera_rig.end_death()
-
-## Everything needed to resimulate this body from a tick: body, locomotion and grapple state.
-func export_sim_state() -> Dictionary:
-	return {
-		"pos": global_position, "vel": velocity, "tick": tick,
-		"loco": locomotion.export_state(), "grapple": grapple.export_state(),
-	}
-
-func import_sim_state(s: Dictionary) -> void:
-	global_position = s["pos"]
-	velocity = s["vel"]
-	tick = int(s["tick"])
-	locomotion.import_state(s["loco"])
-	locomotion.apply_shape(self)
-	apply_floor_snap()   # refresh is_on_floor() for the imported position
-	grapple.import_state(s["grapple"], self)
