@@ -5,9 +5,9 @@
 > The whole game — code, scenes, levels, menus and the installer — was vibe-coded with the AI model **Astra 6.3**. It was not written or designed by hand.
 > It is not a finished or commercial game. Expect bugs, rough edges, placeholder content and big changes between builds.
 
-Single-player, offline first-person shooter for Windows. Swing up to the factory gallery, take the alley through the city, chain skillshots for your multiplier — and pull an enemy in with the hook to kick them into the press at just the right moment.
+**This build focuses on the private multiplayer preview.** Play this Windows FPS solo offline or invite a friend for a private online match. Swing up to the factory gallery, take the alley through the city, chain skillshots for your multiplier — and pull an enemy in with the hook to kick them into the press at just the right moment.
 
-**[⬇ Download OneMoreShift-Setup.exe (v0.3.4, Windows 10/11 x64)](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4/OneMoreShift-Setup.exe)**
+**[⬇ Download OneMoreShift-Setup.exe (v0.3.4.1, Windows 10/11 x64, 405 MB)](https://github.com/weewooo/one-more-shift/releases/download/v0.3.4.1/OneMoreShift-Setup.exe)**
 
 ![Hook and kick: an enemy gets pulled in and kicked into the barrels](images/hook-kick.jpg)
 
@@ -26,14 +26,28 @@ This build is here so people can play it and say what works and what does not. F
 ## Features
 
 - Modes: **Push**, **Daily Push** (same layout for everyone all day), **Arena** and **Training**
-- Five weapons — revolver, SMG, assault rifle, pump shotgun, sniper rifle — with attachments on the weapon bench
+- Eight weapons, including a burst carbine, a marksman rifle and a heavy automatic
 - Movement: slide, wall run and a grappling hook
 - Skillshots and combo chains feed a score multiplier
-- Fully offline, no account needed
+- **Survival** is an early solo test. You start with your solo loadout in one warehouse with two side areas, Foundry and Security. Weapons bought from the wall come with one loaded magazine. There is no Max Ammo pickup yet. More fixes are in development.
+- **Route editor** lets you arrange rooms for a solo run.
+
+## Play online with one friend
+
+1. Install **v0.3.4.1** on both PCs. Both players need internet and matching game versions.
+2. On both PCs, choose **Play › Private multiplayer**.
+3. The host chooses **Training** for movement only, **1v1 Deathmatch**, **Co-op** for three waves in Training Hall, or **Endless Co-op**. The map selector applies to Training and 1v1.
+4. The host selects **Copy code** and sends the six-character code privately. The other player enters it or selects **Paste**, then **Join**.
+
+The session starts when the second player joins. Opening the menu leaves the online match running. If the host leaves, the match ends. To play again, host a new session and share the new code. This is a playtest. Connections can fail and game states may fall out of sync.
+
+## Offline play and updates
+
+Solo modes work without an internet connection or an account. Once per session, the title screen silently checks this repository’s public GitHub releases. If a newer installer is available, the update button opens its release page. You choose whether to download and install it. A failed check leaves solo play available.
 
 ## Install
 
-1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4).
+1. Download `OneMoreShift-Setup.exe` from the [release](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4.1).
 2. Verify the SHA-256 below before running the installer. This build is unsigned. Stop if the hash differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Follow the installer and start **One More Shift** from the Start menu. Avoid shortcuts or launch arguments from other people. This playtest includes diagnostic options that can write files.
 
@@ -41,9 +55,9 @@ Requirements: Windows 10 or 11 (64-bit) and a graphics card with Vulkan or Direc
 
 ## Verify the installer and inspect the source
 
-- **Read the code yourself.** The full game code of v0.3.4 is in [`source/`](source/): all GDScript, scenes, shaders and tests, plus the C# source of the installer in [`source/tools/installer/`](source/tools/installer/). The installer includes the WebRTC library. Multiplayer movement is under development. The packaged game runs offline and has no online menu.
-- **SHA-256** of `OneMoreShift-Setup.exe` v0.3.4:
-  `1496b28a961824116d1e07bfbaae3deb1103610d491537e144b3b2e9d9bb7c54`
+- **Read the code yourself.** Inspect the v0.3.4.1 game scripts, scenes, shaders and tests under [`source/`](source/). The C# installer code is in [`source/tools/installer/`](source/tools/installer/). The installer includes WebRTC for private multiplayer.
+- **SHA-256** of `OneMoreShift-Setup.exe` v0.3.4.1 (404,835,048 bytes) is
+  `ac36de4805bf66573ce217dd53d786991071acc6bb5c1c8a7fd15e26c266703c`
 
 In the download folder, run this PowerShell command and compare the result with the hash above. A match confirms file integrity only.
 
@@ -69,4 +83,4 @@ The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to th
 
 ## Notes
 
-- Screenshots come from current development footage.
+- Screenshots show earlier playtest builds. Menus and levels may differ in this release.
