@@ -72,7 +72,7 @@ namespace OneMoreShift {
                 if (!full) {
                     using (var hive = p.RegistryRoot())
                     using (var key = hive.OpenSubKey(Profile.RegistryPath,true))
-                        key.SetValue("DisplayVersion", "0.3.2");
+                        key.SetValue("DisplayVersion", "0.3.3");
                     var note = Profile.Child(p.Root, "personal-note.txt");
                     Fixture(note);
                     bool interrupted = false;

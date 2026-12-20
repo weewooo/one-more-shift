@@ -1,4 +1,4 @@
-﻿# Windows PowerShell 5.1 or PowerShell 7 x64. No downloads, Godot export, game launch or elevation.
+# Windows PowerShell 5.1 or PowerShell 7 x64. No downloads, Godot export, game launch or elevation.
 [CmdletBinding(DefaultParameterSetName='Release')]
 param(
     [Parameter(Mandatory, ParameterSetName='Preflight')][switch]$Preflight,
@@ -10,8 +10,8 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $manifest = [xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'app.manifest'))
-if ($manifest.assembly.assemblyIdentity.version -ne '0.3.3.0') { throw 'Unexpected installer manifest version.' }
-$release = 'C:\FPS Game\builds\OMS-0.3.3'
+if ($manifest.assembly.assemblyIdentity.version -ne '0.3.4.0') { throw 'Unexpected installer manifest version.' }
+$release = 'C:\FPS Game\builds\OMS-0.3.4'
 $repo = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..'))
 $final = Join-Path $release 'OneMoreShift-Setup.exe'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('OneMoreShift-Package-' + [guid]::NewGuid().ToString('N'))
@@ -66,9 +66,9 @@ try {
     } else {
         $game = Join-Path $release 'OneMoreShift.exe'
         $build = Join-Path $release 'BUILD.txt'
-        if ([IO.File]::ReadAllText($build).Trim() -notmatch '^OMS-0\.3\.3 [0-9a-f]{40}$') { throw 'Unexpected BUILD.txt.' }
+        if ([IO.File]::ReadAllText($build).Trim() -notmatch '^OMS-0\.3\.4 [0-9a-f]{40}$') { throw 'Unexpected BUILD.txt.' }
         $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($game)
-        if ($metadata.ProductName -ne 'One More Shift' -or $metadata.FileVersion -ne '0.3.3.0' -or $metadata.ProductVersion -notin @('0.3.3','0.3.3.0')) { throw 'Unexpected release EXE metadata.' }
+        if ($metadata.ProductName -ne 'One More Shift' -or $metadata.FileVersion -ne '0.3.4.0' -or $metadata.ProductVersion -notin @('0.3.4','0.3.4.0')) { throw 'Unexpected release EXE metadata.' }
         if ([IO.File]::Exists([IO.Path]::ChangeExtension($game,'.pck'))) { throw 'Expected a self-contained export.' }
     }
     $binary = [IO.BinaryReader]::new([IO.File]::OpenRead($game))
@@ -78,6 +78,15 @@ try {
         if ($binary.ReadUInt32() -ne 0x4550 -or $binary.ReadUInt16() -ne 0x8664) { throw 'Expected x64 PE.' }
     } finally { $binary.Dispose() }
     $files = [ordered]@{'OneMoreShift.exe' = $game; 'OneMoreShift.ico' = $icon; 'BUILD.txt' = $build}
+    $dll = 'libwebrtc_native.windows.template_release.x86_64.dll'
+    $plugin = Join-Path $repo 'addons\webrtc'
+    $files[$dll] = if ($Preflight) { Join-Path $plugin "lib\$dll" } else { Join-Path $release $dll }
+    if ((Get-FileHash $files[$dll]).Hash -ne (Get-FileHash (Join-Path $plugin "lib\$dll")).Hash) {
+        throw 'Unexpected WebRTC library.'
+    }
+    foreach ($license in Get-ChildItem $plugin -Filter 'LICENSE.*' -File) {
+        $files["licenses\$($license.Name)"] = $license.FullName
+    }
     foreach ($doc in @('GUIDE', 'KNOWN_ISSUES')) {
         $destination = Join-Path $work "$doc.txt"
         Write-ShiftGuide (Join-Path $repo "docs\release\$doc.md") $destination

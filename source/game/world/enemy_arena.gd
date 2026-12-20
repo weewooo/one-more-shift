@@ -73,6 +73,9 @@ func _ready() -> void:
 	# safety net: invisible player-only containment over the outer walls + respawn on falling out
 	FallGuard.add_clip_box(self, AABB(Vector3(-W * 0.5, -1.0, -D * 0.5), Vector3(W * 0.5 + 37.0, 16.0, D)))
 	FallGuard.attach(self, pl as CharacterBody3D)
+	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
+	if net != null and net.active:
+		net.world_ready.call_deferred(self, pl, "arena")
 	if spawn_on_start:
 		pl.skillshots.total = run.get("points", 0)
 		ui.feed.total = pl.skillshots.total
@@ -105,6 +108,9 @@ func _ready_rogue() -> void:
 	sun.light_energy = 0.9
 	add_child(sun)
 	FallGuard.attach(self, pl as CharacterBody3D)
+	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
+	if net != null and net.active:
+		net.world_ready.call_deferred(self, pl, "arena")
 	rogue = ArenaRun.new()
 	rogue.name = "ArenaRun"
 	rogue.arena = self

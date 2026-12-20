@@ -51,7 +51,7 @@ func _on_finished() -> void:
 
 func _physics_process(delta: float) -> void:
 	tick(delta)
-	if InputMap.has_action(ACTION) and Input.is_action_just_pressed(ACTION) and ToggleState.input_live():
+	if InputSource.cmd_of(player).pressed(InputCmd.B.GRENADE):
 		try_throw()
 
 func tick(delta: float) -> void:

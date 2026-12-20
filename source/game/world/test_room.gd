@@ -91,6 +91,10 @@ func _ready() -> void:
 		tr.name = "TrainingRange"
 		tr.add_to_group(&"training_range")
 		add_child(tr)
+	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
+	if net != null and net.active:   # multiplayer: the local player lives in the parent scene (main.tscn); the net layer spawns the others
+		var host_scene := get_parent()
+		net.world_ready.call_deferred(host_scene, host_scene.get_node_or_null("Player"), "test_room")
 
 ## Anti-softlock: with no rounds left anywhere, no drop on the floor and nothing to kill, a single starter drop appears near the spawn.
 func _physics_process(dt: float) -> void:

@@ -813,6 +813,15 @@
 			"source": "https://github.com/jpt/barlow",
 			"license": "SIL OFL 1.1",
 			"attribution": ""
+		},
+		{
+			"asset": "addons/webrtc/lib/libwebrtc_native.windows.template_{debug,release}.x86_64.dll, addons/webrtc/webrtc_native.gdextension (trimmed to Windows x86_64)",
+			"name": "addons/webrtc/lib/libwebrtc_native.windows.template_{debug,release}.x86_64.dll, addons/webrtc/webrtc_native.gdextension",
+			"title": "",
+			"author": "Godot Engine contributors",
+			"source": "https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable",
+			"license": "MIT",
+			"attribution": ""
 		}
 	]
 }

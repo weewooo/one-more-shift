@@ -54,6 +54,7 @@ var _death_roll_end := 0.0
 var _edge_t := 0.0         ## s the look stick has been held at the edge (turn boost)
 var pad_steering := false
 var pad_look := false      ## last look input came from the gamepad stick (aim assist reads this)
+var net_offset := Vector3.ZERO   ## visual correction after a net reconcile (PlayerNet decays it): the view glides instead of snapping
 
 func _ready() -> void:
 	top_level = true
@@ -71,7 +72,7 @@ func _on_landed(impact: float) -> void:
 	_dip_vel -= strength * t.landing_dip * DIP_OMEGA * exp(1.0)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and ToggleState.input_live() and _death_t < 0.0:
+	if event is InputEventMouseMotion and ToggleState.input_live() and _death_t < 0.0 and _local_look():
 		if pad_look:
 			assist.reset()
 		pad_look = false
@@ -105,6 +106,18 @@ func kick(pitch_deg: float, yaw_deg: float, recovery: float) -> void:
 	_kick_yaw += deg_to_rad(yaw_deg)
 	_recovery = recovery
 
+## False when a scripted or remote command stream dictates the view (mouse and stick must not move it).
+func _local_look() -> bool:
+	var src := InputSource.source_of(player)
+	return src == null or not src.drives_look
+
+## Place the rig from a command instead of the render loop (remote or scripted players): exact view, no recoil or bob.
+func sync_aim(pos: Vector3, new_yaw: float, new_pitch: float) -> void:
+	yaw = new_yaw
+	pitch = new_pitch
+	global_position = pos
+	global_rotation = Vector3(pitch, yaw, 0.0)
+
 func set_ads(on: bool, fov_scale: float) -> void:
 	ads = on
 	_fov_scale = fov_scale if on else 1.0
@@ -119,7 +132,7 @@ func _process(delta: float) -> void:
 		eye = _death_step(delta, _death_eye0)
 	else:
 		_pad_look(delta)
-	global_position = xf.origin + Vector3(0.0, eye, 0.0)
+	global_position = xf.origin + Vector3(0.0, eye, 0.0) + net_offset
 	_flinch *= exp(-_flinch_rec * delta)
 	_kick_pitch *= exp(-_recovery * delta)
 	_kick_yaw *= exp(-_recovery * delta)
@@ -196,7 +209,7 @@ func _pad_look(delta: float) -> void:
 	pad_steering = false
 	if not (InputMap.has_action(&"look_left") and InputMap.has_action(&"look_right") and InputMap.has_action(&"look_up") and InputMap.has_action(&"look_down")):
 		return
-	if not ToggleState.input_live():
+	if not ToggleState.input_live() or not _local_look():
 		return
 	var t := locomotion.tuning
 	var direct := int(_setting_or(&"pad_curve_mode", 0)) == 1
