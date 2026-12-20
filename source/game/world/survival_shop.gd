@@ -16,10 +16,8 @@ const GUNS := {
 	-1: [&"pump", 450, Vector3(-6.57, 1.6, 6.565), Vector3.FORWARD],
 	1: [&"ar", 650, Vector3(6.57, 2.26, 6.565), Vector3.FORWARD],
 	3: [&"carbine", 750, Vector3(0, 1.55, -35.97), Vector3.BACK],
-	4: [&"dmr", 1000, Vector3(-12.97, 5.6, -19), Vector3.RIGHT],
-	5: [&"lmg", 1450, Vector3(12.97, 5.6, -19), Vector3.LEFT],
-	8: [&"kiln_arc", 1750, Vector3(12.97, 5.6, -25.72), Vector3.LEFT],
-	9: [&"kiln_scatter", 1650, Vector3(-12.97, 1.55, -26), Vector3.RIGHT],
+	4: [&"dmr", 1000, Vector3(-27.77, 1.55, 35.5), Vector3.RIGHT],
+	5: [&"lmg", 1450, Vector3(27.77, 1.55, 35.5), Vector3.LEFT],
 	12: [&"sniper", 1500, Vector3(-1.23, 1.55, 12), Vector3.LEFT],
 	13: [&"revolver", 550, Vector3(1.23, 1.55, 12), Vector3.RIGHT],
 }
@@ -40,7 +38,7 @@ const NAMES := [["CASTING", "SMELTER", "TOOL LOFT", "QUENCH WORKS"],
 const COSTS := [[950, 1300, 1650, 2000], [1150, 1300, 1650, 2000]]
 var _opened := 0
 var _windows: Array[Dictionary] = []
-var _requires := {FORGE: -1, SALVAGE: 1, -1: -1, 1: 1, 12: CASTING, 13: DISPATCH, 14: CASTING, 15: DISPATCH}
+var _requires := {FORGE: -1, SALVAGE: 1, -1: -1, 1: 1, 4: -3, 5: 20, 12: CASTING, 13: DISPATCH, 14: CASTING, 15: DISPATCH}
 var _offers: Dictionary = WINGS.duplicate()
 const REFILL := 150
 const AMMO := 2
@@ -117,7 +115,7 @@ func _install_salvage() -> void:
 	_station(Salvage.TARGET, PI, SALVAGE, false)
 
 func _layout() -> void:
-	set_bounds(-16.25, 16.25, -0.5, 8.5, 0, 75.25)
+	set_bounds(-34.25, 34.25, -0.5, 8.5, -11.25, 75.25)
 	floor_(-10, 10, 0, 7, 0, &"concrete")
 	floor_(-10, 10, 0, 7, 4.5, &"steel")
 	wall_z(6.8, -4, 4, 0, 4, [], &"panel_blue", 0.4)
@@ -128,8 +126,7 @@ func _layout() -> void:
 		box(Vector3(0, 0, -42), Vector3(3, 3.5, 0.16), &"corrugated_rust")
 	preload("res://game/world/survival_dress.gd").shop(self)
 	for side: float in [-1, 1]:
-		wall_x(9.8 * side, 0, 6.6, 0, 4, [], &"steel", 0.4)
-		colbox(Vector3(side * 9.25, 0, 3.325), Vector3(0.7, 3.15, 6.25))
+		Annex.production_hall(self, int(side))
 		wall_x(4 * side, 0, 6.6, 0, 4, [3.4], &"panel_green", 0.4, false, 2.8, 3.15)
 		# Splay the return wall so sliding along a closed shutter carries the
 		# player back toward the open yard instead of into a blind pocket.
@@ -191,6 +188,8 @@ func _can_open(gate: int) -> bool:
 	return gate in WINGS or _unlocked(gate)
 
 func annex_open(side: int) -> bool:
+	if absi(side) == 5:
+		return _is_open(signi(side)) # furnace and inspection hall windows
 	return absi(side) in [1, 2, 3, 4] and _is_open(BRANCH[int(side > 0)][absi(side)])
 
 func annex_windows() -> Array[Dictionary]:
@@ -353,8 +352,9 @@ func open_gate(side: int) -> bool:
 			var lane := x * direction
 			_link(Vector3(lane, 0, z - 1.4), Vector3(lane, 0, z + 1.4))
 		return true
-	# Keep the 0.4 m navigation radius clear of the press face at x=-8.56.
-	_nav_floor(-8.1 if side < 0 else 4.8, -4.8 if side < 0 else 8.3)
+	_nav_floor(-9.45 if side < 0 else 4.8, -4.8 if side < 0 else 9.45)
+	Annex.open_hall(self, side)
+	_link(Vector3(8.7 * side, 0, 3.4), Vector3(11.1 * side, 0, 3.4))
 	_link(Vector3(3 * side, 0, 3.4), Vector3(5 * side, 0, 3.4))
 	if _paired:
 		_link(Vector3(7 * side, 0, -1.65), Vector3(7 * side, 0, 1.25))
@@ -517,14 +517,6 @@ const PROFILES := {
 	&"revolver": [
 		[18,7, 24,7, 27,11, 32,10, 32,8, 46,8, 48,6, 78,6, 80,9, 83,9, 83,-2, 51,-2, 47,-5, 41,-5, 39,-11, 30,-11, 28,-8, 23,-20, 12,-17, 18,-4, 17,1, 18,7],
 		[28,5,45,5,45,-3,28,-3,28,5], [30,1,43,1], [51,1,77,1], [34,-6,36,-9], [19,-5,25,-5]],
-	&"kiln_arc": [
-		[0,7, 18,7, 23,5, 28,5, 30,10, 36,10, 36,14, 50,14, 50,10, 58,10, 60,12, 81,12, 84,8, 92,8, 92,10, 100,10, 100,5, 94,5, 94,3, 100,3, 100,-2, 91,-2, 91,0, 83,0, 80,-5, 59,-5, 54,-14, 46,-14, 47,-5, 41,-5, 39,-9, 33,-9, 28,-18, 22,-16, 26,-5, 20,-1, 4,-9, 0,-9, 0,7],
-		[5,4, 17,3, 5,-4, 5,4], [28,2, 51,2], [36,8, 50,8], [59,8, 81,8], [59,0, 81,0],
-		[59,10, 59,-3], [65,10, 65,-3], [71,10, 71,-3], [77,10, 77,-3], [83,8, 83,0], [50,-8, 54,-8]],
-	&"kiln_scatter": [
-		[0,6, 14,6, 18,3, 24,3, 27,9, 39,9, 40,12, 45,12, 46,9, 83,9, 85,6, 92,6, 94,9, 96,9, 96,6, 100,6, 100,-1, 85,-1, 84,-8, 61,-8, 60,-4, 56,-4, 58,-10, 56,-16, 51,-20, 43,-20, 38,-16, 36,-10, 37,-6, 30,-6, 27,-11, 21,-10, 23,-3, 17,-3, 3,-12, 0,-12, 0,6],
-		[27,5, 41,5], [42,-6, 51,-6, 54,-11, 51,-16, 43,-16, 40,-11, 42,-6], [63,-2, 82,-2],
-		[48,3, 50,7], [52,3, 54,7], [56,3, 58,7], [60,3, 62,7], [64,3, 66,7], [68,3, 70,7], [72,3, 74,7], [76,3, 78,7], [65,-4, 65,-7], [71,-4, 71,-7], [77,-4, 77,-7]],
 	&"smg": [
 		[1,6, 4,6, 4,8, 24,8, 27,11, 33,11, 33,8, 70,8, 73,12, 76,12, 76,6, 87,6, 87,4, 97,4, 97,-1, 84,-1, 83,-5, 65,-5, 67,-23, 58,-24, 56,-6, 50,-6, 49,-11, 39,-11, 36,-20, 28,-19, 32,-5, 25,-4, 24,2, 8,2, 5,-9, 1,-9, 1,6],
 		[34,4, 52,4], [41,-5, 45,-7], [58,3, 74,3], [60,-18, 66,-17], [77,4, 77,-4]],

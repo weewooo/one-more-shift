@@ -29,7 +29,7 @@ func run() -> Array:
 		f.append("kick finisher should outrank assist")
 	var first := Wave.config(1, false)
 	var later := Wave.config(10, false)
-	if Wave.quota(1, 0.5) != 4 or Wave.quota(1, 2.0) != 4 or Wave.limit(1) != 2 or first.max_health != 48.0:
+	if Wave.quota(1, 0.5) != 4 or Wave.quota(1, 2.0) != 4 or Wave.limit(1) != 3 or first.max_health != 48.0:
 		f.append("opening round")
 	for i in range(1, 11):
 		var normal := Wave.config(i, false)
@@ -40,6 +40,21 @@ func run() -> Array:
 				f.append("armed zombie")
 	if first.melee_range <= 0 or later.run_speed <= first.run_speed or later.melee_damage <= first.melee_damage or Wave.config(5, true).max_health <= first.max_health:
 		f.append("infected stats")
+	if first.melee_damage < 12.0 or first.run_speed < 3.0 or first.vault_time > 1.4:
+		f.append("opening attackers must move briskly and be a real threat")
+	if Wave.payout({"kiln_tier":1}, false, false).value != 120 or Wave.payout({"kiln_tier":2}, false, false).value != 140:
+		f.append("forged weapons must improve the kill payout")
+	var timed := RunModifiers.new()
+	timed.ammo_drop_mult = Wave.TUNE.ammo_scale
+	Wave.set_boost(timed, &"kick_force")
+	if timed.kick_force_mult <= 1.0 or Wave.TUNE.boost_seconds != 30.0:
+		f.append("Steel Toe must be an active 30-second perk")
+	Wave.set_boost(timed, &"reload")
+	if timed.kick_force_mult != 1.0 or timed.reload_speed_mult <= 1.0:
+		f.append("exclusive boost must clear the previous perk")
+	Wave.set_boost(timed, &"")
+	if not timed.taken.is_empty() or timed.reload_speed_mult != 1.0 or timed.ammo_drop_mult != Wave.TUNE.ammo_scale:
+		f.append("perk expiration must preserve base scarcity")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
 	var mods := RunModifiers.new()

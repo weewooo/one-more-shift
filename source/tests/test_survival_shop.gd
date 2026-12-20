@@ -69,10 +69,14 @@ func run() -> Array:
 				or Shop.aim_score(-station.normal, Vector3.UP, station.normal) >= 0 \
 				or Shop.aim_score(-station.normal * 4.0, -station.normal, station.normal) >= 0:
 			failures.append("Do not buy from behind, facing away, or out of reach")
-	if not available.has_all([&"smg", &"carbine", &"dmr", &"lmg", &"kiln_arc", &"kiln_scatter"]) or available.size() != 6:
-		failures.append("Exactly six chalk weapons should be available before opening the two wings")
-	elif available.smg.z < -4 or available.carbine.z > -30 or available.dmr.y < 5 or available.lmg.y < 5:
-		failures.append("Wall buys must span the entrance, far wall and both galleries")
+	if not available.has_all([&"smg", &"carbine"]) or available.size() != 2:
+		failures.append("Only two chalk weapons should be available before opening the wings")
+	elif available.smg.z < -4 or available.carbine.z > -30:
+		failures.append("Wall buys must span the entrance and far wall")
+	for id in Shop.Salvage.SPECIAL:
+		for side in Shop.GUNS:
+			if id == Shop.GUNS[side][0]:
+				failures.append("Special box equipment cannot also be a wall purchase")
 	if shop._gates[-1].size() != 2 or shop._gates[1].size() != 2:
 		failures.append("both sides of each bay must start closed")
 	if shop.buy(-1, true) or shop._run.points != 399 or not shop.quote(-1, false).is_empty():

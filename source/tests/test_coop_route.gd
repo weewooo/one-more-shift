@@ -192,8 +192,8 @@ func run() -> Array:
 	var seen := {}
 	var racks := 0
 	var first := {}
-	if Route.IDS.size() != 21:
-		failures.append("Expected all 21 co-op rooms")
+	if Route.IDS.size() != 33:
+		failures.append("Expected all 33 co-op areas")
 	for district in Route.DISTRICTS:
 		if district.size() >= Route.BRANCH_OFFSET:
 			failures.append("Branch offset no longer clears the widest district")
@@ -205,6 +205,13 @@ func run() -> Array:
 			break
 		if result.id != Route.room_id(17, stage) or chunk.chunk_id != result.id:
 			failures.append("Substitution masked an invalid seeded room at stage %d" % stage)
+		if result.id == "railway_fork":
+			if not result.fork or result.exit.x > -5 or result.alt_exit.x < 5:
+				failures.append("The railway must offer two real lateral exits")
+			if Route.room_id(17, stage + 1) != &"shop_street" or Route.room_id(17, stage + 1, 1) != &"pine_trail":
+				failures.append("Station signs point to wrong destination")
+			if Route.room_id(17, stage + 2) != &"walkup_block" or Route.room_id(17, stage + 2, 1) != &"ranger_outpost":
+				failures.append("City and forest lanes need a continuation")
 		var entry := (chunk._ent[0] as ConnectorDef).pos
 		if not result.spawn.is_equal_approx(entry + Vector3(0, 0.1, -2)):
 			failures.append("Player starts have wrong entrance height in %s" % result.id)
@@ -264,7 +271,7 @@ func run() -> Array:
 			if not chunk._marker_ok(p):
 				failures.append("Unusable position %s in %s" % [p, result.id])
 		for item in chunk._dyn.get_children():
-			if not item is Light3D:
+			if not (item is Light3D or item is Label3D):
 				failures.append("Co-op spawned a dynamic hazard")
 	if seen.size() != Route.IDS.size():
 		failures.append("Not all co-op rooms are reachable")

@@ -10,7 +10,9 @@ const HP := 100
 const MAX_REWIND := 24  # 200 ms at 120 Hz
 var _poses: Array[AABB] = []
 var _pose_ticks := PackedInt64Array()
-enum Event { START, FIRE, HIT, POINT, RELOAD, LOADED }
+enum Event { START, FIRE, HIT, POINT, RELOAD, LOADED, OUTSIDE, RETURNED, FORFEIT }
+const Boundary := preload("res://game/data/duel_tuning.gd")
+var boundary_at := [0, 0]
 
 var net: Node
 var mine := 0
@@ -77,9 +79,27 @@ func start(network: Node) -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.add_theme_constant_override("outline_size", 6)
 	_label.add_theme_color_override("font_outline_color", UiStyle.INK)
+	if net.deathmatch:
+		_draw_boundary()
 	if mine == 0:
 		_poses.resize(MAX_REWIND + 1)
 		_pose_ticks.resize(_poses.size())
+
+func _draw_boundary() -> void:
+	# Match the regulation volume on every duel layout. No gameplay collision.
+	var strip := BoxMesh.new()
+	strip.size = Vector3(Boundary.HALF_WIDTH * 2.0 - Boundary.STRIPE, 0.012, Boundary.STRIPE)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("ffc44d")
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	strip.material = paint
+	for i in 4:
+		var line := MeshInstance3D.new()
+		line.mesh = strip
+		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		line.rotation.y = PI * i / 2.0
+		line.position = line.basis.z * Boundary.HALF_WIDTH + Vector3.UP * 0.028
+		add_child(line)
 
 func _park(item: Node) -> void:
 	_parked[item] = item.get_parent()
@@ -112,6 +132,7 @@ func _round(now: int) -> void:
 	hp.fill(HP)
 	ammo.fill(GUN.mag_size)
 	reload_at.fill(0)
+	boundary_at.fill(0)
 	next_fire.fill(ready_at)
 
 func _spawn() -> void:
@@ -142,6 +163,11 @@ func command(player: Node, cmd: InputCmd) -> void:
 			_round(now)
 			_send(Event.START, 0)
 		return
+	var edge := boundary_event(i, player.global_position, now)
+	if edge >= 0:
+		_send(edge, i)
+		if edge == Event.FORFEIT:
+			return
 	if i == 0:
 		var index := now % _poses.size()
 		_poses[index] = _bounds(players[0])
@@ -166,6 +192,27 @@ func command(player: Node, cmd: InputCmd) -> void:
 	if event >= 0:
 		_send(event, i)
 
+## Run on the host's simulated feet, never a client-supplied position.
+## OUTSIDE transmits an absolute deadline in place of the unchanged ready tick.
+func boundary_event(i: int, feet: Vector3, now: int) -> int:
+	if winner >= 0 or ready_at == 0 or now < ready_at:
+		return -1
+	var outside := maxf(absf(feet.x), absf(feet.z)) > Boundary.HALF_WIDTH or feet.y < Boundary.MIN_Y or feet.y > Boundary.MAX_Y
+	if not outside:
+		if boundary_at[i] == 0:
+			return -1
+		boundary_at[i] = 0
+		return Event.RETURNED
+	if boundary_at[i] == 0:
+		boundary_at[i] = now + Boundary.LIMIT_SECONDS * Wire.TICK_RATE
+		return Event.OUTSIDE
+	if now < boundary_at[i]:
+		return -1
+	boundary_at.fill(0)
+	hp[i] = 0
+	_point(1 - i, now)
+	return Event.FORFEIT
+
 func _trigger(i: int, cmd: InputCmd, now: int) -> int:
 	if ready_at == 0 or not cmd.live or winner >= 0 or now < ready_at or reload_at[i] != 0:
 		return -1
@@ -182,12 +229,15 @@ func _hit(i: int, now: int) -> int:
 	hp[1-i] = maxi(0, hp[1-i] - int(GUN.damage))
 	if hp[1-i] > 0:
 		return Event.HIT
+	_point(i, now)
+	return Event.POINT
+
+func _point(i: int, now: int) -> void:
 	score[i] += 1
 	if score[i] == TARGET:
 		winner = i
 	else:
 		_round(now)
-	return Event.POINT
 
 static func _rewind_ticks(delay: float, rtt: float) -> int:
 	return clampi(roundi((delay + rtt) * Wire.TICK_RATE) + NetInputSource.TARGET_DEPTH, 0, MAX_REWIND)
@@ -209,14 +259,14 @@ static func _intersects(p: CharacterBody3D, enemy: CharacterBody3D, cmd: InputCm
 	return p.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func _send(event: int, actor: int) -> void:
-	var w := Wire.Writer.new().u8(event).u8(actor).u32(ready_at)
+	var w := Wire.Writer.new().u8(event).u8(actor).u32(boundary_at[actor] if event == Event.OUTSIDE else ready_at)
 	for i in 2:
 		w.u8(score[i]).u8(hp[i]).u8(ammo[i]).u32(reload_at[i])
 	state_ready.emit(w.data())
 	_present(event, actor)
 
 func receive(data: PackedByteArray) -> void:
-	if mine != 1 or data.size() != 20 or data[0] > Event.LOADED or data[1] > 1:
+	if mine != 1 or data.size() != 20 or data[0] > Event.FORFEIT or data[1] > 1:
 		return
 	if winner >= 0 and (data[0] != Event.START or not rematch_ready or not rival_ready):
 		return
@@ -228,7 +278,17 @@ func receive(data: PackedByteArray) -> void:
 	var r := Wire.Reader.new(data)
 	var event := r.u8()
 	var actor := r.u8()
-	ready_at = r.u32()
+	var stamp := r.u32()
+	if event == Event.OUTSIDE:
+		if stamp <= ready_at:
+			return
+		boundary_at[actor] = stamp
+	else:
+		ready_at = stamp
+		if event == Event.RETURNED:
+			boundary_at[actor] = 0
+		elif event in [Event.POINT, Event.FORFEIT, Event.START]:
+			boundary_at.fill(0)
 	for i in 2:
 		score[i] = r.u8()
 		hp[i] = r.u8()
@@ -246,7 +306,10 @@ func _present(event: int, actor: int) -> void:
 		rematch_ready = false
 		rival_ready = false
 		_hit_until = 0
-	if event == Event.START or (event == Event.POINT and winner < 0):
+	if event == Event.FORFEIT and net.deathmatch:
+		_hit_until = Time.get_ticks_msec() + 1800
+		_feedback = "OUT OF BOUNDS  /  POINT LOST" if actor == mine else "RIVAL OUT OF BOUNDS  /  POINT"
+	if event == Event.START or ((event == Event.POINT or (event == Event.FORFEIT and net.deathmatch)) and winner < 0):
 		_spawn()
 	_events.health_changed.emit(float(hp[mine]), float(HP))
 	_events.ammo_changed.emit(ammo[mine], -1)
@@ -319,6 +382,9 @@ func _process(dt: float) -> void:
 		note = "READY  %d" % ceili((ready_at - net.tick) / float(Wire.TICK_RATE))
 	if Time.get_ticks_msec() < _hit_until:
 		note = _feedback
+	if net.deathmatch and boundary_at[mine] > 0:
+		var seconds := maxi(0, ceili((boundary_at[mine] - net.tick) / float(Wire.TICK_RATE)))
+		note = "RETURN TO THE MAP OR DIE IN %d s" % seconds
 	if winner >= 0:
 		note = "VICTORY" if winner == mine else "DEFEAT"
 		if rematch_ready:

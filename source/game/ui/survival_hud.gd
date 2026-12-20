@@ -44,7 +44,7 @@ func _purchase(item: String, price: int, success: bool, door: bool) -> void:
 	_transaction_color = GREEN if success else RED
 	_forge_receipt = is_instance_valid(shop) and shop.prompt().get("action") == "OVERCLOCK"
 	if success and _forge_receipt:
-		_transaction = "OVERCLOCKED    %s    −%d PTS" % [label, price]
+		_transaction = "OVERCLOCKED    /    +%d%% KILL POINTS" % roundi(run._player.weapon_holder.survival_tier() * Wave.TUNE.tier_reward * 100)
 	elif success and price == 0:
 		_transaction = "CLAIMED    %s" % label
 	elif success:
@@ -65,6 +65,10 @@ func _process(dt: float) -> void:
 		shop = get_tree().get_first_node_in_group(&"survival_shop")
 		if shop != null:
 			shop.purchase.connect(_purchase)
+			var map := preload("res://game/ui/survival_radar.gd").new()
+			map.site = shop
+			map.player = run._player
+			add_child(map)
 	# World interactions own aim, range and occlusion. Never infer a target
 	# from proximity alone or draw two actions on the same input.
 	offer = shop.prompt() if is_instance_valid(shop) else {}
@@ -157,7 +161,7 @@ func _ledger(at: Vector2, rest: bool) -> void:
 	var count := mini(_perks.size(), 3)
 	for i in count:
 		var pos := at + Vector2(0, 91 + i * 31)
-		var text := _perks[_perks.size() - count + i].to_upper()
+		var text := _perks[_perks.size() - count + i].to_upper() + "   %ds" % ceili(run.boost_left)
 		if i == 0 and _perks.size() > count:
 			text += "    +%d MORE" % (_perks.size() - count)
 		UI.hud_plate(self, Rect2(pos, Vector2(UI.text_width(text, 19) + 43, 29)), 1.0, 0.80, GREEN)
@@ -269,7 +273,7 @@ func _alerts(rest: bool) -> void:
 		_strip("SHOCKWAVE    /    [%s] JUMP OR TAKE COVER" % Keybinds.prompt(&"jump"), 108, RED)
 	elif rest and offer.is_empty() and _receipt_left <= 0.0:
 		if run.wave == 1:
-			_strip("TAP [%s] TO FIRE    ·    BUY AT CHALK OUTLINES" % Keybinds.prompt(&"fire"), 42, WHITE, true)
+			_strip("OPEN FOUNDRY FOR THE FORGE   ·   SECURITY FOR THE WEAPON BOX", 42, WHITE, true)
 		elif run._break_left > Wave.TUNE.respite_seconds - 2.0:
 			_strip("ROUND %02d CLEAR    ·    RESTOCK" % (run.wave - 1), 42, WHITE, true)
 	elif _round_left > 0.0 and Wave.elite_wave(run.wave) and not is_instance_valid(run._boss):

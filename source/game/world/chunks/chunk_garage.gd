@@ -315,6 +315,7 @@ func _layout() -> void:
 			ChunkDress.bay_window_cool(self, Vector3(side * WX, sill, center_z), 4.9, 1.32, Vector3(-side, 0, 0), i)
 		ChunkDress.wall_pipe(self, side * WX, -side, 6.3, -41.5, -0.5, 0.09, &"steel_light")
 	_inspection_bay(ex_y)
+	_exit_markings(ex_y)
 
 	# ---- cover props (visual prop + collision) ---------------------------------------------------------------------------------
 	_barrier(Vector3(-2.2, 0, -13.6), 0.0)
@@ -552,3 +553,28 @@ func _pipes() -> void:
 	light(Vector3(10.2, 5.4, -11.2), 14.0, 2.3, Color(0.7, 0.86, 1.0))
 	light(Vector3(0, 5.8, -24.0), 15.0, 1.8)
 	light(Vector3(0, _ytop - 1.7, -35.5), 15.0, 1.8, Color(0.8, 0.9, 1.0))
+
+## Repeat a single green wayfinding code from the first split to the actual door.
+func _exit_markings(y: float) -> void:
+	for s: float in [-1, 1]:
+		vbox(Vector3(1.82*s, y, -53.17), Vector3(0.10, 3.64, 0.095), &"lamp_green")
+		for i in 2:
+			var nose := Vector3(s*(2.18 + i*1.05), y+2.25, -53.29)
+			for arm: float in [-1, 1]:
+				vbar(nose, nose + Vector3(s*0.68,arm*0.58,0),0.17,&"lamp_green")
+		for z: float in [-14.8, -20.6, -25.3, -43.0, -49.3]:
+			var tip := Vector3(0, (y if z < -40 else 0.0)+0.029, z)
+			vbar(tip,tip + Vector3(s*0.84,0,0.86),0.17,&"lamp_green",0.018)
+	vbox(Vector3(0,y+3.65,-53.18),Vector3(3.75,0.12,0.10),&"lamp_green")
+	light(Vector3(0,y+3.25,-51.8),6.5,1.45,Color("79ffce"))
+
+func _build_extra_dynamic() -> void:
+	for z: float in [-26, -53.04]:
+		var sign := Label3D.new()
+		sign.text = "EXIT   /   UP" if _climb and z > -30 else "EXIT"
+		sign.font_size = 82
+		sign.pixel_size = 0.0085
+		sign.outline_size = 14
+		sign.modulate = Color("acffce")
+		sign.position = Vector3(0, 4.68 if z > -30 else (YT if _climb else 0.0) + 4.04, z)
+		_dyn.add_child(sign)

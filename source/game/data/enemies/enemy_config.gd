@@ -30,7 +30,7 @@ extends Resource
 @export var walk_speed := 1.7
 @export var run_speed := 4.6
 @export var strafe_speed := 2.4
-@export var turn_speed := 7.0              ## rad/s toward the aim direction
+@export var turn_speed := 9.5              ## rad/s toward the aim direction
 @export var head_max_lean_deg := 14.0      ## the head layer never leaves the head leaning more than this from its rest axis
 
 @export_group("Shooting")
@@ -38,15 +38,15 @@ extends Resource
 @export var fire_rate := 6.0               ## rounds per second inside a burst
 @export var burst_min := 3
 @export var burst_max := 5
-@export var burst_pause_min := 0.8
-@export var burst_pause_max := 1.7
+@export var burst_pause_min := 0.58
+@export var burst_pause_max := 1.03
 @export_range(0.0, 1.0) var accuracy := 0.5
 @export var spread_start_deg := 7.0        ## cone half-angle at the first shot of an engagement (before accuracy)
 @export var spread_min_deg := 1.4          ## tightest cone it ever reaches (before accuracy)
 @export var spread_tighten_time := 3.0     ## s of continuous engagement to go from start to min
 @export var fire_range := 60.0
-@export var telegraph_time := 0.28         ## s of muzzle glint before every burst (readable tell)
-@export var first_warning_time := 0.55     ## longer tell before the first burst of an engagement, whose first round misses on purpose
+@export var telegraph_time := 0.16         ## s of muzzle glint before every burst (readable tell)
+@export var first_warning_time := 0.26     ## longer tell before the first burst of an engagement, whose first round misses on purpose
 @export var warning_miss := 1.1            ## m beside the head the warning round passes
 
 @export_group("Close combat")

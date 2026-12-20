@@ -30,6 +30,7 @@ func prop(path: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> void:
 	if ps == null:
 		return
 	var pn := ps.instantiate() as Node3D
+	PropMats.style_environment(pn)
 	_strip_bodies(pn)
 	pn.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_), pos)
 	add_child(pn)

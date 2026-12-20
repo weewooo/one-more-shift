@@ -24,6 +24,8 @@ var _empty_time := 0.0
 var _rescue_left := 0.0
 var _break_left := 0.0
 var _perk: Perk
+var boost_left := 0.0
+var _clear_left := 0.0
 var _notice := ""
 var _notice_left := 0.0
 const Progress := preload("res://game/modes/arena_progress.gd")
@@ -226,6 +228,9 @@ func _build_room() -> void:
 		cm.add_to_group(&"cover_point")
 		_room_node.add_child(cm)
 	_place_player(def)
+	var guard := arena.get_node_or_null("FallGuard") as FallGuard
+	if guard:
+		guard.enter_room(def.bounds, _player.global_position)
 	if survival:
 		_setup_horde()
 		return
@@ -282,6 +287,14 @@ func _physics_process(dt: float) -> void:
 				e.brain.notify_hurt(_player.global_position, 1.0)   # no camping: idle enemies get pulled in
 	_alive = alive
 	if kills >= _quota and alive == 0:
+		# Let the final hit, ragdoll and score land before the draft freezes the scene.
+		if not survival:
+			if _clear_left == 0.0:
+				_clear_left = TUNE.clear_seconds
+				_classic_notice("WAVE %02d   /   CLEAR" % wave)
+			_clear_left = maxf(0.0, _clear_left - dt)
+			if _clear_left > 0.0:
+				return
 		_clear_wave()
 		return
 	if survival:
@@ -481,6 +494,10 @@ func _begin_horde() -> void:
 func _horde_tick(dt: float) -> void:
 	_breach.repair_tick(dt, self)
 	_survival_time += dt
+	if boost_left > 0.0:
+		boost_left = maxf(0.0, boost_left - dt)
+		if boost_left == 0.0:
+			Wave.set_boost(mods, &"")
 	var holder: Node = _player.weapon_holder
 	if is_instance_valid(_max_ammo) and not _max_ammo.is_queued_for_deletion() and _max_ammo.collect(_player, dt):
 		holder.grant_max_ammo()
@@ -500,9 +517,10 @@ func _horde_tick(dt: float) -> void:
 			_notice = "LAST RESERVE   /   +%d AMMO" % rounds
 			_notice_left = 3.0
 	if is_instance_valid(_perk) and not _perk.is_queued_for_deletion() and _perk.collect(_player, dt):
-		_apply_effects(UpgradePool.apply(_perk.option.id, mods))
+		Wave.set_boost(mods, _perk.option.id)
+		boost_left = Wave.TUNE.boost_seconds
 		Sfx.survival_cue(_player, _player.global_position, &"perk")
-		_notice = "%s   /   %s" % [_perk.option.name, _perk.option.desc]
+		_notice = "%s   /   %s   ·   %ds" % [_perk.option.name, _perk.option.desc, ceili(boost_left)]
 		_notice_left = 3.0
 		_perk.queue_free()
 		_perk = null
@@ -577,7 +595,7 @@ func _survival_kill(target: Node3D, info: Dictionary) -> void:
 			_notice = "MAX AMMO   /   GOLD CACHE"
 			_notice_left = 3.0
 			return
-	if is_instance_valid(_perk) or (not elite and _rng.randf() >= Wave.TUNE.perk_chance):
+	if is_instance_valid(_perk) or boost_left > 0.0 or (not elite and _rng.randf() >= Wave.TUNE.perk_chance):
 		return
 	var option := Wave.perk(_rng, mods)
 	if option.is_empty():

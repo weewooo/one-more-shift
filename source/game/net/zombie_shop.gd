@@ -33,6 +33,15 @@ func setup(game: Node, room: Node3D) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 14
 	add_child(layer)
+	var map := preload("res://game/ui/survival_radar.gd").new()
+	map.site = shop
+	map.player = game.players[game.mine]
+	map.partner = game.players[1-game.mine]
+	if game.mine == 1:
+		for slot: NetSlot in game.net.slots.values():
+			if not slot.is_local:
+				map.partner = slot.remote
+	layer.add_child(map)
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -66,7 +75,7 @@ func _offer(i: int, station: Dictionary) -> Dictionary:
 	if side == Shop.SALVAGE:
 		var tray := shop._salvage as Salvage
 		if not tray.gun:
-			return {"name": "Salvage", "action": "DRAW", "cost": Salvage.PRICE, "max_cost": Salvage.SPECIAL_PRICE}
+			return {"name": "Weapon box", "action": "DRAW", "cost": Salvage.PRICE, "max_cost": Salvage.SPECIAL_PRICE}
 		if tray.elapsed < Salvage.DRAW_TIME:
 			return {"name": "Salvaging", "action": "WAIT", "cost": 0}
 		if _game.owns(i, tray.gun.id):

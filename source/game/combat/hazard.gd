@@ -19,6 +19,15 @@ static var _hooks: ArrayMesh
 func _init() -> void:
 	hazard_type = "spikes"
 
+func accepts_throw(origin: Vector3) -> bool:
+	return is_armed() and super.accepts_throw(origin)
+
+func throw_point(origin: Vector3) -> Vector3:
+	# Leave the lateral position open along long banks of spikes.
+	var point := to_local(origin)
+	var half := size * 0.46
+	return to_global(Vector3(clampf(point.x, -half.x, half.x), 0.0, size.z * 0.5 + 0.1))
+
 func _build() -> void:
 	add_box_shape(size, Vector3.ZERO)
 	if kill_zone_size == Vector3.ZERO:   # tips + a little air in front: grazing ragdolls still get skewered
@@ -89,6 +98,8 @@ func is_armed() -> bool:
 	return active and cooldown_left <= 0.0
 
 func _active_changed(_enabled: bool) -> void:
+	if _chevrons:
+		_chevrons.visible = is_armed()
 	if not is_armed() and is_in_group(&"hazard"):
 		remove_from_group(&"hazard")
 	if _indicator:

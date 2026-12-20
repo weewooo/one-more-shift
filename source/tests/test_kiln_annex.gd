@@ -23,6 +23,14 @@ func run() -> Array:
 		var expected := &"sniper" if id == 12 else &"revolver"
 		if not Shop.GUNS.has(id) or Shop.GUNS[id][0] != expected or Shop.GUNS[id][1] != (1500 if id == 12 else 550):
 			failures.append("Incorrect annex wall weapon or price for %d" % id)
+	var spawn_guns := 0
+	for spec: Array in Shop.GUNS.values():
+		if spec[0] in Shop.Salvage.SPECIAL:
+			failures.append("Weapon box exclusive present on a wall")
+		if spec[2].z < 0:
+			spawn_guns += 1
+	if spawn_guns > 2:
+		failures.append("Too many wall weapons in the starting yard")
 	return failures
 
 func _barrier(a: Vector3, b: Vector3, closed: bool, label: String, mask := 1) -> void:
@@ -75,21 +83,21 @@ func _windows() -> void:
 
 func _locked() -> void:
 	_windows()
-	if _shop.annex_windows().size() != 10:
-		_errors.append("Expected ten annex breach locations")
+	if _shop.annex_windows().size() != 14:
+		_errors.append("Expected fourteen annex breach locations")
 	for side: int in [-1, 1]:
 		var lane := 0 if side < 0 else 1
 		for i in 4:
 			_pair(side, i + 1, true)
 			if _shop.annex_open(side * (i + 1)) or not _shop.quote(GATES[lane][i], true).is_empty() or _shop.buy(GATES[lane][i], true):
 				_errors.append("Bypassed prerequisite door %d" % GATES[lane][i])
-		_barrier(Vector3(0, 1.65, 32.5), Vector3(side * 15, 1.65, 32.5), false, "interior clip", FallGuard.CLIP_LAYER)
-		_barrier(Vector3(side * 15, 1.65, 32.5), Vector3(side * 18, 1.65, 32.5), true, "outer clip", FallGuard.CLIP_LAYER)
+		_barrier(Vector3(0, 1.65, 32.5), Vector3(side * 27, 1.65, 32.5), false, "interior clip", FallGuard.CLIP_LAYER)
+		_barrier(Vector3(side * 27, 1.65, 32.5), Vector3(side * 30, 1.65, 32.5), true, "outer clip", FallGuard.CLIP_LAYER)
 	for i in 4:
 		_cross(i + 1, true)
 		if _shop.buy(LINKS[i], true):
 			_errors.append("Bypassed paid link %d" % LINKS[i])
-	for id in [12, 13, 14, 15, 26, 27, 28, 29, 30, 31]:
+	for id in [4, 5, 12, 13, 14, 15, 26, 27, 28, 29, 30, 31]:
 		if not _shop.quote(id, false).is_empty() or _shop.buy(id, false):
 			_errors.append("Locked station %d is accessible" % id)
 	for window: Dictionary in _shop.annex_windows():
@@ -176,6 +184,13 @@ func _front(side: int) -> void:
 	await _buy(side, 400 if side < 0 else 600)
 	await _driver._walk(7 * side, 3.4)
 	await _photo("foundry" if side < 0 else "security", Vector3(side * 9.5, 1.65, 3.5))
+	await _driver._walk(side * 30.45, 3.4)
+	var target_z := -6.1 if side < 0 else 4.38
+	await _driver._walk(side * 30.45, target_z)
+	_nav(Vector3(side * 7, 0, 3.4), Vector3(side * 30.45, 0, target_z))
+	await _driver._face(Shop.FORGE if side < 0 else Shop.SALVAGE)
+	await _driver._walk(side * 30.45, 3.4)
+	await _driver._walk(side * 7, 3.4)
 	await _driver._walk(5 * side, 3.4)
 	await _enter(side, 1)
 	if not _driver.errors.is_empty():
@@ -212,6 +227,13 @@ func _branch(side: int) -> void:
 			return
 		await _enter(side, depth)
 		var z: float = PORTALS[depth - 1]
+		_nav(Vector3(side * 4, 0, z + 2.3), Vector3(side * 26.4, 0, z + 8.5))
+		if depth == 2:
+			await _driver._walk(side * 26.15, z + 2.12)
+			await _driver._walk(side * 26.15, z + 11.5)
+			await _driver._face(4 if side < 0 else 5)
+			await _driver._walk(side * 26.15, z + 2.12)
+			await _driver._walk(side * 4, z + 2.12)
 		await _driver._walk(side * 4, z + 6.0)
 		if depth == 3 and side == -1:
 			await _driver._walk(-4.0, 43.5)

@@ -532,7 +532,9 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 			# the firing hand leaves the grip for the bolt handle and rides it back
 			var hw := sn.hand_amount()
 			var handle := mt * sn.handle_position(mt.affine_inverse() * holds["bolt"])
-			right.rotation.z = hw * sn.bolt.rotation.z * 0.5
+			# Follow the lifted handle with the forearm instead of twisting the
+			# whole firing wrist in place around the bore.
+			right.rotation = Vector3(lerpf(-0.12, 0.46, hw), hw * 0.18, hw * sn.bolt.rotation.z * 0.32)
 			right.position = right.position.lerp(handle + right.basis * Vector3(0.012, -0.03, 0.03), hw)
 	if pump:
 		# The pump extends down to y = -7 mm. Seat the palm under that moving face.
@@ -635,10 +637,15 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	# Roll the heel up the near wall, letting the knuckles carry the lower edge.
 	# Keep the animated socket fixed when the pump cycles or the hand releases.
 	var cradle := 0.0 if pistol else support
-	var bank := cradle if pump != null or anim is MagAnim else 0.0
-	var rest := Basis.from_euler(Vector3(-0.16 if anim is SniperAnim else 0.0, -1.34, PI * 0.5))
+	var bank := cradle if pump != null or anim is MagAnim or anim is SniperAnim else 0.0
+	var rest := Basis.from_euler(Vector3(0.0, -1.34, PI * 0.5))
 	if pump != null or anim is MagAnim:
 		rest = Basis(Vector3.BACK, -0.66) * Basis.from_euler(Vector3(0, -1.28, PI * 0.5))
+	elif anim is SniperAnim:
+		# Seat the heel underneath the fore-end. Keep the knuckle line at
+		# the socket while angling the glove back towards the support elbow.
+		rest = Basis(Vector3.BACK, -0.44) * Basis.from_euler(Vector3(0.16, -1.04, PI * 0.5))
+		left.position += Vector3(0.004, -0.011, -0.007) * cradle
 	left.basis = Basis.from_euler(left_rot).slerp(rest, cradle)
 	# The weapon state can cancel on any insert frame. Recover from the actual
 	# wrist pose, leaving active traversal and grenade poses in control.
@@ -723,7 +730,15 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		_elbows[i] = elbow
 		var axis := elbow - wrist
 		assert(axis.is_finite() and axis.length_squared() > 0.0001)
-		sleeves[i].transform = Transform3D(Basis.looking_at(-axis, Vector3.UP).scaled_local(Vector3(1, 1, axis.length() * 1.15)), wrist)
+		# Use the camera vertical even as the rifle rolls during a reload.
+		# Near vertical, blend in an outward pole before the cross product
+		# collapses. This keeps both cuffs from flipping at the bolt stop.
+		var up := Vector3.UP
+		if anim is SniperAnim:
+			up = inv.basis.y.normalized()
+			var align := absf(axis.normalized().dot(up))
+			up += inv.basis.z * smoothstep(0.86, 0.98, align)
+		sleeves[i].transform = Transform3D(Basis.looking_at(-axis, up).scaled_local(Vector3(1, 1, axis.length() * 1.15)), wrist)
 
 ## Support-hand path of a magazine reload, keyed on MagAnim.key_times (grab / drop / raise / seat / charge).
 ## Returns {pos (view space), reach, fetch, insert (0..1 weights the pose code blends with), open (hand open before the grab)}.

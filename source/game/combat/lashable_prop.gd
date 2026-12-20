@@ -74,6 +74,7 @@ func _build_model(def: Dictionary) -> void:
 		return
 	var model := ps.instantiate() as Node3D
 	model.name = "Model"
+	PropMats.style_environment(model)
 	var aabb := AABB()
 	var first := true
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

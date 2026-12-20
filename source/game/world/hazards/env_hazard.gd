@@ -14,6 +14,8 @@ signal hazard_kill(target: Node, info: Dictionary)
 @export var kills_unlaunched := false           ## also kill standing (not launched) targets in the zone
 @export var feedback_radius := 3.0              ## kills reported by enemies within this distance count as ours
 
+static var _stencil: ArrayMesh
+var _chevrons: MeshInstance3D
 var kills := 0
 var _zone: Area3D
 var _recent := {}   ## target instance id -> physics frame of our feedback (no double feedback)
@@ -39,9 +41,72 @@ func _ready() -> void:
 	if ev:
 		ev.killed.connect(_on_any_killed)
 	set_active(active)
+	if not throw_label().is_empty():
+		add_to_group(&"throw_lanes")
+		_build_stencil()
+
+## Only useful faces join this query. The physical zone and collision remain
+## authoritative. A throw aimed at an idle, disabled or rear face gets no help.
+func throw_label() -> String:
+	match hazard_type:
+		"press": return "CRUSH"
+		"fan": return "FAN"
+		"electric", "live_wire": return "SHOCK"
+		"spikes": return "IMPALE"
+	return ""
+
+func accepts_throw(origin: Vector3) -> bool:
+	return active and (hazard_type == "press" or to_local(origin).z > 0.0)
+
+func throw_point(_origin: Vector3) -> Vector3:
+	var point := kill_zone_offset
+	if kill_zone_size.is_zero_approx():
+		point = Vector3.UP
+	else:
+		point.z += kill_zone_size.z * 0.42
+	return to_global(point)
+
+## Paired amber teeth are bolted to the machine, never drawn through
+## the room. One cached two-material mesh for every stamped face.
+func _build_stencil() -> void:
+	var socket := Vector3.ZERO
+	match hazard_type:
+		"fan": socket = Vector3(0, 1.18, 0.083)
+		"electric": socket = Vector3(0, 1.87, 0.264)
+		"live_wire": socket = Vector3(0.3, 1.15, 0.214)
+		"spikes": socket = Vector3(0, kill_zone_size.y * 0.40, 0.08)
+		"press":
+			if kill_zone_size.is_zero_approx():
+				socket = Vector3(0, 0.32, 0.703)
+			elif kill_zone_offset.y > 0.0:
+				socket = Vector3(0, 2.55, 0.778)
+			else:
+				return # Flush detector in an existing roller bed, no frame to mount on.
+		_: return
+	if _stencil == null:
+		var model := preload("res://game/world/hazards/trap_profiles.gd").new()
+		model.plate(Vector3.ZERO, Vector3(0.62, 0.166, 0.056), &"plastic_dark", 0.024)
+		for side in [-1, 1]:
+			for n in 3:
+				for half in [-1, 1]:
+					var center := Vector3(side * (0.068 + n * 0.084), half * 0.026, 0.033)
+					model.plate(center, Vector3(0.034, 0.079, 0.018), &"emit_amber", 0.004,
+							Basis(Vector3.BACK, -side * half * 0.60))
+		_stencil = model.mesh()
+	_chevrons = MeshInstance3D.new()
+	_chevrons.name = "IntakeMarks"
+	_chevrons.mesh = _stencil
+	_chevrons.position = socket
+	_chevrons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_chevrons.visible = active
+	if hazard_type == "live_wire":
+		_chevrons.scale = Vector3.ONE * 0.58
+	add_child(_chevrons)
 
 func set_active(v: bool) -> void:
 	active = v
+	if _chevrons:
+		_chevrons.visible = v
 	if not is_inside_tree():
 		return
 	if v:

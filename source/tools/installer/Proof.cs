@@ -140,7 +140,7 @@ namespace OneMoreShift {
                 Operation.Perform(p, !full, delegate(int value) { });
                 Check(p.Registered(), "Uninstall record missing.");
                 var installed = Profile.Child(p.Root, Profile.Game);
-                if (!full) VerifyUpgrade(p, "0.3.4.1", report);
+                VerifyUpgrade(p, full ? "0.3.5" : "0.3.4.1", report);
                 VerifyUpgrade(p, full ? "0.3.3" : "0.3.4", report);
                 var stamp = File.GetLastWriteTimeUtc(installed);
                 Operation.Perform(p, false, delegate(int value) { });

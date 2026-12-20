@@ -1,6 +1,6 @@
 extends ChunkLvl
-## Kiln 09. The live yard and its gallery are always connected. SurvivalShop
-## owns the three rear bays and adds the two shortcut routes on purchase.
+## Kiln 09. The entry court stays open. SurvivalShop owns two production halls,
+## their paid extensions and the four controlled cross passages.
 
 const PATH := "res://game/world/survival_compound.tscn"
 const ART := "res://assets/models/oms_survival/"
@@ -58,20 +58,19 @@ func _layout() -> void:
 
 func _gallery(s: float) -> void:
 	var x := 11 * s
-	var mount := Vector3(13 * s, DECK + 1.6, -25.72) if s > 0 else Vector3(-13, 1.55, -26)
-	preload("res://game/world/survival_dress.gd").chalk_mount(self, mount, Vector3.LEFT * s)
-	floor_(x-2,x+2,-28,-10,DECK,&"steel",0.42)
+	# Keep a full turning lane at all four feet, even at slide speed.
+	floor_(x-2,x+2,-25,-13,DECK,&"steel",0.42)
 	for end: float in [-1,1]:
-		var z := CENTER + 9 * end
+		var z := CENTER + 6 * end
 		stairs(Vector3(x,0,z+end*6.8), Vector3(x,DECK,z), 3.2, &"steel_light")
-		railing(Vector3(9.12*s,DECK,z), Vector3(9.12*s,DECK,z-3.85*end))
+		railing(Vector3(9.12*s,DECK,z), Vector3(9.12*s,DECK,z-1.11*end))
 		var beam := Vector3(9.43*s,0,z-0.42*end)
 		pillar(beam, 3.58, 0.6)
 		vbox(beam + Vector3.UP*0.52,Vector3(0.65,0.62,0.65),&"hazard")
 		vbox(Vector3(x,3.43,z-end*2),Vector3(2.4,0.15,0.26),&"lamp_warm")
 		light(Vector3(x,3.15,z-end*2), 5, 1.65, Color("ffc582"))
-	ChunkDress.pipe_collars(self,Vector3(12.55*s,3.12,-27.9),Vector3(12.55*s,3.12,-10.1),0.17,&"rust")
-	ChunkDress.lane(self, 9.35*s,-28,-10,0.14,DECK,&"trim_light")
+	ChunkDress.pipe_collars(self,Vector3(12.55*s,3.12,-24.9),Vector3(12.55*s,3.12,-13.1),0.17,&"rust")
+	ChunkDress.lane(self, 9.35*s,-25,-13,0.14,DECK,&"trim_light")
 	# Mark the two existing rail breaks. Both give a straight drop into the outer loop.
 	for z: float in [-15.5, -22.5]:
 		ChunkDress.lane(self, 9.12 * s, z - 1.1, z + 1.1, 0.21, DECK, &"hazard")
@@ -106,9 +105,10 @@ func _bridge() -> void:
 				vboxc(Vector3(x*s,8.52,z),Vector3(0.108,0.29,0.535),&"trim_light",Basis(Vector3.BACK,s*0.32))
 		ChunkDress.truss_span(self,-8.7,8.7,z,9.7,0.95)
 		anchor(Vector3(0,8.24,z))
-		vboxc(Vector3(0,3.63,z),Vector3(5.4,0.74,0.4),&"trim")
-		_mark("KILN   /   09", Vector3(0,3.63,z+end*0.22), end < 0, 0.006)
-		vboxc(Vector3(0,3.22,z),Vector3(4.6,0.08,0.36),&"lamp_cool")
+		# The plaque used to end at y=4, exactly coplanar with the walking deck.
+		vboxc(Vector3(0,3.28,z+end*0.18),Vector3(5.4,0.68,0.32),&"trim")
+		_mark("KILN   /   09", Vector3(0,3.28,z+end*0.37), end < 0, 0.006)
+		vboxc(Vector3(0,2.91,z+end*0.18),Vector3(4.6,0.08,0.36),&"lamp_cool")
 	light(Vector3(0,3.1,CENTER),8,2.25,Color("98dce7"))
 
 func _firing_lane(s: float) -> void:
@@ -160,8 +160,18 @@ func _firing_lane(s: float) -> void:
 func _entries() -> void:
 	# A loading shutter, the maintenance canopy and the glazed control-room transom.
 	# The clear aperture on each side still matches its moving gate.
+	# A player looking back from either staircase sees what each gate buys.
+	for side: int in [-1, 1]:
+		var sign_at := Vector3(side * 7.0, 3.50, -1.12)
+		vboxc(sign_at, Vector3(4.68, 0.62, 0.12), &"cable")
+		_mark("FOUNDRY   /   UPGRADE" if side < 0 else "SECURITY   /   WEAPON BOX",
+			sign_at + Vector3.FORWARD * 0.089, true, 0.0032)
 	for x: float in [-7, 0, 7]:
 		ChunkDress.door_surround(self, x, -0.5, -1.0, 0, 3.3, 2.8, false)
+	# A raised clerestory hides the short shop roof even from a grappling arc.
+	box(Vector3(0,6,-0.25), Vector3(27,4.5,0.44), &"corrugated")
+	for bay: float in [-10.4, -5.2, 0, 5.2, 10.4]:
+		ChunkDress.bay_window_cool(self, Vector3(bay, 8.15, -0.47), 4.86, 2.63, Vector3.FORWARD)
 	ChunkDress.bay_window_cool(self, Vector3(7, 4.18, -0.5), 4.54, 1.24, Vector3.FORWARD)
 	vbox(Vector3(-7, 3.15, -0.76), Vector3(4.48, 0.68, 0.52), &"rust")
 	for i in 4:

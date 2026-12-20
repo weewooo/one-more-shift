@@ -36,6 +36,8 @@ var _down_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _sequence := 0
 var _next_sync := 0
 var _shown: WeaponDef
+var _shot_burst := 0
+var _last_trigger := 0
 var _announced := 0
 
 func start(network: Node) -> void:
@@ -288,13 +290,13 @@ func command(player: Node, cmd: InputCmd) -> void:
 		return
 	if ammo[i] < weapon.mag_size and reserve[i] > 0 and (ammo[i] == 0 or cmd.pressed(InputCmd.B.RELOAD)):
 		var seconds := weapon.reload_time + (weapon.reload_empty_extra if ammo[i] == 0 else 0.0)
-		reload_at[i] = now + roundi(seconds * Wire.TICK_RATE)
+		reload_at[i] = now + roundi(seconds * Wire.TICK_RATE / horde.mods.reload_speed_mult)
 		_send(Event.RELOAD, i)
 		return
 	if ammo[i] <= 0 or now < next_fire[i] or not (cmd.pressed(InputCmd.B.FIRE) or (weapon.auto and cmd.held(InputCmd.B.FIRE))):
 		return
 	ammo[i] -= 1
-	next_fire[i] = now + maxi(1, roundi(weapon.fire_interval * Wire.TICK_RATE))
+	next_fire[i] = now + maxi(1, roundi(weapon.fire_interval * Wire.TICK_RATE / horde.mods.fire_rate_mult))
 	var hit: int = horde.fire(i, cmd, weapon)
 	if hit == 2:
 		score[i] += 1
@@ -400,6 +402,7 @@ func _refresh() -> void:
 	var weapon := gun(mine)
 	if weapon != _shown:
 		_shown = weapon
+		_shot_burst = 0
 		_view.hide()
 		_view.queue_free()
 		# Use the same receiver and forge trim as solo. Only the view
@@ -423,6 +426,22 @@ func _refresh() -> void:
 			body.set_partner_health(hp[1-mine])
 			body.equip_coop(gun(1-mine).id)
 
+# Network play bypasses WeaponHolder._shoot. Reproduce the local kick only
+# when the host confirms a shot, after it has consumed the aiming command.
+func _kick_view(weapon: WeaponDef) -> void:
+	var rig := players[mine].camera_rig as CameraRig
+	var now := Time.get_ticks_msec()
+	if now - _last_trigger > 1000.0 * (weapon.fire_interval + WeaponHolder.BURST_RESET):
+		_shot_burst = 0
+	var ads_scale := weapon.recoil_ads_mult if rig.ads else 1.0
+	var recoil := weapon.recoil_for(_shot_burst, rig.ads)
+	var yaw := weapon.feel.shot_noise(_shot_burst, 6) * weapon.recoil_yaw * ads_scale
+	var motion := float(get_node("/root/GameSettings").get_value(&"motion_scale"))
+	rig.punch(weapon.feel, _shot_burst, ads_scale * motion)
+	rig.kick(recoil.x, recoil.y + yaw, weapon.recoil_recovery)
+	_shot_burst += 1
+	_last_trigger = now
+
 func _present(event: int, actor: int) -> void:
 	if event == UP and actor == mine:
 		_pin(actor)
@@ -437,7 +456,8 @@ func _present(event: int, actor: int) -> void:
 		var weapon := gun(actor)
 		var clip := StringName("%s_shot" % weapon.sound)
 		if actor == mine:
-			_view.on_fire()
+			_kick_view(weapon)
+			_view.on_fire(horde.mods.fire_rate_mult)
 			Sfx.play(clip, 0.04, weapon.shot_db)
 			if event != Event.FIRE:
 				_hit_until = Time.get_ticks_msec() + 400
@@ -464,6 +484,10 @@ func _process(dt: float) -> void:
 	var progress := clampf(1.0 - left / (weapon.reload_time * Wire.TICK_RATE), 0.0, 1.0) if left > 0 else 0.0
 	_view.update_view(dt, Vector2(p.velocity.x, p.velocity.z).length(), p.is_on_floor(), ads, progress, left > 0)
 	var note := "PARTNER  %d HP" % hp[1-mine]
+	if tiers[mine] > 0:
+		note += "    ·    T%d  +%d%% PTS" % [tiers[mine], roundi(tiers[mine] * Wave.TUNE.tier_reward * 100)]
+	if horde.boost_left > 0.0:
+		note += "    ·    %s  %ds" % [horde.boost_name().to_upper(), ceili(horde.boost_left)]
 	if left > 0:
 		note = "RELOADING"
 	if Time.get_ticks_msec() < _hit_until:

@@ -1,6 +1,6 @@
 extends Node3D
 ## A preview costs nothing. The shop charges only for a confirmed handover.
-const BASE := Vector3(6.57, 0, 6.21)
+const BASE := Vector3(30.57, 0, 6.21)
 const TARGET := BASE + Vector3(0, 1.1, -0.37)
 const PRICE := 850
 const SPECIAL_PRICE := 1450

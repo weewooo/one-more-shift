@@ -14,3 +14,13 @@ extends Resource
 @export var max_spin := 14.0
 @export var burst_distance := 28.0
 @export var max_secondary_bursts := 3
+@export_group("Directed throws")
+@export var kick_guide_range := 13.0
+@export var kick_guide_angle := 6.5  ## degrees from the intended throw, unobstructed lanes only
+@export var throw_correction := 17.0
+@export var cue_interval := 0.1
+@export_group("Roller capture")
+@export var intake_seconds := 0.36
+@export var intake_speed := 5.4
+@export var intake_clamp := 0.54   ## victim-local scale, can never accelerate an existing slow launch
+@export var intake_bite := 0.62    ## first shear point in normalized intake time

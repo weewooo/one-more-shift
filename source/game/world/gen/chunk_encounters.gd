@@ -9,9 +9,9 @@ extends Node
 const RIFLEMAN := preload("res://game/enemies/rifleman.tscn")
 const DIFFICULTY := preload("res://game/settings/difficulty.gd")
 const MIN_DIST := 16.0
-const TICK := 0.4
+const TICK := 0.12
 
-@export var budget := 8
+@export var budget := 10
 @export var depth_per_room := 6
 @export var enabled := true
 var streamer: ChunkStreamer
@@ -122,9 +122,13 @@ func _physics_process(dt: float) -> void:
 	_alive = alive_count()
 	GenProf.mark("enc.alive", _tq, 0.5)
 	var _te := GenProf.t()
+	# Live insertion order reflects background build times, not travel order.
+	# Give the next approach priority and balance its two lanes before filling
+	# distant teams. A fresh door guard matters more than a third rifle.
+	var queue: Array[int] = []
 	for idx in streamer.live.keys():
 		var p := streamer.gen.placed[idx] as ChunkGenerator.Placed
-		if p.depth < 2 or p.def.has_tag("start") or _spent.has(idx):
+		if p.def.has_tag("start") or _spent.has(idx):
 			continue
 		if p.depth - cd < 1 or p.depth - cd > 3:
 			continue
@@ -134,17 +138,56 @@ func _physics_process(dt: float) -> void:
 			var container := Node3D.new()
 			container.name = "Enemies"
 			(streamer.live[idx] as Node3D).add_child(container)
-			var _tn := GenProf.t()
 			var r := RandomNumberGenerator.new()
 			r.seed = hash([streamer.gen.seed_, idx])
 			var recovery := _recovery(p.depth)
 			var plan := EncounterPlan.plan(streamer.gen.seed_, idx, p.depth, depth_per_room, p.lane,
 					DIFFICULTY.scale(get_tree(), &"density"), recovery)
-			armed[idx] = {"depth": p.depth, "recovery": recovery, "container": container, "want": plan["want"], "plan": plan, "spawned": 0, "kills": 0, "goal": 0, "rng": r, "used": {}}
+			var quota: int = plan.want
+			# Narrow approaches and the ramps of the garage cannot support a
+			# stacked group. Never remove the last slot of a bounty team.
+			if int(plan.bounty_slot) < 0:
+				if not p.def.has_tag("combat_room") and p.def.spawn_slots.size() <= 2:
+					quota = mini(quota, 2)
+				elif p.def.biome == &"garage":
+					quota = mini(quota, 3)
+			armed[idx] = {"depth": p.depth, "recovery": recovery, "container": container, "want": quota, "plan": plan, "spawned": 0, "kills": 0, "goal": 0, "rng": r, "used": {}, "posts": PackedVector3Array(), "attempt": 0}
+		if armed[idx].spawned < armed[idx].want:
+			queue.append(idx)
+	if _alive >= budget and not queue.is_empty():
+		_release_rear_guard(cd)
+		# Let the old body and its navigation agent leave before allocating.
+		return
+	queue.sort_custom(func(i: int, j: int) -> bool:
+		var left: int = armed[i].depth * 2 + armed[i].spawned
+		var right: int = armed[j].depth * 2 + armed[j].spawned
+		return i < j if left == right else left < right)
+	for idx in queue:
 		_fill(idx)
 		if _spawned:
 			break
 	GenProf.mark("enc.tick", _te)
+
+## A runner can leave the entire budget posted behind a closed route.
+## Reclaim one distant, occluded guard, never a body in play or a bounty.
+func _release_rear_guard(depth: int) -> void:
+	var player := streamer.player
+	var origin := player.global_position + Vector3.UP * 1.6
+	for idx in armed:
+		var a: Dictionary = armed[idx]
+		if a.depth > depth - 2:
+			continue
+		for node in a.container.get_children():
+			var guard := node as Rifleman
+			if guard == null or guard.is_dead() or guard.mode != Rifleman.Mode.ALIVE or guard.has_meta(&"hot_bounty"):
+				continue
+			if guard.sees_player or guard.brain.since_seen < 3.0 or guard.global_position.distance_squared_to(origin) < 38.0 * 38.0:
+				continue
+			if guard.los(origin, guard.eye()) or guard.los(origin, guard.global_position + Vector3.UP * 0.35):
+				continue
+			guard.queue_free()
+			_spent[idx] = true
+			return
 
 func _fill(idx: int) -> void:
 	var a: Dictionary = armed[idx]
@@ -167,6 +210,7 @@ func _fill(idx: int) -> void:
 	var used: Dictionary = a["used"]
 	var kind: StringName = a.plan.kinds[a.spawned]
 	order = _position_order(room, order, used, kind)
+	var spacing := 6.5 if (streamer.gen.placed[idx] as ChunkGenerator.Placed).def.biome == &"garage" else 4.0
 	for oi in order:
 		if a["spawned"] >= a["want"] or _alive >= budget:
 			return
@@ -175,15 +219,74 @@ func _fill(idx: int) -> void:
 			continue
 		var pos: Vector3 = s["pos"]
 		var _tw := GenProf.t()
-		var _ok := _allowed(player, pos)
+		var _ok := _separated(a.posts, room.to_local(pos), spacing) and _allowed(player, pos)
 		GenProf.mark("enc.allowed", _tw, 0.5)
 		if not _ok or not _reachable(room, pos):
 			continue
 		used[oi] = true
-		_spawn(idx, a, s, r)
-		_alive += 1
-		_spawned = true
+		_post(idx, a, room, s, r)
 		return            # the next spawn must wait a full TICK, including on fast hardware
+	# If all authored markers were exposed, only probe one pair of alternate
+	# posts per team per tick. No late arrivals once the player enters.
+	var replacement := _alternate(room, a, spacing)
+	if replacement.is_finite():
+		_post(idx, a, room, {"pos": replacement}, r)
+
+static func _separated(posts: PackedVector3Array, point: Vector3, spacing: float) -> bool:
+	for prev in posts:
+		if prev.distance_squared_to(point) < spacing * spacing:
+			return false
+	return true
+
+func _alternate(room: ChunkBase, a: Dictionary, spacing: float) -> Vector3:
+	var nav := room.get_node_or_null("Nav") as NavigationRegion3D
+	if nav == null or not nav.enabled or nav.navigation_mesh == null or room._ent.is_empty() or room._ext.is_empty():
+		return Vector3.INF
+	var map := nav.get_navigation_map()
+	if not map.is_valid() or NavigationServer3D.map_get_iteration_id(map) == 0:
+		return Vector3.INF
+	for probe in 2:
+		var trial := int(a.attempt)
+		a.attempt += 1
+		var approach: Vector3 = room._ent[trial % room._ent.size()].pos
+		var exit_point: Vector3 = room._ext[trial % room._ext.size()].pos
+		var mid := approach.lerp(exit_point, 0.42 + 0.15 * float(trial / 2 % 3))
+		var side := (exit_point - approach).cross(Vector3.UP).normalized()
+		if not room._covers.is_empty() and trial % 4 < 2:
+			mid = room._covers[trial / 2 % room._covers.size()]
+		mid += side * (1.4 if trial % 2 == 0 else -1.4)
+		var candidate := NavigationServer3D.region_get_closest_point(nav.get_rid(), room.to_global(mid))
+		var floor_ray := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 0.5, candidate - Vector3.UP * 0.65, 1)
+		var hit := room.get_world_3d().direct_space_state.intersect_ray(floor_ray)
+		if hit.is_empty():
+			continue
+		var feet: Vector3 = hit.position
+		var local := room.to_local(feet)
+		if not _separated(a.posts, local, spacing) or not _safe_post(room, local):
+			continue
+		if _allowed(streamer.player, feet) and _reachable(room, feet):
+			return feet
+	return Vector3.INF
+
+static func _safe_post(room: ChunkBase, point: Vector3) -> bool:
+	for port: ConnectorDef in room._ent + room._ext:
+		if port.pos.distance_squared_to(point) < 9.0:
+			return false
+	for hazard in room._hazards:
+		if point.distance_squared_to(hazard.pos) < 2.5 * 2.5:
+			return false
+	return true
+
+func _post(idx: int, a: Dictionary, room: ChunkBase, s: Dictionary, r: RandomNumberGenerator) -> void:
+	var posts: PackedVector3Array = a.posts
+	posts.append(room.to_local(s.pos))
+	a.posts = posts
+	if not room._ent.is_empty():
+		var entry: ConnectorDef = room._ent[int(a.spawned) % room._ent.size()]
+		s["watch"] = room.to_global(entry.pos)
+	_spawn(idx, a, s, r)
+	_alive += 1
+	_spawned = true
 
 func _allowed(player: Node3D, pos: Vector3) -> bool:
 	var pp := player.global_position
@@ -339,8 +442,11 @@ func _spawn(idx: int, a: Dictionary, s: Dictionary, r: RandomNumberGenerator) ->
 	var container := a["container"] as Node3D
 	container.add_child(e)
 	e.global_position = s["pos"]
-	e.rotation.y = r.randf() * TAU
 	e.home = e.global_position
+	if s.has("watch"):
+		e.post_at(s.watch, int(a.spawned))
+	else:
+		e.rotation.y = r.randf() * TAU
 	if a["spawned"] == plan["bounty_slot"]:
 		e.set_meta(&"hot_bounty", {"hall": plan["hall"], "points": plan["bounty_points"]})
 	var hs: Dictionary = hall_stats.get(plan["hall"], {"spawned": 0, "kinds": {}, "hot": plan["hot"]})

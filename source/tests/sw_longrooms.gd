@@ -105,7 +105,12 @@ func _init() -> void:
 			if p.def.has_tag("start") or p.def.is_merge():
 				continue
 			if not p.lane.is_empty():
-				if ChunkGenerator.route_len(p.def) != 12.0 or p.def.rise() != 0.0:
+				if p.def.has_tag("district_lane"):
+					var bend := p.def.id in [&"shop_street", &"pine_trail"]
+					var length := 24.0 if bend else 54.0
+					if ChunkGenerator.route_len(p.def) != length or p.def.rise() != 0.0:
+						errors.append("Unequal district lanes at seed %d" % seed_id)
+				elif ChunkGenerator.route_len(p.def) != 12.0 or p.def.rise() != 0.0:
 					errors.append("Unequal fork lanes at seed %d" % seed_id)
 			elif p.def.is_fork():
 				if gap < 1 or gap > 3:
@@ -125,7 +130,7 @@ func _init() -> void:
 	for id in seen:
 		if not played.has(id):
 			errors.append("Unreachable room in 100 seeded layouts: " + id)
-	if openings.size() < 3 or turns.size() < 2 or gaps[1] <= 100:
+	if openings.size() < 6 or turns.size() < 2 or gaps[1] <= 100:
 		errors.append("Not enough opening variety, lateral turns or early repeat choices")
 	print("SW DISTRICTS previews=", examples, " trips=", trips)
 	print("SW OPENING ids=", openings.keys(), " turns=", turns, " played=", played.size())

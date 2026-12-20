@@ -118,7 +118,7 @@ func _refit(level: int) -> void:
 		await _swap(1)
 	await _hold(Forge.HOLD_SECONDS + 0.12, [[cost, true, false]])
 	if not errors.is_empty(): return
-	_check_gun(&"kiln_scatter", level)
+	_check_gun(&"pump", level)
 	if shop.prompt().get("cooldown", 0.0) <= 0.0:
 		errors.append("Missing machine cooldown")
 	await _hold(0.2, [])
@@ -131,7 +131,7 @@ func _refit(level: int) -> void:
 		if holder.current_def().id != &"pistol" or holder.survival_tier() != 0:
 			errors.append("Second slot upgrade changed starter")
 		await _swap(1)
-		_check_gun(&"kiln_scatter", 2)
+		_check_gun(&"pump", 2)
 
 func visit(run: ArenaRun, cleared: int) -> Array:
 	if run.is_physics_processing() or run.state != ArenaRun.State.TRANSITION:
@@ -157,20 +157,22 @@ func visit(run: ArenaRun, cleared: int) -> Array:
 			await _face(-1, true)
 			await _hold(Shop.HOLD_TIME + 0.12, [[400, true, true]])
 			await _walk(-6.5, 3.4)
+			await _walk(-30.45, 3.4)
+			await _walk(-30.45, -6.1)
 			await _face(Shop.FORGE)
 			await _hold(Forge.HOLD_SECONDS + 0.1, [[2500, false, false]])
 			if holder.survival_tier() != 0: errors.append("Unaffordable upgrade succeeded")
 		6:
-			await _walk(-7.0, -2.2)
-			await _walk(-7.0, -26.0)
-			await _walk(-11.1, -26.0)
-			await _face(9)
-			await _hold(Shop.HOLD_TIME + 0.12, [[1650, true, false]])
-			if errors.is_empty(): _check_gun(&"kiln_scatter", 0)
+			await _walk(-30.45, 3.4)
+			await _walk(-6.57, 3.4)
+			await _walk(-6.57, 4.55)
+			await _face(-1)
+			await _hold(Shop.HOLD_TIME + 0.12, [[450, true, false]])
+			if errors.is_empty(): _check_gun(&"pump", 0)
 		7:
-			await _walk(-7.0, -26.0)
-			await _walk(-7.0, -2.2)
-			await _walk(-6.5, 3.4)
+			await _walk(-6.57, 3.4)
+			await _walk(-30.45, 3.4)
+			await _walk(-30.45, -6.1)
 		8:
 			await _refit(1)
 		10:

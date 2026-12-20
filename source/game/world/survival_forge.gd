@@ -2,7 +2,7 @@ extends RefCounted
 ## The shop owns proximity, sight and input. This station owns one reservation
 ## of the exact equipped weapon, with no inventory or points held in escrow.
 
-const TARGET := Vector3(-8.25, 1.3, 3.4)
+const TARGET := Vector3(-32.25, 1.3, -6.1)
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const HOLD_SECONDS := 1.15
 const COOLDOWN := 3.0

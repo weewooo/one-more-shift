@@ -11,7 +11,7 @@ func run() -> Array:
 	for i in 10000:
 		if rng.randf() < Wave.TUNE.perk_chance:
 			drops += 1
-	if drops < 350 or drops > 550:
+	if drops < 75 or drops > 165:
 		failures.append("ordinary perks should remain rare")
 	print("SURVIVAL normal rolls=", drops, "/10000")
 	failures.append_array(balance())
@@ -184,7 +184,7 @@ func play(tree: SceneTree, include_late := false, flow: InputSource = null) -> A
 			var remaining := run._break_left
 			var issues: Array = await flow.call("visit", run, wave)
 			failures.append_array(issues)
-			spent += int({1: 300, 2: 400, 6: 1650, 7: 0, 8: 2500, 10: 5000}[wave])
+			spent += int({1: 300, 2: 400, 6: 450, 7: 0, 8: 2500, 10: 5000}[wave])
 			if run.wave != wave + 1 or run.state != ArenaRun.State.TRANSITION or run._break_left != remaining:
 				failures.append("Shopping advanced the controlled intermission after wave %d" % wave)
 			if run.points != expected - spent or run.score != expected - Wave.TUNE.wallet:

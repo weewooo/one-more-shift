@@ -36,8 +36,8 @@ const HEADS := ["husk_a", "husk_b", "husk_c", "husk_d", "husk_e"]
 const FRAME := [0.83, 0.90, 1.14, 1.01, 0.88]
 const BICEP := [0.77, 0.89, 1.22, 1.0, 0.83]
 const TILT := [-11.0, 6.0, 3.0, -6.0, 13.0]
-const SHIRTS := [Color("aa9780"), Color("7f3b34"), Color("916044"), Color("385d5b"), Color("968367")]
-const PANTS := [Color("423a38"), Color("425970"), Color("493f37"), Color("333a46"), Color("4c4645")]
+const SHIRTS := [Color("b19c79"), Color("90433a"), Color("b16e3e"), Color("3c6b69"), Color("ac9b7a")]
+const PANTS := [Color("423e35"), Color("3c5466"), Color("544835"), Color("333d46"), Color("534b44")]
 const LINING := [Color("633832"), Color("22384e"), Color("413a35"), Color("263338"), Color("5e342e")]
 const TAPE := Color("9b977f")
 
@@ -135,7 +135,9 @@ func _pin(name: String) -> Vector3:
 func _vertex(pos: Vector3, color: Color) -> void:
 	var patch := sin(pos.x * 0.043 + pos.y * 0.016) * sin(pos.z * 0.031 - pos.y * 0.024)
 	var stain := 0.17 * maxf(0.0, sin(pos.x*0.066 + pos.z*0.07) * cos(pos.y*0.09 + pos.x*0.03))
-	var fade := clampf(0.15 + stain + patch * 0.31 + maxf(0, 0.18 - pos.y * 0.0004), 0.0, 0.54)
+	# Save the strongest weathering for the shins, keep the folded fabric
+	# and the hand silhouettes legible against kiln walls at low settings.
+	var fade := clampf(0.06 + stain + patch * 0.19 + maxf(0, 0.21 - pos.y * 0.0004), 0.0, 0.45)
 	_st.set_color(color.lerp(Color("302a27"), fade))
 	_st.add_vertex(_bind * (pos * 0.001))
 
@@ -307,6 +309,7 @@ func _torso() -> void:
 	_form(belt + Vector3.DOWN*16, belt + Vector3.UP*21, 161*_bulk, 116*_bulk, SOLE, Color("594431"), WRAP, 14)
 	var buckle := belt + Vector3(-9,0,-118*_bulk)
 	_panel(buckle + Vector3(-33,19,0), buckle + Vector3(33,19,0), buckle + Vector3(-33,-18,0), buckle + Vector3(33,-18,0), Color("998664"))
+	_workwear(belt, chest, neck)
 	# The shoulder bones rotate with the clavicles. A short cloth socket
 	# nested into each arm pivot closes the armpit even at full extension.
 	_st.set_smooth_group(2)
@@ -330,6 +333,43 @@ func _torso() -> void:
 			var tie := neck + Vector3(s*44,-33,-101*_bulk)
 			_thread(tie, tie + Vector3(9,-96 + s*15,-40), 4, TAPE)
 	_st.set_smooth_group(-1)
+
+## Broad folded shapes like the human rigs, but work clothes and civilian
+## carrying gear only. Bake these into the same cached, severable surface.
+func _workwear(belt: Vector3, chest: Vector3, neck: Vector3) -> void:
+	var cloth: Color = LINING[_look]
+	if _look in [Worker.LOADER, Worker.MECHANIC, Worker.BUTCHER]:
+		_pin("Hips")
+		var left := -1.0 if _look == Worker.BUTCHER else 1.0
+		var hip := belt + Vector3(left * 144 * _bulk, -32, -40 * _bulk)
+		_form(hip + Vector3.DOWN*72, hip + Vector3.UP*62, 54, 74, SOLE, cloth, CUT, 8)
+		_form(hip + Vector3.UP*12, hip + Vector3.UP*61, 58, 76, cloth.darkened(0.52), cloth.lightened(0.18), WRAP, 8)
+		var strap := hip + Vector3(left*48,0,-12)
+		_thread(strap + Vector3.UP*47, strap + Vector3.DOWN*31, 14, SOLE)
+		_thread(strap + Vector3.DOWN*3, strap + Vector3.DOWN*16, 16, TAPE)
+	if _look in [Worker.COURIER, Worker.LOADER]:
+		_pin("Spine2")
+		var back := chest + Vector3.BACK*(126*_bulk)
+		# A courier's insulated satchel and the loader's short canvas roll.
+		if _look == Worker.COURIER:
+			_form(back + Vector3.DOWN*177, back + Vector3.UP*85, 151, 92, SOLE, cloth, WRAP, 8)
+			_form(back + Vector3.DOWN*14, back + Vector3.UP*92, 155, 99, SOLE, _shirt, WRAP, 8)
+			for sign_x: float in [-1,1]:
+				var seam := back + Vector3(sign_x*82,0,77)
+				_thread(seam + Vector3.DOWN*129, seam + Vector3.UP*45, 12, SOLE)
+				_thread(seam + Vector3.DOWN*49, seam + Vector3.DOWN*24, 15, TAPE)
+				var yoke := neck + Vector3(sign_x*105,-23,10)
+				_thread(back + Vector3(sign_x*98,63,0), yoke, 22, cloth)
+				_thread(yoke, chest + Vector3(sign_x*91,-18,-114), 21, cloth)
+		else:
+			_form(back + Vector3.LEFT*174, back + Vector3.RIGHT*174, 62, 60, cloth, SOLE, CUT, 10)
+			for sign_x: float in [-1,1]:
+				var wrap := back + Vector3.RIGHT*(sign_x*87)
+				_form(wrap, wrap + Vector3.RIGHT*28, 64, 65, SOLE, TAPE, WRAP, 10)
+	if _look == Worker.BUTCHER or _large:
+		_pin("Spine2")
+		var base := neck + Vector3.DOWN*22
+		_form(base + Vector3.DOWN*39, base + Vector3.UP*70, 127*_bulk, 118*_bulk, cloth, cloth.darkened(0.57), COLLAR, 14)
 
 # Follow the exact shirt topology and spine weighting. The reflective strips
 # and denim bib move with the fabric instead of floating above a bent waist.
@@ -396,8 +436,8 @@ func _sleeve(side: String) -> float:
 	var left := side == "Left"
 	match _look:
 		Worker.CLERK: return 0.0 if left else 0.76
-		Worker.MECHANIC: return 0.54 if left else 0.43
-		Worker.LOADER: return 0.29 if left else 0.0
+		Worker.MECHANIC: return 0.54 if left else 0.98
+		Worker.LOADER: return 0.73 if left else 0.49
 		Worker.COURIER: return 1.0
 		_: return 0.98 if left else 0.26
 
@@ -492,13 +532,19 @@ func _arm(side: String) -> void:
 	_st.set_smooth_group(-1)
 	var across := along.cross(Vector3.UP).normalized()
 	var reach := 1.27 if _fast or swollen else 1.13
-	_form(wrist-along*36,middle+along*22,35*bulk,49*bulk,_skin,_bruise,FLESH,9)
+	var glove := _look == Worker.LOADER or (_look == Worker.MECHANIC and side == "Right")
+	if glove:
+		_pin(side+"ForeArm")
+		_form(wrist-lower*99,wrist+lower*16,45*bulk,46*bulk,SOLE,Color("53463b"),CUT,10)
+		_form(wrist-lower*91,wrist-lower*67,46*bulk,47*bulk,TAPE,SOLE,WRAP,10)
+		_pin(side+"Hand")
+	_form(wrist-along*36,middle+along*22,37*bulk,51*bulk,SOLE if glove else _skin,Color("544835") if glove else _bruise,FLESH,9)
 	for j in 4:
 		var end := (j-1.5)*22
 		var root := middle - along*19 + across*end*bulk
 		var knuckle := root + along*(55-absf(end)*0.46)*reach + across*end*0.56
 		var tip := knuckle + along*(44-j*3)*reach + Vector3.DOWN*42
-		_form(root-along*16,knuckle+along*6,14*bulk,13*bulk,_skin,_bruise,TAPER,5)
+		_form(root-along*16,knuckle+along*6,14*bulk,13*bulk,SOLE if glove else _skin,_bruise,TAPER,5)
 		_form(knuckle-along*9,tip,11*bulk,12*bulk,_bruise,_skin,TAPER,5)
 		_form(tip-along*12+Vector3.UP*14,tip+Vector3.DOWN*(31*reach),9,8,_bruise,SOLE,CLAW,5)
 	var thumb := wrist+along*25+Vector3.FORWARD*30
@@ -520,6 +566,10 @@ func _leg(side: String) -> void:
 		_form(knee+shin*70+Vector3.FORWARD*78,ankle-shin*55+Vector3.FORWARD*42,13,11,RAW,BONE,FLESH,6)
 	var cuff := knee.lerp(ankle,0.21 if torn else 0.92)
 	_form(knee-shin*68,cuff,width*0.9,82*_bulk,_denim,_denim.darkened(0.44),CLOTH,11,72 if torn else 36)
+	if not torn and _look in [Worker.LOADER,Worker.MECHANIC]:
+		var pad := knee + Vector3.FORWARD*(62*_bulk)
+		_form(pad-shin*88, pad+shin*89, 73*_bulk, 44*_bulk, SOLE, _denim.darkened(0.42), CUT, 9)
+		_form(knee+shin*22,knee+shin*54,84*_bulk,86*_bulk,SOLE,_denim,WRAP,10)
 	if _look in [Worker.LOADER,Worker.MECHANIC,Worker.BUTCHER]:
 		var boot := ankle.lerp(knee,0.46 if _look == Worker.BUTCHER else 0.28)
 		_form(ankle-shin*20,boot,78*_bulk,76*_bulk,SOLE,_denim.darkened(0.43),WRAP,10)

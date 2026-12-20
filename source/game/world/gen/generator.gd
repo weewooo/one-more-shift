@@ -7,7 +7,7 @@ extends RefCounted
 ## placed chunk is on a path to it: guaranteed forward progress and no dead ends.
 
 const NO_REPEAT := 3          ## a def id may not reappear within the last 3 chunks of any route
-const VARIETY_DEPTH := 12    ## Soft preference only. A constrained route may still reuse a fitting room.
+const VARIETY_DEPTH := 22    ## Soft preference only. A constrained route may still reuse a fitting room.
 const MAX_Y_LOW := -14.0
 const MAX_Y_HIGH := 26.0
 const TRIES_PER_STEP := 10
@@ -19,9 +19,12 @@ const MAX_SHORT_RUN := 2      ## never 3 short chunks in a row on one route
 const MAX_FORK_GAP := 3
 const FORK_BOOST := [0.0, 10.0, 26.0, 1.0]  ## No immediate repeat after a merge. At gap 3 only forks are eligible.
 const OPENING_WIDTH := 24.0    ## metres across a combat floor with side routes
-# Five starts in eight open directly into the city and woods. Other starts see
-# the same crossing after the first short pair of lanes, subject to normal fit.
+# Reserve two curated starts. Other seeds draw from the full set of wide combat areas.
 const OPENING_CYCLE := 8
+const DISTRICT_LANES := [
+	[&"shop_street", &"walkup_block"],
+	[&"pine_trail", &"ranger_outpost"],
+]
 
 # A change of environment always includes its physical approach and its return.
 const TRIP_STARTS: Array[StringName] = [&"loading_dock", &"roof_access", &"shaft_up", &"dispatch_sorter"]
@@ -109,7 +112,10 @@ func build_route(rooms: Array) -> bool:
 		var sequence: Array = [room_id]
 		var fork_id := ""
 		var merge_id := ""
-		if chosen.is_merge() or chosen.is_fork():
+		if chosen.has_tag("district_lane"):
+			sequence = ["warehouse_hall"]
+			fork_id = "railway_fork"
+		elif chosen.is_merge() or chosen.is_fork():
 			sequence = ["warehouse_hall"]
 			fork_id = room_id.replace("merge", "fork")
 			if chosen.is_merge():
@@ -328,21 +334,20 @@ func _try_step(banned: Array, exhaustive := false) -> String:
 	var preferred: StringName = &""
 	if opening:
 		match posmod(seed_, OPENING_CYCLE):
-			1, 5: preferred = &"bunker_exchange"
-			3: preferred = &""  # weighted multi-storey hall
-			_: preferred = &"works_crossing"
+			4: preferred = &"works_crossing"
+			5: preferred = &"bunker_exchange"
 	elif first_fork:
-		preferred = &"split_fork_up" if posmod(seed_, 3) == 0 else &"split_fork_down"
-	elif _open_first and previous.is_merge() and (placed[frontier["from"]] as Placed).depth == FIRST_MERGE_DEPTH:
-		if (placed[1] as Placed).def.id != &"works_crossing":
-			preferred = &"works_crossing"
+		# Enter a true transverse fork on half the seeds. Rotate the remaining
+		# starts between the flat warehouses and both vertical choices.
+		preferred = [&"railway_fork", &"split_fork_up", &"railway_fork", &"warehouse_fork",
+				&"railway_fork", &"split_fork_down", &"railway_fork", &"factory_fork"][posmod(seed_, OPENING_CYCLE)]
 	var cands: Array = []
 	var weights: Array = []
 	for d in defs:
 		var def := d as ChunkDef
 		if def.has_tag("start") or def.has_tag("merge") or banned.has(String(def.id)) or recent.has(def.id):
 			continue
-		if def.weight <= 0.0 or not _fits_area(previous, def, since_j):
+		if def.has_tag("district_lane") or def.weight <= 0.0 or not _fits_area(previous, def, since_j):
 			continue
 		if opening and not _opening_room(def):
 			continue
@@ -358,7 +363,7 @@ func _try_step(banned: Array, exhaustive := false) -> String:
 		if def.id == preferred:
 			order.append(def)
 			continue
-		if opening and (not def.has_tag("hub") or def.id in [&"works_crossing", &"bunker_exchange"]):
+		if opening and def.id in TRIP_STARTS:
 			fallback.append(def)
 			continue
 		var w := def.weight
@@ -372,10 +377,10 @@ func _try_step(banned: Array, exhaustive := false) -> String:
 		elif not opening and _neighbors(previous.biome, def.biome):
 			w *= 1.35
 		if history.has(def.id):
-			w *= 0.12
+			w *= 0.018
 		elif layouts.has(def.layout_key()):
 			# Mirrored geometry remains an option when a tighter fit requires it.
-			w *= 0.42
+			w *= 0.2
 		var rise := def.rise()
 		if rise > 0.5 and cur_y > 10.0:
 			w *= 0.05
@@ -524,7 +529,8 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 	if f == null or not _link(frontier["from"], f, 0):
 		return false
 	# Resolve the first choice after 24 m. Later lanes occasionally take the longer route.
-	var k := LANE_MIN if f.depth == 2 or rng.randf() < 0.7 else LANE_MAX
+	var district := fork.id == &"railway_fork"
+	var k := LANE_MIN if district or f.depth == 2 or rng.randf() < 0.7 else LANE_MAX
 	# Pick a side without advancing the layout RNG.
 	var trench_side := (hash(Vector2i(seed_, f.depth)) & 1) if k == LANE_MAX else -1
 	var left_ids: Array[StringName] = []
@@ -540,7 +546,12 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 			var st: StringName = sock["type"]
 			var ok_fn := func(x: ChunkDef) -> bool: return not recent.has(x.id) and _entry_index(x, st, sock.connector) >= 0
 			var opts: Array = (pools[0] as Array).filter(ok_fn)
-			if opts.is_empty():
+			if district:
+				# The first streets turn 90 degrees back along the original axis. Both
+				# second streets land on the two ordinary merge sockets.
+				var street: StringName = DISTRICT_LANES[lane_i][j]
+				opts = defs.filter(func(x: ChunkDef) -> bool: return x.id == street and ok_fn.call(x))
+			elif opts.is_empty():
 				opts = (pools[1] as Array).filter(ok_fn)
 			if opts.is_empty():
 				return false
@@ -558,6 +569,11 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 					return key != prior and (lane_i == 0 or key != left_layouts[j]))
 				if not varied.is_empty():
 					opts = varied
+			if opts.size() > 1:
+				var prior_rooms := _recent_ids(prev, 11)
+				var fresh := opts.filter(func(x: ChunkDef) -> bool: return not prior_rooms.has(x.id))
+				if not fresh.is_empty():
+					opts = fresh
 			var pick := rng.randi() % opts.size()
 			if lane_i == 1 and opts.size() > 1 and (opts[pick] as ChunkDef).id == left_ids[j]:
 				pick = (pick + 1) % opts.size()
@@ -574,10 +590,12 @@ func _place_bundle(fork: ChunkDef, required_merge: StringName = &"") -> bool:
 		ends.append({"idx": prev, "sock": sock})
 	var split := fork_offset(fork)
 	var merges: Array = defs.filter(func(x: ChunkDef) -> bool: return x.is_merge() and (required_merge == &"" or required_merge == x.id) and merge_offset(x).is_equal_approx(split))
+	var prior_merges := _recent_ids(f.id, 9)
+	var unused := merges.filter(func(x: ChunkDef) -> bool: return not prior_merges.has(x.id))
 	var tries := 0
 	while not merges.is_empty() and tries < 4:
 		tries += 1
-		var i := rng.randi() % merges.size()
+		var i := merges.find(unused.pop_back()) if not unused.is_empty() else int(rng.randi() % merges.size())
 		var md := merges[i] as ChunkDef
 		merges.remove_at(i)
 		var recent := _recent_ids(ends[0]["idx"], NO_REPEAT)

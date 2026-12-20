@@ -8,10 +8,10 @@
 script = ExtResource("2")
 snap_back = 0.0165
 snap_up = 0.002
-snap_pitch = 2.15
+snap_pitch = 2.52
 snap_recover = 0.059
 snap_roll = 0.71
-cam_snap_pitch = 0.11
+cam_snap_pitch = 0.14
 cam_roll = 0.12
 body_jolt = 0.0034
 snap_yaw = 0.35
@@ -19,7 +19,7 @@ snap_side = 0.0011
 snap_rise = 0.011
 snap_wobble = 0.06
 snap_stack = 1.3
-snap_ads = 0.31
+snap_ads = 0.36
 cam_snap_freq = 8.2
 seed = 3
 

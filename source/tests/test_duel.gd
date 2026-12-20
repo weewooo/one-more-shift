@@ -30,4 +30,24 @@ func run() -> Array:
 	d.receive(PackedByteArray([255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
 	if d.winner != 1: f.append("malformed state accepted")
 	d.free()
+	var duel := Duel.new()
+	duel._round(0)
+	var edge := Vector3(19, 0, 0)
+	if duel.boundary_event(0, edge, 100) >= 0:
+		f.append("no penalty before READY")
+	var start := Duel.READY
+	if duel.boundary_event(0, edge, start) != Duel.Event.OUTSIDE or duel.boundary_at[0] != start + 600:
+		f.append("host missed five-second deadline")
+	if duel.boundary_event(0, edge, start + 599) >= 0 or duel.boundary_event(0, Vector3.ZERO, start + 600) != Duel.Event.RETURNED:
+		f.append("re-entry on the last tick must win")
+	if duel.boundary_event(1, -edge, start + 700) != Duel.Event.OUTSIDE:
+		f.append("challenger did not receive own boundary")
+	if duel.boundary_event(1, -edge, start + 1300) != Duel.Event.FORFEIT or duel.score != [1, 0] or duel.boundary_at != [0, 0]:
+		f.append("timeout must credit rival and reset both players")
+	duel.score = [1, 4]
+	duel.boundary_event(0, edge, start + 1600)
+	duel.boundary_event(0, edge, start + 2200)
+	if duel.winner != 1 or duel.score != [1, 5] or duel.boundary_event(0, edge, start + 2300) >= 0:
+		f.append("forfeit must end a match exactly once")
+	duel.free()
 	return f

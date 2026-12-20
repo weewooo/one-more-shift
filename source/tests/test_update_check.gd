@@ -18,13 +18,13 @@ func run() -> Array:
 		failures.append("Numeric comparison lost a version upgrade")
 	if Check.newer("0.3.4", "0.3.4") or Check.newer("0.3.99", "0.4.0"):
 		failures.append("Offered an equal or older build")
-	for pair in [["0.3.4.1", "0.3.4"], ["0.3.5", "0.3.4.1"], ["0.3.4.10", "0.3.4.9"]]:
+	for pair in [["0.3.5.1", "0.3.5"], ["0.3.4.1", "0.3.4"], ["0.3.5", "0.3.4.1"], ["0.3.4.10", "0.3.4.9"]]:
 		if not Check.newer(pair[0], pair[1]) or Check.newer(pair[1], pair[0]):
 			failures.append("Incorrect Windows revision order " + str(pair))
 	if Check.newer("0.3.4.0", "0.3.4") or Check.newer("0.3.4", "0.3.4.0"):
 		failures.append("A zero Windows revision must not prompt for an update")
-	var patch := Check.latest([_release("v0.3.4.1"), _release("v0.3.4")])
-	if Check.release_page(patch) != "https://github.com/weewooo/one-more-shift/releases/tag/v0.3.4.1":
+	var patch := Check.latest([_release("v0.3.5"), _release("v0.3.5.1"), _release("v0.3.4.1")])
+	if Check.release_page(patch) != "https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.1":
 		failures.append("Windows patch must link to the public release page")
 	var draft := _release("v7.0.0")
 	draft.draft = true

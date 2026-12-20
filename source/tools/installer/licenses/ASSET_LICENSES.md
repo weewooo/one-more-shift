@@ -1,4 +1,4 @@
-# One More Shift · Asset credits and notices · 0.3.5
+# One More Shift · Asset credits and notices · 0.3.5.1
 
 The Windows game uses the Godot 4.8 stable engine. Its copyright notices and MIT license are in [Godot-LICENSE.txt](Godot-LICENSE.txt). Third-party library notices are in [Godot-COPYRIGHT.txt](Godot-COPYRIGHT.txt).
 

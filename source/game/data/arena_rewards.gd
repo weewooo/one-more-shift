@@ -32,6 +32,7 @@ extends Resource
 @export var goal_ammo := 0.5
 @export var wave_ammo_floor := 0.5
 @export var critical_heal := 12.0
+@export var clear_seconds := 1.45
 @export var notice_seconds := 2.8
 @export var maximum_path_ratio := 2.8
 @export var path_tolerance := 0.6

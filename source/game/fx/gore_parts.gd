@@ -131,7 +131,83 @@ static func _moving_contact(impacts: ImpactFx, hazard: Node3D, kind: String, poi
 		local.y = half.y * 0.28
 		impacts._flow.moving_stain(decals, shape, local, Vector3.BACK * side, half.y * 0.98)
 
+## Keep the whole ragdoll on screen while the rollers catch the torso.
+## This advances on the victim's clock, including any earlier hook or kick.
+## The rig stays collidable with scenery. It folds against the teeth and
+## drops when the motor stalls, even with blood switched off.
+class Intake extends Node:
+	signal bite
+	var victim: Rifleman
+	var mill: Node3D
+	var nip: Vector3
+	var face: Vector3
+	var age := 0.0
+	var crushed := false
+
+	func _physics_process(dt: float) -> void:
+		if not is_instance_valid(mill) or not mill.is_inside_tree() or not victim.physical.simulating:
+			queue_free()
+			return
+		var cfg := Launch.response
+		var speed := victim.local_time.scale
+		age += dt * speed
+		var t := minf(1.0, age / cfg.intake_seconds)
+		var jaw := mill.to_global(nip)
+		var anchor := jaw + Vector3.UP * sin(t * PI) * cfg.contact_margin
+		var down := smoothstep(cfg.intake_bite, 1.0, t)
+		var velocity := ((anchor - victim.physical.aim_point()) * cfg.turn_rate).limit_length(cfg.intake_speed)
+		velocity -= face * cfg.secondary_lift
+		velocity = velocity.lerp(Vector3.DOWN * cfg.intake_speed, down)
+		for bone in victim.physical.bones:
+			var pull := clampf(dt * cfg.turn_rate * speed, 0.0, 1.0)
+			bone.linear_velocity = bone.linear_velocity.lerp(velocity * speed, pull)
+		if not crushed and t >= cfg.intake_bite:
+			crushed = true
+			bite.emit()
+			HazardKit.sfx(mill, jaw, "hazard_press_slam", -5.0)
+			if not bool(FxQuality.read_setting(&"flash_reduction")):
+				HazardKit.fx(get_tree(), "spark", jaw, face, 0.8)
+		if t >= 1.0:
+			queue_free()
+
+static func _capture(e: Rifleman, info: Dictionary) -> Intake:
+	if info.get("source") != "hazard":
+		return null
+	var tags: Array = info.get("tags", [])
+	var roller := "roller" in tags
+	var cfg := Launch.response
+	if roller or "lash" in tags or "kick" in tags or "slide_kick" in tags:
+		Launch.slowmo(e, &"hazard", cfg.intake_clamp, cfg.recoil_time)
+	var id := int(info.get("hazard_id", 0))
+	if not roller or not is_instance_id_valid(id):
+		return null
+	var mill := instance_from_id(id) as Node3D
+	if mill == null or not mill.is_inside_tree():
+		return null
+	var draw := Intake.new()
+	draw.name = "RollerIntake"
+	draw.victim = e
+	draw.mill = mill
+	draw.nip = mill.to_local(info.get("point", e.aim_point()))
+	draw.face = mill.global_basis.z * (-1.0 if draw.nip.z < 0.0 else 1.0)
+	e.add_child(draw)
+	return draw
+
+static func _crush(e: Rifleman, sever: Array, face: Vector3, intensity: float, info: Dictionary) -> void:
+	if FxQuality.gore() < 0.75 or not e.is_dead() or not e._mesh:
+		return
+	var kit := _kit(e)
+	if kit.is_empty() or e._mesh.mesh == kit[0]:
+		return # A later corpse shot got there first.
+	_split(e, sever, face, intensity, info)
+	var fx := e.get_node_or_null("/root/FxDirector")
+	if fx and fx.impacts != null:
+		var point: Vector3 = info.get("point", e.aim_point())
+		var spray := machine_jet("roller", face, 0, 1)
+		fx.impacts.spray(point, spray, intensity, point + spray * 2.0 + Vector3.DOWN * 3.0, true)
+
 static func on_death(e: Rifleman, info: Dictionary) -> void:
+	var intake := _capture(e, info)
 	var strength := FxQuality.gore() * clampf(info.get("blast_falloff", 1.0), 0.0, 1.0)
 	var gun := info.get("weapon") as WeaponDef
 	if gun:
@@ -220,7 +296,10 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 		if full and (blast or machine):
 			var accent := machine_jet(kind, face, 0, 1) if machine else dir
 			fx.impacts._extra_stream(pt, accent, intensity, mode_id, true)
-	_split(e, sever, dir, intensity, info)
+	if intake:
+		intake.bite.connect(_crush.bind(e, sever, intake.face, intensity, info), CONNECT_ONE_SHOT)
+	else:
+		_split(e, sever, dir, intensity, info)
 
 ## Physical bone shots come through ImpactFx without a second death event.
 static func corpse_part(bone: String, gun: WeaponDef, gore: float) -> int:
@@ -311,9 +390,13 @@ static func _split(e: Rifleman, sever: Array, dir: Vector3, intensity: float, in
 ## A concentrated hit opens one persistent injury per core, including follow-up
 ## shots on a moving ragdoll. The rig stays intact for subsequent hit queries.
 static func _core_wound(e: Rifleman, info: Dictionary) -> void:
-	if int(info.get("impact_stage", 0)) < 3 or e.skeleton == null or e.skeleton.has_node("CoreWound"):
+	var weapon := info.get("weapon") as WeaponDef
+	var heavy := weapon != null and weapon.id in [&"sniper", &"kiln_scatter"]
+	if e.skeleton == null or e.skeleton.has_node("CoreWound"):
 		return
-	var bone := String(info.get("impact_bone", "")).trim_prefix(EnemyRig.P)
+	if not heavy and int(info.get("impact_stage", 0)) < 2:
+		return
+	var bone := String(info.get("impact_bone", info.get("hit_bone", ""))).trim_prefix(EnemyRig.P)
 	if bone not in ["Hips", "Spine", "Spine2"]:
 		return
 	var idx := e.skeleton.find_bone(EnemyRig.P + bone)
@@ -329,7 +412,7 @@ static func _core_wound(e: Rifleman, info: Dictionary) -> void:
 	e.skeleton.add_child(socket)
 	var offset := frame.affine_inverse() * (point + inward.normalized() * 0.025)
 	var cut := _cap(socket, 0.106, offset)
-	cut.scale = Vector3(1.0, 1.25, 0.78)
+	_expose(cut, frame.basis.inverse() * inward, bone != "Hips")
 	e._gear_meshes.append(cut)
 
 ## The rig has a single core. Keep the pelvis and spine intact and bind the exposed
@@ -350,7 +433,45 @@ static func _abdomen(e: Rifleman, info: Dictionary, strength: float) -> void:
 	attachment.name = "CoreWound"
 	attachment.bone_idx = idx
 	sk.add_child(attachment)
-	e._gear_meshes.append(_cap(attachment, clampf(0.044 + 0.013 * hits * strength, 0.06, 0.145), pos))
+	var cut := _cap(attachment, clampf(0.044 + 0.013 * hits * strength, 0.06, 0.145), pos)
+	var inward: Vector3 = site.get("dir", info.get("dir", Vector3.ZERO))
+	var frame := sk.global_transform * sk.get_bone_global_pose(idx)
+	_expose(cut, frame.basis.inverse() * inward, true)
+	e._gear_meshes.append(cut)
+
+## One cached, faceted set of three broken rib pairs. Local +Z points
+## out of the wound. The cut is attached to the struck bone and shares
+## visibility and cleanup with its detail, including changing gore settings.
+static var _ribs: ArrayMesh
+
+static func exposed_ribs() -> ArrayMesh:
+	if _ribs:
+		return _ribs
+	var model := preload("res://game/world/hazards/trap_profiles.gd").new()
+	for side in [-1.0, 1.0]:
+		for row in 3:
+			var h := (1 - row) * 0.026
+			var outside := Vector3(0.092 * side, h - 0.02, 0.022)
+			var bend := Vector3(0.055 * side, h - 0.005, 0.071)
+			var tip := Vector3(side * (0.014 if row != 1 else 0.034), h, 0.089)
+			model.shaft(outside, bend, 0.009, &"ceramic", 6)
+			model.shaft(bend, tip, 0.0075, &"ceramic", 6)
+			model.shaft(tip, tip + Vector3(-0.008 * side, 0.002, 0.005), 0.004, &"ceramic", 5)
+	_ribs = model.mesh()
+	return _ribs
+
+static func _expose(cut: MeshInstance3D, inward: Vector3, chest: bool) -> void:
+	if not inward.is_zero_approx():
+		var dir := inward.normalized()
+		cut.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.96 else Vector3.RIGHT)
+	if chest:
+		var ribs := MeshInstance3D.new()
+		ribs.name = "ExposedRibs"
+		ribs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ribs.mesh = exposed_ribs()
+		ribs.scale = Vector3.ONE * (cut.mesh as SphereMesh).radius / 0.106
+		cut.add_child(ribs)
+	cut.scale = Vector3(1.0, 1.36, 0.78)
 
 static func _cap(parent: Node3D, radius: float, offset: Vector3) -> MeshInstance3D:
 	var cut := MeshInstance3D.new()
@@ -385,7 +506,22 @@ static func _detach(e: Rifleman, piece: MeshInstance3D, i: int, dir: Vector3, in
 	sk.add_child(socket)
 	var radius := 0.075 if i < 3 or i == 5 else 0.105
 	var offset := Vector3.UP * (0.04 if i < 3 else 0.125 if i < 5 else 0.0)
-	e._gear_meshes.append(_cap(socket, radius, offset))
+	var stump := _cap(socket, radius, offset)
+	e._gear_meshes.append(stump)
+	if i != 5:
+		var shard := MeshInstance3D.new()
+		var bone_end := CylinderMesh.new()
+		bone_end.radial_segments = 7
+		bone_end.rings = 1
+		bone_end.top_radius = radius * 0.16
+		bone_end.bottom_radius = radius * 0.23
+		bone_end.height = radius * 1.05
+		bone_end.material = HazardMats.get_mat(&"ceramic")
+		shard.mesh = bone_end
+		shard.position.y = radius * 0.54
+		shard.rotation.z = 0.17 if i % 2 else -0.17
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stump.add_child(shard)
 	if e.get_tree().get_node_count_in_group(&"gore_parts") >= _part_budget(e):
 		piece.free()
 		return

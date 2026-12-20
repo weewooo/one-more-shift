@@ -4,8 +4,8 @@ extends Resource
 @export var scale := 0.68
 @export var fill := 0.3                                         ## share of albedo added as emission so the legs read in shade
 @export var rest_hidden := Vector3(-0.07, -1.0, -0.36)          ## below the frame
-@export var slide_main := Vector3(-0.33, -0.28, -0.66)          ## front leg while sliding (camera space)
-@export var slide_off := Vector3(-0.15, -0.32, -0.58)            ## second leg, a little behind and apart
+@export var slide_main := Vector3(-0.102, -0.28, -0.66)          ## front leg while sliding (camera space)
+@export var slide_off := Vector3(0.09, -0.32, -0.58)            ## second leg, a little behind and apart
 @export var slide_rot_main := Vector3(14.0, 8.0, 10.0)          ## degrees: toes up, slight splay
 @export var slide_rot_off := Vector3(18.0, -6.0, -6.0)
 @export var slide_blend := 6.0                                  ## 1/s in/out speed of the slide pose

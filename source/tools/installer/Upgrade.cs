@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace OneMoreShift {
     internal static class Upgrade {
-        // These manifests describe only the published 0.3.1 through 0.3.4.1 packages. They do
+        // These manifests describe only the published 0.3.1 through 0.3.5 packages. They do
         // not trust a manifest from the old installation or any external input.
         static Dictionary<string,string> Package(string build, string uninstall, string game) {
             var files = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
@@ -24,6 +24,27 @@ namespace OneMoreShift {
             return files;
         }
         internal static readonly Dictionary<string,Dictionary<string,string>> Previous = new Dictionary<string,Dictionary<string,string>> {
+            { "0.3.5", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+                { @"OneMoreShift.exe", "8072E1E9D2FE88DF549A0610FFC2EDC62A79EFB6F69EEEFC31F1FE71A3F5C12D" },
+                { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },
+                { @"BUILD.txt", "50AA72137F56AF3B31438A2E2516AA0E3ED8E5007F52CF837B18266F81242D85" },
+                { @"libwebrtc_native.windows.template_release.x86_64.dll", "3A8053D325A874493F596630B0F165F3A83E265C61D9FD87D82DA6CB4C2A81FD" },
+                { @"licenses\LICENSE.libdatachannel", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libjuice", "CDE215E5B42363EB28CA2462C4558FF4807B38F383C537624C31E44657AC58F4" },
+                { @"licenses\LICENSE.libsrtp", "56151B4ACF86106F0756D130187FB9C855D07B0378933CB245DED359DC39F682" },
+                { @"licenses\LICENSE.mbedtls", "F8582E76DE1B7DD1CAA680AB9A82CF2455B4392F00613B68A63DF88121909175" },
+                { @"licenses\LICENSE.plog", "B88260CD359627F608E831653DB4E23E639A6C044CB4E4BABDFF51898C7BC7E5" },
+                { @"licenses\LICENSE.usrsctp", "654779A3C456296FE43D4F452A441A257F0AFB2F3A7495CDE5D35D02F08E916D" },
+                { @"licenses\LICENSE.webrtc-native", "404B8C5BED5207C71762B18652F6D397667ACF9946C8D1FFBCA5DEEE77B56415" },
+                { @"GUIDE.txt", "865D56F6D5F40E4615C236C144477E519D9F882ED9EA1EA310D56E341304748C" },
+                { @"KNOWN_ISSUES.txt", "6667EAF3E9427F583975D0310AFBF4F2A18210DD2559B86AC7A2C71BA97A1A58" },
+                { @"licenses\ASSET_LICENSES.md", "0A6C499FC5C16D0680A4B072F0BE8DD9FC6616F9917F645CF718B30B6611FC1D" },
+                { @"licenses\Godot-LICENSE.txt", "0CC27400B8DA8C06BB35350422C14715647CD2632C138921FD49CAA6610A1EF6" },
+                { @"licenses\Godot-COPYRIGHT.txt", "20D4FFBAC283F89EEA28CC5395D9B4E62DEA3647A87F1B75A93A78A76C9219F5" },
+                { @"licenses\OFL_Barlow.txt", "B4CC842153E834885F3F9385CE26DE4E1213D3FFBE473A6C0519E5522A8E3608" },
+                { @"licenses\credits.json", "853D28EDA7E0DAC3A0D0258BAE46BB5CBF77B4AA582554005361C0420EADDC33" },
+                { @"OneMoreShift-Uninstall.exe", "D95A0B58F55DF3FD23ED234E76B8B3A06955A08D93006B587895C23DA83ACCF2" },
+            } },
             { "0.3.4.1", new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
                 { @"OneMoreShift.exe", "10E70046F7959E382EE86E3D4AB6088CE818F762942542B91D8E1391C944A570" },
                 { @"OneMoreShift.ico", "413331C0887944A174C5A90CE176B12FB57AB47E3843957B8E8FADEE13DF6A98" },

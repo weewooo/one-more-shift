@@ -51,15 +51,17 @@ static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", de
 	r.seed = hash([seed_, depth if lane != "" else idx, 104729])
 	var key := is_key_chunk(depth, per_hall)
 	var hot := key and is_hot(seed_, hall)
-	# Small fireteams. Later halls add specialist roles before increasing headcount.
-	var want := 2
+	# A rush through the first threshold should already meet a crossfire.
+	# Scale the specialists and peaked encounters before the number of bodies.
+	var want := 3
 	match tier:
 		0:
-			want += int(hot)
+			if not key and depth > 2 and depth % 3 == 2:
+				want = 2
 		1:
-			want += int(key or r.randf() < 0.55)
+			want += int(key)
 		_:
-			want = 4 if key else 3
+			want = 4 if key or depth % 2 == 0 else 3
 	want = clampi(roundi(want * density), 1, MAX_WANT)
 	# At most one lighter encounter in two. Preserve the seeded peaks and
 	# bounty targets. Apply once to the whole group before allocating lanes.

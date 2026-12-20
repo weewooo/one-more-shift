@@ -4,9 +4,9 @@ extends RefCounted
 ## reader/writer. Nothing here uses Variant object decoding; every read is checked against the packet length.
 
 const MAGIC := 0x4F4D          ## "OM"
-## Gameplay only. V6 adds the second Zombie weapon and host-confirmed secondary damage.
+## Gameplay only. V7 adds duel boundary events, co-op districts and timed Zombie pickups.
 ## Signaling has a separate compatibility version in webrtc_transport.gd.
-const PROTOCOL := 6
+const PROTOCOL := 7
 const TICK_RATE := 120
 const MAX_CMD_PACKET := 512    ## client -> host command packet cap (architecture section 8)
 const MAX_REQ_PACKET := 2048   ## any other client -> host packet

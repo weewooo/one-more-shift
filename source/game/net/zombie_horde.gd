@@ -140,7 +140,20 @@ var _bay := -1
 var _ammo: Pickup
 var _dry_kills := 0
 var _pickup_seq := 0
+var _drop_type := 0
+var _boost := 0
+var boost_left := 0.0
+var mods := RunModifiers.new()
 var _rng := RandomNumberGenerator.new()
+
+func boost_name() -> String:
+	return str(UpgradePool.get_option(Wave.TEAM_BOOSTS[_boost - 1]).name) if _boost > 0 else ""
+
+func _apply_boost(index: int, duration: float) -> void:
+	boost_left = duration
+	if _boost != index:
+		_boost = index
+		Wave.set_boost(mods, Wave.TEAM_BOOSTS[index - 1] if index > 0 else &"")
 
 func setup(owner_game: Node, room: Node3D) -> void:
 	game = owner_game
@@ -202,6 +215,9 @@ func _spawn(dt: float) -> void:
 	_delay = Wave.interval(game.wave)
 
 func tick(dt: float) -> void:
+	if boost_left > 0.0:
+		var remaining_time := maxf(0.0, boost_left - dt)
+		_apply_boost(_boost if remaining_time > 0.0 else 0, remaining_time)
 	_collect(dt)
 	if game.net.tick < game.ready_at:
 		return
@@ -326,9 +342,12 @@ func fire(i: int, cmd: InputCmd, weapon: WeaponDef) -> int:
 	var secondary: Husk
 	if weapon.id == &"kiln_arc":
 		secondary = _neighbor(victim, start, balance.arc_range[tier])
-	var killed := _damage(victim, i, roundi(weapon.damage * pellets * (weapon.head_multiplier if head else 1.0)), head)
+	var hit_power := weapon.damage * pellets * mods.damage_mult
+	if head:
+		hit_power *= weapon.head_multiplier * mods.headshot_mult
+	var killed := _damage(victim, i, roundi(hit_power), head, tier)
 	if secondary:
-		if _damage(secondary, i, roundi(balance.arc_damage[tier]), false):
+		if _damage(secondary, i, roundi(balance.arc_damage[tier]), false, tier):
 			game.score[i] += 1
 	elif weapon.id == &"kiln_scatter" and not killed and victim.burn_left == 0:
 		victim.burn_owner = i
@@ -362,28 +381,33 @@ func _burn() -> void:
 		victim.burn_left -= 1
 		victim.burn_at = game.net.tick + roundi(balance.burn_interval * Wire.TICK_RATE)
 		var i := victim.burn_owner
-		if _damage(victim, i, roundi(balance.burn_damage[victim.burn_tier]), false):
+		if _damage(victim, i, roundi(balance.burn_damage[victim.burn_tier]), false, victim.burn_tier):
 			game.score[i] += 1
 
-func _damage(victim: Husk, i: int, amount: int, head: bool) -> bool:
+func _damage(victim: Husk, i: int, amount: int, head: bool, tier := 0) -> bool:
 	victim.health -= amount
 	if victim.health > 0:
 		victim.impact(false)
 		game.points[i] += 10
 		return false
-	var payout := Wave.payout({"player_shot": true, "tags": ["headshot"] if head else []}, victim.kind == 2, false)
+	var payout := Wave.payout({"player_shot": true, "kiln_tier": tier, "tags": ["headshot"] if head else []}, victim.kind == 2, false)
 	game.points[i] += payout.value
 	_dry_kills += 1
-	if not is_instance_valid(_ammo) and (_dry_kills >= Wave.TUNE.max_ammo_mercy or _rng.randf() < Wave.TUNE.max_ammo_chance):
-		_dry_kills = 0
-		_drop(victim.landing if victim.vault > 0.0 else victim.global_position)
+	if not is_instance_valid(_ammo):
+		var spot := victim.landing if victim.vault > 0.0 else victim.global_position
+		if _dry_kills >= Wave.TUNE.max_ammo_mercy or _rng.randf() < Wave.TUNE.max_ammo_chance:
+			_dry_kills = 0
+			_drop(spot)
+		elif _boost == 0 and (victim.kind == 2 or _rng.randf() < Wave.TUNE.perk_chance):
+			_drop(spot, _rng.randi_range(1, Wave.TEAM_BOOSTS.size()))
 	units.erase(victim)
 	victim.die()
 	return true
 
-func _drop(at: Vector3) -> void:
+func _drop(at: Vector3, kind := 0) -> void:
+	_drop_type = kind
 	_ammo = Pickup.new()
-	_ammo.option = {"id": &"max_ammo"}
+	_ammo.option = UpgradePool.get_option(Wave.TEAM_BOOSTS[kind - 1]) if kind > 0 else {"id": &"max_ammo"}
 	_ammo.position = at
 	add_child(_ammo)
 	Sfx.survival_cue(self, at, &"perk_drop")
@@ -392,6 +416,7 @@ func _remove_drop() -> void:
 	if is_instance_valid(_ammo):
 		_ammo.queue_free()
 	_ammo = null
+	_drop_type = 0
 
 func _collect(dt: float) -> void:
 	if not is_instance_valid(_ammo):
@@ -403,13 +428,17 @@ func _collect(dt: float) -> void:
 	_ammo._present()
 	for i in 2:
 		if game.hp[i] > 0 and _ammo.collect(game.players[i], 0.0):
-			_pickup_seq = (_pickup_seq + 1) & 255
-			Sfx.survival_cue(self, _ammo.global_position, &"max_ammo")
+			var kind := _drop_type
+			Sfx.survival_cue(self, _ammo.global_position, &"perk" if kind else &"max_ammo")
 			_remove_drop()
-			game.max_ammo()
+			if kind > 0:
+				_apply_boost(kind, Wave.TUNE.boost_seconds)
+			else:
+				_pickup_seq = (_pickup_seq + 1) & 255
+				game.max_ammo()
 			return
 
-## 10 + 9 * 13 = 127 bytes maximum. Validate the complete list before
+## 12 + 9 * 13 = 129 bytes maximum. Validate the complete list before
 ## mutating any live model, so a truncated packet cannot despawn the horde.
 func write(w: Wire.Writer) -> void:
 	w.u8(_pending).u8(units.size())
@@ -421,12 +450,13 @@ func write(w: Wire.Writer) -> void:
 	var item := _ammo.global_position if is_instance_valid(_ammo) else Vector3.ZERO
 	w.u8(_pickup_seq).u8(1 + floori(_ammo.age * 8) if is_instance_valid(_ammo) else 0)
 	w.i16(roundi(item.x * 100)).i16(roundi(item.y * 100)).i16(roundi(item.z * 100))
+	w.u8((_boost << 4) | _drop_type).u8(ceili(boost_left * 8.0))
 
 func read(r: Wire.Reader) -> bool:
 	var pending := r.u8()
 	var count := r.u8()
 	var incoming := {}
-	if r.bad or pending + count > Wave.TUNE.quota_limit or count > CAP or r.left() != count * 13 + 8:
+	if r.bad or pending + count > Wave.TUNE.quota_limit or count > CAP or r.left() != count * 13 + 10:
 		r.bad = true
 		return false
 	for j in count:
@@ -443,17 +473,29 @@ func read(r: Wire.Reader) -> bool:
 	var seq := r.u8()
 	var age := r.u8()
 	var item := Vector3(r.i16(), r.i16(), r.i16()) * 0.01
-	if r.bad or age > 240 or not _inside(item) or (age == 0 and item != Vector3.ZERO):
+	var codes := r.u8()
+	var duration := r.u8() / 8.0
+	var boost := codes >> 4
+	var drop := codes & 15
+	if r.bad or age > 240 or not _inside(item) or (age == 0 and (item != Vector3.ZERO or drop != 0)):
 		r.bad = true
 		return false
+	if boost > Wave.TEAM_BOOSTS.size() or drop > Wave.TEAM_BOOSTS.size() or duration > Wave.TUNE.boost_seconds or (boost == 0) != (duration == 0.0):
+		r.bad = true
+		return false
+	if boost != 0 and boost != _boost:
+		Sfx.survival_cue(self, item if age > 0 else game.players[game.mine].global_position, &"perk")
+	_apply_boost(boost, duration)
 	if _pickup_seq != seq:
 		_pickup_seq = seq
 		Sfx.survival_cue(self, _ammo.global_position if is_instance_valid(_ammo) else game.players[game.mine].global_position, &"max_ammo")
 	if age == 0:
 		_remove_drop()
 	else:
+		if _drop_type != drop:
+			_remove_drop()
 		if not is_instance_valid(_ammo):
-			_drop(item)
+			_drop(item, drop)
 		_ammo.global_position = item
 		_ammo.age = float(age - 1) / 8.0
 		_ammo._present()
@@ -480,4 +522,4 @@ func read(r: Wire.Reader) -> bool:
 	return true
 
 static func _inside(p: Vector3) -> bool:
-	return absf(p.x) <= 25 and p.y >= -2 and p.y <= 12 and p.z >= -40 and p.z <= 80
+	return absf(p.x) <= 38 and p.y >= -2 and p.y <= 12 and p.z >= -40 and p.z <= 80

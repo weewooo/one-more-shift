@@ -26,6 +26,9 @@ func _init() -> void:
 	kill_zone_offset = Vector3(0, 0, 0.1)
 	feedback_radius = 2.2
 
+func accepts_throw(origin: Vector3) -> bool:
+	return super.accepts_throw(origin) and running and _spin >= spin_speed * 0.3
+
 func _build() -> void:
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()

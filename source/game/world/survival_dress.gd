@@ -31,7 +31,11 @@ static func decorate(c: ChunkLvl) -> void:
 			for dx: float in [-0.38,0.38]:
 				c.vbar(tip,tip+Vector3(dx,0,-0.5),0.14,&"paint_white",0.012)
 		# Exterior light wells behind the vault openings. No collision or spawn-plane furniture.
+		# Return walls and a sill floor close grazing views through the broken boards.
 		c.vbox(Vector3(side*17, -2,-19),Vector3(0.18,7,9),&"brick_dark")
+		c.vbox(Vector3(side*15.25, -0.22,-19),Vector3(3.5,0.22,5),&"concrete_dark")
+		for lip: float in [-21.4, -16.6]:
+			c.vbox(Vector3(side*15.25,0,lip),Vector3(3.5,5,0.16),&"corrugated")
 		c.vbox(Vector3(side*16.8, 2.6,-19),Vector3(0.06,0.16,4),&"lamp_red")
 		for z in [-20.25,-17.75]:
 			c.vbox(Vector3(12.91*side,0.82,z),Vector3(0.14,2.4,0.16),&"rust")
@@ -55,6 +59,9 @@ static func decorate(c: ChunkLvl) -> void:
 		c.vbox(Vector3(x,3.36,-35.82),Vector3(1.7,0.08,0.06),&"lamp_red")
 		c.vbox(Vector3(x,0,-40.0),Vector3(1.3,5,0.12),&"corrugated_rust")
 	c.vbox(Vector3(0,-2,-41),Vector3(34,8,0.45),&"brick_dark")
+	c.vbox(Vector3(0,-0.23,-38.75),Vector3(28,0.23,4.55),&"concrete_wet")
+	for x: float in [-13.95, 13.95]:
+		c.vbox(Vector3(x,0,-38.75),Vector3(0.18,6.1,4.55),&"corrugated")
 	c.vbox(Vector3(0,6.6,-35.83),Vector3(26,0.2,0.34),&"trim")
 	for z in [-10,-28]:
 		_cable(c,Vector3(-13,7.35,z),Vector3(13,7.35,z),1.85)
@@ -199,7 +206,7 @@ static func _skyline(c: ChunkBase, side: float) -> void:
 	c.vbox(Vector3(8.5*side,11.92,-46),Vector3(15.3,0.28,8.44),&"trim")
 	c.vbox(Vector3(8.5*side,9.42,-41.84),Vector3(14.75,0.14,0.16),&"steel")
 	for i in 4:
-		var p := Vector3(side*(18+i%2*4),-1,-5-i*9)
+		var p := Vector3(side*(38+i%2*4 if i < 2 else 18+i%2*4),-1,-5-i*9)
 		var h := 10.0 + (i*3 + int(side)+2)%5
 		c.vbox(p,Vector3(8,h,8.95),&"corrugated_rust" if i%2 else &"brick_dark")
 		c.vbox(p+Vector3.UP*h,Vector3(8.35,0.26,9.1),&"trim")
@@ -302,23 +309,23 @@ static func _ammo_crate(c: ChunkBase) -> void:
 			c.vbox(p + Vector3(j * 0.048, 0.06, -0.217), Vector3(0.03, 0.1, 0.012), &"pipe_brass")
 
 static func _foundry(c: ChunkBase) -> void:
-	_spill(c,Vector3(-8.68,1.62,3.4),Color("ff7438"),4.5,0.68)
-	c.vbox(Vector3(-9.54,0,3.3),Vector3(0.12,4,6.6),&"brick_dark")
-	for z in [0.4,1.53,5.2,6.27]:
-		var foot := Vector3(-9.3,0,z)
+	_spill(c,Vector3(-32.68,1.62,-6.1),Color("ff7438"),4.5,0.68)
+	c.vbox(Vector3(-33.54,0,-6.2),Vector3(0.12,4,6.6),&"brick_dark")
+	for z in [-9.1,-7.97,-4.3,-3.23]:
+		var foot := Vector3(-33.3,0,z)
 		ChunkDress.pipe_collars(c,foot,foot+Vector3.UP*4,0.146,&"pipe_brass")
-		ChunkDress.valve(c,foot+Vector3.UP*(1.3 if z < 3 else 1.7),Vector3.RIGHT,0.27)
+		ChunkDress.valve(c,foot+Vector3.UP*(1.3 if z < -6.5 else 1.7),Vector3.RIGHT,0.27)
 	var machine := preload("res://game/world/kiln_machine.gd").new()
 	machine.install(c)
-	for z in [2.4,3.4,4.4]:
-		ChunkDress.pipe_collars(c,Vector3(-9.16,2.52,z),Vector3(-9.16,3.2,z),0.14,&"steel")
-		c.vbox(Vector3(-9.3,3.2,z),Vector3(0.55,0.8,0.78),&"corrugated_rust")
-	ChunkDress.stain(c,-8.5,3.6,1.75,4.0,0,true)
+	for z in [-7.1,-6.1,-5.1]:
+		ChunkDress.pipe_collars(c,Vector3(-33.16,2.52,z),Vector3(-33.16,3.2,z),0.14,&"steel")
+		c.vbox(Vector3(-33.3,3.2,z),Vector3(0.55,0.8,0.78),&"corrugated_rust")
+	ChunkDress.stain(c,-32.5,-5.9,1.75,4.0,0,true)
 
 static func _security(c: ChunkBase) -> void:
 	# A wall-mounted cable reel and task lamp identify the salvage corner without
 	# a price board. Everything stays above the moving lid and the raised tray.
-	var reel := Vector3(6.57, 3.22, 6.56)
+	var reel := Vector3(30.57, 3.22, 6.56)
 	c.vpipe(reel, reel + Vector3.FORWARD * 0.27, 0.39, &"cable", 16)
 	for z: float in [0.02, 0.28]:
 		c.vpipe(reel + Vector3.FORWARD * z, reel + Vector3.FORWARD * (z + 0.05), 0.45, &"rust", 16)
@@ -326,16 +333,16 @@ static func _security(c: ChunkBase) -> void:
 	for i in 5:
 		var offset := Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / 5) * 0.28
 		c.vpipe(reel + offset + Vector3.FORWARD * 0.32, reel + offset + Vector3.FORWARD * 0.34, 0.095, &"cable", 8)
-	_cable(c, reel + Vector3(0.39, 0, -0.15), Vector3(7, 3.63, 5.94), 0.46)
-	ChunkDress.cage_light(c, Vector3(6.57, 3.59, 5.54))
-	_spill(c, Vector3(6.57, 2.68, 5.24), Color("ffce93"), 2.8, 1.18)
-	_spill(c,Vector3(8.7,1.9,3.34),Color("41baff"),4.6,1.6)
-	c.vbox(Vector3(9.52,0,3.3),Vector3(0.16,4,6.6),&"panel_blue")
-	c.vbox(Vector3(9.36,0,3.36),Vector3(0.33,1.11,4.3),&"trim")
-	c.vbox(Vector3(9.17,1.1,3.36),Vector3(0.55,0.09,4.36),&"steel_light")
+	_cable(c, reel + Vector3(0.39, 0, -0.15), Vector3(31, 3.63, 5.94), 0.46)
+	ChunkDress.cage_light(c, Vector3(30.57, 3.59, 5.54))
+	_spill(c, Vector3(30.57, 2.68, 5.24), Color("ffce93"), 2.8, 1.18)
+	_spill(c,Vector3(32.7,1.9,3.34),Color("41baff"),4.6,1.6)
+	c.vbox(Vector3(33.52,0,3.3),Vector3(0.16,4,6.6),&"panel_blue")
+	c.vbox(Vector3(33.36,0,3.36),Vector3(0.33,1.11,4.3),&"trim")
+	c.vbox(Vector3(33.17,1.1,3.36),Vector3(0.55,0.09,4.36),&"steel_light")
 	for i in 3:
 		for j in 2:
-			var p := Vector3(9.32,1.74+j*0.89,2+i*1.36)
+			var p := Vector3(33.32,1.74+j*0.89,2+i*1.36)
 			c.vboxc(p,Vector3(0.24,0.84,1.28),&"cable")
 			c.vboxc(p+Vector3.LEFT*0.14,Vector3(0.06,0.7,1.16),&"glass_dark")
 			c.vboxc(p+Vector3(-0.175,-0.38,0.46),Vector3(0.02,0.033,0.13),&"lamp_red" if j == i else &"lamp_green")
@@ -346,10 +353,10 @@ static func _security(c: ChunkBase) -> void:
 				c.vbox(p+Vector3(-0.18,-0.29,-0.43+k*0.17),Vector3(0.026,tall,0.12),&"pane_cool")
 			c.vbox(p+Vector3(-0.19,0.24,0),Vector3(0.02,0.03,0.93),&"lamp_cool")
 	for z in [0.65,6.02]:
-		c.vbox(Vector3(9.35,0,z),Vector3(0.37,3.45,0.91),&"steel")
+		c.vbox(Vector3(33.35,0,z),Vector3(0.37,3.45,0.91),&"steel")
 		for j in 12:
-			c.vbox(Vector3(9.14,0.31+j*0.24,z),Vector3(0.08,0.19,0.8),&"trim")
-			c.vbox(Vector3(9.09,0.37+j*0.24,z-0.24),Vector3(0.03,0.04,0.12),&"lamp_green" if j%4 else &"lamp_red")
+			c.vbox(Vector3(33.14,0.31+j*0.24,z),Vector3(0.08,0.19,0.8),&"trim")
+			c.vbox(Vector3(33.09,0.37+j*0.24,z-0.24),Vector3(0.03,0.04,0.12),&"lamp_green" if j%4 else &"lamp_red")
 
 static func _spill(c: ChunkBase, p: Vector3, color: Color, radius: float, energy: float) -> void:
 	var lamp := OmniLight3D.new()

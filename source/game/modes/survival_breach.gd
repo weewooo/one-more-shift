@@ -3,7 +3,7 @@ extends RefCounted
 const Wave := preload("res://game/modes/survival_wave.gd")
 const Barricade := preload("res://game/modes/survival_barricade.gd")
 const Rise := preload("res://game/modes/survival_rise.gd")
-const ANNEX_GATES := [-1, 1, -2, 2, -3, 3, -4, 4]
+const ANNEX_GATES := [-1, 1, -2, 2, -3, 3, -4, 4, -5, 5]
 const BAY_LENGTH := 17.0
 const ANNEX_START := 6.8
 var _rise: Rise

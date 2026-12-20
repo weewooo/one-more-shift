@@ -9,6 +9,15 @@ func _init() -> void:
 	kill_zone_size = Vector3(1.7, 2.1, 0.6)
 	feedback_radius = 0.0
 
+func throw_label() -> String:
+	return "SHRED"
+
+func accepts_throw(_origin: Vector3) -> bool:
+	return active and _hold <= 0.0
+
+func throw_point(origin: Vector3) -> Vector3:
+	return to_global(Vector3.BACK * signf(to_local(origin).z) * kill_zone_size.z * 0.5)
+
 func _active_changed(_v: bool) -> void:
 	if is_in_group(&"hazard"):
 		remove_from_group(&"hazard")

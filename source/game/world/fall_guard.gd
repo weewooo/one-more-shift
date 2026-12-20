@@ -30,6 +30,16 @@ static func attach(level: Node, pl: CharacterBody3D, kill_y_ := -6.0) -> FallGua
 	level.add_child(g)
 	return g
 
+## Each arena wave can move the walkable basement below the old kill plane.
+## Never restore a safe position from the previous room.
+func enter_room(bounds: AABB, entrance: Vector3) -> void:
+	kill_y = minf(-6.0, bounds.position.y - 2.0)
+	_safe = entrance
+	_has_safe = true
+	_t = 0.0
+	_fall_t = 0.0
+	_void_t = 0.0
+
 func _physics_process(dt: float) -> void:
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return

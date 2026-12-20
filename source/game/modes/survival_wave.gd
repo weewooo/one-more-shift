@@ -7,6 +7,25 @@ const RUNNER := preload("res://game/data/enemies/infected_runner.tres")
 const NORMAL := preload("res://game/data/enemies/infected.tres")
 const ELITE := preload("res://game/data/enemies/infected_elite.tres")
 
+# Network indices are one-based. Only reversible statistical bonuses are
+# eligible. Alternate pickups never change inventory, ammo or max health.
+const TEAM_BOOSTS := [&"dmg", &"headshot", &"fire_rate", &"reload"]
+const SOLO_BOOSTS := [&"kick_dist", &"kick_force", &"lash_range", &"slowmo"]
+
+static func set_boost(mods: RunModifiers, id: StringName) -> void:
+	mods.taken.clear()
+	mods.damage_mult = 1.0
+	mods.fire_rate_mult = 1.0
+	mods.headshot_mult = 1.0
+	mods.base_reload_speed = 1.0
+	mods.kick_distance_mult = 1.0
+	mods.kick_force_mult = 1.0
+	mods.lash_range_mult = 1.0
+	mods.slowmo_window_mult = 1.0
+	mods.update_reload(false)
+	if id in TEAM_BOOSTS or id in SOLO_BOOSTS:
+		UpgradePool.apply(id, mods)
+
 static func quota(wave: int, density: float) -> int:
 	if wave <= 1:
 		return TUNE.opening_quota
@@ -46,6 +65,9 @@ static func payout(info: Dictionary, elite: bool, assisted: bool) -> Dictionary:
 		reward += TUNE.headshot_bonus
 	elif special:
 		reward += TUNE.environmental_bonus
+	var tier := clampi(int(info.get("kiln_tier", 0)), 0, 2)
+	if tier > 0 and not assist:
+		reward += roundi(reward * TUNE.tier_reward * tier)
 	return {"value": reward, "head": head, "assist": assist}
 
 static func config(wave: int, elite: bool, fast := false) -> EnemyConfig:
@@ -73,7 +95,7 @@ static func config(wave: int, elite: bool, fast := false) -> EnemyConfig:
 static func perk(rng: RandomNumberGenerator, mods: RunModifiers, skip := &"") -> Dictionary:
 	# Automatic pickup must never impose a trade-off or bypass ammunition scarcity.
 	var pool := UpgradePool.available(mods).filter(func(o: Dictionary) -> bool:
-		return o.id != skip and o.kind != "tradeoff" and o.id not in [&"ammo_refill", &"heal_now"])
+		return o.id != skip and (o.id in TEAM_BOOSTS or o.id in SOLO_BOOSTS))
 	if pool.is_empty():
 		return {}
 	var weights := PackedFloat32Array()

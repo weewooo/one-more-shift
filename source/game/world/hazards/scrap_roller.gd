@@ -23,6 +23,15 @@ func _init() -> void:
 	kill_zone_offset = Vector3(0, 1.37, 1.835)
 	feedback_radius = 0.0
 
+func throw_label() -> String:
+	return "SHRED"
+
+func accepts_throw(origin: Vector3) -> bool:
+	return active and phase == Phase.IDLE and to_local(origin).z > 0.0
+
+func throw_point(_origin: Vector3) -> Vector3:
+	return to_global(Vector3(0, 1.37, 0.96))
+
 func _build() -> void:
 	add_box_shape(Vector3(3.2, 0.34, 1.6), Vector3(0, 0.17, 0))
 	add_box_shape(Vector3(3.18, 0.31, 1.52), Vector3(0, 2.55, -0.02))
@@ -64,6 +73,8 @@ func _active_changed(v: bool) -> void:
 
 func _enter(p: Phase) -> void:
 	phase = p
+	if _chevrons:
+		_chevrons.visible = active and p != Phase.STALL
 	_elapsed = 0.0
 	var reduced := bool(FxQuality.read_setting(&"flash_reduction"))
 	match phase:

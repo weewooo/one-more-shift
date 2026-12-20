@@ -212,6 +212,8 @@ func _exit_choice() -> int:
 	# A narrow fallback at the spawn centre still requires both players to
 	# move inward from their initial positions, even after a stationary clear.
 	var radius := 0.64 if route.alt_exit == route.spawn else 1.2
+	if route.get("fork", false):
+		radius = 3.75
 	return 1 if _together(route.alt_exit, radius) else -1
 
 func _at_exit() -> bool:
@@ -246,7 +248,7 @@ func _begin_wave(now: int) -> void:
 	for j in posts.size():
 		enemies[j] = _guard_health(wave, j) if j <= wave else 0
 		_marked[j] = 2
-		_shoot_at[j] = ready_at + 20 + j * 36
+		_shoot_at[j] = ready_at + 10 + j * 22 if net.endless_coop else ready_at + 20 + j * 36
 	if net.endless_coop:
 		_stage()
 		if route.is_empty():
@@ -751,6 +753,8 @@ func _process(dt: float) -> void:
 			if remaining == 0:
 				var pos: Vector3 = players[mine].global_position
 				note = "REGROUP TOGETHER   A  %d m   /   B  %d m" % [roundi(pos.distance_to(route.exit)), roundi(pos.distance_to(route.alt_exit))]
+				if is_instance_valid(remote) and (pos.distance_to(route.exit) <= 3.75 or pos.distance_to(route.alt_exit) <= (3.75 if route.get("fork",false) else 1.2)):
+					note = "HOLD THIS EXIT   /   PARTNER %d m AWAY" % roundi(pos.distance_to(remote.global_position))
 			elif net.tick < ready_at and wave > 1:
 				note += "   ·   " + ("SUPPLIES +25 HP / +12 ROUNDS" if (wave - 1) % 3 == 0 else "+6 ROUNDS")
 			elif ammo.max() == 0 and reserve.max() == 0:

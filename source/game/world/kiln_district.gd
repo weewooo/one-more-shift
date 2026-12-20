@@ -32,13 +32,16 @@ static func build(c: ChunkBase) -> void:
 				-4: _quench(c, z)
 
 static func _shell(c: ChunkBase, side: int, z: float, id: int) -> void:
-	var left := -16.0 if side < 0 else 1.0
-	var right := -1.0 if side < 0 else 16.0
+	var left := -28.0 if side < 0 else 1.0
+	var right := -1.0 if side < 0 else 28.0
 	var panel: StringName = PANELS[id]
 	var tint: Color = TINT[id]
-	var outer := 16.0 * side
+	var outer := 28.0 * side
 	var cross := z + 14.0
 	_service_wall(c, side, id, z)
+	_outer_aisle(c, side, id, z, tint)
+	if absi(id) == 2:
+		c.wall_z(z, -28 if side < 0 else 16, -16 if side < 0 else 28, 0, H, [], &"brick_dark", 0.4)
 	c.floor_(left, right, z, z + 17, 0, &"concrete_wet" if id == -4 else &"concrete", 1.2)
 	c.floor_(left, right, z, z + 17, H + 0.38, &"corrugated", 0.38)
 	c.wall_x(side, z, z + 17, 0, H, [cross], panel, 0.4, true, 2.4, 3.25)
@@ -51,11 +54,11 @@ static func _shell(c: ChunkBase, side: int, z: float, id: int) -> void:
 		ChunkDress.bay_window_cool(c, Vector3(8.5 * side, 5.5, z + 16.6), 8.0, 2.5, Vector3.FORWARD, 4)
 	for d: float in [3.0, 13.5]:
 		ChunkDress.truss_span(c, left + 0.15, right - 0.15, z + d, 7.94, 0.68)
-		c.box(Vector3(side * 8.5, 7.13, z + d), Vector3(14.55, 0.17, 0.18), &"steel")
+		c.box(Vector3(side * 14.5, 7.13, z + d), Vector3(26.55, 0.17, 0.18), &"steel")
 		c.anchor(Vector3(side * 7.0, 7.12, z + d))
-		c.vbox(Vector3(side * 15.62, 0, z + d), Vector3(0.35, 7.4, 0.42), &"trim")
-		c.vbox(Vector3(side * 15.62, 0.7, z + d), Vector3(0.37, 0.38, 0.44), &"hazard")
-		ChunkDress.bay_window(c, Vector3(side * 15.8, 5.4, z + d), 3.5, 2.4, Vector3.LEFT * side, absi(id))
+		c.vbox(Vector3(side * 27.62, 0, z + d), Vector3(0.35, 7.4, 0.42), &"trim")
+		c.vbox(Vector3(side * 27.62, 0.7, z + d), Vector3(0.37, 0.38, 0.44), &"hazard")
+		ChunkDress.bay_window(c, Vector3(side * 27.8, 5.4, z + d), 3.5, 2.4, Vector3.LEFT * side, absi(id))
 	for x: int in [4, 12]:
 		# The two coloured floor lines continue through the axial doors.
 		var sx := float(side * x)
@@ -327,6 +330,19 @@ static func open_nav(shop: Node3D, side: int, depth: int) -> void:
 		if crown:
 			for i in range(faces.size() - 4, faces.size()):
 				faces[i].reverse()
+	# Share the complete outside edge with the old route. Each new aisle has
+	# two end runs and a clear landing between its equipment and the window.
+	var first_outer := verts.size()
+	for dz: float in zs:
+		for x: float in [18.4, 23.6, 27.05]:
+			verts.append(Vector3(side * x, 0, dz))
+	for row in 3:
+		var old := row * 6 + 5
+		var a := first_outer + row * 3
+		faces.append(PackedInt32Array([old, a, a+3, old+6]))
+		faces.append(PackedInt32Array([a+1, a+2, a+5, a+4]))
+		if row != 1:
+			faces.append(PackedInt32Array([a, a+1, a+4, a+3]))
 	if side < 0:
 		for face in faces:
 			face.reverse()
@@ -338,3 +354,81 @@ static func open_nav(shop: Node3D, side: int, depth: int) -> void:
 	region.name = key
 	region.navigation_mesh = mesh
 	shop.add_child(region)
+
+# Each secondary work line has its own function and silhouette. Keep all
+# solid equipment inside the same inflated opening used by open_nav.
+static func _outer_aisle(c: ChunkBase, side: int, id: int, z: float, tint: Color) -> void:
+	var gap: Vector4 = ISLAND[id]
+	var length := gap.w - gap.z
+	var p := Vector3(21 * side, 0, z + (gap.z + gap.w) * 0.5)
+	var light := &"lamp_cool_dim" if tint.b > tint.r else &"lamp_warm"
+	var mark := &"paint_blue" if tint.b > tint.r else &"paint_yellow"
+	for dx: float in [17.12, 24.9]:
+		ChunkDress.lane(c, dx*side, z+0.34, z+16.47, 0.091, 0, mark)
+	for dz: float in [3.0, 13.5]:
+		var hook := Vector3(side * 21, 7.12, z + dz)
+		c.anchor(hook)
+		c.vbox(hook + Vector3.DOWN*0.08, Vector3(3.2, 0.09, 0.36), light)
+		var lower_x := -27.8 if side < 0 else 16.0
+		var upper_x := -16.0 if side < 0 else 27.8
+		ChunkDress.lane_x(c, z + dz, lower_x, upper_x, 0.065, 0, &"paint_white")
+	var end_pos := Vector3(side*21, 5.59, z+16.8)
+	for dx: float in [-3.6, -1.8, 0, 1.8, 3.6]:
+		var grate := end_pos + Vector3(dx, 0, -0.29 if absi(id) == 4 else -0.09)
+		c.vboxc(grate, Vector3(1.74, 2.64, 0.19), &"steel")
+		c.vboxc(grate + Vector3.FORWARD*0.11, Vector3(1.51, 2.34, 0.08), &"glass_dark")
+		for row in 5:
+			c.vboxc(grate + Vector3(0, -0.96 + row*0.48, -0.18), Vector3(1.52, 0.14, 0.12),
+				light if row == absi(id) else &"trim_light")
+	_lamp(c, Vector3(side * 23.4, 5.7, z + 8.5), tint, 12.5, 4.1)
+	ChunkDress.stain(c, side * 17.5, z + 7, 3.71, 4.55, 0, true)
+	if absi(id) == 2:
+		preload("res://game/world/survival_dress.gd").chalk_mount(c,
+			Vector3(side * 27.8, 1.55, z + 11.5), Vector3.LEFT * side)
+	match id:
+		-2:
+			# The pour table sits just below jump height.
+			c.box(p, Vector3(4, 0.82, length), &"concrete_dark")
+			c.vbox(p + Vector3.UP*0.82, Vector3(3.5, 0.05, length-0.38), &"lamp_warm")
+			for i in 7:
+				c.vbox(p + Vector3(0,0.87,(i-3)*0.79),Vector3(3.64,0.12,0.44),&"steel")
+			c.vcyl(p+Vector3.UP*4.3,1.98,2.51,&"corrugated_rust",12,Basis.IDENTITY,0.58)
+			c.colbox(p+Vector3.UP*4.3,Vector3(2.84,2.51,2.84))
+		2:
+			# A split consignment leaves a view down the loading line.
+			for i in 4:
+				var pallet := p + Vector3(0,0,(i-1.5)*2.02)
+				_kit(c,pallet,Vector3(3.2,1.37 if i == 2 else 2.3,1.94),&"pallet_drums")
+			c.vbar(p + Vector3(0,5.75,-4.1), p + Vector3(0,5.75,4.1), 0.21, &"paint_yellow")
+			for dz: float in [-3, 3]:
+				c.vpipe(p + Vector3(0,2.3,dz),p + Vector3(0,5.75,dz),0.047,&"cable")
+		-3:
+			c.box(p, Vector3(3.72, 0.98, length), &"panel_blue")
+			for dx: float in [-1.6, 1.6]:
+				for i in 5:
+					var rack := p + Vector3(dx,0.98,(i-2)*1.12)
+					_kit(c, rack, Vector3(0.52,0.72,1.02), &"tool_chest")
+		3:
+			for i in 3:
+				var cap := p + Vector3(0,0,(i-1)*2.03)
+				c.box(cap,Vector3(2.2,4.34,1.8),&"panel_green")
+				for dx: float in [-1.1, 1.1]:
+					for row in 9:
+						c.vbox(cap + Vector3(dx,0.47+row*0.4,0),Vector3(0.14,0.12,1.48),
+							&"lamp_cool_dim" if row == 6 else &"steel_light")
+				ChunkDress.pipe_collars(c,cap + Vector3.UP*4.34,cap + Vector3.UP*7.9,0.16,&"rust")
+		-4:
+			c.box(p,Vector3(4,0.68,length),&"panel_blue")
+			for dx: float in [-1.15, 1.15]:
+				var foot := p + Vector3(dx,0.68,0)
+				c.colbox(foot,Vector3(1.63,3.8,1.63))
+				c.vcyl(foot,0.8,3.8,&"steel_light",12)
+				for y: float in [0.16, 1.72, 3.4]:
+					c.vcyl(foot+Vector3.UP*y,0.86,0.19,&"paint_blue",12)
+				ChunkDress.pipe_collars(c,foot + Vector3.UP*3.8,foot + Vector3.UP*7.9,0.16,&"steel")
+		4:
+			# The crown stack is visible from both return lanes.
+			c.colbox(p,Vector3(3.34,7.8,3.34))
+			c.vcyl(p,1.85,7.8,&"brick_dark",16)
+			for i in 12:
+				c.vcyl(p + Vector3.UP*(0.6+i*0.6), 1.96, 0.21, &"lamp_red" if i%4 == 2 else &"rust",16)

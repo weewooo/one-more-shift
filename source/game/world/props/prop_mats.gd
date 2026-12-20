@@ -5,6 +5,34 @@ extends RefCounted
 ## live here. Triplanar CC0 sets, so splinters / scaled cables keep their texel density.
 
 static var _m := {}
+const PAINT := preload("res://game/world/props/prop_paint.gdshader")
+static var _paint := {}
+static var _lock := Mutex.new()
+
+## Only replace opaque photo scans. Preserve cutouts, glass and lamps.
+## Cache by imported material across worker-built rooms and thrown props.
+static func style_environment(root: Node3D) -> void:
+	var meshes := root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		meshes.append(root)
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(i) as StandardMaterial3D
+			if not src or not src.albedo_texture or src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or src.emission_enabled:
+				continue
+			var key := src.get_instance_id()
+			_lock.lock()
+			var paint := _paint.get(key) as ShaderMaterial
+			if paint == null:
+				paint = ShaderMaterial.new()
+				paint.shader = PAINT
+				paint.set_shader_parameter("pigment", src.albedo_texture)
+				paint.set_shader_parameter("tint", src.albedo_color)
+				_paint[key] = paint
+			_lock.unlock()
+			mi.set_surface_override_material(i, paint)
 
 static func _ensure() -> void:
 	if not _m.is_empty():

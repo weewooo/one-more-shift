@@ -1,14 +1,14 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the Windows installer · v0.3.5](https://github.com/weewooo/one-more-shift/releases/download/v0.3.5/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.3.5.1](https://github.com/weewooo/one-more-shift/releases/download/v0.3.5.1/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> Choose **OneMoreShift-Setup.exe** on the [v0.3.5 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5) to play. GitHub’s source archives omit game assets and cannot run on their own.
+> Choose **OneMoreShift-Setup.exe** on the [v0.3.5.1 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.1) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
 > **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
 
-Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. This version adds **Zombie** in Kiln 09, a local **Map builder** and new choices in **Endless Co-op**.
+Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. This patch expands Kiln 09, opens new routes through town and woodland, and changes recoil, enemy engagement and duel boundaries.
 
 _The screenshots below show earlier builds. The menus and levels have changed._
 
@@ -30,17 +30,17 @@ Tell us where you got stuck, what felt satisfying and what you would change. For
 
 - **Push** mixes industrial halls and outdoor routes. Chain skillshots for a higher multiplier. **Daily Push** uses a seed based on your local date.
 - **Training** lets you practise weapons, slides, wall runs and grappling. Reach hall 5 in Push and finish the run to unlock **Arena**, where you pick upgrades between waves.
-- **Zombie** starts you with the Gale P9. Repair damaged windows, watch the floor hatches and choose from ten wall weapons. The Foundry forge upgrades your equipped weapon twice. Max Ammo restores reserves, leaving your current magazine unchanged.
+- **Zombie** starts you with the Gale P9. Repair damaged windows, watch the floor hatches and look for wall weapons and the random weapon box in Security. Look behind the Foundry furnaces to upgrade your equipped weapon. Upgrades boost payouts. Perk drops expire after 30 seconds. Max Ammo is an instant refill.
 - **Kiln 09** has ten unlockable areas. Follow the Foundry through Casting, Smelter, Tool Loft and Quench Works, or take Security through Dispatch, Freight Scale, Switch Room and Kiln Crown. Unlock both rooms on opposite sides to buy a shortcut between them.
 - **Route editor** lets you arrange a solo run. Open **Map builder** to connect floor tiles, targets, ramps and raised decks in a local practice course.
 
 ## Play online with one friend
 
-1. Install **v0.3.5** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
+1. Install **v0.3.5.1** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
 2. Choose **Play → Private multiplayer**. The **Nametag** panel saves your display name, callsign, badge and accent colour on this PC. Choose a name you are comfortable sharing. The host chooses a mode. The map selector applies to Training and 1v1.
 3. The host selects **Copy code** and shares the six-character invitation privately. The guest selects **Paste**, then **Join**. If guest approval is enabled, the host must accept the request.
 
-**Training** is for movement only. **1v1 Deathmatch** is a revolver duel to five points. **Co-op** pits you against three waves in Training Hall. **Endless Co-op** draws from 21 rooms in six districts and adds moving guards, rotating weapon offers and shared supplies. After clearing a hall, meet at the same exit to choose the next route.
+**Training** is for movement only. **1v1 Deathmatch** is a revolver duel to five points. **Co-op** pits you against three waves in Training Hall. **Endless Co-op** includes new city and forest routes and adds moving guards, rotating weapon offers and shared supplies. After clearing a hall, meet at the same exit to choose the next route.
 
 **Zombie co-op** gives each player a Gale P9 and a separate wallet. Opened doors and repaired windows help both of you. To revive a downed partner, get within 2.5 metres with a clear line of sight and hold the pickup control for 2.5 seconds. They return with 45 HP. If both players go down, the run ends.
 
@@ -58,16 +58,16 @@ Solo modes work without an account or an internet connection. Once per session, 
 
 Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5).
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.3.5.1).
 2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-The v0.3.5 installer is **408,227,860 bytes**. Its SHA-256 is
+The v0.3.5.1 installer is **408,288,668 bytes**. Its SHA-256 is
 
 ```text
-71db2c349e47acb6cd96fb7a42521ce2bebbc9a3ece8c9325e2061227b287d18
+ce452c1377a0d2dcc8510e0adbdefe295e6c2666ca83d6261902d6a8ed76fd5d
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
@@ -89,6 +89,6 @@ The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to th
 
 ## About the source
 
-- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 6. The lobby service uses a separate compatibility version.
+- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 7. The lobby service uses a separate compatibility version.
 - The source is available for inspection. Models, textures, fonts, audio, compiled libraries, private services and internal test helpers are omitted. Some tests depend on those files or on development-only features.
 - See the [asset inventory](source/ASSET_LICENSES.md) and [distribution notices](source/tools/installer/licenses/ASSET_LICENSES.md). Third-party licenses remain in effect. No additional reuse license is granted for the project code.

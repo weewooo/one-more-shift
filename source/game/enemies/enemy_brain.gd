@@ -225,7 +225,7 @@ func ready_to_pursue() -> bool:
 		return time_in_state >= 0.28
 	if cfg.role == &"sentinel":
 		return false  # Hold the last sightline until contact expires and SEARCH starts.
-	var delay := lerpf(0.82, 0.38, cfg.aggression)
+	var delay := lerpf(0.62, 0.28, cfg.aggression)
 	if cfg.role in [&"marksman", &"heavy"]:
 		delay += 0.48
 	return since_seen >= delay and reaction_left <= 0.0
@@ -339,7 +339,7 @@ func apply_order(o: int) -> void:
 	elif o == SquadBoard.Order.SUPPRESS and state == State.FLANK:
 		_go(State.ENGAGE)
 	elif o == SquadBoard.Order.FLANK:
-		flank_timer = clampf(flank_timer, cfg.reaction_min, lerpf(1.5, 0.9, cfg.aggression))
+		flank_timer = clampf(flank_timer, cfg.reaction_min, lerpf(1.14, 0.78, cfg.aggression))
 
 ## Sustained near misses interrupt flanks and exposed peeks, even before a hit.
 ## Use only the estimated sound origin when the last confirmed sighting has gone stale.

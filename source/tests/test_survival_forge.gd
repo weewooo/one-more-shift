@@ -105,20 +105,22 @@ func run() -> Array:
 func _specials(shop: Shop, holder: Holder, failures: Array) -> void:
 	var crate := Shop.Salvage.new()
 	for side in [8, 9]:
-		var station: Array = Shop.GUNS[side]
-		var wall := shop.quote(side, false)
-		if wall.gun.id != station[0] or wall.cost != (1750 if side == 8 else 1650):
-			failures.append("Wrong exclusive weapon or wall price")
+		if Shop.GUNS.has(side) or not shop.quote(side, false).is_empty():
+			failures.append("Retired special weapon wall stations must not sell items")
+	for special: StringName in [&"kiln_arc", &"kiln_scatter"]:
+		if special not in Shop.Salvage.SPECIAL or special not in Shop.Salvage.POOL:
+			failures.append("Missing weapon box exclusive " + str(special))
+			continue
 		var occupied: Array = []
 		for id: StringName in Shop.Salvage.POOL:
-			if id != station[0]:
+			if id != special:
 				occupied.append(WeaponState.new(Kiln.stock(id)))
-		if crate.draw(occupied, 850) or not crate.draw(occupied, 1450):
+		if crate.draw(occupied, 1449) or not crate.draw(occupied, 1450):
 			failures.append("Salvage must filter offers using funds and inventory")
 			continue
 		crate.advance(Shop.Salvage.DRAW_TIME, holder.states)
 		var claim := crate.offer(holder)
-		if claim.cost != 1450 or claim.gun.id != station[0] or claim.action != "CLAIM":
+		if claim.cost != 1450 or claim.gun.id != special or claim.action != "CLAIM":
 			failures.append("Salvage must quote the selected special before payment")
 		crate.clear_offer()
 	crate.free()

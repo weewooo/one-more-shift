@@ -9,7 +9,7 @@ enum Order { NONE, SUPPRESS, FLANK, RETREAT, RUSH }
 
 signal callout(kind: StringName, who: Object)
 
-const PLAN_INTERVAL := 0.5
+const PLAN_INTERVAL := 0.32
 const CONTACT_MEMORY := 6.0
 const ADVANCE_COMMITMENT := 3.2
 const CALLOUT_GAP := 1.1

@@ -179,6 +179,11 @@ func _command(player: Node, cmd: InputCmd) -> void:
 		if _confirmed[0] and _confirmed[1]:
 			_start()
 		return
+	var edge := _rules.boundary_event(index, player.global_position, _tick)
+	if edge >= 0:
+		_event(edge, index)
+		if edge == Rules.Event.FORFEIT:
+			return
 	if _rules.reload_at[index] > 0 and _tick >= _rules.reload_at[index]:
 		_rules.ammo[index] = Rules.GUN.mag_size
 		_rules.reload_at[index] = 0
@@ -194,16 +199,16 @@ func _command(player: Node, cmd: InputCmd) -> void:
 		_event(event, index)
 
 func _event(event: int, actor: int) -> void:
-	if event == Rules.Event.POINT:
+	if event in [Rules.Event.POINT, Rules.Event.FORFEIT]:
 		print("FRIENDS SCORE %d:%d" % [_rules.score[0],_rules.score[1]])
-	if event == Rules.Event.START or (event == Rules.Event.POINT and _rules.winner < 0):
+	if event == Rules.Event.START or (event in [Rules.Event.POINT, Rules.Event.FORFEIT] and _rules.winner < 0):
 		_history[0].clear()
 		_history[1].clear()
 		_rules._spawn()
 	# Existing duel clients always use index 1 for their own HUD and ammo.
 	for recipient in 2:
 		var w := Wire.Writer.new()
-		w.u8(Wire.Msg.DUEL).u8(event).u8(1 if actor == recipient else 0).u32(_rules.ready_at)
+		w.u8(Wire.Msg.DUEL).u8(event).u8(1 if actor == recipient else 0).u32(_rules.boundary_at[actor] if event == Rules.Event.OUTSIDE else _rules.ready_at)
 		for index in [1-recipient, recipient]:
 			w.u8(_rules.score[index]).u8(_rules.hp[index]).u8(_rules.ammo[index]).u32(_rules.reload_at[index])
 		_session.send_reliable(_slots[recipient+1].peer, w.data())

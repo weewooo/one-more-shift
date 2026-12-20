@@ -66,7 +66,8 @@ var _vy := 0.0
 var _anim_state := &"combat"
 var _fire_cd := 0.0
 var _burst_left := 0
-var _pause := 0.5
+var _pause := 0.0
+var _aim_gap := 0.0
 var _stun := 0.0
 var _hit_cd := 0.0
 var _hit_play := 0.0
@@ -91,6 +92,8 @@ var _prev_state := EnemyBrain.State.IDLE
 var _patrol_t := 2.0
 var _patrol_to := Vector3.ZERO
 var _patrol_go := false
+var _guard_entry := Vector3.ZERO
+var _posted := false
 var _mark: Label3D
 var _dead := false
 var _dead_t := 0.0
@@ -279,6 +282,7 @@ func rebase_world(d: Vector3) -> void:
 	home -= d
 	_spot -= d
 	_patrol_to -= d
+	_guard_entry -= d
 	_throw_to -= d
 	_look_pt -= d
 	nav.target_position -= d
@@ -1101,6 +1105,12 @@ func _on_squad_callout(kind: StringName, who: Object) -> void:
 func _follow_order(dt: float) -> void:
 	SquadBoard.watch_gates(get_tree())
 	board.update(get_physics_process_delta_time(), Engine.get_physics_frames())
+	# A spoken radio line has a cooldown. It should not suppress the actual
+	# squad report when a different member spots an intruder during that gap.
+	if brain.state == EnemyBrain.State.IDLE and board.clock - board.last_contact <= 0.45 \
+			and board.last_known.distance_squared_to(global_position) <= config.sight_range * config.sight_range:
+		brain.clue(EnemyBrain.heard_origin(board.last_known), 0.9)
+		_sight_probe = 0.0
 	var o := board.order_of(self)
 	if o != order:
 		order = o
@@ -1330,10 +1340,10 @@ func _tick_alive(dt: float) -> void:
 		else:
 			Sfx.creature_warning(self, eye(), config.role, false)
 		_say(&"contact", false)
-		_turn_hold = 0.2          # head snaps first, the body follows a beat later
+		_turn_hold = 0.09 if _posted else 0.2
 		if _player_ok() and _flat_dist(_player.global_position) < 5.0:
 			# surprised up close: a startled half step back and a longer beat before the first round
-			brain.reaction_left += 0.2
+			brain.reaction_left += 0.08 if _posted else 0.2
 			var back := global_position - _player.global_position
 			back.y = 0.0
 			if back.length() > 0.1 and config.melee_range <= 0.0:
@@ -1372,7 +1382,12 @@ func _tick_alive(dt: float) -> void:
 					face = g.rotated(Vector3.UP, sin(brain.time_in_state * 0.7) * deg_to_rad(35.0))
 				else:
 					want = _patrol(dt)
-					face = want
+					if _posted:
+						# Hold the assigned approach even when crossing to another sentry point.
+						var watch := _guard_entry - global_position
+						face = watch.rotated(Vector3.UP, sin(brain.time_in_state * 1.35) * 0.26)
+					else:
+						face = want
 			EnemyBrain.State.ALERT:
 				face = _to_player_flat()
 			EnemyBrain.State.ENGAGE:
@@ -1390,7 +1405,7 @@ func _tick_alive(dt: float) -> void:
 			EnemyBrain.State.SEARCH:
 				want = _investigate(config.walk_speed * 1.4)
 				face = _to_player_flat() if brain.time_in_state < 0.4 else want
-				if want.is_zero_approx():
+				if want.is_zero_approx() and brain.time_in_state >= 0.4:
 					# at the last known position: the head sweeps the room (flashlight-like), the body follows lazily
 					var sweep := sin(brain.time_in_state * 1.1) * deg_to_rad(config.search_sweep_deg)
 					var look_dir := Vector3.FORWARD.rotated(Vector3.UP, _search_yaw + sweep)
@@ -1440,7 +1455,10 @@ func _face_cap(want: Vector3, face: Vector3) -> Vector3:
 
 func _on_state_change(from: EnemyBrain.State, to: EnemyBrain.State) -> void:
 	if to == EnemyBrain.State.SEARCH:
-		_search_yaw = global_rotation.y
+		# Non-leading members hold the reported angle while the scout moves.
+		# Scanning around the previous body's yaw had them turn back to a wall.
+		var clue := brain.search_point() - global_position
+		_search_yaw = atan2(-clue.x, -clue.z) if clue.slide(Vector3.UP).length_squared() > 0.25 else global_rotation.y
 		_has_spot = false
 	if from == EnemyBrain.State.COVER:
 		_release_cover()
@@ -1448,7 +1466,7 @@ func _on_state_change(from: EnemyBrain.State, to: EnemyBrain.State) -> void:
 		_request_plan()
 	if to == EnemyBrain.State.ENGAGE or to == EnemyBrain.State.FLANK:
 		_has_spot = false
-		_repos_t = randf_range(1.5, config.reposition_interval)
+		_repos_t = brain.rng.randf_range(0.9, minf(config.reposition_interval, 2.8))
 	if to == EnemyBrain.State.FLANK:
 		_request_plan()
 
@@ -1572,20 +1590,36 @@ func _step_up(direction: Vector3) -> void:
 
 # ---- states
 
+## Defend a real doorway. No player coordinates are supplied and the guard
+## still needs its own sighting, reaction, sightline and warning shot to fire.
+func post_at(entry: Vector3, slot: int) -> void:
+	_guard_entry = entry
+	_posted = true
+	_patrol_t = 0.5 + float(slot % 3) * 0.65
+	var toward := entry - global_position
+	global_rotation.y = atan2(-toward.x, -toward.z)
+
 func _patrol(dt: float) -> Vector3:
 	_patrol_t -= dt
 	if _patrol_go:
 		if _flat_dist(_patrol_to) < 0.9 or _patrol_t <= 0.0:
 			_patrol_go = false
-			_patrol_t = randf_range(2.5, 6.0)
+			_patrol_t = brain.rng.randf_range(0.85, 2.0)
 			return Vector3.ZERO
 		return _nav_vel(_patrol_to, config.walk_speed)
 	if _patrol_t <= 0.0 and _nav_ready():
-		var a := randf() * TAU
-		var p := home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, patrol_radius)
-		_patrol_to = NavigationServer3D.map_get_closest_point(nav.get_navigation_map(), p)
+		var a := brain.rng.randf() * TAU
+		var sweep := Vector3(cos(a), 0, sin(a))
+		if _posted:
+			# Short lateral patrols keep each weapon on its assigned floor and lane.
+			sweep = (_guard_entry - home).cross(Vector3.UP).normalized() * signf(cos(a))
+		var p := home + sweep * brain.rng.randf_range(2.0, minf(4.0, patrol_radius) if _posted else patrol_radius)
+		var post := NavigationServer3D.map_get_closest_point(nav.get_navigation_map(), p)
+		if _posted and (absf(post.y - home.y) > 1.0 or post.distance_squared_to(p) > 2.25):
+			post = home
+		_patrol_to = post
 		_patrol_go = true
-		_patrol_t = 8.0
+		_patrol_t = 4.0 if _posted else 8.0
 	return Vector3.ZERO
 
 func _engage(dt: float) -> Array:
@@ -1825,6 +1859,8 @@ func _flank(dt: float) -> Array:
 
 func _update_fire(dt: float) -> void:
 	_fire_cd -= dt
+	# Rechamber while repositioning, not only after the sights settle again.
+	_pause = maxf(0.0, _pause - dt)
 	if config.melee_range > 0.0 or _throw_t > 0.0 or _melee_t > 0.0:
 		_stop_burst()
 		return
@@ -1839,11 +1875,19 @@ func _update_fire(dt: float) -> void:
 		aligned = aligned and (_aim_w > 0.6 and aim_error_deg < 12.0 or anim_lod() >= 2)
 	var hidden := brain.state == EnemyBrain.State.COVER and is_instance_valid(_cover) and not _peeking
 	var sees := sees_player and not hidden
-	var can := ai_enabled and brain.wants_fire(sees) and hv < config.strafe_speed * 1.25 and _stun <= 0.0 and aligned \
+	var can := ai_enabled and brain.wants_fire(sees) and _stun <= 0.0 \
 			and _player_alive() and _flat_dist(_player.global_position) < config.fire_range
 	if not can:
 		_stop_burst()
 		return
+	# Aim can wobble for a few frames on stairs or during a sidestep. Hold
+	# the tell briefly instead of restarting it every frame. Never fire here.
+	if not aligned or hv >= config.strafe_speed * 1.25:
+		_aim_gap += dt
+		if _aim_gap >= 0.14:
+			_stop_burst()
+		return
+	_aim_gap = 0.0
 	var suppressing := order == SquadBoard.Order.SUPPRESS and config.weapon in [&"ar", &"smg", &"lmg"]
 	var extra := 2 if suppressing else 0
 	if _tele_t > 0.0:
@@ -1853,19 +1897,16 @@ func _update_fire(dt: float) -> void:
 		if _tele_t <= 0.0:
 			EnemyFx.set_glint(_glint, 0.0)
 			_burst_left = config.burst_size_for(brain.rng.randf()) + extra
-			_fire_cd = 0.0
 		return
 	if _burst_left <= 0:
-		_pause -= dt
 		if _pause <= 0.0:
 			# fairness: only MAX_SHOOTERS enemies fire at the player at once; the others hold (and keep moving)
 			var burst_len := float(config.burst_max + extra) / maxf(config.fire_rate, 0.1) + config.first_warning_time
 			if not SquadBoard.request_fire(self, burst_len):
-				_pause = brain.rng.randf_range(0.25, 0.5)
+				_pause = brain.rng.randf_range(0.10, 0.21)
 				return
 			_tele_len = config.telegraph_time if _warned else config.first_warning_time
 			_warn_shot = not _warned
-			_warned = true
 			_tele_t = _tele_len
 			EnemyFx.set_glint(_glint, 0.01)
 		return
@@ -1877,13 +1918,25 @@ func _update_fire(dt: float) -> void:
 		if not los(eye(), muzzle()) or not los(eye(), target) or not get_world_3d().direct_space_state.intersect_ray(lane).is_empty():
 			_stop_burst()
 			_repos_t = 0.0
-			_pause = 0.25
+			_pause = 0.12
+			# A teammate or low crate is blocking the muzzle. Shift the lane
+			# physically before trying again, never shoot through the obstruction.
+			if not in_cover() and is_on_floor():
+				var step := _to_player_flat().cross(Vector3.UP).normalized()
+				if get_instance_id() % 2:
+					step = -step
+				if not _safe_stride(step):
+					step = -step
+				if _safe_stride(step):
+					_dodge_dir = step
+					_dodge_t = 0.85 / maxf(config.run_speed, 1.0)
 			return
 		# Local slow motion can outlast the real-time reservation. Recheck before each shot.
 		if not SquadBoard.request_fire(self, 1.0 / maxf(config.fire_rate, 0.1)):
 			_stop_burst()
 			return
 		_fire_once()
+		_warned = true
 		_burst_left -= 1
 		_fire_cd = 1.0 / maxf(config.fire_rate, 0.1)
 		if _burst_left <= 0:
@@ -1893,6 +1946,7 @@ func _update_fire(dt: float) -> void:
 
 func _stop_burst() -> void:
 	_burst_left = 0
+	_aim_gap = 0.0
 	if _tele_t > 0.0:
 		_tele_t = 0.0
 	EnemyFx.set_glint(_glint, 0.0)
@@ -2031,7 +2085,7 @@ func _animate(dt: float) -> void:
 	# spine correction on one blend curve once the actor can shoulder the weapon.
 	var aimed := ai_enabled and config.melee_range <= 0.0 and brain.is_hostile() and _player_ok() \
 			and _flinch_t <= 0.0 and not react.staggered() and _throw_t <= 0.0 and _dodge_t <= 0.0 \
-			and not (in_cover() and not _peeking and not _blind) and local.length() < config.strafe_speed * 1.25
+			and not (in_cover() and not _peeking and not _blind) and local.slide(Vector3.UP).length() < config.strafe_speed * 1.25
 	_aim_w = anim.set_locomotion(local, aimed, step, _turn_rate)
 	anim.advance(step)
 	# look-at layer: the head goes for the target (or the walking direction) long before the body has turned

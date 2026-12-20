@@ -394,7 +394,31 @@ func _valid_near(p0: Vector3, max_r := 6.0) -> Variant:
 const OPAQUE_SHELL := [
 	&"concrete", &"concrete_dark", &"concrete_wet", &"brick", &"brick_dark", &"steel",
 	&"steel_light", &"trim", &"trim_light", &"panel_blue", &"panel_green", &"corrugated",
-	&"corrugated_rust", &"rust", &"asphalt", &"paint_white", &"paint_yellow"]
+	&"corrugated_rust", &"rust", &"asphalt", &"paint_white", &"paint_yellow",
+	&"panel_sand", &"wood", &"paint_red", &"paint_blue", &"paint_green", &"hazard", &"earth", &"rock"]
+
+# Per build only. A common plane can hold several structural materials, plus
+# painted stripes. Keep touching edges in the same layer, lift only actual
+# overlaps. No draw-call, physics, nav or collision changes.
+var _layers: Dictionary = {}
+
+static func _face_lift(layers: Dictionary, side: int, face: AABB) -> float:
+	var axis := side >> 1
+	var u := (axis + 1) % 3
+	var v := (axis + 2) % 3
+	var key := Vector2i(side, roundi(face.position[axis] * 1000.0))
+	var patch := Rect2(face.position[u], face.position[v], face.size[u], face.size[v])
+	var bucket: Array = layers.get(key, [])
+	var layer := 0
+	var inside := patch.grow(-0.0001)
+	for index in range(0, bucket.size(), 2):
+		if inside.intersects(bucket[index]):
+			layer = maxi(layer, int(bucket[index + 1]) + 1)
+	bucket.append(patch)
+	bucket.append(layer)
+	layers[key] = bucket
+	return minf(0.006, layer * 0.0015)
+
 
 func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
 	var e: Dictionary = _meshes.get(mat, {})
@@ -409,6 +433,7 @@ func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
 	# Alpha layers, glass and the skyline retain their authored draw order.
 	if xf.basis == Basis.IDENTITY and not e.has("planes") and mat in OPAQUE_SHELL:
 		e["planes"] = [{}, {}, {}, {}, {}, {}]
+		e["layers"] = _layers
 	ChunkBase.append_box(e, xf, size)
 
 ## Appends the 6 faces of a box (centered at xf origin) to a {v, n, i} surface dictionary.
@@ -430,6 +455,7 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 		if skip_bottom and fi == 3:
 			continue
 		var f: Array = faces[fi]
+		var lift := Vector3.ZERO
 		if compare:
 			# Separate normal buckets preserve both sides of touching solids. Equal
 			# centre and full span alone imply equal corners for an axis-aligned face.
@@ -440,10 +466,11 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 			if seen.has(key):
 				continue
 			seen[key] = true
+			lift = axis * _face_lift(e.layers, fi, key)
 		var base := v.size()
 		var n: Vector3 = (xf.basis * (f[0] as Vector3)).normalized()
 		for k in 4:
-			v.append(xf * (f[k + 1] as Vector3))
+			v.append(xf * (f[k + 1] as Vector3) + lift)
 			nn.append(n)
 		if e.has("uv"):
 			# The +/-X faces start with a vertical edge, the others with
@@ -560,6 +587,7 @@ func _flush_mesh() -> void:
 	mi.mesh = am
 	add_child(mi)
 	_meshes.clear()
+	_layers.clear()
 
 func _markers() -> void:
 	var root := Node3D.new()

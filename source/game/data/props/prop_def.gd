@@ -23,4 +23,7 @@ func instantiate() -> Node3D:
 	if _scene == null:
 		_scene = load(scene_path) as PackedScene
 	var ps := _scene
-	return ps.instantiate() as Node3D if ps else null
+	var model := ps.instantiate() as Node3D if ps else null
+	if model != null and scene_path.begins_with("res://assets/models/env/"):
+		PropMats.style_environment(model)
+	return model

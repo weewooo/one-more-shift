@@ -28,6 +28,14 @@ static func mark_edge(map: ChunkBase, outline: PackedVector2Array) -> void:
 			map.vbox(p + Vector3(signf(p.x) * 0.34, 0, 0), Vector3(0.13, 0.03, 0.32), &"lamp_red")
 
 func _ready() -> void:
+	# A streamed area can lead straight into another playable district.
+	# Its outer strip is traversable. The streamer's rim and fall guard own safety.
+	var ancestor := get_parent()
+	while ancestor != null:
+		if ancestor is ChunkStreamer:
+			set_physics_process(false)
+			break
+		ancestor = ancestor.get_parent()
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	layer = 5
 	add_child(warning)

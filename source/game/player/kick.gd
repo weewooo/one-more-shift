@@ -15,6 +15,8 @@ var cooldown := 0.0
 var leg: KickLeg
 var lash: Lash
 const CONTACT_WINDOW := ViewChoreo.KICK_CONTACT
+var _cue: Label3D
+var _cue_left := 0.0
 var _incoming: Node3D
 var _contact_left := 0.0
 var overdrive := 0.0   ## seconds left of the adrenaline kick (charged by a maxed style chain, consumed by the next kick)
@@ -40,6 +42,10 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	cooldown = maxf(0.0, cooldown - dt)
+	_cue_left -= dt
+	if _cue_left <= 0.0:
+		_cue_left = Launch.response.cue_interval
+		_update_cue()
 	overdrive = maxf(0.0, overdrive - dt)
 	for k in _slid.keys():
 		_slid[k] -= dt
@@ -164,8 +170,80 @@ func interrupt() -> void:
 	_cancel_strike()
 	_slid.clear()
 
-## Aim at the surface under the reticle. Correct only for the off-axis body
-## and the drop during the flight. There is no search for nearby hazards.
+## Limit correction to a real open lane under the crosshair. Only the enemy
+## gets the launch velocity, and the trap still requires physical contact.
+func _lane(origin: Vector3, direction: Vector3) -> EnvHazard:
+	var cfg := Launch.response
+	var score := cos(deg_to_rad(cfg.kick_guide_angle))
+	var best: EnvHazard
+	for item in get_tree().get_nodes_in_group(&"throw_lanes"):
+		var trap := item as EnvHazard
+		if not trap or not trap.accepts_throw(origin):
+			continue
+		var point := trap.throw_point(origin)
+		var offset := point - origin
+		if offset.length_squared() > cfg.kick_guide_range * cfg.kick_guide_range:
+			continue
+		var align := direction.dot(offset.normalized())
+		if align <= score:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin, point, 1)
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty() and hit.collider != trap:
+			continue
+		best = trap
+		score = align
+	return best
+
+## At most one depth-tested prompt, on the actual device. It uses the
+## player's current binding, and disappears when the mechanism resets.
+func _update_cue() -> void:
+	if _cue:
+		_cue.hide()
+	if not camera.current or not InputSource.cmd_of(player).live:
+		return
+	var origin := camera.global_position
+	var trap := _lane(origin, -camera.global_basis.z)
+	if not trap:
+		return
+	if not _cue:
+		_cue = Label3D.new()
+		_cue.name = "ThrowHint"
+		_cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_cue.modulate = Color("ffc464")
+		_cue.outline_modulate = Color("14191e")
+		_cue.font_size = 34
+		_cue.outline_size = 9
+		_cue.pixel_size = 0.003
+		_cue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		camera.add_child(_cue)
+		_cue.top_level = true
+	var point := trap.throw_point(origin)
+	_cue.global_position = point + point.direction_to(origin) * Launch.response.contact_margin + Vector3.UP * 0.52
+	_cue.text = "[%s] KICK   /   %s" % [Keybinds.prompt(&"kick"), trap.throw_label()]
+	_cue.show()
+
+## Compensate for gravity while keeping the impulse speed and the actual
+## target's starting position. Refuse a sharp turn across the player's view.
+static func guided_velocity(offset: Vector3, facing: Vector3, speed: float, gravity: float) -> Vector3:
+	if speed <= 0.0 or offset.dot(facing) < 0.75:
+		return Vector3.ZERO
+	var travel := offset.length() / speed
+	var arc := offset + Vector3.UP * (0.5 * gravity * travel * travel)
+	if facing.angle_to(arc) > deg_to_rad(Launch.response.throw_correction):
+		return Vector3.ZERO
+	return arc.normalized() * speed
+
+func _guide(n: Node3D, origin: Vector3, direction: Vector3, speed: float) -> Vector3:
+	var trap := _lane(origin, direction)
+	if not trap:
+		return Vector3.ZERO
+	var p := Launch.point_of(n)
+	var point := trap.throw_point(origin)
+	if not trap.accepts_throw(p) or not _clear(player.get_world_3d().direct_space_state, p, point, trap):
+		return Vector3.ZERO
+	return guided_velocity(point - p, direction, speed, Launch.effective_gravity(n, _t().ragdoll_gravity))
+
 func _throw(n: Node3D, origin: Vector3, fwd: Vector3, speed: float) -> Vector3:
 	var p := Launch.point_of(n)
 	var ray := PhysicsRayQueryParameters3D.create(origin, origin + fwd * 14.0, 1)
@@ -209,7 +287,10 @@ func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
 	for n in hit:
 		var vel := dir * speed + carry
 		var combo := lash != null and lash.is_pulling(n, true)
-		if combo:
+		var corrected := _guide(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
+		if not corrected.is_zero_approx():
+			vel = corrected
+		elif combo:
 			# Keep forward momentum. Strafing must not bend a deliberate throw.
 			vel = _throw(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
 		_hit(n, vel, Launch.merge_tags(tags, ["lash", "pull_kick"]) if combo else tags, _t().kick_damage * force, vel.normalized())
@@ -244,6 +325,9 @@ func tick_slide_kick() -> Array:
 			continue
 		_slid[n.get_instance_id()] = 0.8
 		var vel := dirn * (speed * _t().slide_kick_speed_mul + _t().slide_kick_base) + Vector3.UP * _t().slide_kick_up
+		var corrected := _guide(n, origin, dirn, vel.length())
+		if not corrected.is_zero_approx():
+			vel = corrected
 		_hit(n, vel, ["slide_kick"], _t().slide_kick_damage, dirn)
 		done.append(n)
 	if not done.is_empty():

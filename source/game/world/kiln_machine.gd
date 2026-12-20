@@ -19,10 +19,10 @@ var _temperature := 0.0
 
 func install(c: ChunkBase) -> void:
 	name = "KilnMachine"
-	position = Vector3(-9.46, 0, 3.4)
+	position = Vector3(-33.46, 0, -6.1)
 	rotation.y = PI / 2
 	# Extend the existing pipe-wall collider to the face of the bolted feet.
-	c.colbox(Vector3(-8.73,0,3.4),Vector3(0.34,2.55,2.4))
+	c.colbox(Vector3(-33.03,0,-6.1),Vector3(0.94,2.55,2.4))
 	_frame(c)
 	c.add_child(self)
 

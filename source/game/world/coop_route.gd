@@ -1,5 +1,8 @@
 extends RefCounted
 ## Both peers shuffle the same deck. No global RNG state or solo encounter spawner.
+# First portal leads to town. Its twin leads to the forest. The second choice
+# continues the selected lane or crosses to its counterpart on the other side.
+const CROSSING := [&"railway_fork", &"shop_street", &"walkup_block", &"pine_trail", &"ranger_outpost"]
 const DISTRICTS := [
 	[&"bunker_exchange", &"garage_deck", &"warehouse_hall", &"freight_terminal"],
 	[&"switchyard", &"street_courtyard", &"street_segment"],
@@ -7,9 +10,13 @@ const DISTRICTS := [
 	[&"factory_floor", &"pumphouse", &"turbine_hall"],
 	[&"tram_depot", &"signal_tower", &"street_gate", &"loading_dock"],
 	[&"drydock", &"press_foundry", &"pumping_station", &"water_treatment"],
+	CROSSING,
+	[&"dispatch_sorter", &"dispatch_control"],
+	[&"warehouse_fork", &"factory_fork"],
+	[&"garage_climb", &"atrium_rise", &"atrium_sink"],
 ]
-const IDS := DISTRICTS[0] + DISTRICTS[1] + DISTRICTS[2] + DISTRICTS[3] + DISTRICTS[4] + DISTRICTS[5]
-const BRANCH_OFFSET := 5
+const IDS := DISTRICTS[0] + DISTRICTS[1] + DISTRICTS[2] + DISTRICTS[3] + DISTRICTS[4] + DISTRICTS[5] + CROSSING + DISTRICTS[7] + DISTRICTS[8] + DISTRICTS[9]
+const BRANCH_OFFSET := 6
 const Seal := preload("res://game/world/chunks/route_seal.gd")
 
 static func room_id(seed_value: int, stage: int, branch := 0, mode_key := "", mode_data := {}) -> StringName:
@@ -34,10 +41,20 @@ static func room_id(seed_value: int, stage: int, branch := 0, mode_key := "", mo
 	return _draw(seed_value, stage, branch)
 
 static func _draw(seed_value: int, stage: int, branch: int) -> StringName:
-	# A five-card offset exceeds the widest district. Even across a reshuffle
-	# the two previews differ and switching branches cannot repeat the last hall.
-	if branch == 1:
-		stage += BRANCH_OFFSET
+	var primary := _card(seed_value, stage)
+	if branch == 0:
+		return primary
+	match primary:
+		&"shop_street": return &"pine_trail"
+		&"walkup_block": return &"ranger_outpost"
+		&"pine_trail": return &"shop_street"
+		&"ranger_outpost": return &"walkup_block"
+	var alternate := _card(seed_value, stage + BRANCH_OFFSET)
+	# Enter the fork from the main route only, where both signed destinations
+	# correspond to the next pair of cards. An alternate can visit the flats.
+	return &"walkup_block" if alternate == &"railway_fork" else alternate
+
+static func _card(seed_value: int, stage: int) -> StringName:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var first := rng.randi_range(0, DISTRICTS.size() - 1)
@@ -50,6 +67,8 @@ static func _draw(seed_value: int, stage: int, branch: int) -> StringName:
 		if index >= district.size():
 			index -= district.size()
 			continue
+		if district == CROSSING:
+			return district[index]
 		for i in range(district.size() - 1, 0, -1):
 			var j := rng.randi_range(0, i)
 			var tmp: StringName = district[j]
@@ -199,7 +218,8 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 		chunk.free()
 		return {}
 	# The loading dock finishes on a shallow weighbridge ramp.
-	var end := (chunk._ext[0] as ConnectorDef).pos + Vector3.BACK * 2.0
+	var main := chunk._ext[0] as ConnectorDef
+	var end := main.pos - main.facing * 2.0
 	var landing: Variant = chunk._valid_near(end, 1.2)
 	var back := spawn + Vector3.BACK * 1.2
 	if not chunk._marker_ok(back):
@@ -208,13 +228,25 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 		chunk.free()
 		return {}
 	var goal: Vector3 = landing
+	# Reuse real exits, including right-angle doors and split-level landings.
+	# Leave the entrance as a fallback only for maps with one forward route.
+	var fork := false
+	for index in range(1, chunk._ext.size()):
+		var gate := chunk._ext[index] as ConnectorDef
+		var point: Variant = chunk._valid_near(gate.pos - gate.facing * 2.0, 1.2)
+		if point is Vector3 and goal.distance_to(point) > 7.5 and spawn.distance_to(point) > 4.0:
+			back = point
+			fork = true
+			break
 	var posts: Array[Vector3] = []
 	# Start each fight with a high guard and a ground guard. Keep the entrance
 	# clear, including the slot beside the garage entry and the far shutter.
-	for role in [&"elevated", &"ground", &"flank", &"ground", &"elevated", &"ground", &"flank"]:
+	for role in [&"elevated", &"ground", &"flank", &"ground", &"elevated", &"ground", &"flank", &"ground", &"ground"]:
 		for slot in chunk._slots:
 			var p: Vector3 = slot.pos
 			if slot.role != role or p.z > -10 or p.distance_to(goal) < 3 or posts.has(p) or not chunk._marker_ok(p):
+				continue
+			if fork and p.distance_to(back) < 3.0:
 				continue
 			if posts.any(func(other: Vector3) -> bool: return other.distance_squared_to(p) < 1.0):
 				continue
@@ -222,6 +254,21 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 			break
 		if posts.size() == 4:
 			break
+	if posts.size() < 4:
+		# Short, elevated or tightly furnished branches can lose a designed
+		# marker. Require actual floor support, a clear body and both exits.
+		var floor_y := spawn.y - 0.1
+		for dz in [13, 16, 11, 19, 22, 24]:
+			for dx in [-4, 4, 0, -6, 6, 2, -2]:
+				var foot := Vector3(spawn.x + dx, floor_y, -dz)
+				if foot.distance_to(goal) < 3 or foot.distance_to(back) < 3 or not chunk._marker_ok(foot):
+					continue
+				if posts.all(func(other: Vector3) -> bool: return other.distance_squared_to(foot) >= 4.0):
+					posts.append(foot)
+					if posts.size() == 4:
+						break
+			if posts.size() == 4:
+				break
 	if posts.size() != 4:
 		chunk.free()
 		return {}
@@ -232,6 +279,8 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 		chunk.add_child(seal)
 		seal.setup(port)
 		var size := Vector3(16, 6, 0.25) if port.type == ConnectorDef.STREET else Vector3(ChunkBase.DOOR_W, ChunkBase.DOOR_H, 0.25)
+		if absf(port.facing.x) > 0.5:
+			size = Vector3(size.z, size.y, size.x)
 		chunk.colbox(port.pos + port.facing * 0.125, size)
 	FallGuard.add_clip_box(chunk, chunk.bounds)
 	# The room is still outside the scene tree when its extra props mount.
@@ -241,7 +290,7 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 	# A layout can also add interactive nodes through _build_extra_dynamic,
 	# outside the filtered spec list. Those do not have a network state.
 	for item in chunk._dyn.get_children():
-		if not item is Light3D:
+		if not (item is Light3D or item is Label3D):
 			chunk.free()
 			return {}
 	# Build first so a failed load cannot leave players without a floor.
@@ -261,4 +310,4 @@ static func _try_build(room: Node3D, id: StringName) -> Dictionary:
 			else:
 				old.free()
 	room.add_child(chunk)
-	return {"id": String(id), "spawn": spawn, "posts": posts, "exit": goal, "alt_exit": back, "loot": loot, "panels": [panel], "rack": rack}
+	return {"id": String(id), "spawn": spawn, "posts": posts, "exit": goal, "alt_exit": back, "fork": fork, "loot": loot, "panels": [panel], "rack": rack}
