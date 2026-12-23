@@ -1,7 +1,7 @@
 extends Node3D
 ## Presentation only. Never register an allied player as an enemy or aim target.
 
-const MODEL := "res://assets/characters/mercenary.glb"
+const PartnerLook := preload("res://game/net/partner_look.gd")
 const SPECIAL := {
 	&"pistol": preload("res://assets/models/oms_pistol/pistol.glb"),
 	&"kiln_arc": preload("res://assets/models/oms_kiln/kiln_arc.glb"),
@@ -9,43 +9,54 @@ const SPECIAL := {
 }
 const SIDEARM := "res://assets/models/weapons/revolver.glb"
 const Cards := preload("res://game/net/player_card_data.gd")
+const PartnerTag := preload("res://game/ui/partner_tag.gd")
+const RISE_SECONDS := 1.2      ## the revived player can already run, so his body must not lie around
 var _card := {}
 var _health := -1
-var _details: Label3D
+var _health_max := 100
 var _uniform: ShaderMaterial
 
 var accent: Color
+var number := 1                 ## network id, picks the outfit
+var fallen := false            ## lies on the floor until he is back up
 var velocity := Vector3.ZERO
 var pitch := 0.0
 var crouched := false
 var stepping := false
+var tumble := false            ## thrown through the air: flail, no aiming, weapon hidden
+var clock := 1.0               ## this body's own time factor
 var _stride := 0.0
 var _previous := Vector3.ZERO
 var _anim := EnemyAnim.new()
 var _look := EnemyLook.new()
 var _sk: Skeleton3D
 var _knuckle: int
+var _head: int
 var _gun: Node3D
 var _weapon_id := &"revolver"
 var _weapon_frame := Basis.IDENTITY
 var _state := &"combat"
+var _model: Node3D
+var _stand := Transform3D.IDENTITY
+var _hips: int
+var _floor := 0.0              ## 0 standing, 1 lying
+var _rise := 0.0               ## s left of getting up
+var _lying_yaw := 0.0
+var _drop := Transform3D.IDENTITY
 
 func _ready() -> void:
-	var model := (load(MODEL) as PackedScene).instantiate() as Node3D
+	var look: Dictionary = PartnerLook.of(number)
+	var path: String = look.model
+	var model := (load(path) as PackedScene).instantiate() as Node3D
 	add_child(model)
+	_model = model
+	_stand = model.transform
 	_sk = model.find_child("Skeleton3D", true, false) as Skeleton3D
 	var mesh := model.find_child("Mercenary", true, false) as MeshInstance3D
-	EnemySkin.apply(mesh, MODEL, &"flanker", false)
-	# EnemySkin caches role materials. Never recolour the live enemies.
-	var kit := mesh.material_override.duplicate() as ShaderMaterial
-	kit.set_shader_parameter("c_accent", accent)
-	kit.set_shader_parameter("c_top", Color("8ba3ab").lerp(accent, 0.35))
-	kit.set_shader_parameter("band", Vector2(0.26, 0.48))
-	mesh.material_override = kit
-	_uniform = kit
+	_uniform = PartnerLook.dress(mesh, look, accent)
 	var source := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var hips := NodePath(str(model.get_path_to(_sk)) + ":" + EnemyRig.P + "Hips")
-	var library := EnemyAnim.library_for(MODEL, source, hips)
+	var library := EnemyAnim.library_for(path, source, hips)
 	source.free()
 	_anim.build(model, _sk, library, 1.0)
 	if library.has_animation(&"crouch_walk"):
@@ -53,6 +64,8 @@ func _ready() -> void:
 		(blend.get_node(&"CoverAnim") as AnimationNodeAnimation).animation = &"crouch_walk"
 	_look.setup(_sk, self)
 	_knuckle = _sk.find_bone(EnemyRig.P + "RightHandMiddle1")
+	_head = _sk.find_bone(EnemyRig.P + "Head")
+	_hips = _sk.find_bone(EnemyRig.P + "Hips")
 	_gun = (load(SIDEARM) as PackedScene).instantiate() as Node3D
 	add_child(_gun)
 	if not _card.is_empty():
@@ -64,42 +77,28 @@ func apply_card(data: Dictionary) -> void:
 	_refresh_card()
 
 func set_partner_health(hp: int) -> void:
-	var value := clampi(hp, 0, 100)
-	if _health == value or get_meta(&"duel_tag", false):
+	var value := clampi(hp, 0, 200)
+	var tag := PartnerTag.of(self)
+	if _health == value or tag == null:
 		return
 	_health = value
-	_refresh_card()
+	_health_max = maxi(_health_max, value)
+	tag.set_health(value, _health_max)
 
 func _refresh_card() -> void:
-	var tag := get_node_or_null("NameTag") as Label3D
-	if tag == null:
-		return
-	if _details == null:
-		_details = Label3D.new()
-		_details.name = "CardDetail"
-		_details.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_details.font = UiStyle.hud_font()
-		_details.font_size = 34
-		_details.pixel_size = 0.005
-		_details.outline_size = 9
-		_details.visibility_range_end = tag.visibility_range_end
-		_details.visibility_range_end_margin = tag.visibility_range_end_margin
-		tag.add_child(_details)
-		_details.position.y = 0.30
-		tag.pixel_size = 0.0065
-	var lines := PackedStringArray()
-	if not _card.is_empty():
-		tag.text = _card.name
-		accent = Color(_card.accent)
-		lines.append(_card.badge)
-		lines.append(_card.callsign)
-		if _uniform != null:
-			_uniform.set_shader_parameter("c_accent", accent)
-			_uniform.set_shader_parameter("c_top", Color("8ba3ab").lerp(accent, 0.35))
-	if _health >= 0 and not get_meta(&"duel_tag", false):
-		lines.append("%d HP" % _health if _health > 0 else "DOWN")
-	_details.text = "   ·   ".join(lines)
-	_details.modulate = Color("ff9966") if _health == 0 else accent
+	accent = Color(_card.accent)
+	if _uniform != null:
+		PartnerLook.tint(_uniform, accent)
+	var tag := PartnerTag.of(self)
+	if tag != null:
+		tag.setup(_card.name, accent, _card.badge)
+
+## Head joint between physics ticks, also while he crouches or kneels.
+func head_position() -> Vector3:
+	var at := get_global_transform_interpolated()
+	if _sk == null:
+		return at * Vector3(0, 1.6, 0)
+	return at * to_local(_sk.to_global(_sk.get_bone_global_pose(_head).origin))
 
 ## Host and guest both use the same presentation body. Only confirmed
 ## equipment changes swap the mesh, never predicted pickup input.
@@ -117,21 +116,6 @@ func equip_coop(id: StringName) -> void:
 	_pose_weapon()
 	_gun.reset_physics_interpolation()
 
-func _physics_process(_dt: float) -> void:
-	var tag := get_node_or_null("NameTag") as Label3D
-	if tag == null or not is_visible_in_tree():
-		return
-	tag.position.y = 1.48 if crouched else 2.12
-	if not get_meta(&"duel_tag", false):
-		return
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		tag.visible = false
-		return
-	var head := global_position + Vector3.UP * (1.05 if crouched else 1.6)
-	var sight := PhysicsRayQueryParameters3D.create(camera.global_position, head, 1)
-	tag.visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
-
 func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -145,9 +129,21 @@ func _process(dt: float) -> void:
 			Sfx.play_at(self, global_position + Vector3.UP * 0.15, &"enemy_step", &"", 0.05, -11.0 if crouched else -5.0)
 	else:
 		_stride = 0.0
+	if fallen or _floor > 0.0 or _rise > 0.0:
+		_lie(dt)
+		return
 	var motion := global_basis.inverse() * velocity
 	motion.y = 0.0
 	var moving := motion.length_squared() > 0.12
+	dt *= clock
+	if _gun.visible == tumble:
+		_gun.visible = not tumble
+	if tumble:
+		if _state != &"fall":
+			_anim.to_state(&"fall")
+			_state = &"fall"
+		_anim.advance(dt)
+		return
 	var target := &"combat"
 	if crouched:
 		target = &"cover" if moving else &"kneel"
@@ -168,6 +164,40 @@ func _process(dt: float) -> void:
 		_look.fit_grip(frame, EnemySkin.STOCK_REACH[rig], EnemySkin.SUPPORT_REACH[rig], aim, false)
 	_weapon_frame = frame
 	_pose_weapon()
+
+## Falls with the real clip, stays down, gets up again. The hips are held over the network position, so the revive
+## marker, the reach and the body agree, and the view of the lying player does not spin his body.
+func _lie(dt: float) -> void:
+	if fallen and _state != &"down":
+		_state = &"down"
+		_rise = 0.0
+		_lying_yaw = global_rotation.y
+		_drop = _gun.global_transform
+		_anim.play_death(&"death_back")
+	elif not fallen and _state == &"down":
+		_state = &"rise"
+		_rise = RISE_SECONDS
+		_anim.tree.set("parameters/GetupBackScale/scale", maxf(1.0, _anim.length_of(&"getup_back") / RISE_SECONDS))
+		_anim.to_state(&"getup_back")
+	_floor = move_toward(_floor, 1.0 if fallen else 0.0, dt * (1.6 if fallen else 2.4))
+	if not fallen:
+		_rise -= dt
+		if _rise <= 0.0 and _floor <= 0.0:
+			_model.transform = _stand
+			_state = &""   # the next step picks the stance
+			return
+	_anim.advance(dt)
+	var k := smoothstep(0.0, 1.0, _floor)
+	_model.rotation.y = _stand.basis.get_euler().y + wrapf(_lying_yaw - global_rotation.y, -PI, PI) * k
+	_model.position = _stand.origin
+	var hips := to_local(_sk.to_global(_sk.get_bone_global_pose(_hips).origin))
+	_model.position -= Vector3(hips.x, 0.0, hips.z) * k
+	# The gun slips out of the hand and stays flat beside it.
+	var hand := _sk.to_global(_sk.get_bone_global_pose(_knuckle).origin)
+	var flat := Basis(Vector3.UP, _lying_yaw + 0.7) * Basis(Vector3.BACK, PI * 0.5)
+	var rest := Transform3D(flat, Vector3(hand.x, global_position.y + 0.045, hand.z) + Basis(Vector3.UP, _lying_yaw) * Vector3(0.16, 0.0, -0.05))
+	var held := _drop if fallen else Transform3D(global_basis, hand)
+	_gun.global_transform = held.interpolate_with(rest, k)
 
 func _pose_weapon() -> void:
 	var frame := _weapon_frame

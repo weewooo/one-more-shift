@@ -11,7 +11,7 @@ static func warm_hazards() -> void:
 	HazardMats.keys()
 	for path in HAZARD_SCENES.values():
 		_scene(path)
-	for model in [FuseCabinet.MODEL, HvFence.MODEL, WallFan.MODEL, HydraulicPress.MODEL, DropEdge.MODEL]:
+	for model in [FuseCabinet.MODEL, HvFence.MODEL, WallFan.MODEL, HydraulicPress.MODEL, DropEdge.MODEL] + TrapHazard.models():
 		_scene(model)
 
 static func _scene(path: String) -> PackedScene:
@@ -26,6 +26,9 @@ static func _scene(path: String) -> PackedScene:
 ## Modelled prop (glb, assets/models/env/...): visual only, built with the static layer (worker thread), its own collision stripped.
 ## Gameplay collision stays a colbox()/cover_col() the caller adds. Validated like every dressed kit (moved out of walls or dropped).
 func prop(path: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> void:
+	if path.ends_with("/concrete_barrier.glb"):
+		_road_barrier(pos, Basis(Vector3.UP, yaw), scale_)
+		return
 	var ps := _scene(path)
 	if ps == null:
 		return
@@ -35,6 +38,17 @@ func prop(path: String, pos: Vector3, yaw := 0.0, scale_ := 1.0) -> void:
 	pn.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_), pos)
 	add_child(pn)
 	_register_kit(pn, StringName(path.get_file().get_basename()))
+
+## Modelled in place of the scan (same 1.57 x 1.11 x 0.44 m): stepped profile, chamfers, two lifting eyes, one worn band.
+func _road_barrier(pos: Vector3, turn: Basis, s: float) -> void:
+	for part: Array in [[0.12, Vector3(1.57, 0.24, 0.44), 0.04], [0.42, Vector3(1.55, 0.36, 0.34), 0.05], [0.83, Vector3(1.53, 0.46, 0.25), 0.045]]:
+		ChunkDress.bevel_box(self, pos + turn * Vector3(0, part[0], 0) * s, part[1] * s, &"concrete", part[2], turn)
+	ChunkDress.bevel_box(self, pos + turn * Vector3(0, 0.86, 0) * s, Vector3(1.0, 0.15, 0.262) * s, &"paint_yellow", 0.01, turn)
+	for x: float in [-0.48, 0.48]:
+		vboxc(pos + turn * Vector3(x, 0.05, 0) * s, Vector3(0.24, 0.1, 0.446) * s, &"trim", turn)
+		for dx: float in [-0.04, 0.04]:
+			vpipe(pos + turn * Vector3(x + dx, 1.05, 0) * s, pos + turn * Vector3(x + dx, 1.105, 0) * s, 0.012, &"steel", 6)
+		vpipe(pos + turn * Vector3(x - 0.045, 1.103, 0) * s, pos + turn * Vector3(x + 0.045, 1.103, 0) * s, 0.012, &"steel", 6)
 
 ## Only the steel stops shots. The gaps are smaller than a player capsule.
 func railing(a: Vector3, b: Vector3, collide := true) -> void:

@@ -26,6 +26,7 @@ static func apply(scene: Node, profile: FxProfile, q: FxQuality, post_enabled :=
 
 ## Arena waves reuse one WorldEnvironment. Save the original indoor sky and
 ## light direction, then restore both when the next hall is enclosed.
+## Fog colour and sky gradient belong to the biome or district profile (FxDirector blends them, see tint_sky).
 static func daylight(world: WorldEnvironment, outside: bool, q: FxQuality) -> void:
 	world.set_meta(&"daylight", outside)
 	if not outside and not world.has_meta(&"indoor_air"):
@@ -43,7 +44,6 @@ static func daylight(world: WorldEnvironment, outside: bool, q: FxQuality) -> vo
 	var base: Array = world.get_meta(&"indoor_air")
 	var hall := preload("res://game/fx/data/profile_hall.tres")
 	env.ambient_light_energy = float(env.get_meta(&"fx_ambient_base")) * hall.ambient_scale * (0.90 if outside else 1.0)
-	env.fog_light_color = Color("70939e") if outside else hall.fog_color
 	env.fog_sky_affect = 0.12 if outside else 0.35
 	sun.rotation_degrees = Vector3(-41, -29, 0) if outside else base[2]
 	sun.shadow_enabled = (outside or bool(base[3])) and q.shadow_filter > 0
@@ -58,15 +58,29 @@ static func daylight(world: WorldEnvironment, outside: bool, q: FxQuality) -> vo
 		return
 	var sky := Sky.new()
 	var air := ProceduralSkyMaterial.new()
-	air.sky_top_color = Color("57739b")
-	air.sky_horizon_color = Color("d5e4e6")
 	air.sky_curve = 0.38
-	air.ground_horizon_color = air.sky_horizon_color
-	air.ground_bottom_color = Color("516a72")
 	air.sun_angle_max = 8.0
 	sky.sky_material = air
 	world.set_meta(&"outdoor_sky", sky)
 	env.sky = sky
+
+## Sky gradient and the unshaded skyline share the district hue. Repainting the sky refreshes its reflection map, so
+## the caller passes stepped colours and equal ones cost nothing.
+static func tint_sky(world: WorldEnvironment, top: Color, horizon: Color, ground: Color, haze: Color) -> void:
+	if not world.has_meta(&"outdoor_sky"):
+		return
+	var air := (world.get_meta(&"outdoor_sky") as Sky).sky_material as ProceduralSkyMaterial
+	if air.sky_top_color.is_equal_approx(top) and air.sky_horizon_color.is_equal_approx(horizon):
+		return
+	var hall := preload("res://game/fx/data/profile_hall.tres")
+	air.energy_multiplier = hall.sky_energy
+	air.sky_top_color = top
+	air.sky_horizon_color = horizon
+	air.ground_horizon_color = horizon
+	air.ground_bottom_color = ground
+	(ChunkMats.get_mat(&"skyline") as ShaderMaterial).set_shader_parameter(&"haze_density", hall.skyline_haze)
+	for key: StringName in [&"skyline", &"skyline_ground", &"skyline_fog"]:
+		(ChunkMats.get_mat(key) as ShaderMaterial).set_shader_parameter(&"haze_color", horizon if key == &"skyline_fog" else haze)
 
 static func _find_world(scene: Node) -> WorldEnvironment:
 	if scene == null:
@@ -94,7 +108,8 @@ static func apply_environment(env: Environment, p: FxProfile, q: FxQuality, post
 	env.fog_sky_affect = 0.35
 	env.fog_height = p.fog_height
 	env.fog_height_density = p.fog_height_density
-	env.sdfgi_enabled = post_enabled and q.sdfgi and env.background_mode != Environment.BG_CANVAS
+	# SDFGI swaps the ambient colour for traced bounce light, which left shade black in every interior.
+	env.sdfgi_enabled = post_enabled and q.sdfgi and not p.flat_shade and env.background_mode != Environment.BG_CANVAS
 	if env.sdfgi_enabled:
 		env.sdfgi_use_occlusion = true
 		env.sdfgi_cascades = 4
@@ -155,6 +170,7 @@ static func _apply_sun(scene: Node, p: FxProfile, q: FxQuality) -> void:
 		var sun := n as DirectionalLight3D
 		if not sun.has_meta(&"fx_base_energy"):
 			sun.set_meta(&"fx_base_energy", sun.light_energy)
+			sun.add_to_group(&"fx_sun")
 			sun.set_meta(&"fx_base_color", sun.light_color)
 			sun.set_meta(&"fx_base_shadow", sun.directional_shadow_max_distance)
 		_apply_shadows(sun, q)
@@ -209,6 +225,8 @@ static func _apply_probe(scene: Node, p: FxProfile, q: FxQuality, box: AABB) -> 
 	probe.interior = true
 	probe.box_projection = true
 	probe.intensity = p.probe_intensity
+	# Reflections only. An interior probe would otherwise replace the ambient colour with its own capture.
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if p.flat_shade else ReflectionProbe.AMBIENT_ENVIRONMENT
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE   ## static room: one capture, zero per-frame cost
 	probe.max_distance = 0.0
 	probe.cull_mask = 1

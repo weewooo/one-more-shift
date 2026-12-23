@@ -1,38 +1,56 @@
 class_name HazardMats
 extends RefCounted
-## Materials for the Blender hazard models (blender/hazards/*.py). Each glTF surface material is named after a KEY; this
-## swaps it for a shared triplanar CC0 PBR set (assets/textures/pbr, see ASSET_LICENSES.md) or a flat / emissive material
-## in the muted industrial palette. Object-space triplanar, so moving parts (blades, ram, door) keep their texture.
+## Materials for the hazard models (blender/hazards, blender/oms_hazards). Each glTF surface material is named after a KEY;
+## this swaps it for one solid matte colour from the house palette (docs/STYLE.md, game/world/chunks/chunk_mats.gd). No photo
+## textures: wear is modelled as flat patches. Only the stripe band is a pattern, generated clean in the two marking colours.
 ## Emissive keys get one material per instance (callers animate their energy): see `apply()` return value.
 
-const DIR := "res://assets/textures/pbr/%s/%s"
+const SHADE := Color("3f6875")      ## panel_blue, the cool side of the palette
+const SHADE_LIFT := Vector2(0.16, 0.04)   ## added light for the darkest and the palest paint
 static var _m := {}
 
 static func _ensure() -> void:
 	if not _m.is_empty():
 		return
-	#     key              set          tint               rough metal scale normal
-	_pbr(&"steel_dark",    "steel",     Color("6a7075"),   1.0, 0.7, 1.4, 1.0)
-	_pbr(&"steel",         "steel",     Color("b9bec2"),   0.9, 0.8, 1.6, 0.8)
-	_pbr(&"galv",          "steel",     Color("a3a8a6"),   1.1, 0.6, 1.2, 0.6)
-	_pbr(&"paint_yellow",  "rust",      Color("c69a34"),   1.0, 0.15, 0.9, 0.8)
-	_pbr(&"paint_grey",    "rust",      Color("8b8f8c"),   1.0, 0.15, 0.9, 0.7)
-	_pbr(&"paint_green",   "rust",      Color("6c7a5e"),   1.0, 0.15, 0.9, 0.8)
-	_pbr(&"paint_red",     "rust",      Color("a2392b"),   0.9, 0.1, 1.2, 0.6)
-	_pbr(&"hazard",        "hazard",    Color("d8d0bc"),   1.0, 0.3, 1.4, 1.0)
-	_pbr(&"rebar",         "rust",      Color("9a7e6c"),   1.1, 0.7, 3.0, 1.0)
-	_pbr(&"rust",          "rust",      Color("a58a78"),   1.0, 0.6, 1.5, 1.0)
-	_pbr(&"rubber",        "rubber",    Color("6a6a6a"),   1.0, 0.0, 2.0, 0.8)
-	_flat(&"chrome",       Color("c9ccd0"), 0.12, 1.0)
-	_flat(&"copper",       Color("b06a3c"), 0.32, 1.0)
-	_flat(&"cable",        Color("16171a"), 0.55, 0.0)
-	_flat(&"ceramic",      Color("c9bfae"), 0.18, 0.0)
-	_flat(&"plastic",      Color("a7a59c"), 0.5, 0.0)
-	_flat(&"plastic_dark", Color("1e1f21"), 0.45, 0.0)
-	_emit(&"emit_amber",   Color("ffa23a"), 3.0)
-	_emit(&"emit_red",     Color("ff4a30"), 3.0)
-	_emit(&"emit_blue",    Color("8fc4ff"), 4.0)
-	_emit(&"coal",         Color("ff6a1c"), 2.5)
+	_flat(&"steel_dark",     Color("243e46"), 0.73, 0.12)   # trim: the dark half of every machine
+	_flat(&"steel",          Color("627879"), 0.66, 0.24)
+	_flat(&"galv",           Color("889d9c"), 0.66, 0.22)   # steel_light
+	_flat(&"tread",          Color("889d9c"), 0.68, 0.20)   # steel_light
+	_flat(&"iron",           Color("243e46"), 0.73, 0.12)   # trim
+	_flat(&"chrome",         Color("889d9c"), 0.62, 0.24)   # steel_light, no mirror metal
+	_flat(&"paint_yellow",   Color("c59338"), 0.71, 0.04)
+	_flat(&"enamel_yellow",  Color("c59338"), 0.71, 0.04)
+	_flat(&"signal_yellow",  Color("c59338"), 0.71, 0.04)
+	_flat(&"paint_grey",     Color("627879"), 0.70, 0.10)   # steel
+	_flat(&"enamel_grey",    Color("788f91"), 0.68, 0.10)
+	_flat(&"paint_green",    Color("4f6a5f"), 0.72, 0.05)
+	_flat(&"enamel_green",   Color("4f6a5f"), 0.72, 0.05)
+	_flat(&"paint_red",      Color("98433b"), 0.70, 0.05)
+	_flat(&"enamel_red",     Color("98433b"), 0.70, 0.05)
+	_flat(&"paint_blue",     Color("496a79"), 0.68, 0.05)   # car_a
+	_flat(&"paint_white",    Color("cad1c4"), 0.73, 0.05)
+	_flat(&"concrete",       Color("afbfbc"), 0.85, 0.00)
+	_flat(&"mortar",         Color("788f8e"), 0.85, 0.00)   # concrete_dark
+	_flat(&"brick",          Color("956d5d"), 0.85, 0.00)
+	_flat(&"brick_dark",     Color("694f4a"), 0.85, 0.00)
+	_flat(&"wood",           Color("957354"), 0.84, 0.00)
+	_flat(&"rebar",          Color("806e62"), 0.80, 0.10)   # corrugated_rust
+	_flat(&"rust",           Color("806e62"), 0.80, 0.10)   # corrugated_rust
+	_flat(&"rubber",         Color("2c3941"), 0.85, 0.00)
+	_flat(&"copper",         Color("957354"), 0.75, 0.00)   # wood brown, no metal shine
+	_flat(&"cable",          Color("19252e"), 0.72, 0.00)
+	_flat(&"ceramic",        Color("cad1c4"), 0.66, 0.00)   # paint_white
+	_flat(&"plastic",        Color("c2d4d2"), 0.72, 0.00)   # lab
+	_flat(&"plastic_dark",   Color("243e46"), 0.72, 0.00)   # trim
+	_flat(&"wear",           Color("627879"), 0.75, 0.05)   # steel: chips on green, grey and light metal
+	_flat(&"wear_dark",      Color("3f6875"), 0.75, 0.05)   # panel_blue: chips on car_a
+	_stripes(&"hazard",      Color("c59338"), Color("243e46"))
+	_clear(&"glass",       Color(0.76, 0.83, 0.82, 0.3), 0.7)   # lab, a pale flat pane
+	_clear(&"water",       Color("314c50", 0.96), 0.7)   # ChunkMats puddle, a flat shape without wet gloss
+	_emit(&"emit_amber",   Color("c59338"), 1.5, Color("c59338"))   # paint_yellow: armed marks and beacons stay amber
+	_emit(&"emit_red",     Color("ff5a3c"), 1.5, Color("98433b"))   # lamp_red
+	_emit(&"emit_blue",    Color("bcdcff"), 1.5, Color("889d9c"))   # lamp_cool
+	_emit(&"coal",         Color("ff5a3c"), 0.4, Color("694f4a"))   # hot metal
 
 static func get_mat(key: StringName) -> Material:
 	_ensure()
@@ -44,24 +62,26 @@ static func keys() -> Array:
 
 ## Replaces every surface material under `root` by name. Returns {key: [unique emissive materials]} so the caller can
 ## flash lamps per instance.
-static func apply(root: Node) -> Dictionary:
+## `remap` {key: key} repaints single parts, e.g. a machine body that must not be all yellow.
+static func apply(root: Node, remap := {}) -> Dictionary:
 	_ensure()
 	var emissive := {}
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		_apply_mesh(mi as MeshInstance3D, emissive)
+		_apply_mesh(mi as MeshInstance3D, emissive, remap)
 	if root is MeshInstance3D:
-		_apply_mesh(root as MeshInstance3D, emissive)
+		_apply_mesh(root as MeshInstance3D, emissive, remap)
 	return emissive
 
-static func _apply_mesh(mi: MeshInstance3D, emissive: Dictionary) -> void:
+static func _apply_mesh(mi: MeshInstance3D, emissive: Dictionary, remap := {}) -> void:
 	if mi.mesh == null:
 		return
 	for i in mi.mesh.get_surface_count():
 		var key := surface_key(mi.mesh, i)
+		key = remap.get(key, key)
 		var m: Material = _m.get(key)
 		if m == null:
 			continue
-		if String(key).begins_with("emit_") or key == &"coal":
+		if String(key).begins_with("emit_") or key in [&"coal", &"water"]:
 			m = m.duplicate()
 			var list: Array = emissive.get(key, [])
 			list.append(m)
@@ -87,50 +107,46 @@ static func baked(mesh: Mesh) -> Mesh:
 			out.surface_set_material(i, m)
 	return out
 
-static func _tex(set_: String, file: String) -> Texture2D:
-	var p := DIR % [set_, file]
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
-
-static func _pbr(key: StringName, set_: String, tint: Color, rough: float, metal: float, scale: float, normal: float) -> void:
-	var m := StandardMaterial3D.new()
-	m.resource_name = String(key)
-	m.uv1_triplanar = true
-	m.uv1_triplanar_sharpness = 4.0
-	m.uv1_scale = Vector3(scale, scale, scale)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.albedo_color = tint
-	m.albedo_texture = _tex(set_, "color.jpg")
-	m.roughness = clampf(rough, 0.0, 1.0)
-	var rt := _tex(set_, "rough.jpg")
-	if rt:
-		m.roughness_texture = rt
-		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	var nt := _tex(set_, "normal.jpg")
-	if nt:
-		m.normal_enabled = true
-		m.normal_texture = nt
-		m.normal_scale = normal
-	var mt := _tex(set_, "metal.jpg")
-	m.metallic = metal
-	if mt and metal > 0.0:
-		m.metallic_texture = mt
-		m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	_m[key] = m
-
 static func _flat(key: StringName, tint: Color, rough: float, metal: float) -> void:
-	var m := StandardMaterial3D.new()
+	# Shade floor: a face turned away from every lamp keeps a dark teal tone instead of black.
+	var lift := clampf(remap(tint.get_luminance(), 0.2, 0.7, SHADE_LIFT.x, SHADE_LIFT.y), SHADE_LIFT.y, SHADE_LIFT.x)
+	var kind: StringName = {&"concrete": &"concrete_plain", &"mortar": &"concrete_plain", &"brick": &"concrete_plain",
+		&"brick_dark": &"concrete_plain", &"wood": &"wood_grain", &"rubber": &"leather"}.get(key, &"painted_steel")
+	# A copy per key: the name is how the traps find their surfaces.
+	var m := PaintedMats.make(kind, tint, {"rough": rough, "metal": metal, "strength": 0.45, "lift": lift, "lift_tone": SHADE}).duplicate() as ShaderMaterial
 	m.resource_name = String(key)
-	m.albedo_color = tint
-	m.roughness = rough
-	m.metallic = metal
 	_m[key] = m
 
-static func _emit(key: StringName, tint: Color, energy: float) -> void:
+static func _emit(key: StringName, tint: Color, energy: float, body: Color) -> void:
 	var m := StandardMaterial3D.new()
 	m.resource_name = String(key)
-	m.albedo_color = tint * 0.4
+	m.albedo_color = body
 	m.emission_enabled = true
 	m.emission = tint
 	m.emission_energy_multiplier = energy
-	m.roughness = 0.35
+	m.roughness = 0.6
+	_m[key] = m
+
+static func _stripes(key: StringName, a: Color, b: Color) -> void:
+	var m := PaintedMats.make(&"marking", a.lerp(Color("8f8062"), 0.5), {"tint2": b, "tile_m": 0.5, "rough": 0.72}).duplicate() as ShaderMaterial
+	m.resource_name = String(key)
+	_m[key] = m
+
+## See-through surfaces. Water is handed out per instance (see apply) so a live puddle can glow on its own.
+static func _clear(key: StringName, tint: Color, rough: float) -> void:
+	var m := StandardMaterial3D.new()
+	m.resource_name = String(key)
+	m.albedo_color = tint
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = rough
+	m.metallic_specular = 0.1
+	if key == &"water":
+		m.emission = Color("5aa9ff")
+		m.emission_energy_multiplier = 0.0
+		m.emission_enabled = true
+	else:   # glass: thin shards must not turn black against the light
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.emission = Color("9db7bb")
+		m.emission_energy_multiplier = 0.22
+		m.emission_enabled = true
 	_m[key] = m

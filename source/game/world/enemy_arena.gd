@@ -5,6 +5,7 @@ extends Node3D
 ## Markers (groups): cover_point, enemy_spawn, spike_wall_spot, barrel_spot, player_start. Riflemen respawn out of the player's view.
 
 const RIFLEMAN := preload("res://game/enemies/rifleman.tscn")
+const RouteSeal := preload("res://game/world/chunks/route_seal.gd")
 const W := 50.0
 const D := 40.0
 const MIN_SPAWN_DIST := 18.0
@@ -114,11 +115,18 @@ func _ready_rogue() -> void:
 	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
 	if net != null and net.active:
 		net.world_ready.call_deferred(self, pl, "arena")
+	if not get_tree().get_meta(&"oms_survival", false):
+		child_entered_tree.connect(_close_ports)
 	rogue = ArenaRun.new()
 	rogue.name = "ArenaRun"
 	rogue.arena = self
 	add_child(rogue)
 	rogue.start.call_deferred(pl)
+
+## A wave room stands alone. Without gates its doors open onto the empty background.
+func _close_ports(node: Node) -> void:
+	if node is ChunkBase:
+		RouteSeal.close_room.call_deferred(node)
 
 func _initial_spawn() -> void:
 	for _frame in 2:

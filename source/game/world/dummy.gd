@@ -159,7 +159,9 @@ func _part(mesh: Mesh, pos: Vector3, key: StringName, zone: int, radius: float, 
 	hb.add_to_group(AimAssist.GROUP)
 
 func _material(key: StringName) -> StandardMaterial3D:
-	var mat := ChunkMats.get_mat(key).duplicate() as StandardMaterial3D
+	var mat := StandardMaterial3D.new()   # own flat paint: every dummy flashes on its own
+	mat.albedo_color = ChunkMats.tint_of(key)
+	mat.roughness = 0.72
 	mat.emission = Color("ffc169") if key == &"paint_white" else Color("f49e78")
 	mat.emission_energy_multiplier = 0.0
 	_mats.append(mat)

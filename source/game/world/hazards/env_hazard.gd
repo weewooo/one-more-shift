@@ -96,6 +96,8 @@ func _build_stencil() -> void:
 	_chevrons = MeshInstance3D.new()
 	_chevrons.name = "IntakeMarks"
 	_chevrons.mesh = _stencil
+	for i in _stencil.get_surface_count():   # same per-instance slots as every imported hazard part
+		_chevrons.set_surface_override_material(i, _stencil.surface_get_material(i))
 	_chevrons.position = socket
 	_chevrons.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_chevrons.visible = active

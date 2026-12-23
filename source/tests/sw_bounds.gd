@@ -12,7 +12,7 @@ func _blocked(centre: Vector3, dir: Vector3) -> bool:
 	return not streamer.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func _ready() -> void:
-	var game := preload("res://game/world/gen/endless.tscn").instantiate()
+	var game := preload("res://game/world/gen/endless_rooms.tscn").instantiate()
 	game.seed_override = 42
 	game.enemies = false
 	add_child(game)

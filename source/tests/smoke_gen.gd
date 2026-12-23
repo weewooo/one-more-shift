@@ -21,7 +21,7 @@ func _check(ok: bool, msg: String) -> void:
 		fails.append(msg)
 
 func _ready() -> void:
-	var sc := load("res://game/world/gen/endless.tscn") as PackedScene
+	var sc := load("res://game/world/gen/endless_rooms.tscn") as PackedScene
 	world = sc.instantiate() as Node3D
 	world.enemies = false
 	world.seed_override = 4242

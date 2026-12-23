@@ -3,6 +3,7 @@ extends RefCounted
 const PISTOL := preload("res://game/data/weapons/pistol.tres")
 const LEGS := preload("res://game/data/default_fp_legs.tres")
 const Gore := preload("res://game/fx/gore_parts.gd")
+const GoreChunks := preload("res://game/fx/gore/gore_chunks.gd")
 const Roller := preload("res://game/world/hazards/scrap_roller.gd")
 
 func run() -> Array:
@@ -32,7 +33,7 @@ func run() -> Array:
 	if roller.throw_label() != "SHRED":
 		failures.append("Mill is not distinguished from press")
 	roller.free()
-	var ribs := Gore.exposed_ribs()
-	if ribs != Gore.exposed_ribs() or ribs.get_surface_count() != 1 or ribs.get_aabb().size.x < 0.17:
+	var ribs := GoreChunks.shape_mesh(GoreChunks.RIB)
+	if ribs != GoreChunks.shape_mesh(GoreChunks.RIB) or ribs.get_surface_count() != 1 or ribs.get_aabb().size.x < 0.10:
 		failures.append("Chest detail lost its shared surface or geometry")
 	return failures

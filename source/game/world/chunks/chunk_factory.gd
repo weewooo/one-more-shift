@@ -381,7 +381,7 @@ func _dispatch_gates() -> void:
 		vboxc(duct + Vector3.BACK * 0.11, Vector3(2.78, 3.7, 0.06), &"cable")
 		for row in 11:
 			vboxc(duct + Vector3(0, -1.6 + row * 0.32, 0.2), Vector3(2.8, 0.12, 0.19), &"trim", Basis(Vector3.RIGHT, 0.32))
-		for y in [0.83, 5.13]:
+		for y in [0.83, 5.17]:
 			boxc(Vector3(side * 1.65, y, face + 0.17), Vector3(3.29, 0.14, 0.34), &"trim_light")
 		var x := side * 9.0
 		var paint := &"paint_blue" if side < 0 else &"paint_red"

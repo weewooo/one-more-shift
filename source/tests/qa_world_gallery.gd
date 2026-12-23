@@ -22,14 +22,25 @@ func _ready() -> void:
 		push_error("World gallery needs the hidden rendered desktop")
 		AudioDirector.quit_game(1)
 		return
+	# A fresh profile applies its fullscreen default a few frames after start.
+	for _i in 30:
+		await get_tree().process_frame
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().size = SIZE
+	for _i in 10:
+		await get_tree().process_frame
 	_environment()
 	ChunkMats.warm()
+	# OMS_GALLERY_SHARD="1/4" captures every fourth room, so several processes can share the work.
+	var shard := OS.get_environment("OMS_GALLERY_SHARD").split_floats("/", false)
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
 	cap.height = 1.8
 	shape.shape = cap
 	shape.collision_mask = 25
 	for id in ChunkLibrary.IDS:
+		if shard.size() == 2 and ChunkLibrary.IDS.find(id) % int(shard[1]) != int(shard[0]):
+			continue
 		var record := await _capture(id)
 		if record.is_empty():
 			failed.append(id)
@@ -74,6 +85,19 @@ func _environment() -> void:
 	add_child(camera)
 	camera.current = true
 
+## FxDirector graded this scene before the environment and the room existed. Let it grade again, then set the room's air.
+func _grade(room: ChunkBase) -> void:
+	FxDirector._scene = null
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(FxDirector._world):
+		push_error("Gallery scene was not graded")
+		return
+	FxDirector.set_biome(room.fx_biome(), false)
+	PostFx.daylight(FxDirector._world, room.fx_biome() in [&"street", &"roof"], FxDirector.quality)
+	if FxDirector.has_method(&"look_of"):   # district looks, once that branch is merged
+		FxDirector.call(&"set_biome", FxDirector.call(&"look_of", room), false)
+
 func _capture(id: StringName) -> Dictionary:
 	var scene := load(ChunkLibrary.scene_path(id)) as PackedScene
 	var t := Time.get_ticks_usec()
@@ -89,8 +113,7 @@ func _capture(id: StringName) -> Dictionary:
 	room.build_dynamic()
 	var attach_us := Time.get_ticks_usec() - t
 	set_meta(&"fx_biome", room.fx_biome())
-	if has_node("/root/FxDirector"):
-		get_node("/root/FxDirector").set_biome(room.fx_biome(), false)
+	await _grade(room)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	space = get_world_3d().direct_space_state

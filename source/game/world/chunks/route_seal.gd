@@ -5,6 +5,31 @@ extends Node3D
 static var _cache := {}
 var _view: MeshInstance3D
 
+## Close every port of a room that has no neighbours (Arena waves): the same gate the streamer drops behind a player,
+## plus a blocker for shots, thrown bodies and the hook. It sits outside the room, so nav and spawn data stay untouched.
+static func close_room(room: ChunkBase) -> void:
+	for port: ConnectorDef in room._ent + room._ext:
+		var gate := new()
+		gate.name = "PortGate%d" % room.get_child_count()
+		room.add_child(gate)
+		gate.setup(port)
+		var size := Vector3(ChunkBase.DOOR_W, ChunkBase.DOOR_H, 0.25)
+		match port.type:
+			ConnectorDef.STREET: size = Vector3(16, 6, 0.25)
+			ConnectorDef.ROOFTOP: size = Vector3(8, 4, 0.25)
+		var stop := StaticBody3D.new()
+		stop.name = "Block"
+		stop.collision_layer = 1
+		stop.collision_mask = 0
+		stop.add_to_group(&"surface_metal")
+		var body := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		body.shape = box
+		body.position = Vector3(0, size.y, size.z) * 0.5
+		stop.add_child(body)
+		gate.add_child(stop)
+
 func setup(port: ConnectorDef) -> void:
 	var direction := port.facing
 	transform = Transform3D(Basis(Vector3.UP, atan2(direction.x, direction.z)), port.pos)

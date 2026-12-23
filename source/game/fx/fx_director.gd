@@ -11,7 +11,13 @@ const BIOMES := {
 	&"street": preload("res://game/fx/data/profile_street.tres"),
 	&"roof": preload("res://game/fx/data/profile_roof.tres"),
 	&"tunnel": preload("res://game/fx/data/profile_tunnel.tres"),
+	&"city": preload("res://game/fx/data/profile_city.tres"),
+	&"industry": preload("res://game/fx/data/profile_industry.tres"),
+	&"harbor": preload("res://game/fx/data/profile_harbor.tres"),
+	&"forest": preload("res://game/fx/data/profile_forest.tres"),
+	&"quarry": preload("res://game/fx/data/profile_quarry.tres"),
 }
+const SKY_STEP := 0.02                 ## colour step of the blended sky gradient
 const SCAN_INTERVAL := 0.3
 
 var quality: FxQuality
@@ -36,6 +42,7 @@ var flash_scale := 1.0              ## flash_reduction: scales muzzle and blast 
 var _warmed := false
 var _settings_pending := false
 var _lighting_dirty := false
+var _districts := {}                ## chunk id -> district profile key
 
 func _ready() -> void:
 	add_to_group(&"hanging_fixtures")      ## Explosion.detonate calls blast(pos) on this group
@@ -51,8 +58,16 @@ func _ready() -> void:
 	mix.setup(tuning)
 	_connect_events()
 	if visuals:
+		if (BIOMES[&"hall"] as FxProfile).hard_wanted():
+			_harden_soldiers(BIOMES[&"hall"])
 		_build()
 		get_tree().node_added.connect(_on_node_added)
+
+## A/B look variant: the soldiers' shader gets the same one-step light as ChunkMats.harden, without highlights. In memory only.
+func _harden_soldiers(look: FxProfile) -> void:
+	var kit := preload("res://game/enemies/field_kit.gdshader")
+	if not kit.code.contains("void light()"):
+		kit.code += "\nvoid light() {\n\tDIFFUSE_LIGHT += smoothstep(-%.3f, %.3f, dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;\n}\n" % [look.hard_edge, look.hard_edge]
 
 ## Lights that stream in with chunks get the same grade as the scene's (energy, haze cones, contact shadows).
 func _on_node_added(n: Node) -> void:
@@ -65,8 +80,9 @@ func _arena_air(room: ChunkBase) -> void:
 	if not is_instance_valid(room) or room.get_parent() != _scene or not is_instance_valid(_world):
 		return
 	var exterior := room.fx_biome() in [&"street", &"roof"]
-	set_biome(room.fx_biome() if exterior else &"hall")
 	PostFx.daylight(_world, exterior, quality)
+	set_biome(look_of(room) if exterior else &"hall")
+	biome = room.fx_biome() if exterior else &"hall"
 
 func _build() -> void:
 	_settings_pending = false
@@ -159,23 +175,69 @@ var _streamer: ChunkStreamer
 
 ## Preview non-streamed rooms without changing the grade.
 func set_biome(name: StringName, _fade := true) -> void:
-	biome = name
+	var look: FxProfile = BIOMES.get(name, profile)
+	biome = look.base_biome if look != null and look.base_biome != &"" else name
 	if is_instance_valid(_world) and _world.environment:
-		var look: FxProfile = BIOMES.get(name, profile)
-		_apply_air(look.ambient_tint, look.fog_density, look.vol_density)
+		_apply_air(look.ambient_tint, look.fog_density, look.vol_density, look.fog_color, look.ambient_gain, look.fog_energy)
+		PostFx.tint_sky(_world, look.sky_top, look.sky_horizon, look.sky_ground, look.fog_color)
 
-func _apply_air(tint: Color, fog: float, volume: float) -> void:
+## District profile of a room when one lists it, otherwise its biome.
+func look_of(room: ChunkBase) -> StringName:
+	if _districts.is_empty():
+		for key: StringName in BIOMES:
+			for id in (BIOMES[key] as FxProfile).rooms:
+				_districts[id] = key
+	return _districts.get(room.chunk_id, room.fx_biome())
+
+func _apply_air(tint: Color, fog: float, volume: float, haze: Color, gain: float, glare: float) -> void:
 	var env := _world.environment
+	if not is_equal_approx(env.fog_light_energy, glare):
+		env.fog_light_energy = glare
+	var energy := float(env.get_meta(&"fx_ambient_base")) * profile.ambient_scale * gain
+	if not is_equal_approx(env.ambient_light_energy, energy):
+		env.ambient_light_energy = energy
 	var color := (env.get_meta(&"fx_ambient_color") as Color) * tint
 	if not env.ambient_light_color.is_equal_approx(color):
 		env.ambient_light_color = color
+	if not env.fog_light_color.is_equal_approx(haze):
+		env.fog_light_color = haze
 	if not is_equal_approx(env.fog_density, fog):
 		env.fog_density = fog
 	if not is_equal_approx(env.volumetric_fog_density, volume):
 		env.volumetric_fog_density = volume
 
+## Open world (SectorStreamer, called by game/world/gen/endless.gd): district weights at the player -> blended air.
+## A district without its own entry in BIOMES uses the street profile.
+func set_district_air(weights: Dictionary) -> void:
+	if not is_instance_valid(_world) or not _world.environment or weights.is_empty():
+		return
+	if not _world.has_meta(&"daylight"):
+		PostFx.daylight(_world, true, quality)
+	var tint := Color(0, 0, 0, 0)
+	var fog := 0.0
+	var volume := 0.0
+	var haze := Color(0, 0, 0, 0)
+	var gain := 0.0
+	var glare := 0.0
+	var top := &""
+	var best := 0.0
+	for district: StringName in weights:
+		var look: FxProfile = BIOMES.get(district, BIOMES[&"street"])
+		var weight: float = weights[district]
+		tint += look.ambient_tint * weight
+		fog += look.fog_density * weight
+		volume += look.vol_density * weight
+		haze += look.fog_color * weight
+		gain += look.ambient_gain * weight
+		glare += look.fog_energy * weight
+		if weight > best:
+			best = weight
+			top = district
+	biome = top if BIOMES.has(top) else &"street"
+	_apply_air(tint, fog, volume, haze, gain, glare)
+
 ## Overlapping room weights give the same view in both directions, including at a fork.
-## Only three environment properties vary. No LUT, light or probe rebuild on entry.
+## Only six environment properties and the sky gradient vary. No LUT, light or probe rebuild on entry.
 func _blend_rooms() -> void:
 	if not is_instance_valid(_world) or not _world.environment or not is_instance_valid(_streamer.player):
 		return
@@ -184,6 +246,13 @@ func _blend_rooms() -> void:
 	var tint := Color(0, 0, 0, 0)
 	var fog := 0.0
 	var volume := 0.0
+	var haze := Color(0, 0, 0, 0)
+	var gain := 0.0
+	var glare := 0.0
+	var top := Color(0, 0, 0, 0)
+	var horizon := Color(0, 0, 0, 0)
+	var ground := Color(0, 0, 0, 0)
+	var outside := 0.0
 	for idx in _streamer.live:
 		var bounds := _streamer.chunk_world_aabb(idx)
 		var dist := pos.distance_to(pos.clamp(bounds.position, bounds.end))
@@ -195,14 +264,29 @@ func _blend_rooms() -> void:
 			if biome != room or not _world.has_meta(&"daylight"):
 				PostFx.daylight(_world, room in [&"street", &"roof"], quality)
 			biome = room
-		var look: FxProfile = BIOMES.get(room, profile)
+		var look: FxProfile = BIOMES.get(look_of(chunk), profile)
 		var weight := 1.0 - smoothstep(0.0, BLEND_DISTANCE, dist)
 		tint += look.ambient_tint * weight
 		fog += look.fog_density * weight
 		volume += look.vol_density * weight
+		haze += look.fog_color * weight
+		gain += look.ambient_gain * weight
+		glare += look.fog_energy * weight
 		total += weight
+		if room in [&"street", &"roof"]:
+			var part := maxf(weight, 0.001)
+			top += look.sky_top * part
+			horizon += look.sky_horizon * part
+			ground += look.sky_ground * part
+			outside += part
 	if total > 0.0:
-		_apply_air(tint / total, fog / total, volume / total)
+		_apply_air(tint / total, fog / total, volume / total, haze / total, gain / total, glare / total)
+	if outside > 0.0:
+		PostFx.tint_sky(_world, _step(top / outside), _step(horizon / outside), _step(ground / outside), _step(haze / total))
+
+## Coarse colour steps keep a slow walk between two districts from repainting the sky every frame.
+static func _step(c: Color) -> Color:
+	return Color(snappedf(c.r, SKY_STEP), snappedf(c.g, SKY_STEP), snappedf(c.b, SKY_STEP))
 
 func _connect_events() -> void:
 	Events.shot_fired.connect(_on_shot)
@@ -265,6 +349,8 @@ func _on_shot(weapon: Resource) -> void:
 	if not visuals or muzzle == null:
 		return
 	var cam := get_viewport().get_camera_3d()
+	var holder := _holder()
+	muzzle.set_barrel(cam, holder.view if holder else null, float(FxQuality.read_setting(&"viewmodel_fov")))
 	muzzle.fire(cam, weapon.get("id") if weapon and weapon.get("id") != null else &"")
 	_pending_shift = Vector3.ZERO
 	if not _shot_pending:
@@ -277,13 +363,18 @@ func _resolve_shot() -> void:
 	if holder == null or impacts == null:
 		return
 	var hit: Dictionary = holder.last_shot.get("hit", {})
+	var cam := get_viewport().get_camera_3d()
+	for end: Vector3 in holder.last_shot.get("ends", PackedVector3Array()):
+		muzzle.trace(cam, end - _pending_shift, holder.rig.ads)
 	if hit.is_empty():
 		return
 	var col: Object = hit["collider"]
 	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
 		return
 	var point: Vector3 = hit["position"]
-	impacts.bullet(col, point - _pending_shift, hit["normal"], true, holder.last_shot.get("def") as WeaponDef)
+	var gun := holder.last_shot.get("def") as WeaponDef
+	impacts.bullet(col, point - _pending_shift, hit["normal"], true, gun)
+	muzzle.strike(point - _pending_shift + (hit["normal"] as Vector3) * 0.12, clampf(gun.hit_impulse, 0.5, 1.6) if gun else 1.0)
 
 func _holder() -> WeaponHolder:
 	var p := get_tree().get_first_node_in_group(&"player")
@@ -413,6 +504,13 @@ func warm_up() -> void:
 		kit.position = Vector3(-0.4 if skin == "mercenary.glb" else 0.4, 0, 0)
 		vp.add_child(kit)
 	GenProf.note("warm.fx")
+	# Read and build every stamp now. The first shot of a fight must not wait for the disk.
+	for i in 3:
+		for shape: String in ["splat", "cast", "wall"]:
+			FxTextures.blood(shape, i)
+		for kind: String in ["hole", "scorch"]:
+			FxTextures.decal(kind, i)
+	FxTextures.star()
 	for kind in pools.pools:
 		var src: GPUParticles3D = pools.pools[kind][0]
 		var p := GPUParticles3D.new()

@@ -1,5 +1,7 @@
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../../../tools/env.ps1"
+. "$PSScriptRoot/../../../tools/load_guard.ps1"
+$slots=Enter-LoadSlots cpu 2   # both before the start, so host and client overlap
 $dir=New-Item -ItemType Directory -Path "$env:TEMP/oms-endless-$([guid]::NewGuid())"
 $base=@('--headless','--audio-driver','Dummy','--path',('"' + $env:FPS_ROOT + '"'),'--max-fps','120','res://tests/net/online/endless_pair.tscn','--')
 $original=$env:APPDATA
@@ -29,6 +31,7 @@ try {
         }
     }
 } finally {
+    Exit-LoadSlots $slots
     $env:APPDATA=$original
     foreach ($proc in $server,$client) { if ($proc -and !$proc.HasExited) { $proc.Kill() } }
     if (Test-Path "$dir/key") { Remove-Item -LiteralPath "$dir/key" }

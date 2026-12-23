@@ -35,6 +35,12 @@ static func street(c: ChunkLvl, length: float, east: bool) -> void:
 		c.box(Vector3(-10.25 * s, 0, end), Vector3(10.5, 6, 0.5), &"brick", true)
 		var edge := 10.0 if end > -1 else 12.0
 		c.box(Vector3((5 + edge) * s * 0.5, 0, end), Vector3(edge - 5, 6, 0.5), &"steel", true)
+		var face := -0.5 if end > -1 else -length + 0.5
+		var normal := Vector3.FORWARD if end > -1 else Vector3.BACK
+		ChunkDress.windows(c, Vector3(-7.4 * s, 0, face), Vector3.LEFT * s, 3, 2.9, [3.7], normal, 1.7, 1.5)
+		c.vbox(Vector3(-10.25 * s, 0, face + normal.z * 0.05), Vector3(10.5, 0.9, 0.1), &"concrete_dark")
+		c.vbox(Vector3(-10.25 * s, 6, end), Vector3(10.5, 0.16, 0.66), &"concrete")
+		c.vbox(Vector3((5 + edge) * s * 0.5, 6, end), Vector3(edge - 5, 0.16, 0.66), &"trim_light")
 		for x in [-5.25, 5.25]:
 			c.vbox(Vector3(x, 0.7, end), Vector3(0.35, 1.5, 0.51), &"hazard")
 

@@ -37,10 +37,10 @@ func _plate(frame: Transform3D) -> void:
 	var plate := frame * Transform3D(Basis(Vector3.BACK, deg_to_rad(ANGLE)), PLATE)
 	var lip := MeshInstance3D.new()
 	lip.name = "WarningPlateRim"
-	var mesh := BoxMesh.new()
-	mesh.size = RIM
-	mesh.material = HazardMats.get_mat(&"steel_dark")
-	lip.mesh = mesh
+	var profile := preload("res://game/world/hazards/trap_profiles.gd").new()
+	profile.plate(Vector3.ZERO, RIM, &"steel_dark", 0.004)
+	lip.mesh = profile.mesh()
+	lip.set_surface_override_material(0, HazardMats.get_mat(&"steel_dark"))
 	lip.transform = plate.translated_local(Vector3.FORWARD * 0.005)
 	add_child(lip)
 	var box := add_box_shape(Vector3(RIM.x, RIM.y, 0.011), plate.origin - plate.basis.z * 0.0025, plate.basis)
@@ -69,6 +69,7 @@ func _build() -> void:
 func _init() -> void:
 	hazard_type = "live_wire"
 	model_path = MODEL
+	repaint = {&"galv": &"iron", &"steel": &"iron"}   # live wires must stand out against pale walls and sky
 	arc_interval = Vector2(0.6, 1.8)
 	hum_db = -12.0
 	kill_zone_size = Vector3(2.8, 1.95, 0.5)

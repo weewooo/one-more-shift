@@ -224,7 +224,7 @@ func _build_notes(surface: Control, updates: UpdateCheck) -> void:
 	column.add_child(UiStyle.masthead("PATCH NOTES", 32))
 	var schedule := "Checks once per session and on request." if UpdateCheck.automatic() else "Checks only when you select Check releases."
 	for item in [
-		["ZOMBIE   /   KILN 09", "Start with the semi-automatic Gale P9. Spend points on wall weapons, ammunition and new rooms."],
+		["ZOMBIE   /   CALDER FREIGHT", "A new map and new rules: open zones, switch on the power, buy perks, refit weapons and lure the horde through traps."],
 		["CUSTOM ROUTES", "Build a map on the grid or link three stops in Endless. Open Play, then Route editor."],
 		["PRIVATE MULTIPLAYER", "Invite a friend to a duel or co-op. Your friend sees your display name and may see your IP address."],
 		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. On installed Windows builds, Update downloads the installer, checks it and restarts the game. View release opens GitHub."]
@@ -271,8 +271,8 @@ func _build_modes(net: Node) -> void:
 	picker.add_mode("daily", "Daily Push", "Solo   /   Daily challenge", "Take on today's route on Standard difficulty. Retry the same layout all day to improve your score.", _start_daily)
 	if ArenaUnlock.is_arena_unlocked():
 		picker.add_mode("arena", "Arena", "Solo   /   Upgrades", "Clear waves of enemies and choose upgrades between fights.", play)
-	if ResourceLoader.exists("res://game/modes/survival_wave.gd"):
-		picker.add_mode("survival", "Zombie", "Solo   /   Kiln 09", "Hold off waves of zombies. Tap fire once per shot with the semi-automatic Gale P9. Look for chalk weapons on the walls.", _start_survival)
+	if ResourceLoader.exists("res://game/modes/survival_rules.gd"):
+		picker.add_mode("survival", "Zombie", "Solo   /   Calder Freight", "Survive round after round. Kills pay for doors, weapons and perks. Find the power, then the refit press.", _start_survival)
 	picker.add_mode("training", "Training", "Solo   /   Practice", "Test your loadout on the range. Practice wallruns, swings and shots on moving targets.", play_training)
 	if ResourceLoader.exists(EDITOR):
 		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Build a custom map on the grid, or choose three stops for an Endless run.", _open_editor)

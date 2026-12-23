@@ -12,7 +12,6 @@ var _tracks: Array[Dictionary] = []
 var _cursor := 0
 var _decals: DecalPool
 var _flow := Flow.new()
-static var _masks: Array[Texture2D] = []
 
 func setup(pool: DecalPool) -> void:
 	_decals = pool
@@ -95,38 +94,22 @@ func _stamp(source: Node3D, point: Vector3, drift: Vector3, amount: float, settl
 		mark.basis = Basis.looking_at(axis, normal)
 	if settled:
 		# A dark pool blooms below the resting body, never under an airborne piece.
-		mark.modulate = Color(0.61, 0.48, 0.48, 1.0)
+		mark.modulate = Color(mark.modulate * 0.82, 1.0)
 		_flow.settle(mark, size, normal, _decals.placed)
 	else:
 		var length := clampf(1.65 + drift.length() * 0.24, 1.65, 2.8) if mode_id in [Profile.ENDLESS, Profile.PUSH, Profile.DAILY] else 1.65
 		mark.size = Vector3(size * 0.58, 0.085, size * length)
-		mark.texture_albedo = streak(_decals.placed)
+		mark.texture_albedo = FxTextures.blood("cast", _decals.placed)
 
-## A teardrop and broken satellite jets share one decal projection. Local -Z
-## follows the shot. Seeds are local so the combat RNG never depends on quality.
-static func streak(variant: int) -> Texture2D:
-	var index := variant % 3
-	if _masks.is_empty():
-		_masks.resize(3)
-	if _masks[index] == null:
-		var img := Image.create(64, 96, false, Image.FORMAT_RGBA8)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 751 + index * 97
-		for i in 12:
-			var x := rng.randf_range(24.0, 40.0)
-			var dx := rng.randf_range(-0.25, 0.25)
-			var length := rng.randi_range(17, 72)
-			var width := rng.randf_range(1.0, 5.0)
-			for j in length:
-				var spread := 1.0 - float(j) / length
-				if rng.randf() > 0.68 + spread:
-					continue
-				Flow._drop(img, roundi(x + dx * j), 76 - j, maxi(1, roundi(width * spread)))
-			Flow._drop(img, roundi(x + dx * length), 76 - length, 2)
-		for i in 34:
-			Flow._drop(img, rng.randi_range(3, 60), rng.randi_range(4, 91), rng.randi_range(1, 2))
-		for i in 16:
-			Flow._drop(img, rng.randi_range(24, 40), rng.randi_range(64, 81), rng.randi_range(5, 11))
-		img.generate_mipmaps()
-		_masks[index] = ImageTexture.create_from_image(img)
-	return _masks[index]
+## One long wipe behind a body that drags itself along the floor.
+static func smear(source: Node3D, decals: DecalPool, point: Vector3, travel: Vector3) -> void:
+	if decals == null or decals.max_count < 8 or "decals" in FxPools.skip or FxQuality.gore() < 0.75:
+		return
+	var hit := source.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point, point + Vector3.DOWN * 0.9, 1))
+	if hit.is_empty() or FxSurface.of(hit.collider) == &"glass" or travel.slide(hit.normal).length_squared() < 0.0001:
+		return
+	var mark := decals.add("blood", hit.position - travel * 0.5 + hit.normal * 0.008, hit.normal, 0.3)
+	if mark != null:
+		mark.basis = Basis.looking_at(-travel.slide(hit.normal), hit.normal)
+		mark.size = Vector3(0.30, 0.085, travel.length() * 2.1)
+		mark.texture_albedo = FxTextures.blood("cast", decals.placed)

@@ -80,6 +80,8 @@ static func lash_velocity(n: Node) -> Vector3:
 	return (root.get("linear_velocity") as Vector3) / maxf(_body_scale(n, root), 0.001)
 
 static func _lash_body(n: Node) -> Node:
+	if n.has_method("flight_body"):
+		return n.flight_body()   # one simulated body stands for the whole character (network co-op)
 	if n is Rifleman:
 		return n.physical.by_name.get("Hips")
 	if n is TargetDummy:
@@ -91,13 +93,60 @@ static func restore_motion(n: Node, incoming: Vector3) -> void:
 	if root == null:
 		return
 	var delta: Vector3 = incoming * _body_scale(n, root) - root.linear_velocity
-	var parts: Array = [root]
-	if n is Rifleman:
-		parts = n.physical.bones
-	elif n is TargetDummy:
-		parts = n._parts
-	for part in parts:
+	for part in _bodies(n, root):
 		part.linear_velocity += delta
+
+static func _bodies(n: Node, root: Node) -> Array:
+	if n is Rifleman:
+		return n.physical.bones
+	if n is TargetDummy:
+		return n._parts
+	return [root]
+
+## Mass-weighted velocity of the whole body (true m/s). The hips alone also carry the tumble.
+static func body_velocity(n: Node) -> Vector3:
+	var root := _lash_body(n)
+	if root == null:
+		return Vector3.ZERO
+	var sum := Vector3.ZERO
+	var mass := 0.0
+	for part in _bodies(n, root):
+		sum += part.linear_velocity * part.mass
+		mass += part.mass
+	return sum / maxf(mass, 0.001) / maxf(_body_scale(n, root), 0.001)
+
+## Adds `dv` (true m/s) to every part. Tumble and limb motion stay.
+static func add_velocity(n: Node, dv: Vector3) -> void:
+	var root := _lash_body(n)
+	if root == null:
+		return
+	for part in _bodies(n, root):
+		part.linear_velocity += dv * _body_scale(n, root)
+
+const TORSO := ["Hips", "Spine", "Spine1", "Spine2"]
+
+## The boot drives the torso, the limbs and head trail behind: the body folds around the hit. The mean speed stays.
+static func fold(n: Node, direction: Vector3, amount: float) -> void:
+	if not n is Rifleman or not n.physical.simulating or direction.is_zero_approx():
+		return
+	var push := direction.normalized() * amount * _body_scale(n, n)
+	var core := 0.0
+	var rest := 0.0
+	for bone in n.physical.bones:
+		if String(bone.bone_name).trim_prefix(EnemyRig.P) in TORSO:
+			core += bone.mass
+		else:
+			rest += bone.mass
+	for bone in n.physical.bones:
+		var torso := String(bone.bone_name).trim_prefix(EnemyRig.P) in TORSO
+		bone.linear_velocity += push if torso else -push * core / maxf(rest, 0.001)
+
+static func hit_stop(n: Variant, duration: float, s: float) -> void:
+	if not is_instance_valid(n):
+		return
+	var lt: Variant = n.get("local_time")
+	if lt is LocalTime:
+		lt.hit_stop(s, duration)
 
 ## True when `point` is within `margin` of the plane through `eye` facing `fwd` (or behind it): a lashed target has reached
 ## or passed the player. Pure.
@@ -108,7 +157,7 @@ static func is_launched(n: Node) -> bool:
 	return n.has_method("is_launched") and bool(n.call("is_launched"))
 
 static func can_chain(tags: Array) -> bool:
-	return (tags.has("kick") or tags.has("slide_kick")) and not tags.has("dummy_collision") and not tags.has("domino_sent")
+	return CombatRules.current().throw_hits > 0 and (tags.has("kick") or tags.has("slide_kick") or tags.has("sling")) and not tags.has("dummy_collision") and not tags.has("domino_sent")
 
 ## Physical bones collide with scenery only. Sweep the fast torso against
 ## standing enemies too. The first solid surface blocks the transfer.
@@ -181,10 +230,13 @@ static func _repeats_action(history: Array, action: String) -> bool:
 static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
 	# A fresh impulse owns the flight. A pending lash must not reapply the previous velocity.
 	if n is Node3D and n.is_inside_tree():
-		var player := find_player(n.get_tree())
-		var lash: Variant = player.get("lash") if player != null else null
-		if lash != null:
-			lash.cancel_pull(n)
+		for player in players(n.get_tree()):
+			var lash: Variant = player.get("lash")
+			if lash != null:
+				lash.cancel_pull(n)
+			var magnet: Variant = player.get("magnet")
+			if magnet != null:
+				magnet.forget(n)
 	if n.has_method("launch"):
 		var action := str(info.get("source", ""))
 		var repeated := action in IMPULSES and _repeats_action(_flight_tags(n), action)
@@ -244,6 +296,10 @@ static func merge_tags(a: Array, b: Array) -> Array:
 			# Merging that trajectory twice must never invent another impulse.
 			out.append(t)
 	return out
+
+## Everybody who can throw something here: the local player and, on a host, the simulated partner.
+static func players(tree: SceneTree) -> Array[Node]:
+	return tree.get_nodes_in_group(&"player") + tree.get_nodes_in_group(&"net_player")
 
 static func find_player(tree: SceneTree) -> Node:
 	return tree.get_first_node_in_group(&"player")

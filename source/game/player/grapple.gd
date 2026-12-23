@@ -37,6 +37,10 @@ var _blocked_t := 0.0
 var _vis: RopeVisual
 var _sag := 0.0
 var pull_target: Callable
+var _trail := Vector3.ZERO    ## lagging view direction: what the crosshair just passed over (HookAssist)
+var _want := 0.0              ## s a press is still waiting to be fired
+var _let_go := false          ## the key let a loaded rope go in this tick (Locomotion adds the launch)
+var assisted := false         ## the running shot was turned toward a near miss
 var _creak_t := 0.0
 
 func is_attached() -> bool: return phase == Phase.ATTACHED
@@ -44,7 +48,7 @@ func is_active() -> bool: return phase == Phase.FLYING or phase == Phase.ATTACHE
 
 ## Soft-cap override while roped / just after release.
 func cap_active() -> bool:
-	return phase == Phase.ATTACHED or since_release < _t().grapple_cap_grace
+	return is_active() or since_release < _t().grapple_cap_grace
 
 func _t() -> MovementTuning:
 	if tuning == null:
@@ -66,7 +70,11 @@ func physics_tick(body: CharacterBody3D, dt: float, allow_fire := true) -> void:
 	var held := InputSource.cmd_of(body).held(InputCmd.B.GRAPPLE)
 	var edge := held and not _held_prev
 	_held_prev = held
-	if allow_fire and edge and (phase == Phase.IDLE or phase == Phase.RETRACT):
+	_follow_view(body, dt)
+	_want = _t().grapple_press_buffer if edge else (maxf(0.0, _want - dt) if held else 0.0)
+	_let_go = false
+	if allow_fire and _want > 0.0 and (phase == Phase.IDLE or phase == Phase.RETRACT):
+		_want = 0.0
 		if pull_target.is_valid() and pull_target.call():
 			phase = Phase.IDLE
 		else:
@@ -79,6 +87,7 @@ func physics_tick(body: CharacterBody3D, dt: float, allow_fire := true) -> void:
 				_fly(dt)
 		Phase.ATTACHED:
 			if not held and _age > _t().grapple_min_hold:
+				_let_go = taut or rope_len - body_center(body).distance_to(anchor) < 0.6
 				detach(&"release")
 			else:
 				_check_anchor(body, dt)
@@ -87,12 +96,34 @@ func physics_tick(body: CharacterBody3D, dt: float, allow_fire := true) -> void:
 			if _retract_t <= 0.0:
 				phase = Phase.IDLE
 
+func _follow_view(body: CharacterBody3D, dt: float) -> void:
+	var cmd := InputSource.cmd_of(body)
+	var now := Basis(Vector3.UP, cmd.yaw) * Basis(Vector3.RIGHT, cmd.pitch) * Vector3.FORWARD
+	if _trail.length_squared() < 0.5:
+		_trail = now
+	var next := _trail.lerp(now, 1.0 - exp(-dt / HookAssist.tuning().assist_sweep_time))
+	_trail = next.normalized() if next.length_squared() > 0.05 else now
+
+## Where the rope would go if it was fired now. {} = nothing in reach.
+func choose() -> Dictionary:
+	if camera == null or player == null:
+		return {}
+	return HookAssist.geometry(player, camera.global_position, camera.global_transform.basis, _trail, _t().grapple_range,
+			HookAssist.strength(InputSource.cmd_of(player).assist))
+
+func trail() -> Vector3:
+	return _trail
+
 func _fire() -> void:
 	var cam := camera
 	if cam == null:
 		return
 	var origin := cam.global_position
 	_dir = -cam.global_transform.basis.z.normalized()
+	var choice := choose()
+	assisted = not choice.is_empty() and not choice["direct"]
+	if assisted:
+		_dir = origin.direction_to(choice["point"])
 	hook_pos = origin
 	_travel = 0.0
 	_age = 0.0
@@ -196,9 +227,39 @@ func _check_anchor(body: CharacterBody3D, dt: float) -> void:
 			return
 	_blocked_t = 0.0
 
+## Speed after letting a loaded rope go: a push along the motion and a little lift.
+func launch_velocity(v: Vector3) -> Vector3:
+	var t := _t()
+	if not _let_go or v.length() < t.release_min_speed:
+		return v
+	var room := 1.0 - smoothstep(t.grapple_soft_cap * 0.85, t.grapple_soft_cap * 1.1, v.length())
+	return v + v.normalized() * t.release_boost * room + Vector3.UP * t.release_lift * smoothstep(-6.0, 0.0, v.y)
+
+## End of a zip: close to the anchor, still pushing forward, and the anchor is not a ceiling straight above.
+func arrived(body: CharacterBody3D, vel: Vector3, push: Vector3) -> bool:
+	var to := anchor - body_center(body)
+	var level := MovementMath.horizontal(to)
+	return phase == Phase.ATTACHED and push != Vector3.ZERO and to.length() < _t().rope_min_length + 0.7 \
+			and level.length() > to.length() * 0.25 and level.normalized().dot(push) > 0.3 and vel.dot(to.normalized()) > 4.0
+
+## Upward speed that lifts the feet over the anchor edge. No lift when the way ahead is open under it.
+func climb_speed(body: CharacterBody3D, push: Vector3, gravity: float) -> float:
+	var blocked := false
+	for height_ in [0.15, 0.9]:
+		var from: Vector3 = body.global_position + Vector3.UP * height_
+		var ray := PhysicsRayQueryParameters3D.create(from, from + push * (_t().rope_min_length + 1.2), WORLD_MASK)
+		blocked = blocked or not body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	if not blocked:
+		return -INF
+	var height := maxf(0.0, anchor.y + 0.35 - body.global_position.y)
+	return clampf(sqrt(2.0 * gravity * height) * 1.15, _t().arrive_pop, _t().arrive_pop * 2.0)
+
 ## Rope velocity step (call while attached). Returns the new velocity and updates the rope length.
 func apply(vel: Vector3, body: CharacterBody3D, dt: float) -> Vector3:
-	var r := MovementMath.rope_step(vel, body_center(body), anchor, rope_len, _t(), dt, true)
+	var feet := body.global_position + Vector3.UP * 0.1
+	var ray := PhysicsRayQueryParameters3D.create(feet, feet + Vector3.DOWN * _t().swing_clearance, WORLD_MASK)
+	var low := body.is_on_floor() or not body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var r := MovementMath.rope_step(vel, body_center(body), anchor, rope_len, _t(), dt, true, low)
 	rope_len = r["length"]
 	var was_taut := taut
 	taut = r["taut"]
@@ -261,7 +322,7 @@ func _process(delta: float) -> void:
 
 const STATE_KEYS: Array[StringName] = [
 	&"phase", &"anchor", &"anchor_normal", &"rope_len", &"taut", &"hook_pos", &"since_release", &"_dir", &"_travel",
-	&"_age", &"_held_prev", &"_retract_t", &"_retract_from", &"_blocked_t",
+	&"_age", &"_trail", &"_want", &"_held_prev", &"_retract_t", &"_retract_from", &"_blocked_t",
 ]
 
 func export_state() -> PackedByteArray:

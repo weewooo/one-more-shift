@@ -19,6 +19,18 @@ var _next_light := 0
 var _shells: Array[RigidBody3D] = []
 var _shell_age: Array[float] = []
 var _next_shell := 0
+const TRACERS := 12
+const HITS := 2
+var tracers := 0                    ## tests
+var _streaks: Array[MeshInstance3D] = []
+var _streak_from: Array[Vector3] = []
+var _streak_to: Array[Vector3] = []
+var _streak_age: Array[float] = []
+var _next_streak := 0
+var _hits: Array[OmniLight3D] = []
+var _hit_age: Array[float] = []
+var _next_hit := 0
+var _stars: Array[MeshInstance3D] = []
 
 func setup(p: FxPools, t: FxTuning, q: FxQuality) -> void:
 	pools = p
@@ -30,6 +42,26 @@ func setup(p: FxPools, t: FxTuning, q: FxQuality) -> void:
 	_light_age.clear()
 	_shells.clear()
 	_shell_age.clear()
+	_streaks.clear()
+	_streak_from.clear()
+	_streak_to.clear()
+	_streak_age.clear()
+	_hits.clear()
+	_hit_age.clear()
+	for i in HITS:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(1.0, 0.74, 0.42)
+		glow.omni_range = t.impact_light_range
+		glow.shadow_enabled = false
+		glow.visible = false
+		glow.top_level = true
+		add_child(glow)
+		_hits.append(glow)
+		_hit_age.append(1e9)
+	_stars.clear()
+	if DisplayServer.get_name() != "headless":
+		_build_tracers()
+		_build_stars()
 	for i in 2:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.72, 0.4)
@@ -79,14 +111,138 @@ func setup(p: FxPools, t: FxTuning, q: FxQuality) -> void:
 			_shell_age.append(1e9)
 	set_process(false)
 
+func _build_tracers() -> void:
+	var streak := BoxMesh.new()
+	streak.size = Vector3.ONE
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.disable_fog = true
+	mat.albedo_color = Color(1.0, 0.90, 0.60)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.84, 0.46)
+	mat.emission_energy_multiplier = 0.4
+	streak.material = mat
+	for i in TRACERS:
+		var mi := MeshInstance3D.new()
+		mi.mesh = streak
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.top_level = true
+		mi.visible = false
+		add_child(mi)
+		_streaks.append(mi)
+		_streak_from.append(Vector3.ZERO)
+		_streak_to.append(Vector3.ZERO)
+		_streak_age.append(1e9)
+
+func _build_stars() -> void:
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.5
+	mat.disable_fog = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_texture = FxTextures.star()
+	mesh.material = mat
+	for i in HITS:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.top_level = true
+		mi.visible = false
+		add_child(mi)
+		_stars.append(mi)
+
+## The player's own shot: a streak from the barrel to the real end of the ray. Aimed shots start under the sight line, so
+## the streak never covers the target.
+func trace(cam: Camera3D, to: Vector3, aimed := false) -> void:
+	if cam == null or _streaks.is_empty() or tuning == null:
+		return
+	var from := muzzle_position(cam)
+	if aimed and not barrel.is_finite():
+		from = cam.global_position - cam.global_basis.z * tuning.muzzle_forward - cam.global_basis.y * 0.07
+	if from.distance_to(to) < 1.5 or (to - from).dot(-cam.global_basis.z) <= 0.0:
+		return
+	tracers += 1
+	var i := _next_streak
+	_next_streak = (i + 1) % _streaks.size()
+	_streak_from[i] = from
+	_streak_to[i] = to
+	_streak_age[i] = 0.0
+	_draw_streak(i)
+	set_process(true)
+
+func _draw_streak(i: int) -> bool:
+	var from := _streak_from[i]
+	var span := _streak_to[i] - from
+	var dist := span.length()
+	var time := maxf((dist + tuning.tracer_length) / tuning.tracer_speed, tuning.tracer_time_min)
+	var head := (_streak_age[i] / time) * (dist + tuning.tracer_length) + tuning.tracer_length * 0.8
+	var a := clampf(head - tuning.tracer_length, 0.0, dist)
+	var b := clampf(head, 0.0, dist)
+	var mi := _streaks[i]
+	mi.visible = _streak_age[i] < time and b - a > 0.05
+	if mi.visible:
+		var dir := span / dist
+		var width := tuning.tracer_width * (0.55 if flash_scale < 1.0 else 1.0)
+		var frame := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+		mi.global_transform = Transform3D(frame * Basis.from_scale(Vector3(width, width, b - a)), from + dir * (a + b) * 0.5)
+	return _streak_age[i] < time
+
+## Short light where the bullet strikes.
+func strike(at: Vector3, power: float) -> void:
+	if _hits.is_empty() or tuning == null or flash_scale < 1.0:
+		return
+	var l := _hits[_next_hit]
+	_hit_age[_next_hit] = 0.0
+	if not _stars.is_empty():
+		var cam := get_viewport().get_camera_3d()
+		var mi := _stars[_next_hit]
+		if cam != null and cam.global_position.distance_to(at) > 0.6:
+			var size := tuning.impact_star_size * power * clampf(cam.global_position.distance_to(at) / 9.0, 0.6, 2.2)
+			mi.global_transform = Transform3D(cam.global_basis.rotated(cam.global_basis.z.normalized(), randf() * TAU).scaled_local(Vector3.ONE * size), at)
+			mi.visible = true
+	_next_hit = (_next_hit + 1) % _hits.size()
+	l.set_meta(&"power", power)
+	l.global_position = at
+	l.light_energy = tuning.impact_light_energy * power
+	l.visible = true
+	set_process(true)
+
 func retire(_weapon: Resource = null) -> void:
 	_last_ms = -1000
+	for streak in _streaks:
+		streak.visible = false
+	for i in _streak_age.size():
+		_streak_age[i] = 1e9
+	for glow in _hits:
+		glow.visible = false
+	for mark in _stars:
+		mark.visible = false
 	pools.retire("muzzle_smoke")
 	for light in _lights:
 		light.visible = false
 		light.light_energy = 0.0
 
+var barrel := Vector3.INF       ## muzzle of the current viewmodel in camera space, already in the world projection
+
+## The viewmodel has its own FOV. Move its muzzle to the world point that covers the same pixel.
+func set_barrel(cam: Camera3D, view: Node3D, view_fov: float) -> void:
+	barrel = Vector3.INF
+	if cam == null or not is_instance_valid(view) or not view.is_inside_tree() or not view.has_method("muzzle_local"):
+		return
+	var p := cam.global_transform.affine_inverse() * (view.global_transform * (view.call("muzzle_local") as Vector3))
+	if p.z > -0.15:
+		return
+	var ratio := tan(deg_to_rad(cam.fov) * 0.5) / maxf(tan(deg_to_rad(view_fov) * 0.5), 0.01)
+	barrel = Vector3(p.x * ratio, p.y * ratio, p.z)
+
 func muzzle_position(cam: Camera3D) -> Vector3:
+	if barrel.is_finite():
+		return cam.global_transform * barrel
 	var b := cam.global_basis
 	return cam.global_position - b.z * tuning.muzzle_forward + b.x * 0.17 - b.y * 0.11
 
@@ -108,12 +264,12 @@ func fire(cam: Camera3D, weapon_id: StringName) -> void:
 	l.visible = true
 	# Keep the sight clear during sustained fire. Each reused slot gets its own fresh tint.
 	var b := cam.global_basis
-	var puff := pools.emit("muzzle_smoke", pos, -b.z + b.x * 0.19 + Vector3.UP * 0.26)
+	var puff := pools.emit("muzzle_smoke", pos + b.y * 0.05 - b.z * 0.12, -b.z + b.x * 0.19 + Vector3.UP * 0.26)
 	if puff:
 		puff.amount_ratio = power
 		var m := puff.process_material as ParticleProcessMaterial
-		m.color = Color(1.0, 1.0, 1.0, 0.42 + power * 0.58)
-		m.scale_max = 0.08 + 0.08 * power
+		m.color = Color.WHITE
+		m.scale_max = 0.07 + 0.06 * power
 	if weapon_id not in NO_EJECT and not _shells.is_empty():
 		_eject(cam, pos)
 	set_process(true)
@@ -140,6 +296,22 @@ func active_shells() -> int:
 
 func _process(dt: float) -> void:
 	var busy := false
+	for i in _streaks.size():
+		if _streak_age[i] < 1e8:
+			_streak_age[i] += dt
+			if _draw_streak(i):
+				busy = true
+			else:
+				_streak_age[i] = 1e9
+	for i in _hits.size():
+		if _hits[i].visible:
+			_hit_age[i] += dt
+			var left := 1.0 - _hit_age[i] / tuning.impact_light_time
+			_hits[i].visible = left > 0.0
+			if not _stars.is_empty():
+				_stars[i].visible = _stars[i].visible and left > 0.15
+			_hits[i].light_energy = tuning.impact_light_energy * float(_hits[i].get_meta(&"power", 1.0)) * maxf(left, 0.0)
+			busy = busy or left > 0.0
 	for i in _lights.size():
 		_light_age[i] += dt
 		var l := _lights[i]

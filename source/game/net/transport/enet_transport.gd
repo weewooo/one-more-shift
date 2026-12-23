@@ -13,7 +13,13 @@ func open_host(cfg: Dictionary) -> Error:
 	if err != OK:
 		return err
 	_adopt(p)
+	_be_patient(p)
 	return OK
+
+## ENet drops a peer after 5 s without an answer. WebRTC does not, and a PC that loads a room blocks longer than that.
+## NetSession decides when a silent peer is gone.
+func _be_patient(p: ENetMultiplayerPeer) -> void:
+	p.peer_connected.connect(func(id: int) -> void: p.get_peer(id).set_timeout(0, 40000, 60000))
 
 func open_client(cfg: Dictionary) -> Error:
 	var p := ENetMultiplayerPeer.new()
@@ -21,4 +27,5 @@ func open_client(cfg: Dictionary) -> Error:
 	if err != OK:
 		return err
 	_adopt(p)
+	_be_patient(p)
 	return OK

@@ -44,6 +44,10 @@ func _layout() -> void:
 		ChunkDress.door_surround(self, x, -L + 0.5, 1.0, 0, DOOR_W, DOOR_H)
 		DressB.wall_lamp(self, Vector3(x, 4.45, -L + 0.5), Vector3.BACK)
 	DressB.wall_pipe_x(self, -L + 0.5, 1, 6.75, -14.5, 14.5, 0.24, &"rust", 0.08)
+	# Dado and bay posts continue around both end walls, clear of the door panels.
+	var gaps := outs.map(func(x: float) -> Vector2: return Vector2(x, 2.4))
+	DressB.wall(self, true, -L + 0.5, 1.0, -7.0 if variant != "fork" else -6.0, 14.4, 0, H, &"panel_green", 1.7, 5.4, gaps, &"trim", false)
+	DressB.wall(self, true, -0.5, -1.0, -14.4, 14.4, 0, H, &"panel_green", 1.7, 5.8, ins.map(func(x: float) -> Vector2: return Vector2(x, 2.4)), &"trim", false)
 	_dispatch_wing()
 	# roof beams with grapple anchors
 	for z in BEAMS:
@@ -451,11 +455,11 @@ func _dispatch_door(a: Vector3, b: Vector3) -> void:
 	for side in [-1, 1]:
 		var pier: Vector3 = center + axis * side * (2.1 + jamb * 0.5)
 		boxx(Transform3D(frame, pier + Vector3.UP * 2.1), Vector3(jamb, 4.2, 0.4), &"brick_dark", true)
-		var post: Vector3 = center + axis * side * 2.22
+		var post: Vector3 = center + axis * side * 2.195
 		vboxc(post + Vector3.UP * 2.1, Vector3(0.24, 4.2, 0.6), &"steel", frame)
 		vboxc(post + Vector3.UP * 0.9, Vector3(0.26, 0.8, 0.63), &"hazard", frame)
 	boxx(Transform3D(frame, center + Vector3.UP * ((H + 4.2) * 0.5)), Vector3(width, H - 4.2, 0.4), &"panel_green")
-	boxx(Transform3D(frame, center + Vector3.UP * 4.48), Vector3(4.85, 0.56, 0.86), &"trim")
+	boxx(Transform3D(frame, center + Vector3.UP * 4.47), Vector3(4.85, 0.56, 0.86), &"trim")
 	for i in 4:
 		vboxc(center + Vector3.UP * (4.27 + i * 0.13) + frame.z * 0.44, Vector3(4.5, 0.045, 0.055), &"trim_light", frame)
 	ChunkDress.bay_window_cool(self, center + Vector3.UP * 6.1 + frame.z * 0.21, 4.9, 1.65, frame.z, 3)

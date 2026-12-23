@@ -84,6 +84,15 @@ extends Resource
 @export var reel_max_speed := 13.0       ## m/s inward speed the reel adds up to (momentum already above this is kept)
 @export var reel_len_rate := 14.0        ## m/s the rope length may follow the player inward (fast inward swings leave it slack)
 @export var reel_ang_momentum := 0.6     ## 0..1 share of angular momentum kept when the rope shortens (real swing boost)
+@export var swing_reel_share := 0.22      ## share of the reel speed left while the player swings under a high anchor
+@export var swing_clearance := 2.2         ## m above the ground under which the rope pulls at full speed
+@export var swing_speed_ref := 9.0        ## m/s horizontal: from here a roped move counts as a full swing
+@export var swing_pump := 11.0            ## m/s^2 along the swing while the player pushes that way
+@export var release_boost := 2.6          ## m/s added along the motion when a loaded rope is let go
+@export var release_lift := 1.4           ## m/s added upward at the same moment (only when not diving)
+@export var release_min_speed := 7.0
+@export var arrive_pop := 6.5             ## m/s upward at the end of a zip, carries the player over the edge
+@export var grapple_press_buffer := 0.18  ## s a press waits for a roll or mantle to end
 @export var grapple_jump_boost := 5.5    ## m/s upward added when jumping off the rope in the air
 @export var grapple_soft_cap := 24.0     ## soft speed cap while roped (and for grapple_cap_grace after release)
 @export var grapple_cap_grace := 1.2     ## s
@@ -98,6 +107,7 @@ extends Resource
 @export_group("Camera")
 @export var bob_amount := 0.022          ## m vertical eye bob at sprint
 @export var landing_dip := 0.07          ## m dip for a hard landing
+@export var air_fov_limit := 1.9          ## speed FOV may grow to this multiple in the air (swings)
 @export var speed_fov_deg := 6.0         ## extra FOV at soft_cap_speed (setting speed_fov)
 @export_group("Gamepad look")
 @export var pad_yaw_deg := 210.0         ## deg/s at full right-stick deflection (x setting pad_sensitivity)

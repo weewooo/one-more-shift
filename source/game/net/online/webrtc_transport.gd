@@ -26,6 +26,7 @@ var _waiting: Array[Dictionary] = []
 var _sent_hello := false
 var _closed := false
 var _next_ping := 0
+var _last_poll := 0
 var _remote_sdp := {}
 var _candidates := {}
 var _opening := {}
@@ -115,7 +116,8 @@ func open_client(cfg: Dictionary) -> Error:
 	return _open()
 
 func _open() -> Error:
-	_next_ping = Time.get_ticks_msec() + 10000
+	_last_poll = Time.get_ticks_msec()
+	_next_ping = _last_poll + 10000
 	return _ws.connect_to_url(ENDPOINT)
 
 func _write(msg: Dictionary) -> void:
@@ -136,6 +138,14 @@ func poll() -> void:
 	if _closed:
 		return
 	var now := Time.get_ticks_msec()
+	# Loading a scene blocks this PC. Nobody read the answers in that time, so it does not count against the deadlines.
+	var stall := now - _last_poll if _last_poll > 0 else 0
+	_last_poll = now
+	if stall > 250:
+		for id: int in _opening:
+			_opening[id] += stall
+		if _ice.is_empty():
+			_next_ping += stall
 	_poll_resume(now)
 	if _closed:
 		return

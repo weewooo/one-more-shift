@@ -2,6 +2,8 @@ extends "res://game/net/duel.gd"
 ## Two-player defense drill. Only the host chooses targets, fires and awards kills.
 ## The three training waves keep fixed posts. Endless guards move under host authority.
 const Push := preload("res://game/net/coop_push.gd")
+const Combat := preload("res://game/net/coop_combat.gd")
+var combat: Combat                 ## kick, hook, magnet and hazards
 var push := Push.new()
 var _route_key := ""
 var _route_data := {}
@@ -9,6 +11,7 @@ const POSTS := [Vector3(-4, 0, 3), Vector3(5, 0, -5), Vector3(0, 0, -7), Vector3
 const WAVES := 3
 const KILLS := 9
 const GUARD_HP := 100
+const THROWN := 90.0               ## m a guard can be away from his post after throws, only a sanity limit
 const REVIVE := 6 * Wire.TICK_RATE
 const STATE_BYTES := 68
 const REWARD_OFFSET := STATE_BYTES + 4 + 4 * 6
@@ -62,6 +65,7 @@ func _linked(j: int) -> bool:
 var _revive_at := [0, 0]
 var _guards: Array[Node3D] = []
 var _markers: Array[Label3D] = []
+var _wall := {}                    ## world surface the last round ended on
 var _sequence := 0
 var _source := 0
 
@@ -84,6 +88,53 @@ func start(network: Node) -> void:
 		marker.outline_size = 12
 		guard.add_child(marker)
 		_markers.append(marker)
+	combat = Combat.new()
+	add_child(combat)
+	combat.setup(self)
+	players[mine].punch.net_slot = mine
+
+# --- kick, hook and hazards (CoopCombat) ---
+
+func combat_live() -> bool:
+	return winner < 0 and wave > 0 and net.tick >= ready_at and enemies.max() > 0
+
+## A guard was hurt by a boot, a hazard, a wall or a blast. Host only.
+func combat_hurt(j: int, i: int, left: int) -> void:
+	if enemies[j] <= 0:
+		return
+	_source = j
+	enemies[j] = left
+	_marked[j] = 2
+	_send(_guard_down(i) if left == 0 else Event.HIT, i)
+
+func combat_player_hurt(i: int, amount: int) -> void:
+	hp[i] = maxi(0, hp[i] - _incoming_damage(i, amount))
+	if hp[i] == 0:
+		_revive_at[i] = net.tick + REVIVE
+		if hp[1-i] == 0:
+			winner = 1
+	_send(Action.TRACK, i)
+
+## Back on his feet, maybe somewhere else. He holds that place from now on.
+func combat_recovered(j: int, feet: Vector3) -> void:
+	posts[j] = feet
+	if j < _patrols.size():
+		_patrols[j].home = feet
+		_patrols[j].goal = feet
+	_marked[j] = 2
+	_shoot_at[j] = net.tick + roundi(Combat.CFG.wake_delay * Wire.TICK_RATE)
+	_motion_dirty = true
+
+func receive_combat(type: int, data: PackedByteArray) -> void:
+	combat.receive(type, data)
+
+func _guard_down(i: int) -> int:
+	score[i] += 1
+	if net.endless_coop:
+		_award_kill(i)
+	if enemies.max() == 0 and wave == WAVES and not net.endless_coop:
+		winner = 0
+	return Event.POINT
 
 func _stage() -> void:
 	var builder := load("res://game/world/coop_route.gd") as GDScript
@@ -253,6 +304,7 @@ func _begin_wave(now: int) -> void:
 		_stage()
 		if route.is_empty():
 			return
+	combat.stage(_room, route, wave)
 	_send(Event.START, 0)
 
 func _guard_health(_stage_no: int, _index: int) -> int:
@@ -326,12 +378,12 @@ func command(player: Node, cmd: InputCmd) -> void:
 			enemies[j] = maxi(0, enemies[j] - _shot_damage(i))
 			event = Event.HIT
 			if enemies[j] == 0:
-				score[i] += 1
-				if net.endless_coop:
-					_award_kill(i)
-				event = Event.POINT
-				if enemies.max() == 0 and wave == WAVES and not net.endless_coop:
-					winner = 0
+				combat.shot_down(j, i, -Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0)).z)
+				event = _guard_down(i)
+		elif not _wall.is_empty():
+			_send(event, i)         # the round first, then what it sets off
+			event = -1
+			combat.shot(i, _wall, -Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0)).z, _shot_damage(i))
 	if event >= 0:
 		_send(event, i)
 	if enemies.max() == 0 and winner < 0 and (not net.endless_coop or (hp.min() > 0 and _at_exit())):
@@ -368,6 +420,7 @@ func _trace(player: Node, cmd: InputCmd) -> int:
 	var ray := PhysicsRayQueryParameters3D.create(origin, origin + dir * distance, 1)
 	ray.hit_from_inside = true
 	var wall: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	_wall = wall
 	if not wall.is_empty():
 		distance = origin.distance_to(wall.position)
 		if net.endless_coop and (broken_mask & 1) == 0 and is_instance_valid(_panel) and wall.collider == _panel:
@@ -382,11 +435,16 @@ func _trace(player: Node, cmd: InputCmd) -> int:
 		if hit != null and origin.distance_to(hit) < distance:
 			distance = origin.distance_to(hit)
 			nearest = j
+	if nearest != -1:
+		_wall = {}
 	return nearest
 
 func _move_guards(now: int) -> void:
 	for j in posts.size():
 		if enemies[j] <= 0:
+			continue
+		if combat.flying(j):
+			_motion_dirty = true
 			continue
 		var point := _patrols[j].advance(self, j, now)
 		if point != posts[j]:
@@ -418,6 +476,10 @@ func _update_guards(now: int) -> void:
 			_send(Action.REVIVE_PLAYER, i)
 	for j in posts.size():
 		if enemies[j] == 0 or now < _shoot_at[j]:
+			continue
+		if combat.flying(j):
+			_marked[j] = 2
+			_shoot_at[j] = now + 30
 			continue
 		var muzzle: Vector3 = posts[j] + Vector3.UP * 1.45
 		var duty := _role(j)
@@ -559,7 +621,7 @@ func receive(data: PackedByteArray) -> void:
 		for j in 4:
 			var offset := STATE_BYTES + 4 + j * 6
 			var pos := Vector3(data.decode_s16(offset), data.decode_s16(offset + 2), data.decode_s16(offset + 4)) / 100.0
-			if event != Event.START and (route.is_empty() or pos.distance_to(route.posts[j]) > Guard.LEASH + 0.02):
+			if event != Event.START and (route.is_empty() or pos.distance_to(route.posts[j]) > THROWN):
 				return
 			moving.append(pos)
 		if not _accept_extension(data, event, actor, current, tick_stamp):
@@ -593,6 +655,8 @@ func receive(data: PackedByteArray) -> void:
 		_marked[j] = r.u8()
 		_shoot_at[j] = r.u32()
 	_present(event, actor)
+	if event == Event.START:
+		combat.stage(_room, route, wave)
 
 func _show_pickup(actor: int) -> void:
 	if actor != mine:
@@ -660,7 +724,7 @@ func _present(event: int, actor: int) -> void:
 	# three-wave and endless co-op present each authoritative sequence once.
 	if event in [Event.HIT, Event.POINT, Action.DAMAGE] and _source >= 0 and _source < _guards.size():
 		var guard := _guards[_source] as RemotePlayer.Body
-		if is_instance_valid(guard):
+		if is_instance_valid(guard) and not (event != Action.DAMAGE and combat.take_confirmed(_source)):
 			var down: bool = event == Event.POINT or (event == Action.DAMAGE and hp[actor] == 0)
 			_hit_fx.confirmed(self, actor, Vector3i(_sequence, wave, _source), down, guard, event == Action.DAMAGE)
 	# A kill in co-op does not reset both players like a duel point.
@@ -669,7 +733,7 @@ func _present(event: int, actor: int) -> void:
 	else:
 		super._present(Event.HIT if event == Event.POINT else event, actor)
 	for j in posts.size():
-		_guards[j].visible = enemies[j] > 0
+		_guards[j].visible = enemies[j] > 0 or combat.flying(j)
 	for slot: NetSlot in net.slots.values():
 		if slot.is_local:
 			continue
@@ -710,6 +774,18 @@ func _process(dt: float) -> void:
 				remote = slot.remote
 	var remaining := 0
 	for j in _guards.size():
+		var thrown := combat.flying(j)
+		_markers[j].visible = not thrown
+		if thrown:
+			_guards[j].visible = true
+			combat.pose(j, _guards[j])
+			remaining += int(enemies[j] > 0)
+			continue
+		_guards[j].visible = enemies[j] > 0
+		if _guards[j].tumble or _guards[j].clock < 1.0 or _guards[j].rotation.x != 0.0:
+			_guards[j].tumble = false
+			_guards[j].clock = 1.0
+			_guards[j].global_basis = Basis.IDENTITY
 		if enemies[j] <= 0:
 			continue
 		remaining += 1

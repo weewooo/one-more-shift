@@ -518,6 +518,9 @@ func _on_message(peer: int, type: int, data: PackedByteArray) -> void:
 			_host_cmds(peer, data)
 		return
 	match type:
+		Wire.Msg.COMBAT, Wire.Msg.BODIES:
+			if cooperative and match_game != null and match_game.has_method("receive_combat"):
+				match_game.receive_combat(type, data)
 		Wire.Msg.DUEL, Wire.Msg.COOP:
 			if (deathmatch and type == Wire.Msg.DUEL and data.size() == 21) or (cooperative and type == Wire.Msg.COOP):
 				if match_game != null:
@@ -687,6 +690,17 @@ func _start_match() -> void:
 func _send_match(payload: PackedByteArray) -> void:
 	session.broadcast_reliable(Wire.Writer.new().u8(Wire.Msg.COOP if cooperative else Wire.Msg.DUEL).bytes(payload).data())
 
+## Host: combat packets of the running co-op mode (CoopCombat). Bodies are unreliable, everything else is not.
+func send_combat(packet: PackedByteArray, reliable: bool) -> void:
+	if not is_host() or session == null:
+		return
+	if reliable:
+		session.broadcast_reliable(packet)
+		return
+	for s: NetSlot in slots.values():
+		if not s.is_local and s.welcomed:
+			session.send_unreliable(s.peer, packet)
+
 func _rebind_client_world() -> void:
 	# the scene was replaced: the local node is new, remotes need new bodies
 	local_slot.player = local
@@ -702,22 +716,15 @@ func _rebind_client_world() -> void:
 			s.remote = null
 			_add_remote(s.net_id, local.global_position, 0.0, s.name)
 
-func _tag(body: Node3D, nickname: String, card: Dictionary = {}) -> void:
-	var label := Label3D.new()
-	label.name = "NameTag"
-	label.text = nickname
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 40
-	label.pixel_size = 0.009
-	label.outline_size = 9
-	label.modulate = Color("ffbe80") if deathmatch else Color("85e4e6")
-	label.position.y = 2.12
-	label.visibility_range_end = 36.0
-	label.visibility_range_end_margin = 5.0
-	body.add_child(label)
-	body.set_meta(&"duel_tag", deathmatch)
-	if not card.is_empty() and body.has_method("apply_card"):
-		body.call("apply_card", card)
+## A duel opponent stays unmarked. Every other mode shares one partner marker.
+func _tag(body: RemotePlayer.Body, nickname: String, card: Dictionary = {}) -> void:
+	if not deathmatch:
+		var tag := preload("res://game/ui/partner_tag.gd").new()
+		tag.name = "NameTag"
+		tag.setup(nickname, body.accent)
+		body.add_child(tag)
+	if not card.is_empty():
+		body.apply_card(card)
 
 func _add_remote(id: int, pos: Vector3, yaw: float, nickname: String, card: Dictionary = {}) -> void:
 	if id == net_id or (slots.has(id) and (slots[id] as NetSlot).remote != null):
@@ -791,7 +798,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if is_host():
 		tick += 1
-		if deathmatch and slots.size() == 2 and clock.should_ping(now):
+		if (deathmatch or cooperative) and slots.size() == 2 and clock.should_ping(now):
 			for peer in session.admitted_peers():
 				_ping(peer, now)
 		for s: NetSlot in slots.values():

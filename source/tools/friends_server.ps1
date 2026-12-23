@@ -44,11 +44,6 @@ if ($GameExe) {
     }
     $info.FileName = $file.FullName
     $info.WorkingDirectory = $file.DirectoryName
-} elseif ((Test-Path -LiteralPath "$PSScriptRoot/env.ps1") -and (Test-Path -LiteralPath "$PSScriptRoot/../project.godot")) {
-    # Development checkout only. The installed game needs no editor or toolchain.
-    . "$PSScriptRoot/env.ps1"
-    $info.FileName = $env:GODOT_GUI
-    $info.WorkingDirectory = $env:FPS_ROOT
 } else {
     throw 'Specify -GameExe with the full path of the installed OneMoreShift.exe.'
 }
@@ -67,7 +62,7 @@ $info.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
 $info.EnvironmentVariables['OMS_FRIENDS_TOKEN'] = $token
 $info.EnvironmentVariables['APPDATA'] = Join-Path $env:LOCALAPPDATA 'OneMoreShift-FriendsHost'
 $info.Arguments = '--headless --audio-driver Dummy --max-fps 120 -- --friends-host ' +
-    "--friends-ip=$BindAddress --friends-port=$Port --friends-map=$Map --no-music"
+    "--friends-ip=$BindAddress --friends-port=$Port --friends-map=$Map"
 if ($Once) { $info.Arguments += ' --friends-once' }
 
 $server = $null

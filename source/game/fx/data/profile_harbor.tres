@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"harbor"
+base_biome = &"street"
+rooms = Array[StringName]([&"drydock"])
+ambient_tint = Color(0.8, 1.14, 1.28, 1)
+fog_density = 0.0065
+fog_color = Color(0.498, 0.698, 0.7294, 1)
+sky_top = Color(0.2902, 0.5412, 0.6118, 1)
+sky_horizon = Color(0.7961, 0.902, 0.8941, 1)
+sky_ground = Color(0.2706, 0.4235, 0.4549, 1)
+fog_energy = 1.4
+ambient_gain = 2.2
+vol_density = 0.0026

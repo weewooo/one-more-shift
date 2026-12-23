@@ -87,6 +87,8 @@ static func _entry(cells: PackedStringArray, cols: Dictionary) -> Dictionary:
 	var author := _cell(cells, cols, "author")
 	var license := _cell(cells, cols, "license")
 	var source := _cell(cells, cols, "source")
+	if license.to_lower().begins_with("as listed above"):
+		return {}   # a note on rows that are credited already
 	if asset == "" or license.to_lower().begins_with("original") or author.to_lower().begins_with("project"):
 		return {}   # project-owned work needs no credit
 	var attribution := ""

@@ -66,7 +66,7 @@ func _slope_wall(x: float, thick: float, za: float, ya: float, zb: float, yb: fl
 		var zm := za + step * (k + 0.5)
 		var height := _sy(za, ya, zb, yb, zm) + extra - bottom
 		colbox(Vector3(x, bottom, zm), Vector3(thick, height, absf(step)))
-		vbox(Vector3(x, bottom, zm), Vector3(thick, height - 0.16, absf(step)), mat)
+		vbox(Vector3(x, bottom, zm), Vector3(thick + 0.014, height - 0.16, absf(step)), mat)
 	var a := Vector3(x, ya + extra, za)
 	var b := Vector3(x, yb + extra, zb)
 	vbar(a - Vector3.UP * 0.16, b - Vector3.UP * 0.16, thick + 0.03, &"concrete_dark", 0.38)
@@ -152,7 +152,7 @@ func _layout() -> void:
 		box(Vector3(8.25, 7.5, -0.25), Vector3(11.5, ytop - 7.5, 0.5), &"concrete")
 	if _climb:
 		box(Vector3(0, 7.5, -0.25), Vector3(5, ytop - 7.5, 0.5), &"concrete")
-		box(Vector3(0, 7.5, ZC), Vector3(28, 2.5, 0.5), &"concrete")             # spandrel step in the ceiling
+		box(Vector3(0, 7.5, ZC), Vector3(28, 3.0, 0.5), &"concrete")             # spandrel step in the ceiling
 		wall_z(-L + 0.25, -14, 14, YT, ytop, [0.0], &"concrete", 0.5, false)
 		box(Vector3(0, -3.5, -L + 0.25), Vector3(28, YT + 3.5, 0.5), &"concrete_dark")
 	else:

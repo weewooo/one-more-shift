@@ -102,3 +102,22 @@ static func noise(tree: SceneTree, pos: Vector3, loudness: float) -> void:
 	var ev := tree.root.get_node_or_null(^"Events") if tree else null
 	if ev:
 		ev.noise_made.emit(pos, loudness)
+
+## The victim's body language comes from game/enemies/hazard_pose.gd. New traps borrow the closest existing pose.
+static func pose(target: Node, kind: String) -> void:
+	if target is Rifleman and target.physical != null and target.physical.finish_left > 0.0:
+		target.physical.finish_kind = kind
+
+## Dismemberment and blood of an existing machine ("fan", "spikes", "roller") for a new one. The gore settings apply inside.
+static func machine_gore(target: Node, info: Dictionary, kind: String, nip := Vector3.INF) -> void:
+	pose(target, kind)
+	if not target is Rifleman or not target.is_dead():
+		return
+	var copy := info.duplicate()
+	copy["source"] = "hazard"
+	copy["environment"] = "press" if kind == "roller" else kind
+	if kind == "roller":
+		copy["tags"] = Launch.merge_tags(info.get("tags", []), ["roller"])
+	if nip.is_finite():
+		copy["point"] = nip
+	load("res://game/fx/gore_parts.gd").on_death(target, copy)

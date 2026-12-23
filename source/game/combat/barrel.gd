@@ -76,8 +76,7 @@ func _build_body() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = _shader
 		mat.set_shader_parameter(&"albedo_tex", load(TEX % "diff_9f32f2d1"))
-		mat.set_shader_parameter(&"normal_tex", load(TEX % "nor_gl_0108cd21"))
-		mat.set_shader_parameter(&"rough_tex", load(TEX % "metal_barrel_03_rough_8f7116c1"))
+		PaintedMats.fill(mat, &"painted_steel", {"strength": 0.6})
 		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = mat
 		model.position.y = -0.465

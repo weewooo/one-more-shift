@@ -26,7 +26,7 @@ static func spawn(parent: Node, pos: Vector3, normal: Vector3, particle_scale: f
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = FxTextures.soft_dot()
+	mat.albedo_texture = FxTextures.puff()
 	mat.albedo_color = Color(0.85, 0.78, 0.68, 0.8)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mat

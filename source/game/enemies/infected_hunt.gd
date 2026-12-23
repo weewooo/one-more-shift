@@ -1,5 +1,6 @@
 extends RefCounted
 ## Survival-only steering and authored entry motion. Hitboxes stay on the live rig.
+static var TUNE := preload("res://game/modes/survival_rules.gd").TUNE
 var entering := false
 var rising := false
 var collapse := false
@@ -18,6 +19,11 @@ var steer_cd := 0.0
 var bias := Vector3.ZERO
 var stall_time := 0.0
 var previous := Vector3.ZERO
+## Set by the match after enter_window(). The zombie tears the boards off before it climbs.
+var gate: Node3D
+var tear_left := 0.0
+var _sill := 0.9
+var _outside := false   ## the climb has not ended inside yet
 
 func begin(e: Rifleman, outside: Vector3, inside: Vector3, sill: float) -> void:
 	rising = false
@@ -34,6 +40,15 @@ func begin(e: Rifleman, outside: Vector3, inside: Vector3, sill: float) -> void:
 	e.reset_physics_interpolation()
 	entering = true
 	elapsed = 0.0
+	_sill = sill
+	_outside = true
+
+## True while the body is still on the outer side of its window, e.g. after a shot threw it off the sill.
+func left_outside(at: Vector3) -> bool:
+	return _outside and (at - ledge).dot((finish - start).slide(Vector3.UP).normalized()) < 0.45
+
+func tearing() -> bool:
+	return entering and not rising and is_instance_valid(gate) and gate.boards > 0
 
 ## Root stays on the walkable surface. The actual skinned skeleton and its bone
 ## colliders climb out, with a pause for the hands to catch the lip.
@@ -92,6 +107,8 @@ func _pose_rise(e: Rifleman, t: float, dt: float) -> void:
 
 func _finish(e: Rifleman) -> void:
 	entering = false
+	_outside = false
+	gate = null
 	if rising:
 		e._model.position.y = e._model_base_y
 		e.collision_layer = _root_layer
@@ -109,6 +126,18 @@ func advance(e: Rifleman, dt: float) -> void:
 		_pose_rise(e, phase, dt)
 		if phase >= 1.0:
 			_finish(e)
+		return
+	if tearing():
+		elapsed = 0.0
+		age += dt
+		tear_left -= dt
+		if tear_left <= 0.0:
+			tear_left = TUNE.tear_seconds
+			gate.tear()
+		e.velocity = Vector3.ZERO
+		e.anim.set_locomotion(Vector3.ZERO, false, dt, 0.0)
+		e.anim.advance(dt)
+		e.look.infected_reach(age, clampf(tear_left / TUNE.tear_seconds, 0.0, 1.0), e.config.gait_rate, hand, e.config.role, 1.0)
 		return
 	var t := minf(elapsed / e.config.vault_time, 1.0)
 	var dir := (finish - start).slide(Vector3.UP).normalized()
@@ -130,6 +159,13 @@ func advance(e: Rifleman, dt: float) -> void:
 ## are clear. A blocked front row yields space before the back row can pile up.
 func steer(e: Rifleman, desired: Vector3, dt: float) -> Vector3:
 	age += dt
+	if _outside:
+		if left_outside(e.global_position):
+			# Thrown off the sill or knocked down in the frame: it has no floor to walk on out there, so it climbs again.
+			begin(e, start, finish, _sill)
+			tear_left = TUNE.tear_seconds
+			return Vector3.ZERO
+		_outside = false
 	if e._melee_t > 0.0 or e.react.staggered() or e._dodge_t > 0.0:
 		return desired
 	if desired.length_squared() < 0.1:

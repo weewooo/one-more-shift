@@ -22,7 +22,7 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 func _ready() -> void:
-	world = (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate() as Node3D
+	world = (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate() as Node3D
 	world.seed_override = 4242
 	world.enemies = true
 	add_child(world)
@@ -135,6 +135,15 @@ func _physics_process(dt: float) -> void:
 	player.global_position = a.lerp(b, seg_t)
 	player.velocity = Vector3.ZERO
 
+## Regions are built on worker threads, so a busy machine needs more than a fixed number of frames. A map that stays empty
+## still fails its path check afterwards.
+func _synced(maps: Array) -> void:
+	for i in 600:
+		if maps.all(func(m: Array) -> bool: return NavigationServer3D.map_get_iteration_id(m[0]) > 0 and NavigationServer3D.map_get_closest_point_owner(m[0], Vector3.ZERO).is_valid()):
+			return
+		OS.delay_msec(5)
+		await _frames(1)
+
 ## Every def's own navmesh: each entry reaches each exit (separate maps so no seam logic is involved).
 func _internal_paths() -> void:
 	ChunkLibrary.bake_all_nav()
@@ -149,6 +158,7 @@ func _internal_paths() -> void:
 		NavigationServer3D.region_set_navigation_mesh(region, (d as ChunkDef).nav_mesh)
 		maps.append([map, region, d])
 	await _frames(20)
+	await _synced(maps)
 	for m in maps:
 		var def := m[2] as ChunkDef
 		for e in def.entries:
@@ -199,6 +209,7 @@ func _seam_pairs() -> void:
 			rids.append(r)
 		maps.append([map, rids, g, e])
 	await _frames(25)
+	await _synced(maps)
 	var seen := {}
 	for m in maps:
 		var g := m[2] as ChunkGenerator

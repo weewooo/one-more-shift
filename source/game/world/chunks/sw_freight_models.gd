@@ -42,7 +42,7 @@ static func _combine(parts: ChunkBase) -> ArrayMesh:
 	var colors := PackedColorArray()
 	for key in parts._meshes:
 		var part: Dictionary = parts._meshes[key]
-		var tint := (ChunkMats.get_mat(key) as StandardMaterial3D).albedo_color.srgb_to_linear()
+		var tint := ChunkMats.tint_of(key).srgb_to_linear()
 		var offset := vertices.size()
 		for index: int in part["i"]:
 			indices.append(offset + index)

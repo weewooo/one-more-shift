@@ -68,6 +68,17 @@ const HAZARD_SCENES := {
 	&"spikes": "res://game/world/hazards/spike_wall.tscn",
 	&"roller": "res://game/world/hazards/scrap_roller.tscn",
 	&"press_feed": "res://game/world/hazards/press_feed.tscn",
+	&"transformer": "res://game/world/hazards/transformer.tscn",
+	&"gas_tank": "res://game/world/hazards/gas_tank.tscn",
+	&"rebar": "res://game/world/hazards/rebar.tscn",
+	&"saw_bench": "res://game/world/hazards/saw_bench.tscn",
+	&"furnace_mouth": "res://game/world/hazards/furnace_mouth.tscn",
+	&"live_puddle": "res://game/world/hazards/live_puddle.tscn",
+	&"meat_hooks": "res://game/world/hazards/meat_hooks.tscn",
+	&"forklift": "res://game/world/hazards/forklift.tscn",
+	&"chipper": "res://game/world/hazards/chipper.tscn",
+	&"shop_window": "res://game/world/hazards/shop_window.tscn",
+	&"car_alarm": "res://game/world/hazards/car_alarm.tscn",
 }
 
 ## Older layouts give the floor point. Spike scenes use the centre of the contact box.
@@ -162,6 +173,14 @@ func stairs(a: Vector3, b: Vector3, width: float, mat: StringName) -> void:
 		_open_stairs(a, b, width, mat, steps, dir, side, sx, sy, basis)
 		return
 	var y0 := minf(a.y, b.y) - 0.3
+	# The treads are drawn as solid blocks down to the floor. Fill them, or you could walk into the stair from behind.
+	var blocks := maxi(2, ceili(run.length() / 0.9))
+	for i in blocks:
+		var from := a.lerp(b, float(i) / blocks)
+		var to := a.lerp(b, float(i + 1) / blocks)
+		var tall := minf(from.y, to.y) - 0.32 - y0
+		if tall > 0.4:
+			_col_only(Transform3D(basis, Vector3((from.x + to.x) * 0.5, y0 + tall * 0.5, (from.z + to.z) * 0.5)), Vector3(width - 0.02, tall, run.length() / blocks))
 	for i in steps:
 		var center := a + dir * (sx * (i + 0.5))
 		var top := a.y + sy * (i + 0.5)
@@ -173,11 +192,12 @@ func _open_stairs(a: Vector3, b: Vector3, width: float, mat: StringName, steps: 
 		var top := a.y + sy * (i + 0.5)
 		var mid := a + dir * (sx * (i + 0.5))
 		_add_mesh(Transform3D(basis, Vector3(mid.x, top - 0.03, mid.z)), Vector3(width, 0.06, sx + 0.05), mat)
-		_add_mesh(Transform3D(basis, Vector3(front.x, top - sy * 0.5 - 0.03, front.z)), Vector3(width, absf(sy), 0.035), &"steel")
+		# Slightly narrower than the tread, otherwise both side faces share one plane.
+		_add_mesh(Transform3D(basis, Vector3(front.x, top - sy * 0.5 - 0.03, front.z)), Vector3(width - 0.014, absf(sy), 0.035), &"steel")
 	var low := a + Vector3(0, sy * 0.5, 0)
 	var high := b + Vector3(0, -sy * 0.5, 0)
 	for sgn in [-1.0, 1.0]:
-		var off: Vector3 = side * (sgn * (width * 0.5 - 0.035))
+		var off: Vector3 = side * (sgn * (width * 0.5 - 0.027))
 		vbar(low + off - Vector3(0, 0.17, 0), high + off - Vector3(0, 0.17, 0), 0.07, &"steel", 0.3)
 		vbar(low + off + Vector3(0, 0.95, 0), high + off + Vector3(0, 0.95, 0), 0.05, &"steel", 0.05)
 		vbar(low + off + Vector3(0, 0.5, 0), high + off + Vector3(0, 0.5, 0), 0.03, &"steel", 0.03)
@@ -260,11 +280,13 @@ func wall_x(x: float, z0: float, z1: float, y0: float, y1: float, doors: Array, 
 		box(Vector3(x, y0, (cur + z1) * 0.5), Vector3(thick, y1 - y0, z1 - cur), mat, wallrun)
 
 func _frame_z(dx: float, z: float, y0: float, w: float, h: float, thick: float) -> void:
-	box(Vector3(dx - w * 0.5 - 0.09, y0, z), Vector3(0.22, h, thick + 0.1), &"steel", false, false)
-	box(Vector3(dx + w * 0.5 + 0.09, y0, z), Vector3(0.22, h, thick + 0.1), &"steel", false, false)
+	box(Vector3(dx - w * 0.5 - 0.09, y0, z), Vector3(0.22, h - 0.006, thick + 0.1), &"steel", false, false)
+	box(Vector3(dx + w * 0.5 + 0.09, y0, z), Vector3(0.22, h - 0.006, thick + 0.1), &"steel", false, false)
 
 ## Dynamic requests (created on the main thread by build_dynamic)
 func glass(c: Vector3, size: Vector3) -> void:
+	# The pane's steel frame starts at its outline. Pull it 6 mm out of the reveal so the two never share a plane.
+	size = Vector3(size.x - 0.012 if size.x > 0.3 else size.x, size.y - 0.012 if size.y > 0.3 else size.y, size.z - 0.012 if size.z > 0.3 else size.z)
 	_dyn_specs.append({"kind": &"glass", "pos": c, "size": size})
 
 func shutter(c: Vector3, size: Vector3) -> void:
@@ -417,10 +439,36 @@ static func _face_lift(layers: Dictionary, side: int, face: AABB) -> float:
 	bucket.append(patch)
 	bucket.append(layer)
 	layers[key] = bucket
-	return minf(0.006, layer * 0.0015)
+	return minf(0.0066, layer * 0.0011)
 
+## The same for the upright faces of boxes turned around Y (splayed walls, angled gates).
+static func _turned_lift(layers: Dictionary, n: Vector3, center: Vector3, half_len: float, half_h: float) -> float:
+	var key := Vector4i(roundi(n.x * 400.0), roundi(n.z * 400.0), roundi(n.dot(center) * 500.0), 7)
+	var along := center.x * n.z - center.z * n.x
+	var patch := Rect2(along - half_len, center.y - half_h, half_len * 2.0, half_h * 2.0)
+	var bucket: Array = layers.get(key, [])
+	var layer := 0
+	var inside := patch.grow(-0.0001)
+	for index in range(0, bucket.size(), 2):
+		if inside.intersects(bucket[index]):
+			layer = maxi(layer, int(bucket[index + 1]) + 1)
+	bucket.append(patch)
+	bucket.append(layer)
+	layers[key] = bucket
+	return minf(0.0066, layer * 0.0011)
+
+
+## Blended or cut-out surfaces keep their authored draw order. Everything else joins the shared plane layers.
+const NO_LIFT := [&"contact", &"grime", &"grime_heavy", &"stain", &"stain_heavy", &"wet_film", &"soil_soft", &"moss_soft", &"pane_warm", &"pane_cool"]
 
 func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
+	# A bar along X or Z arrives with permuted axes. As a plain box it takes part in the plane layers too.
+	if xf.basis != Basis.IDENTITY and mat not in NO_LIFT:
+		var b := xf.basis
+		if absf(b.x.x) + absf(b.x.y) + absf(b.x.z) < 1.00002 and absf(b.y.x) + absf(b.y.y) + absf(b.y.z) < 1.00002 \
+				and absf(b.x.length_squared() - 1.0) < 0.00002 and absf(b.y.length_squared() - 1.0) < 0.00002 and absf(b.z.length_squared() - 1.0) < 0.00002:
+			size = (b.x.abs() * size.x + b.y.abs() * size.y + b.z.abs() * size.z)
+			xf = Transform3D(Basis.IDENTITY, xf.origin)
 	var e: Dictionary = _meshes.get(mat, {})
 	if e.is_empty():
 		e = {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
@@ -433,6 +481,7 @@ func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
 	# Alpha layers, glass and the skyline retain their authored draw order.
 	if xf.basis == Basis.IDENTITY and not e.has("planes") and mat in OPAQUE_SHELL:
 		e["planes"] = [{}, {}, {}, {}, {}, {}]
+	if not e.has("layers") and mat not in NO_LIFT:
 		e["layers"] = _layers
 	ChunkBase.append_box(e, xf, size)
 
@@ -450,7 +499,9 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 	var v: PackedVector3Array = e["v"]
 	var nn: PackedVector3Array = e["n"]
 	var ii: PackedInt32Array = e["i"]
-	var compare := xf.basis == Basis.IDENTITY and e.has("planes")
+	var compare := xf.basis == Basis.IDENTITY and e.has("layers")
+	var planes: Array = e.get("planes", [])
+	var turned := not compare and e.has("layers") and xf.basis.y == Vector3.UP and size.y > 0.4
 	for fi in faces.size():
 		if skip_bottom and fi == 3:
 			continue
@@ -462,13 +513,20 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 			var axis: Vector3 = f[0]
 			var span := size * (Vector3.ONE - axis.abs())
 			var key := AABB(xf.origin + axis * h - span * 0.5, span)
-			var seen: Dictionary = e["planes"][fi]
-			if seen.has(key):
-				continue
-			seen[key] = true
+			if not planes.is_empty():
+				var seen: Dictionary = planes[fi]
+				if seen.has(key):
+					continue
+				seen[key] = true
 			lift = axis * _face_lift(e.layers, fi, key)
 		var base := v.size()
 		var n: Vector3 = (xf.basis * (f[0] as Vector3)).normalized()
+		if turned and (fi == 2 or fi == 3):
+			# Bounding rectangle of the turned face: a few faces move without need, by a millimetre.
+			var reach := xf.basis.x.abs() * h.x + xf.basis.z.abs() * h.z
+			lift = n * _face_lift(e.layers, fi, AABB(xf.origin + n * h.y - reach, reach * 2.0))
+		elif turned:
+			lift = n * _turned_lift(e.layers, n, xf.origin + n * (h.x if fi < 2 else h.z), h.z if fi < 2 else h.x, h.y)
 		for k in 4:
 			v.append(xf * (f[k + 1] as Vector3) + lift)
 			nn.append(n)
@@ -542,6 +600,13 @@ func vboxc(c: Vector3, size: Vector3, mat: StringName, basis := Basis.IDENTITY) 
 ## Cylinder / frustum standing on `base` (axis +Y), rotated by `basis`.
 func vcyl(base: Vector3, r: float, h: float, mat: StringName, seg := 12, basis := Basis.IDENTITY, r_top := -1.0) -> void:
 	var xf := Transform3D(basis, base + basis * Vector3(0, h * 0.5, 0))
+	if basis == Basis.IDENTITY and mat not in NO_LIFT:
+		# Collars, tanks and hoods often start on the same level: keep their end caps on separate planes too.
+		var rt := r if r_top < 0.0 else r_top
+		var low := ChunkBase._face_lift(_layers, 3, AABB(base - Vector3(r, 0, r) * 0.7, Vector3(r, 0, r) * 1.4))
+		var high := ChunkBase._face_lift(_layers, 2, AABB(base + Vector3(-rt * 0.7, h, -rt * 0.7), Vector3(rt, 0, rt) * 1.4))
+		xf.origin.y += (high - low) * 0.5
+		h += high + low
 	append_cyl(_surf(mat), xf, r, r if r_top < 0.0 else r_top, h, seg)
 
 ## Square bar from a to b.
@@ -756,8 +821,9 @@ func _nav_box(xf: Transform3D, size: Vector3) -> void:
 # ---- skyline backdrop ----------------------------------------------------------------------------------------------
 ## Request distant low-poly city blocks on both sides (x beyond +-x_in) plus a hazy city floor at ground_y. Separate mesh, no shadows,
 ## hidden beyond 420 m. Visual only.
-func skyline(ground_y: float, x_in := 30.0) -> void:
-	_sky = {"ground_y": ground_y, "x_in": x_in}
+## style: &"city" blocks on both sides, &"hills" wooded ridges all around, &"split" city on -x and ridges on +x.
+func skyline(ground_y: float, x_in := 30.0, style: StringName = &"city") -> void:
+	_sky = {"ground_y": ground_y, "x_in": x_in, "style": style}
 
 func _build_skyline() -> void:
 	if _sky.is_empty():
@@ -769,7 +835,11 @@ func _build_skyline() -> void:
 	var zc := bounds.position.z + bounds.size.z * 0.5
 	var zh := bounds.size.z * 0.5 + 60.0
 	_sky_groups.clear()
+	var style: StringName = _sky.get("style", &"city")
 	for side in [-1.0, 1.0]:
+		if style == &"hills" or (style == &"split" and side > 0.0):
+			_ridge_groups(rng, side)
+			continue
 		for row in 3:
 			var x_edge := xin + row * 36.0 + rng.randf() * 10.0
 			var z := zc - zh + rng.randf() * 12.0
@@ -783,10 +853,118 @@ func _build_skyline() -> void:
 					grp.append([Vector3(side * (x_edge + dep * 0.5 + rng.randf_range(-3.0, 3.0)), gy + top + th * 0.5, z + w * 0.5), Vector3(dep * 0.55, th, w * 0.5)])
 				_sky_groups.append(grp)
 				z += w + rng.randf_range(4.0, 14.0)
+	if style != &"hills":
+		# The street axis needs a skyline as well: looking along the route ended in bare haze.
+		for end: float in [-1.0, 1.0]:
+			for k in range(-4, 5):
+				var top := rng.randf_range(9.0, 34.0)
+				var w := rng.randf_range(17.0, 25.0)
+				var z := zc + end * (bounds.size.z * 0.5 + 62.0 + rng.randf() * 44.0)
+				var block: Array = [[Vector3(k * 23.0, (top + gy) * 0.5, z), Vector3(w, top - gy, 20.0)]]
+				if k % 2:
+					block.append([Vector3(k * 23.0 + 2.0, top + 2.0, z), Vector3(9.0, 4.0, 12.0)])
+				_sky_groups.append(block)
+	for v: Vector3 in _vistas:
+		# The street runs on past the fence between two rows of houses. A neighbouring room hides it like any other block.
+		var face := bounds.end.z if v.z > 0.0 else bounds.position.z
+		_sky_groups.append([[Vector3(v.x, -0.56, face + v.z * 31.0), Vector3(v.y + 9.0, 1.0, 60.0), &"road"]])
+		for s in [-1.0, 1.0]:
+			for i in 4:
+				var tall := rng.randf_range(9.0, 19.0)
+				_sky_groups.append([[Vector3(v.x + s * (v.y * 0.5 + 12.5), (tall + gy) * 0.5, face + v.z * (9.5 + i * 14.0)), Vector3(15.0, tall - gy, 13.2)]])
+	if _sky.get("grove", false):
+		_grove_groups(rng)
+	if style == &"hills":
+		# Close the view along the route as well. Each ridge is its own group, so a neighbouring room still hides it.
+		for end: float in [-1.0, 1.0]:
+			for k in range(-3, 4):
+				var size := Vector3(rng.randf_range(40.0, 56.0), rng.randf_range(15.0, 27.0) - gy, rng.randf_range(30.0, 42.0))
+				var z := zc + end * (bounds.size.z * 0.5 + (62.0 if _sky.get("grove", false) else 34.0) + rng.randf() * 12.0)
+				_sky_groups.append([[Vector3(k * 30.0, gy + size.y * 0.5, z + end * size.z * 0.5), size, &"hill"]])
 	_sky_hidden.clear()
 	_sky_floor = _backdrop_floor([])
 	_emit_skyline()
 
+## Woodland that simply carries on past the edge of the room: tiles of ground with trees, each its own group, so a
+## neighbouring room replaces exactly the tiles it stands on.
+func _grove_groups(rng: RandomNumberGenerator) -> void:
+	var b := bounds
+	var xs := [b.position.x - 62.0, b.position.x - 40.0, b.position.x - 18.0, b.position.x, b.end.x, b.end.x + 18.0, b.end.x + 40.0, b.end.x + 62.0]
+	var zs := [b.position.z - 62.0, b.position.z - 40.0, b.position.z - 18.0, b.position.z, b.end.z, b.end.z + 18.0, b.end.z + 40.0, b.end.z + 62.0]
+	for i in xs.size() - 1:
+		for j in zs.size() - 1:
+			if i == 3 and j == 3:
+				continue
+			var lo := Vector2(xs[i], zs[j])
+			var hi := Vector2(xs[i + 1], zs[j + 1])
+			var mid := (lo + hi) * 0.5
+			var group: Array = [[Vector3(mid.x, -0.56, mid.y), Vector3(hi.x - lo.x, 1.0, hi.y - lo.y), &"meadow"]]
+			for k in int((hi.x - lo.x) * (hi.y - lo.y) / 42.0):
+				var h := rng.randf_range(7.5, 14.5)
+				var at := Vector2(rng.randf_range(lo.x + 1.6, hi.x - 1.6), rng.randf_range(lo.y + 1.6, hi.y - 1.6))
+				group.append([Vector3(at.x, h * 0.5 - 0.1, at.y), Vector3(h * 0.31, h, h * 0.31), &"tree"])
+			_sky_groups.append(group)
+
+## Three stacked, slightly turned skirts and a trunk: the far relative of forest_mesh.pine().
+static func _append_far_tree(e: Dictionary, tower: AABB) -> void:
+	var c := tower.get_center()
+	var h := tower.size.y
+	var r := tower.size.x * 0.5
+	for i in 3:
+		var y := tower.position.y + h * (0.32 + i * 0.235)
+		var turn := Basis(Vector3.UP, c.x * 1.3 + c.z + i * 0.7)
+		append_cyl(e, Transform3D(turn, Vector3(c.x, y + h * 0.04, c.z)), r * (1.0 - i * 0.26), 0.02, h * 0.38, 6, false)
+	append_cyl(e, Transform3D(Basis.IDENTITY, Vector3(c.x, tower.position.y + h * 0.11, c.z)), h * 0.016, h * 0.014, h * 0.22, 5, false)
+
+## Two overlapping rows of ridges along one side.
+func _ridge_groups(rng: RandomNumberGenerator, side: float) -> void:
+	var gy: float = _sky["ground_y"]
+	var zc := bounds.position.z + bounds.size.z * 0.5
+	var zh := bounds.size.z * 0.5 + 60.0
+	for row in 2:
+		var z := zc - zh
+		while z < zc + zh:
+			var size := Vector3(rng.randf_range(30.0, 42.0), rng.randf_range(11.0, 20.0) + row * 15.0 - gy, rng.randf_range(38.0, 58.0))
+			var x := side * (float(_sky["x_in"]) + (50.0 if _sky.get("grove", false) else 0.0) + row * 34.0 + rng.randf() * 7.0 + size.x * 0.5)
+			_sky_groups.append([[Vector3(x, gy + size.y * 0.5, z + size.z * 0.5), size, &"hill"]])
+			z += size.z * 0.62
+
+## Faceted mound inside the box `tower`, irregular but fixed per position. Flat normals carry the shading.
+static func _append_ridge(e: Dictionary, tower: AABB, ground_y: float) -> void:
+	var c := tower.get_center()
+	var rings := [[tower.position.y, 1.0], [ground_y + (tower.end.y - ground_y) * 0.42, 0.84], [ground_y + (tower.end.y - ground_y) * 0.8, 0.5], [tower.end.y, 0.015]]
+	var seg := 9
+	var v: PackedVector3Array = e["v"]
+	var nn: PackedVector3Array = e["n"]
+	var ii: PackedInt32Array = e["i"]
+	var pts: Array[PackedVector3Array] = []
+	for r in rings.size():
+		var line := PackedVector3Array()
+		for k in seg:
+			var a := TAU * (k + 0.5 * (r % 2)) / seg
+			var wob := 1.0 if r == 0 else 0.78 + 0.22 * absf(sin(c.x * 1.7 + c.z * 0.9 + k * 2.3 + r * 1.1))
+			var y: float = rings[r][0] - (0.0 if r == 0 or r == rings.size() - 1 else (tower.end.y - ground_y) * 0.10 * absf(sin(c.z + k * 1.9 + r)))
+			line.append(Vector3(c.x + cos(a) * tower.size.x * 0.5 * rings[r][1] * wob, y, c.z + sin(a) * tower.size.z * 0.5 * rings[r][1] * wob))
+		pts.append(line)
+	for r in rings.size() - 1:
+		for k in seg:
+			var j := (k + 1) % seg
+			for tri: Array in [[pts[r][k], pts[r][j], pts[r + 1][k]], [pts[r][j], pts[r + 1][j], pts[r + 1][k]]]:
+				var n: Vector3 = ((tri[2] as Vector3) - (tri[0] as Vector3)).cross((tri[1] as Vector3) - (tri[0] as Vector3)).normalized()
+				var out: Vector3 = ((tri[0] as Vector3) + tri[1] + tri[2]) / 3.0 - c
+				if n.dot(Vector3(out.x, 0.0, out.z)) < 0.0:
+					n = -n
+					tri = [tri[0], tri[2], tri[1]]
+				var base := v.size()
+				for p: Vector3 in tri:
+					v.append(p)
+					nn.append(n)
+				ii.append_array(PackedInt32Array([base, base + 1, base + 2]))
+	e["v"] = v
+	e["n"] = nn
+	e["i"] = ii
+
+var _vistas: Array[Vector3] = []      ## (x centre, width, +1 near end / -1 far end): gaps in the end wall with a street beyond
 var _sky_groups: Array = []           ## [[ [center, size], ... ]] one entry per skyline building (+ rooftop box), chunk space
 var _sky_hidden := {}                 ## group index -> true: building removed because another chunk occupies its space
 var _sky_mi: MeshInstance3D
@@ -838,11 +1016,27 @@ func _emit_skyline() -> void:
 	var zc := bounds.position.z + bounds.size.z * 0.5
 	var e := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	var bays := PackedVector2Array()
+	var meadow := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+	var trees := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+	var roads := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+	var ridges := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	for gi in _sky_groups.size():
 		if _sky_hidden.has(gi):
 			continue
 		for box in _sky_groups[gi]:
 			var tower := _tower_box(box)
+			if box.size() > 2 and box[2] == &"road":
+				append_box(roads, Transform3D(Basis.IDENTITY, tower.get_center()), tower.size, true)
+				continue
+			if box.size() > 2 and box[2] == &"meadow":
+				append_box(meadow, Transform3D(Basis.IDENTITY, tower.get_center()), tower.size, true)
+				continue
+			if box.size() > 2 and box[2] == &"tree":
+				_append_far_tree(trees, tower)
+				continue
+			if box.size() > 2:
+				_append_ridge(ridges, tower, gy)
+				continue
 			var size := tower.size
 			append_box(e, Transform3D(Basis.IDENTITY, tower.get_center()), size, true)
 			# Match append_box's two X faces, roof and two Z faces. Whole bays avoid sliced windows at corners.
@@ -863,8 +1057,31 @@ func _emit_skyline() -> void:
 		arr[Mesh.ARRAY_TEX_UV] = bays
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(&"skyline"))
+	for pair in [[meadow, &"skyline_meadow"], [trees, &"skyline_tree"]]:
+		if (pair[0]["v"] as PackedVector3Array).is_empty():
+			continue
+		var part := []
+		part.resize(Mesh.ARRAY_MAX)
+		part[Mesh.ARRAY_VERTEX] = pair[0]["v"]
+		part[Mesh.ARRAY_NORMAL] = pair[0]["n"]
+		part[Mesh.ARRAY_INDEX] = pair[0]["i"]
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
+		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(pair[1]))
+	if not (ridges["v"] as PackedVector3Array).is_empty():
+		var land := []
+		land.resize(Mesh.ARRAY_MAX)
+		land[Mesh.ARRAY_VERTEX] = ridges["v"]
+		land[Mesh.ARRAY_NORMAL] = ridges["n"]
+		land[Mesh.ARRAY_INDEX] = ridges["i"]
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, land)
+		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(&"skyline_hill"))
 	var g := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	append_box(g, Transform3D(Basis.IDENTITY, Vector3(0, _sky_floor - 0.5, zc)), Vector3(780, 1, 780), true)
+	var shift: int = g["v"].size()
+	g["v"].append_array(roads["v"])
+	g["n"].append_array(roads["n"])
+	for i: int in roads["i"]:
+		g["i"].append(i + shift)
 	var arr2 := []
 	arr2.resize(Mesh.ARRAY_MAX)
 	arr2[Mesh.ARRAY_VERTEX] = g["v"]
@@ -898,6 +1115,7 @@ func append_collar(pos: Vector3, basis: Basis, r: float) -> void:
 
 # ---- GP-WLD geometry validation (props out of walls, stairs, ground backing) ---------------------------------------------
 func _register_kit(model: Node3D, id: StringName) -> void:
+	PropMats.style_environment(model)
 	_kits.append({"model": model, "id": id})
 
 ## Chunk-space AABB of the visible meshes of a dressed model.
@@ -1117,8 +1335,7 @@ static func hold_resources() -> void:
 	if not _held.is_empty():
 		return
 	var paths: Array = [ExplosiveBarrel.MODEL, "res://game/world/props/hazard_barrel.gdshader", "res://game/data/default_combat.tres"]
-	for t in ["diff_9f32f2d1", "nor_gl_0108cd21", "metal_barrel_03_rough_8f7116c1"]:
-		paths.append(ExplosiveBarrel.TEX % t)
+	paths.append(ExplosiveBarrel.TEX % "diff_9f32f2d1")
 	for k in PropCatalog.KINDS:
 		paths.append(PropCatalog.KINDS[k]["model"])
 	for p in paths:

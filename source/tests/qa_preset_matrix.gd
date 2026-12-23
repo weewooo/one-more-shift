@@ -1,5 +1,5 @@
 extends Node
-## Silent GUI test only. See docs/qa/presets.md for the isolated profile launcher.
+## Silent GUI test only.
 var failures := 0
 var tag := ""
 var options: OptionsMenu

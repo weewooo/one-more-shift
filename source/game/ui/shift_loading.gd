@@ -23,6 +23,12 @@ var _elapsed := 0.0
 var _progress := 0.0
 var _failed := false
 var _cover_only := false
+var _live_cover := false       ## keeps moving while something loads behind it
+var _packed: PackedScene
+var _share := 1.0              ## part of the bar the scene file takes, the Zombie map takes the rest
+var _maps: GDScript            ## loaded only for Zombie, the start of the game stays light
+const MAP_SECONDS := 5.0       ## usual build time, only shapes the bar
+var _build_time := 0.0
 var _buttons: HBoxContainer
 
 static func go(tree: SceneTree, path: String, transition := "") -> Error:
@@ -35,6 +41,29 @@ static func go(tree: SceneTree, path: String, transition := "") -> Error:
 	if result != OK:
 		tree.remove_meta(TARGET)
 	return result
+
+## Moving cover over a session that builds its map while the connection stays up. The caller frees the returned layer.
+static func cover(parent: Node, mode: String, caption := "LOADING") -> CanvasLayer:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var layer := CanvasLayer.new()
+	layer.layer = 120
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var view = (load("res://game/ui/shift_loading.gd") as GDScript).new()
+	view._cover_only = true
+	view._live_cover = true
+	view._share = 0.0
+	view._mode = mode
+	view._caption = caption
+	var tree := parent.get_tree()
+	var recent: Array = tree.get_meta(HISTORY, [])
+	view._tip = pick_tip(mode, recent)
+	tree.set_meta(HISTORY, recent)
+	view._sky = int(tree.get_meta(&"shift_sky", 0)) % SKIES.size()
+	parent.add_child(layer)
+	layer.add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return layer
 
 static func format_tip(raw: String) -> String:
 	for key in Keybinds.ACTIONS + [&"weapon_pickup"]:
@@ -80,7 +109,7 @@ func _start_friends_host() -> void:
 
 func _ready() -> void:
 	if _cover_only:
-		set_process(false)
+		set_process(_live_cover)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return
 	if DisplayServer.get_name() == "headless" and OS.get_cmdline_user_args().has("--friends-host"):
@@ -99,6 +128,7 @@ func _ready() -> void:
 		_mode = "private session" if request[1] == "online" else MODES.get(_path, "shift")
 		if _mode == "arena" and tree.get_meta(&"oms_survival", false):
 			_mode = "zombie"
+			_share = 0.3
 		_caption = "RESTARTING" if request[1] == "restart" else "LOADING"
 	else:
 		_caption = "STARTING UP"
@@ -122,24 +152,38 @@ func _process(delta: float) -> void:
 		_elapsed = 0.0
 		_tip = pick_tip(_mode, get_tree().get_meta(HISTORY))
 	queue_redraw()
+	if _live_cover or _packed != null:
+		_build_time += delta
+		_progress = _share + (1.0 - _share) * (1.0 - exp(-2.2 * _build_time / MAP_SECONDS))
+		if _packed != null and not _maps.waiting():
+			_open(_packed)
+		return
 	var progress: Array = []
 	match ResourceLoader.load_threaded_get_status(_path, progress):
 		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			if not progress.is_empty():
-				_progress = clampf(progress[0], 0.0, 1.0)
+				_progress = clampf(progress[0], 0.0, 1.0) * _share
 		ResourceLoader.THREAD_LOAD_LOADED:
-			set_process(false)
 			var packed := ResourceLoader.load_threaded_get(_path) as PackedScene
 			if packed == null:
 				_error()
-				return
-			var cover := _offline_cover()
-			if get_tree().change_scene_to_packed(packed) != OK:
-				if cover != null:
-					cover.queue_free()
-				_error()
+			elif _mode == "zombie":
+				_maps = load("res://game/modes/survival_maps.gd")
+				_maps.begin(get_tree())
+				_packed = packed
+			else:
+				_open(packed)
 		_:
 			_error()
+
+func _open(packed: PackedScene) -> void:
+	set_process(false)
+	_packed = null
+	var cover := _offline_cover()
+	if get_tree().change_scene_to_packed(packed) != OK:
+		if cover != null:
+			cover.queue_free()
+		_error()
 
 # Hold a drawing-only copy over deferred offline level construction.
 func _offline_cover() -> CanvasLayer:

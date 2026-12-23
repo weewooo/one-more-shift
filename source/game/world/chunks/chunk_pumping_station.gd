@@ -41,7 +41,7 @@ func _layout() -> void:
 	ChunkDress.valve(self, hub + Vector3.BACK * 0.92, Vector3.BACK, 0.4)
 	light(hub + Vector3(0, 2.7, 3.4), 9, 2.8, WARM)
 	light(hub + Vector3(0, 2.7, -3.4), 9, 2.8, COOL)
-	hazard_scene(&"electric", Vector3(15.27, 0, -21), -PI * 0.5)
+	hazard_scene(&"electric", Vector3(15.262, 0, -21), -PI * 0.5)
 	# The motor's service side faces the open electrical cabinet under the deck.
 	_dyn_specs.append({"kind": &"steam_jet", "pos": Vector3(7.81, 1.1, -21), "yaw": PI * 0.5})
 	fixture(Vector3(0, 8.7, -15), 0, 2.4)

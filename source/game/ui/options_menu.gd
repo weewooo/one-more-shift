@@ -386,6 +386,11 @@ func _build_controls(v: VBoxContainer) -> void:
 		GameSettings.set_value(&"hints_seen", 0)
 		_status.text = "Hints will show again.")
 	v.add_child(rh)
+	_section(v, "ASSISTS")
+	var steps := ["Off", "Low", "Normal", "High"]
+	_choice(v, "Hazard magnet", &"hazard_magnet", steps, "Kicked and hooked enemies curve into nearby hazards.").name = "HazardMagnet"
+	_choice(v, "Hook assist", &"hook_assist", steps, "The hook grabs what you narrowly missed.").name = "HookAssist"
+	_check(v, "Zombie minimap", &"zombie_minimap", "Small map in the top-left corner in Zombie: zones, doors, zombies and your partner.")
 	_section(v, "KEY BINDINGS")
 	var bind_help := UiStyle.label("Choose a slot and press a control. Repeat a used controller input to swap. Delete clears a spare key. Esc or Start cancels.", true, 18)
 	bind_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -610,6 +615,9 @@ func _build_hud(v: VBoxContainer) -> void:
 	_check(v, "Flash reduction", &"flash_reduction", "Removes the low-health pulse and tones down bright flashes.")
 	_choice(v, "Colorblind filter", &"colorblind", ["Off", "Deuteranopia (green)", "Protanopia (red)", "Tritanopia (blue)"],
 		"Shifts game colours so red/green or blue/yellow differences stay visible.")
+	_section(v, "ONLINE PARTNER")
+	_check(v, "Partner name tag", &"name_tags", "Name above your partner and an arrow when he is off-screen. The revive marker always shows.")
+	_slider(v, "Name tag size", &"name_tag_size", 0.05, "%.2f", "Size of the name tag, the arrow and the revive marker.")
 	_section(v, "ACCESSIBILITY AND CONTENT")
 	var intensity := _slider(v, "Gore intensity", &"gore", 0.01, "%.2f", "Blood, impact effects and dismemberment. Set to 0 to turn all gore off.")
 	var pro := _check(v, "Gore Pro Max", &"gore_pro_max",
@@ -800,7 +808,9 @@ func _build_graphics(v: VBoxContainer) -> void:
 	_choice(v, "Shadow quality", &"gfx_shadows", ["Off", "Low", "Medium", "High"], "Shadow resolution and softness.")
 	_slider(v, "Shadow distance", &"gfx_shadow_distance", 10.0, "%.0f m", "How far away shadows are drawn.")
 	_check(v, "Contact shadows", &"gfx_contact_shadows", "Tighter shadow detail where objects touch the ground.")
-	_check(v, "Global illumination (SDFGI)", &"gfx_sdfgi", "Real-time bounce light. Very expensive, Ultra only by default.")
+	# The flat ambient shade replaces it, see PostFx. No dead switch.
+	if not (load("res://game/fx/data/profile_hall.tres") as FxProfile).flat_shade:
+		_check(v, "Global illumination (SDFGI)", &"gfx_sdfgi", "Real-time bounce light. Very expensive, Ultra only by default.")
 	_check(v, "Indirect light (SSIL)", &"gfx_ssil", "Screen-space light bounce between surfaces.")
 	_check(v, "Ambient occlusion (SSAO)", &"gfx_ssao", "Soft contact shadows in corners and creases.")
 	_choice(v, "SSAO quality", &"gfx_ssao_quality", ["Very low", "Low", "Medium", "High"], "Sample count of the ambient occlusion.")

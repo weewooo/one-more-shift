@@ -9,6 +9,7 @@ signal died(info: Dictionary)
 @export var max_health := 100.0
 var health := 100.0
 var alive := true
+var _hazard_ready := 0   ## physics frame from which a hazard can hurt a strong enemy again (CombatRules)
 var damage_mult := 1.0   ## incoming damage scale (player: arena run modifier damage_taken_mult)
 
 func _ready() -> void:
@@ -18,6 +19,16 @@ func take_damage(amount: float, info: Dictionary = {}) -> bool:
 	if not alive or amount <= 0.0:
 		return false
 	amount *= damage_mult
+	if str(info.get("source", "")) == "hazard":
+		var rules := CombatRules.current()
+		if rules.strong_hazard_damage < 1.0 and rules.is_strong(get_parent()):
+			var now := Engine.get_physics_frames()
+			if now < _hazard_ready:
+				return false
+			_hazard_ready = now + int(rules.strong_hazard_gap * Engine.physics_ticks_per_second)
+			amount = max_health * rules.strong_hazard_damage
+			if amount <= 0.0:
+				return false
 	info["health_before"] = health
 	health = maxf(0.0, health - amount)
 	info["lethal"] = health <= 0.0

@@ -35,7 +35,7 @@ func _active_changed(_v: bool) -> void:
 func _process(_dt: float) -> void:
 	var on := fmod(Time.get_ticks_msec() * 0.001, 1.1) < 0.12
 	for m in _lamps:
-		(m as StandardMaterial3D).emission_energy_multiplier = 7.0 if on else 0.4
+		(m as StandardMaterial3D).emission_energy_multiplier = 3.0 if on else 0.4
 
 func _nearest_point(p: Vector3) -> Vector3:
 	var l := to_local(p)

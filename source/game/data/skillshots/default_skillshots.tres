@@ -240,7 +240,7 @@ id = &"bank_shot"
 display_name = "Bank Shot"
 points = 130
 tags_all = Array[String](["prop_impact"])
-tags_any = Array[String](["environment:spikes", "environment:electric", "environment:live_wire", "environment:fan", "environment:press", "environment:void", "environment:hook"])
+tags_any = Array[String](["environment:spikes", "environment:electric", "environment:live_wire", "environment:fan", "environment:press", "environment:void", "environment:hook", "environment:transformer", "environment:gas_tank", "environment:rebar", "environment:saw_bench", "environment:furnace_mouth", "environment:live_puddle", "environment:meat_hooks", "environment:forklift", "environment:chipper", "environment:shop_window", "environment:car_alarm"])
 
 [sub_resource type="Resource" id="Resource_pull_punt"]
 script = ExtResource("1_dl1y7")
@@ -596,12 +596,166 @@ display_name = "Switchback"
 how_to = "Pull an enemy, kick them away, then pull them back into a trap before they land."
 points = 490
 feedback = 1
-tags_any = Array[String](["environment:electric", "environment:live_wire", "environment:fan", "environment:spikes", "environment:press", "environment:hook", "environment:void"])
+tags_any = Array[String](["environment:electric", "environment:live_wire", "environment:fan", "environment:spikes", "environment:press", "environment:hook", "environment:void", "environment:transformer", "environment:gas_tank", "environment:rebar", "environment:saw_bench", "environment:furnace_mouth", "environment:live_puddle", "environment:meat_hooks", "environment:forklift", "environment:chipper", "environment:shop_window", "environment:car_alarm"])
 tags_ordered = Array[String](["lash", "kick", "lash"])
+
+[sub_resource type="Resource" id="Resource_haz_load_shedding"]
+script = ExtResource("1_dl1y7")
+id = &"load_shedding"
+display_name = "Load Shedding"
+how_to = "Throw an enemy against a live transformer."
+points = 100
+launch_points = 150
+tags_all = Array[String](["environment:transformer"])
+tags_none = Array[String](["arc_chain"])
+
+[sub_resource type="Resource" id="Resource_haz_rolling_blackout"]
+script = ExtResource("1_dl1y7")
+id = &"rolling_blackout"
+display_name = "Rolling Blackout"
+how_to = "Let the transformer arc jump from one enemy to the next."
+points = 150
+tags_all = Array[String](["environment:transformer", "arc_chain"])
+
+[sub_resource type="Resource" id="Resource_haz_gas_bill"]
+script = ExtResource("1_dl1y7")
+id = &"gas_bill"
+display_name = "Gas Bill"
+how_to = "Throw an enemy against a propane tank."
+points = 100
+launch_points = 150
+tags_all = Array[String](["environment:gas_tank"])
+tags_none = Array[String](["tank_rocket"])
+
+[sub_resource type="Resource" id="Resource_haz_final_notice"]
+script = ExtResource("1_dl1y7")
+id = &"final_notice"
+display_name = "Final Notice"
+how_to = "Send a loose propane tank straight through an enemy."
+points = 160
+tags_all = Array[String](["environment:gas_tank", "tank_rocket"])
+
+[sub_resource type="Resource" id="Resource_haz_load_bearing"]
+script = ExtResource("1_dl1y7")
+id = &"load_bearing"
+display_name = "Load Bearing"
+how_to = "Throw an enemy onto bare rebar."
+points = 90
+launch_points = 140
+tags_all = Array[String](["environment:rebar"])
+
+[sub_resource type="Resource" id="Resource_haz_rip_cut"]
+script = ExtResource("1_dl1y7")
+id = &"rip_cut"
+display_name = "Rip Cut"
+how_to = "Throw an enemy onto the table saw."
+points = 110
+launch_points = 160
+tags_all = Array[String](["environment:saw_bench"])
+
+[sub_resource type="Resource" id="Resource_haz_stoker"]
+script = ExtResource("1_dl1y7")
+id = &"stoker"
+display_name = "Stoker"
+how_to = "Feed an enemy to the furnace."
+points = 110
+launch_points = 160
+tags_all = Array[String](["environment:furnace_mouth"])
+
+[sub_resource type="Resource" id="Resource_haz_wet_contact"]
+script = ExtResource("1_dl1y7")
+id = &"wet_contact"
+display_name = "Wet Contact"
+how_to = "Throw an enemy into the puddle under the frayed cable."
+points = 90
+launch_points = 140
+tags_all = Array[String](["environment:live_puddle"])
+tags_none = Array[String](["cable_drop"])
+
+[sub_resource type="Resource" id="Resource_haz_pool_closed"]
+script = ExtResource("1_dl1y7")
+id = &"pool_closed"
+display_name = "Pool Closed"
+how_to = "Drop the cable into the puddle while enemies stand in it."
+points = 140
+tags_all = Array[String](["environment:live_puddle", "cable_drop"])
+
+[sub_resource type="Resource" id="Resource_haz_cold_storage"]
+script = ExtResource("1_dl1y7")
+id = &"cold_storage"
+display_name = "Cold Storage"
+how_to = "Hang an enemy on the meat hooks."
+points = 100
+launch_points = 150
+tags_all = Array[String](["environment:meat_hooks"])
+
+[sub_resource type="Resource" id="Resource_haz_fork_it_over"]
+script = ExtResource("1_dl1y7")
+id = &"fork_it_over"
+display_name = "Fork It Over"
+how_to = "Throw an enemy onto the forks."
+points = 110
+launch_points = 160
+tags_all = Array[String](["environment:forklift"])
+tags_none = Array[String](["fork_lunge"])
+
+[sub_resource type="Resource" id="Resource_haz_bulk_order"]
+script = ExtResource("1_dl1y7")
+id = &"bulk_order"
+display_name = "Bulk Order"
+how_to = "Spear another enemy while the forks shoot forward."
+points = 160
+tags_all = Array[String](["environment:forklift", "fork_lunge"])
+
+[sub_resource type="Resource" id="Resource_haz_mulch_ado"]
+script = ExtResource("1_dl1y7")
+id = &"mulch_ado"
+display_name = "Mulch Ado"
+how_to = "Feed an enemy to the wood chipper."
+points = 125
+launch_points = 175
+tags_all = Array[String](["environment:chipper"])
+
+[sub_resource type="Resource" id="Resource_haz_store_front"]
+script = ExtResource("1_dl1y7")
+id = &"store_front"
+display_name = "Storefront"
+how_to = "Throw an enemy through a taped shop window."
+points = 80
+launch_points = 130
+tags_all = Array[String](["environment:shop_window"])
+
+[sub_resource type="Resource" id="Resource_haz_tow_zone"]
+script = ExtResource("1_dl1y7")
+id = &"tow_zone"
+display_name = "Tow Zone"
+how_to = "Break an enemy on the parked car."
+points = 90
+launch_points = 140
+tags_all = Array[String](["environment:car_alarm"])
+tags_none = Array[String](["alarm_bait"])
+
+[sub_resource type="Resource" id="Resource_haz_false_alarm"]
+script = ExtResource("1_dl1y7")
+id = &"false_alarm"
+display_name = "False Alarm"
+how_to = "Lure enemies to the wailing car and let it blow."
+points = 160
+tags_all = Array[String](["environment:car_alarm", "alarm_bait"])
+
+[sub_resource type="Resource" id="Resource_haz_hazard_pay"]
+script = ExtResource("1_dl1y7")
+id = &"hazard_pay"
+display_name = "Hazard Pay"
+how_to = "Pull an enemy close and kick them into a transformer, saw, furnace, chipper or any other work site trap."
+points = 350
+feedback = 1
+tags_all = Array[String](["lash", "kick"])
+tags_any = Array[String](["environment:transformer", "environment:gas_tank", "environment:rebar", "environment:saw_bench", "environment:furnace_mouth", "environment:live_puddle", "environment:meat_hooks", "environment:forklift", "environment:chipper", "environment:shop_window", "environment:car_alarm"])
 
 [resource]
 script = ExtResource("2_1c6mk")
 double_kill_window = 1.5
 triple_kill_window = 2.5
 style_window = 4.0
-defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede"), SubResource("Resource_ground_slide"), SubResource("Resource_under_press"), SubResource("Resource_sweep_out"), SubResource("Resource_swing_shift"), SubResource("Resource_high_wire"), SubResource("Resource_side_track"), SubResource("Resource_free_fall"), SubResource("Resource_human_cannon"), SubResource("Resource_return_ticket"), SubResource("Resource_spike_relay"), SubResource("Resource_sky_hook"), SubResource("Resource_conductor"), SubResource("Resource_blast_off"), SubResource("Resource_deadline"), SubResource("Resource_loose_cargo"), SubResource("Resource_freight_collect"), SubResource("Resource_rush_order"), SubResource("Resource_air_freight"), SubResource("Resource_pressure_drop"), SubResource("Resource_steam_hammer"), SubResource("Resource_hot_current"), SubResource("Resource_double_boiler"), SubResource("Resource_steam_return"), SubResource("Resource_switchback")])
+defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede"), SubResource("Resource_ground_slide"), SubResource("Resource_under_press"), SubResource("Resource_sweep_out"), SubResource("Resource_swing_shift"), SubResource("Resource_high_wire"), SubResource("Resource_side_track"), SubResource("Resource_free_fall"), SubResource("Resource_human_cannon"), SubResource("Resource_return_ticket"), SubResource("Resource_spike_relay"), SubResource("Resource_sky_hook"), SubResource("Resource_conductor"), SubResource("Resource_blast_off"), SubResource("Resource_deadline"), SubResource("Resource_loose_cargo"), SubResource("Resource_freight_collect"), SubResource("Resource_rush_order"), SubResource("Resource_air_freight"), SubResource("Resource_pressure_drop"), SubResource("Resource_steam_hammer"), SubResource("Resource_hot_current"), SubResource("Resource_double_boiler"), SubResource("Resource_steam_return"), SubResource("Resource_switchback"), SubResource("Resource_haz_load_shedding"), SubResource("Resource_haz_rolling_blackout"), SubResource("Resource_haz_gas_bill"), SubResource("Resource_haz_final_notice"), SubResource("Resource_haz_load_bearing"), SubResource("Resource_haz_rip_cut"), SubResource("Resource_haz_stoker"), SubResource("Resource_haz_wet_contact"), SubResource("Resource_haz_pool_closed"), SubResource("Resource_haz_cold_storage"), SubResource("Resource_haz_fork_it_over"), SubResource("Resource_haz_bulk_order"), SubResource("Resource_haz_mulch_ado"), SubResource("Resource_haz_store_front"), SubResource("Resource_haz_tow_zone"), SubResource("Resource_haz_false_alarm"), SubResource("Resource_haz_hazard_pay")])

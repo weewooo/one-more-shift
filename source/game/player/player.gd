@@ -9,6 +9,8 @@ extends CharacterBody3D
 @onready var weapon_holder: WeaponHolder = $CameraRig/Camera3D/WeaponHolder
 var lash: Lash
 var kick: Kick
+var magnet: HazardMagnet
+var punch: CombatPunch
 var skillshots: SkillshotEvaluator
 const GrenadeAbilityScript := preload("res://game/player/grenade_ability.gd")
 var grenade: GrenadeAbilityScript
@@ -29,6 +31,16 @@ func _ready() -> void:
 	grapple.camera = camera_rig.camera
 	grapple.tuning = locomotion.tuning
 	grapple.attached.connect(locomotion._on_grapple_attached)
+	magnet = HazardMagnet.new()
+	magnet.name = "HazardMagnet"
+	magnet.player = self
+	add_child(magnet)
+	if net_role != 2:
+		punch = CombatPunch.new()
+		punch.name = "CombatPunch"
+		punch.player = self
+		punch.rig = camera_rig
+		add_child(punch)
 	lash = Lash.new()
 	lash.name = "Lash"
 	lash.player = self
@@ -41,6 +53,10 @@ func _ready() -> void:
 	kick.camera = camera_rig.camera
 	kick.locomotion = locomotion
 	kick.lash = lash
+	kick.magnet = magnet
+	kick.punch = punch
+	lash.magnet = magnet
+	lash.punch = punch
 	add_child(kick)
 	locomotion.landed.connect(kick.leg.land)
 	locomotion.landed.connect(_on_landed)
@@ -126,6 +142,7 @@ func reset_traversal() -> void:
 	locomotion.reset_traversal()
 	camera_rig.reset_traversal()
 	kick.interrupt()
+	magnet.interrupt()
 
 ## Death: every input owner stops (no look, move, fire, lash, kick, grapple, grenade); the body keeps its momentum and falls
 ## while the camera drops to the floor. The UI summary / auto restart run afterwards as before.
@@ -137,6 +154,7 @@ func _on_died(_info: Dictionary) -> void:
 	lash.interrupt()
 	grapple.interrupt(&"death")
 	kick.interrupt()
+	magnet.interrupt()
 	for n: Node in [weapon_holder, lash, kick, grenade, grapple]:
 		if n != null:
 			n.process_mode = Node.PROCESS_MODE_DISABLED

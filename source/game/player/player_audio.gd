@@ -9,6 +9,9 @@ var grapple: Grapple
 var _slide_loop := SfxLoop.new()
 var _scrape_loop := SfxLoop.new()
 var _reel_loop := SfxLoop.new()
+var _wind_loop := SfxLoop.new()
+const WIND_FROM := 11.0            ## m/s in the air where the wind starts to be heard
+const WIND_FULL := 26.0
 var _tension := 0.0
 var _hp := 1.0                     ## health fraction (0..1), from Events.health_changed
 var _hp_cur := -1.0
@@ -23,7 +26,7 @@ func _ready() -> void:
 	locomotion.mantled.connect(func() -> void: Sfx.play_or(&"mantle", &"land", 0.08, -8.0 if not Sfx.exists(&"mantle") else 0.0))
 	if not Sfx.exists(&"slide_loop"):
 		locomotion.slide_started.connect(func() -> void: Sfx.play(&"footstep_concrete", 0.05, 2.0))
-	for pair in [[_slide_loop, &"slide_loop"], [_scrape_loop, &"wall_scrape_loop"], [_reel_loop, &"grapple_reel_loop"]]:
+	for pair in [[_slide_loop, &"slide_loop"], [_scrape_loop, &"wall_scrape_loop"], [_reel_loop, &"grapple_reel_loop"], [_wind_loop, &"ambience/amb_wind_detail"]]:
 		add_child(pair[0])
 		pair[0].setup(pair[1])
 	grapple = player.get_node_or_null("Grapple") as Grapple
@@ -98,6 +101,8 @@ func _physics_process(dt: float) -> void:
 	var speed_now := Vector2(player.velocity.x, player.velocity.z).length()
 	_slide_loop.set_state(locomotion.state == Locomotion.State.SLIDE, 0.85 + clampf(speed_now / 24.0, 0.0, 0.5))
 	_scrape_loop.set_state(wall, 0.9 + clampf(speed_now / 30.0, 0.0, 0.4))
+	var rush := smoothstep(WIND_FROM, WIND_FULL, player.velocity.length()) if not player.is_on_floor() else 0.0
+	_wind_loop.set_state(rush > 0.02, 0.85 + rush * 0.55, lerpf(-20.0, 2.0, sqrt(rush)))
 	var attached := grapple != null and grapple.is_attached()
 	if attached:
 		var slack := grapple.rope_len - grapple.body_center(player).distance_to(grapple.anchor)

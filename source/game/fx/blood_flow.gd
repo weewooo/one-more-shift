@@ -1,15 +1,9 @@
 extends RefCounted
+const Palette := preload("res://game/fx/gore/blood_palette.gd")
 ## High-intensity shot marks. The existing FIFO owns the only decal.
 ## Wall textures use local +Z downhill. A static edge stays at the impact while the runs lengthen.
-static var _walls: Array[Texture2D] = []
-
 static func _runnels(variant: int) -> Texture2D:
-	if _walls.is_empty():
-		_walls.resize(3)
-	var index := posmod(variant, 3)
-	if _walls[index] == null:
-		_walls[index] = _wall(index)
-	return _walls[index]
+	return FxTextures.blood("wall", variant)
 
 func cancel(d: Decal) -> void:
 	if d.has_meta(&"blood_flow"):
@@ -110,33 +104,13 @@ static func _run_down(seconds: float, mark: Decal, stamp: Texture2D, mount: Weak
 	mark.global_basis = Basis(n.cross(downhill), n, downhill)
 	mark.global_position = carrier.to_global(at) + downhill * span * 0.25
 	mark.size = Vector3(size * (0.72 + 0.08 * growth), 0.17, span)
-	mark.modulate = Color(1.0 - 0.32 * growth, 0.68, 0.62, 1.0 - smoothstep(TRACK_SECONDS - 1.0, TRACK_SECONDS, seconds))
+	mark.modulate.a = 1.0 - smoothstep(TRACK_SECONDS - 1.0, TRACK_SECONDS, seconds)
 
-## Three small cached masks, all irregular drops and tapering rivulets in the same stamp.
-static func _wall(index: int) -> Texture2D:
-	var img := Image.create(64, 96, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 297 + 19 * index
-	for i in 26:
-		var angle := i * 2.4
-		var r := rng.randf_range(0.35, 1.0)
-		var radius := rng.randi_range(1, 3) if i < 13 else rng.randi_range(4, 8)
-		_drop(img, 32 + roundi(cos(angle) * r * 25), 24 + roundi(sin(angle) * r * 16), radius)
-	_drop(img, 32, 24, 13)
-	for i in 4:
-		var x := 19 + 8 * i + rng.randi_range(-2, 2)
-		var end := 88 if i == 1 + index % 2 else rng.randi_range(39, 72)
-		for y in range(24, end):
-			var bend := roundi(sin(i * 2.0 + y * 0.1))
-			_drop(img, x + bend, y, 2 if y < 35 else 1)
-		_drop(img, x + roundi(sin(i * 2.0 + end * 0.1)), end, 2)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
+## Kept for BloodTrails.streak, which still draws its own stamp.
 static func _drop(img: Image, x: int, y: int, r: int) -> void:
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			if dx * dx + dy * dy > r * r or x + dx < 1 or x + dx >= 63 or y + dy < 1 or y + dy >= 95:
 				continue
 			var rim := dx * dx + dy * dy > r * r * 0.63
-			img.set_pixel(x + dx, y + dy, Color(0.43, 0.018, 0.021, 0.89) if rim else Color(0.66, 0.028, 0.03, 0.98))
+			img.set_pixel(x + dx, y + dy, (Palette.linear(&"EDGE") if rim else Palette.linear(&"FRESH")).linear_to_srgb())

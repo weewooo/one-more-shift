@@ -45,7 +45,7 @@ func _build() -> void:
 	var model := instance_model(MODEL)
 	var em := {}
 	if model:
-		em = HazardMats.apply(model)
+		em = HazardMats.apply(model, {&"paint_yellow": &"steel"})   # yellow only in the stripes and the lamps
 		_ram_mesh = model.find_child("Ram", true, false) as Node3D
 	_lamps = em.get(&"emit_amber", [])
 	ram = PressRam.new()
@@ -67,7 +67,7 @@ func _build() -> void:
 		_ram_mesh.get_parent().remove_child(_ram_mesh)
 		ram.add_child(_ram_mesh)
 		_ram_mesh.transform = Transform3D(b, Vector3.ZERO)
-	_light = add_light(Vector3(0, 4.9, 0.4), Color(1.0, 0.62, 0.25), 0.0, 6.0)
+	_light = add_light(Vector3(0, 4.9, 0.4), Color("ffd8a1"), 0.0, 5.0)
 	_bed = Area3D.new()
 	_bed.name = "BedZone"
 	_bed.collision_layer = 0
@@ -134,9 +134,9 @@ func _process(_dt: float) -> void:
 	var on := phase == Phase.WARN or phase == Phase.STAMP
 	var blink := on and fmod(Time.get_ticks_msec() * 0.001, 0.25) < 0.125
 	for m in _lamps:
-		(m as StandardMaterial3D).emission_energy_multiplier = 6.0 if blink else (0.6 if active else 0.0)
+		(m as StandardMaterial3D).emission_energy_multiplier = 3.0 if blink else (0.6 if active else 0.0)
 	if _light:
-		_light.light_energy = 2.5 if blink else 0.0
+		_light.light_energy = 1.4 if blink else 0.0
 
 func _enter(p: Phase) -> void:
 	phase = p

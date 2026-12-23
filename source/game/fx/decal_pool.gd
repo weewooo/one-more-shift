@@ -2,12 +2,40 @@ class_name DecalPool
 extends Node3D
 ## Persistent decals (bullet holes, scorch, blood) with a hard FIFO budget: the oldest decal is recycled, never freed.
 
+const Palette := preload("res://game/fx/gore/blood_palette.gd")
 var max_count := 96
 var distance_fade := 40.0
 var placed := 0                       ## total placements (tests)
 var _decals: Array[Decal] = []
 var _next := 0
 var _variant := 0
+
+const DRY_START := 4.0     ## s a stain stays fresh
+const DRY_TIME := 14.0     ## s until it is a little darker and dull
+const DRY_TONE := 0.8      ## stays red
+const STEP := 0.2
+var _clock := 0.0
+var _step_left := 0.0
+
+func _process(dt: float) -> void:
+	_clock += dt
+	_step_left -= dt
+	if _step_left > 0.0:
+		return
+	_step_left = STEP
+	for d in _decals:
+		var last := float(d.get_meta(&"wet", -1.0))
+		if last <= DRY_TONE:
+			continue
+		# Relative steps keep the tint and the fade that other systems put on the same stain.
+		var tone := lerpf(1.0, DRY_TONE, smoothstep(DRY_START, DRY_START + DRY_TIME, _clock - float(d.get_meta(&"born", 0.0))))
+		if is_equal_approx(tone, last):
+			continue
+		var f := tone / last
+		d.modulate = Color(d.modulate.r * f, d.modulate.g * f, d.modulate.b * f, d.modulate.a)
+		d.set_meta(&"wet", tone)
+		if tone < 0.88:
+			d.texture_orm = FxTextures.sheen(false)
 
 func configure(max_decals: int, fade: float) -> void:
 	max_count = max_decals
@@ -37,7 +65,12 @@ func add(kind: String, pos: Vector3, normal: Vector3, size: float, tint := Color
 		_next = (_next + 1) % _decals.size()
 	_variant += 1
 	d.texture_albedo = FxTextures.decal(kind, _variant % 3)
-	d.modulate = tint
+	var blood := kind == "blood"
+	# Blood is opaque. A translucent stain lets a blue floor shine through and turns purple. How much there is shows in the size.
+	d.modulate = Color(tint * Palette.shade(self, pos, normal.normalized()), 1.0) if blood else tint
+	d.texture_orm = FxTextures.sheen(true) if blood else null
+	d.set_meta(&"wet", 1.0 if blood else -1.0)
+	d.set_meta(&"born", _clock)
 	d.size = Vector3(size, 0.28, size)
 	d.distance_fade_enabled = true
 	d.distance_fade_begin = distance_fade

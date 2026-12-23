@@ -13,12 +13,8 @@ func _ready() -> void:
 	sh.radius = 0.5
 	cs.shape = sh
 	add_child(cs)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("30363a")
-	steel.metallic = 0.8
-	steel.roughness = 0.4
-	var yellow := StandardMaterial3D.new()
-	yellow.albedo_color = Color("c99a2e")
+	var steel := PaintedMats.make(&"painted_steel", Color("243e46"), {"rough": 0.74, "strength": 0.5})
+	var yellow := PaintedMats.make(&"painted_steel", Color("a08c5a"), {"rough": 0.8, "strength": 0.5})
 	var cable := CylinderMesh.new()
 	cable.top_radius = 0.025
 	cable.bottom_radius = 0.025

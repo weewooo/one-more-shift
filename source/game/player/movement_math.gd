@@ -127,7 +127,21 @@ static func mantle_path(start: Vector3, end: Vector3, p: float) -> Vector3:
 ## Distance constraint as a velocity projection: when taut the outward radial speed is removed (tangential kept, so
 ## gravity makes a real pendulum); the reel then adds inward speed up to reel_max_speed; the rope length follows the
 ## player inward (rate-limited, so fast inward swings leave it slack) and shortening keeps part of the angular momentum.
-static func rope_step(vel: Vector3, pos: Vector3, anchor: Vector3, length: float, t: MovementTuning, dt: float, reel := true) -> Dictionary:
+## 0 = zip toward the anchor, 1 = full swing: the anchor is well above and the player already moves.
+static func swing_share(vel: Vector3, out: Vector3, t: MovementTuning) -> float:
+	return smoothstep(0.35, 0.75, -out.y) * smoothstep(t.swing_speed_ref * 0.45, t.swing_speed_ref, hspeed(vel))
+
+## Pushing with the swing adds speed along it, against the swing it does nothing (the air control brakes).
+static func swing_pump(vel: Vector3, out: Vector3, wish_dir: Vector3, t: MovementTuning, dt: float) -> Vector3:
+	var along := vel - out * vel.dot(out)
+	if along.length() < 1.0 or wish_dir == Vector3.ZERO:
+		return vel
+	var way := along.normalized()
+	var push := maxf(0.0, horizontal(way).dot(wish_dir)) * swing_share(vel, out, t)
+	var room := 1.0 - smoothstep(t.grapple_soft_cap * 0.7, t.grapple_soft_cap, vel.length())
+	return vel + way * t.swing_pump * push * room * dt
+
+static func rope_step(vel: Vector3, pos: Vector3, anchor: Vector3, length: float, t: MovementTuning, dt: float, reel := true, low := false) -> Dictionary:
 	var to := pos - anchor
 	var d := to.length()
 	if d < 0.05 or not is_finite(d):
@@ -137,6 +151,8 @@ static func rope_step(vel: Vector3, pos: Vector3, anchor: Vector3, length: float
 	# Test tension against the cable the winch can take up this tick. Testing the
 	# previous length incorrectly reported slack at normal reeling speeds.
 	var new_len := length
+	# Close to the ground the winch works at full speed, otherwise the arc would drag along the floor.
+	var winch := 1.0 if low else lerpf(1.0, t.swing_reel_share, swing_share(vel, out, t))
 	if reel:
 		var slack := maxf(length - maxf(d, t.rope_min_length), 0.0)
 		new_len -= minf(slack, t.reel_len_rate * dt)
@@ -147,8 +163,8 @@ static func rope_step(vel: Vector3, pos: Vector3, anchor: Vector3, length: float
 			v -= out * vr
 	if reel and taut and d > t.rope_min_length + 0.1:
 		var inward := -v.dot(out)
-		if inward < t.reel_max_speed:
-			v -= out * minf(t.reel_accel * dt, t.reel_max_speed - inward)
+		if inward < t.reel_max_speed * winch:
+			v -= out * minf(t.reel_accel * dt, t.reel_max_speed * winch - inward)
 	if taut and new_len < length - 0.0001 and t.reel_ang_momentum > 0.0:
 		var vr2 := v.dot(out)
 		var tang := v - out * vr2

@@ -31,7 +31,7 @@ func run() -> Array:
 	if AmmoDrop.drop_chance(dry, &"rifleman", true, 0.0, 1.0) != 1.0:
 		failures.append("last magazine must bypass all supply penalties")
 	dry[1].mag = 0
-	if AmmoDrop.survival_chance(dry, false) != 0.65 or AmmoDrop.survival_chance(dry, true) != 0.12:
+	if AmmoDrop.survival_chance(dry, false) != 0.3 or AmmoDrop.survival_chance(dry, true) != 0.0:
 		failures.append("Survival must keep its own economy")
 	var tree := Engine.get_main_loop() as SceneTree
 	var first := Node.new()

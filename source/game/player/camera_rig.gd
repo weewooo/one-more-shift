@@ -20,6 +20,9 @@ var _recoil_yaw := 0.0
 var _punch := Vector3.ZERO
 var _punch_velocity := Vector3.ZERO
 var _omega := 0.0
+var _impact := Vector3.ZERO        ## camera hit of a kick or a hazard kill (pitch, yaw, roll), returns by itself
+var _impact_velocity := Vector3.ZERO
+var _impact_omega := 45.0
 var _kick_pitch := 0.0     ## kick targets: decay exponentially (recovery)
 var _kick_yaw := 0.0
 var _trauma := 0.0         ## screen shake 0..1, shake strength = trauma^2
@@ -56,12 +59,14 @@ var pad_steering := false
 var pad_look := false      ## last look input came from the gamepad stick (aim assist reads this)
 var net_offset := Vector3.ZERO   ## visual correction after a net reconcile (PlayerNet decays it): the view glides instead of snapping
 
+@onready var _settings: Node = get_node("/root/GameSettings")   ## by path: test runners compile this before the autoloads exist
+
 func _ready() -> void:
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	_sync_view_distance()
-	GameSettings.changed.connect(_sync_view_distance)
+	_settings.changed.connect(_sync_view_distance)
 	_ML.capture()
 	locomotion.landed.connect(_on_landed)
 	assist = AimAssist.new()
@@ -72,7 +77,7 @@ func _ready() -> void:
 ## menu and weapon preview cameras alone.
 func _sync_view_distance(key: StringName = &"gfx_view_distance") -> void:
 	if key == &"gfx_view_distance":
-		camera.far = float(GameSettings.get_value(key))
+		camera.far = float(_settings.get_value(key))
 
 func _on_landed(impact: float) -> void:
 	var t := locomotion.tuning
@@ -86,23 +91,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		pad_look = false
 		pad_steering = false
 		_edge_t = 0.0
-		var s := RAD_PER_PIXEL * float(GameSettings.get_value(&"sensitivity"))
+		var s := RAD_PER_PIXEL * float(_settings.get_value(&"sensitivity"))
 		if ads:
-			s *= float(GameSettings.get_value(&"ads_sensitivity")) * scope_sens
+			s *= float(_settings.get_value(&"ads_sensitivity")) * scope_sens
 			if scope_sens != 1.0:
-				s *= float(GameSettings.get_value(&"scope_sensitivity"))
+				s *= float(_settings.get_value(&"scope_sensitivity"))
 		s *= assist.sens_scale   # aim assist friction (1.0 when off)
 		# Mouse counts must not change with viewport stretch. Synthetic inputs
 		# and some devices populate only relative.
 		var rel: Vector2 = event.screen_relative if event.screen_relative != Vector2.ZERO else event.relative
-		var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
+		var inv := -1.0 if _settings.get_value(&"invert_y") else 1.0
 		yaw -= rel.x * s
 		pitch = clampf(pitch - rel.y * s * inv, -PITCH_LIMIT, PITCH_LIMIT)
 		_apply_rotation()   # the camera (= the shot ray) is current at input time, not one render frame behind
 
 ## Camera rotation from the current look + recoil + cached shake/roll. Called after every mouse motion and each frame.
 func _apply_rotation() -> void:
-	global_rotation = Vector3(pitch + _punch.x + _recoil_pitch + _shake_p + _flinch.x, yaw + _punch.y + _recoil_yaw + _shake_y + _flinch.y, _roll_total + _flinch.z)
+	global_rotation = Vector3(pitch + _punch.x + _impact.x + _recoil_pitch + _shake_p + _flinch.x, yaw + _punch.y + _impact.y + _recoil_yaw + _shake_y + _flinch.y, _roll_total + _flinch.z)
 
 ## Visible recoil still on the camera, degrees (0 = back on the original aim point).
 func recoil_residual_deg() -> float:
@@ -112,6 +117,17 @@ func punch(feel: WeaponFeel, n: int, scale: float) -> void:
 	_omega = TAU * feel.cam_snap_freq
 	var peak := Vector3(feel.cam_snap_pitch, feel.cam_snap_yaw * feel.shot_noise(n, 7), feel.cam_roll * feel.roll_sign(n))
 	_punch_velocity += peak * deg_to_rad(scale) * _omega * exp(1.0)
+
+## Weight of a melee hit or a hazard kill: a short camera hit (deg) and FOV pop. Scaled by the motion settings, the
+## view always returns to the original aim.
+func impact(view_deg: Vector3, fov_deg: float, freq: float) -> void:
+	var motion := float(_settings.get_value(&"motion_scale"))
+	_impact_omega = TAU * freq
+	var peak := view_deg * motion * float(_settings.get_value(&"shake_scale"))
+	peak.z *= float(_settings.get_value(&"tilt_scale"))
+	_impact_velocity += Vector3(deg_to_rad(peak.x), deg_to_rad(peak.y), deg_to_rad(peak.z)) * _impact_omega * exp(1.0)
+	if _death_t < 0.0:
+		camera.fov = clampf(camera.fov + fov_deg * motion * float(_settings.get_value(&"fov_kick_scale")), 5.0, 150.0)
 
 func kick(pitch_deg: float, yaw_deg: float, recovery: float) -> void:
 	_kick_pitch += deg_to_rad(pitch_deg)
@@ -136,9 +152,9 @@ func set_ads(on: bool, fov_scale: float) -> void:
 
 func _process(delta: float) -> void:
 	var xf := player.get_global_transform_interpolated()
-	var fx := float(GameSettings.get_value(&"motion_scale"))
-	var bobfx := fx * float(GameSettings.get_value(&"bob_scale"))
-	var tiltfx := fx * float(GameSettings.get_value(&"tilt_scale"))
+	var fx := float(_settings.get_value(&"motion_scale"))
+	var bobfx := fx * float(_settings.get_value(&"bob_scale"))
+	var tiltfx := fx * float(_settings.get_value(&"tilt_scale"))
 	var eye := locomotion.eye_height + _camera_offset_y(delta) * bobfx
 	if _death_t >= 0.0:
 		eye = _death_step(delta, _death_eye0)
@@ -160,12 +176,16 @@ func _process(delta: float) -> void:
 	var travel := (_punch_velocity + _punch * _omega) * delta
 	_punch = (_punch + travel) * decay
 	_punch_velocity = (_punch_velocity - travel * _omega) * decay
-	var roll := _roll_fx + _punch.z * tiltfx
+	var fade := exp(-_impact_omega * delta)
+	var swing := (_impact_velocity + _impact * _impact_omega) * delta
+	_impact = (_impact + swing) * fade
+	_impact_velocity = (_impact_velocity - swing * _impact_omega) * fade
+	var roll := _roll_fx + _punch.z * tiltfx + _impact.z
 	var sp := 0.0
 	var sy := 0.0
 	if _trauma > 0.001:
 		_shake_t += delta * 38.0
-		var amt := _trauma * _trauma * float(GameSettings.get_value(&"motion_scale")) * float(GameSettings.get_value(&"shake_scale"))
+		var amt := _trauma * _trauma * float(_settings.get_value(&"motion_scale")) * float(_settings.get_value(&"shake_scale"))
 		roll += sin(_shake_t * 1.3) * SHAKE_ROLL * amt
 		global_position += Vector3(sin(_shake_t * 1.7), cos(_shake_t * 2.1), 0.0) * SHAKE_OFFSET * amt
 		sp = sin(_shake_t * 2.3) * SHAKE_AIM * amt
@@ -175,7 +195,7 @@ func _process(delta: float) -> void:
 	_shake_y = sy
 	_roll_total = roll
 	_apply_rotation()
-	var target_fov := (float(GameSettings.get_value(&"fov")) + _speed_fov(delta)) * _fov_scale
+	var target_fov := (float(_settings.get_value(&"fov")) + _speed_fov(delta)) * _fov_scale
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
 
 ## Screen shake: trauma 0..1 (additive), scaled at use by the motion_scale setting; decays on its own.
@@ -202,9 +222,11 @@ func _camera_offset_y(delta: float) -> float:
 func _speed_fov(delta: float) -> float:
 	var t := locomotion.tuning
 	var want := 0.0
-	if GameSettings.get_value(&"speed_fov") == true:
+	if _settings.get_value(&"speed_fov") == true:
 		var h := Vector2(player.velocity.x, player.velocity.z).length()
-		want = t.speed_fov_deg * clampf((h - t.walk_speed) / (t.soft_cap_speed - t.walk_speed), 0.0, 1.0) * float(GameSettings.get_value(&"motion_scale")) * float(GameSettings.get_value(&"fov_kick_scale"))
+		# In the air the view keeps opening above the running cap, up to the swing cap.
+		var most := t.air_fov_limit if not player.is_on_floor() else 1.0
+		want = t.speed_fov_deg * clampf((h - t.walk_speed) / (t.soft_cap_speed - t.walk_speed), 0.0, most) * float(_settings.get_value(&"motion_scale")) * float(_settings.get_value(&"fov_kick_scale"))
 	var response := 12.0 if want > _fov_kick else 7.0
 	_fov_kick = lerpf(_fov_kick, want, 1.0 - exp(-response * delta))
 	return _fov_kick
@@ -212,7 +234,7 @@ func _speed_fov(delta: float) -> float:
 # ---------------------------------------------------------------- gamepad look
 
 func _setting_or(key: StringName, fallback: Variant) -> Variant:
-	var v: Variant = GameSettings.get_value(key)
+	var v: Variant = _settings.get_value(key)
 	return fallback if v == null else v
 
 ## Right-stick look (actions look_left/right/up/down, added by the input map; skipped if missing). Per rendered frame like the
@@ -249,7 +271,7 @@ func _pad_look(delta: float) -> void:
 		if scope_sens != 1.0:
 			s *= float(_setting_or(&"pad_scope_sensitivity", 1.0))
 	s *= assist.sens_scale
-	var inv := -1.0 if GameSettings.get_value(&"invert_y") else 1.0
+	var inv := -1.0 if _settings.get_value(&"invert_y") else 1.0
 	yaw -= deg_to_rad(t.pad_yaw_deg) * v.x * s * delta
 	pitch = clampf(pitch - deg_to_rad(t.pad_pitch_deg) * v.y * s * inv * delta, -PITCH_LIMIT, PITCH_LIMIT)
 
@@ -262,8 +284,8 @@ func hit_flinch(amount: float, info: Dictionary, t: HealthTuning) -> void:
 	var local := Vector3.ZERO
 	if src is Vector3:
 		local = (global_basis.inverse() * ((src as Vector3) - global_position)).normalized()
-	var hit := LookMath.flinch_for(amount, local, t) * float(GameSettings.get_value(&"motion_scale"))
-	hit.z *= float(GameSettings.get_value(&"tilt_scale"))
+	var hit := LookMath.flinch_for(amount, local, t) * float(_settings.get_value(&"motion_scale"))
+	hit.z *= float(_settings.get_value(&"tilt_scale"))
 	var limit := Vector3.ONE * deg_to_rad(t.flinch_max_deg)
 	_flinch = (_flinch + hit).clamp(-limit, limit)
 	_flinch_rec = t.flinch_recovery
@@ -278,9 +300,9 @@ func start_death(t: HealthTuning) -> void:
 	_death_eye0 = locomotion.eye_height
 	_death_pitch0 = pitch
 	_death_roll0 = _roll_fx
-	var motion := float(GameSettings.get_value(&"motion_scale"))
+	var motion := float(_settings.get_value(&"motion_scale"))
 	_death_pitch_end = lerpf(pitch, deg_to_rad(t.death_cam_pitch_deg), motion)
-	var tilt := motion * float(GameSettings.get_value(&"tilt_scale"))
+	var tilt := motion * float(_settings.get_value(&"tilt_scale"))
 	_death_roll_end = deg_to_rad(t.death_cam_roll_deg) * tilt * (-1.0 if _flinch.z > 0.0 else 1.0)
 	set_ads(false, 1.0)
 	add_shake(0.3)
@@ -306,6 +328,8 @@ func reset_traversal() -> void:
 	_shake_p = 0.0
 	_shake_y = 0.0
 	_flinch = Vector3.ZERO
+	_impact = Vector3.ZERO
+	_impact_velocity = Vector3.ZERO
 	assist.reset()
 
 func is_dying() -> bool:

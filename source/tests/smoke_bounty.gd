@@ -15,7 +15,7 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 func _ready() -> void:
-	var world := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate() as Node3D
+	var world := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate() as Node3D
 	world.seed_override = 4242
 	world.enemies = true
 	add_child(world)

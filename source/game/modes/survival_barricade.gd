@@ -1,15 +1,14 @@
 extends Node3D
 ## Visual boards on the interior jambs. No physics bodies or extra ray blockers.
 ## Rotate each half about its nail and let it drop clear of the sill.
-const Wave := preload("res://game/modes/survival_wave.gd")
+const Rules := preload("res://game/modes/survival_rules.gd")
 const ANGLES := [-0.085, 0.125, -0.035]
 const HALF := 0.605
 var boards := ANGLES.size()
 var progress := 0.0
 var locked := 0.0
 var warning := false
-var _remaining := 0.0
-var _splitting := 0
+var _fall: Array[float] = [0.0, 0.0, 0.0]   ## seconds left of each board's drop
 var _parts: Array[Node3D] = []
 var _indicator: MeshInstance3D
 
@@ -23,6 +22,12 @@ func setup(room: Node3D, outside: Vector3, inside: Vector3, sill: float) -> void
 	var plank := BoxMesh.new()
 	plank.size = Vector3(HALF * 2.0, 0.225, 0.069)
 	plank.material = ChunkMats.get_mat(&"wood")
+	var art: Mesh = null
+	if ResourceLoader.exists("res://assets/models/oms_zombie/window_plank.glb"):
+		var source := (load("res://assets/models/oms_zombie/window_plank.glb") as PackedScene).instantiate()
+		for found: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
+			art = found.mesh
+		source.free()
 	var stud := BoxMesh.new()
 	stud.size = Vector3(0.064, 0.072, 0.028)
 	stud.material = ChunkMats.get_mat(&"steel_light")
@@ -32,7 +37,7 @@ func setup(room: Node3D, outside: Vector3, inside: Vector3, sill: float) -> void
 			add_child(pivot)
 			_parts.append(pivot)
 			_set_pose(i, side, pivot, 0.0)
-			_prop(pivot, plank, Vector3(-side * HALF, 0, 0))
+			_prop(pivot, art if art != null else plank, Vector3(-side * HALF, 0, 0))
 			_prop(pivot, stud, Vector3(-side * 0.075, 0, 0.04))
 	var lamp := BoxMesh.new()
 	lamp.size = Vector3(0.22, 0.085, 0.05)
@@ -64,22 +69,46 @@ func warn(active: bool) -> void:
 
 func break_open() -> void:
 	warn(false)
-	locked = Wave.TUNE.window_reset
+	locked = Rules.TUNE.window_reset
 	if boards <= 0:
 		return
-	_splitting = boards
-	_remaining = Wave.TUNE.plank_fall
+	for i in boards:
+		_fall[i] = Rules.TUNE.plank_fall * (1.0 + i * 0.12)
 	boards = 0
 	Sfx.play_at(self, global_position + Vector3.UP, &"impact_wood", &"panel_rattle", 0.12)
 
+## One board, torn off by the zombie standing outside.
+func tear() -> void:
+	if boards <= 0:
+		return
+	boards -= 1
+	_fall[boards] = Rules.TUNE.plank_fall
+	Sfx.play_at(self, global_position + Vector3.UP, &"impact_wood", &"panel_rattle", 0.12)
+
+## One board back in place.
+func mend(audible := true) -> void:
+	if boards >= ANGLES.size():
+		return
+	_fall[boards] = 0.0
+	for j in 2:
+		var pivot := _parts[2 * boards + j]
+		_set_pose(boards, j * 2 - 1, pivot, 0.0)
+		pivot.visible = true
+	boards += 1
+	if audible:
+		Sfx.play_at(self, global_position + Vector3.UP, &"impact_wood", &"panel_rattle", 0.02, -2.0, 1.35)
+
+func restore() -> void:
+	while boards < ANGLES.size():
+		mend(false)
+
 func animate(dt: float) -> void:
 	locked = maxf(0.0, locked - dt)
-	if _remaining <= 0:
-		return
-	_remaining = maxf(0.0, _remaining - dt)
-	var elapsed := 1.0 - _remaining / Wave.TUNE.plank_fall
-	for i in _splitting:
-		var t := clampf((elapsed - i * 0.06) * 1.3, 0.0, 1.0)
+	for i in ANGLES.size():
+		if _fall[i] <= 0.0:
+			continue
+		_fall[i] = maxf(0.0, _fall[i] - dt)
+		var t := clampf(1.0 - _fall[i] / Rules.TUNE.plank_fall, 0.0, 1.0)
 		for j in 2:
 			var part := _parts[2 * i + j]
 			part.visible = t < 1.0
@@ -90,10 +119,10 @@ func aim(camera: Camera3D) -> float:
 		return -1.0
 	var point := global_position + Vector3.UP * 0.84 + global_basis.z * 0.12
 	var offset := point - camera.global_position
-	if offset.length() > Wave.TUNE.repair_reach or offset.dot(global_basis.z) >= 0.0:
+	if offset.length() > Rules.TUNE.repair_reach or offset.dot(global_basis.z) >= 0.0:
 		return -1.0
 	var alignment := -camera.global_basis.z.dot(offset.normalized())
-	if alignment < Wave.TUNE.repair_alignment:
+	if alignment < Rules.TUNE.repair_alignment:
 		return -1.0
 	var ray := PhysicsRayQueryParameters3D.create(camera.global_position, point, 1)
 	return alignment if get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else -1.0
@@ -104,7 +133,7 @@ func work(held: bool, dt: float) -> bool:
 		progress = 0.0
 		return false
 	progress += dt
-	if progress < Wave.TUNE.repair_seconds:
+	if progress < Rules.TUNE.repair_seconds:
 		return false
 	progress = 0.0
 	boards += 1

@@ -1,70 +1,58 @@
 extends RefCounted
-
-const Wave := preload("res://game/modes/survival_wave.gd")
+## Pure numbers and texts of the zombie match.
+const Rules := preload("res://game/modes/survival_rules.gd")
+const Hud := preload("res://game/ui/survival_hud.gd")
+const Radar := preload("res://game/ui/survival_radar.gd")
 
 func run() -> Array:
 	var f := []
-	var run := ArenaRun.new()
-	run.survival = true
-	run.points = 500
-	if run.spend_points(-1) or run.spend_points(501) or not run.spend_points(250) or run.points != 250:
-		f.append("survival spending")
-	run.free()
-	if Wave.quota(1, 1) >= Wave.quota(3, 1) or Wave.quota(1000, 2) != Wave.TUNE.quota_limit:
-		f.append("survival quota")
-	if Wave.limit(1) >= Wave.limit(50) or Wave.limit(500) > Wave.TUNE.active_limit or Wave.interval(1) <= Wave.interval(20):
-		f.append("horde pacing")
-	if not Wave.elite_wave(5) or Wave.elite_wave(4) or not Wave.elite_wave(10):
-		f.append("elite schedule")
-	if Wave.runner(1, 3) or Wave.runner(2, 3) or not Wave.runner(3, 3) or not Wave.runner(5, 2):
-		f.append("survival runner cadence")
-	if Wave.config(4, false, true).role != &"infected_runner":
-		f.append("runner template")
-	var direct := Wave.payout({"player_shot": true, "tags": ["headshot"]}, false, true)
-	var indirect := Wave.payout({"source": "hazard"}, false, true)
-	if not direct.head or direct.assist or direct.value != 150 or not indirect.assist or indirect.value != 40:
-		f.append("survival scoring")
-	var special := Wave.payout({"source": "hazard", "tags": ["kick"]}, false, true)
-	if special.assist or special.value != 175:
-		f.append("kick finisher should outrank assist")
-	var first := Wave.config(1, false)
-	var later := Wave.config(10, false)
-	if Wave.quota(1, 0.5) != 4 or Wave.quota(1, 2.0) != 4 or Wave.limit(1) != 3 or first.max_health != 48.0:
-		f.append("opening round")
-	for i in range(1, 11):
-		var normal := Wave.config(i, false)
-		if normal.max_health >= Wave.config(i + 1, false).max_health:
-			f.append("health growth")
-		for cfg in [normal, Wave.config(i, true), Wave.config(i, false, true)]:
+	for w in range(1, 40):
+		if Rules.special(w) != (w % 5 == 0) or Rules.boss(w) != (w % 10 == 0):
+			f.append("special schedule %d" % w)
+		if Rules.health(w + 1) <= Rules.health(w):
+			f.append("health must grow in round %d" % w)
+		if Rules.gap(w + 1) > Rules.gap(w) or Rules.alive_limit(w + 1) < Rules.alive_limit(w) or Rules.alive_limit(w, 2) > Rules.TUNE.alive_limit + 2:
+			f.append("pacing %d" % w)
+		if Rules.quota(w, 2) < Rules.quota(w, 1) or Rules.quota(w) > Rules.TUNE.round_limit:
+			f.append("quota %d" % w)
+		for kind in 3:
+			var cfg := Rules.config(w, kind)
 			if cfg.weapon != &"claws" or cfg.fire_range > 0.0 or cfg.drop_weapon or cfg.melee_range <= 0.0:
 				f.append("armed zombie")
-	if first.melee_range <= 0 or later.run_speed <= first.run_speed or later.melee_damage <= first.melee_damage or Wave.config(5, true).max_health <= first.max_health:
-		f.append("infected stats")
-	if first.melee_damage < 12.0 or first.run_speed < 3.0 or first.vault_time > 1.4:
-		f.append("opening attackers must move briskly and be a real threat")
-	if Wave.payout({"kiln_tier":1}, false, false).value != 120 or Wave.payout({"kiln_tier":2}, false, false).value != 140:
-		f.append("forged weapons must improve the kill payout")
-	var timed := RunModifiers.new()
-	timed.ammo_drop_mult = Wave.TUNE.ammo_scale
-	Wave.set_boost(timed, &"kick_force")
-	if timed.kick_force_mult <= 1.0 or Wave.TUNE.boost_seconds != 30.0:
-		f.append("Steel Toe must be an active 30-second perk")
-	Wave.set_boost(timed, &"reload")
-	if timed.kick_force_mult != 1.0 or timed.reload_speed_mult <= 1.0:
-		f.append("exclusive boost must clear the previous perk")
-	Wave.set_boost(timed, &"")
-	if not timed.taken.is_empty() or timed.reload_speed_mult != 1.0 or timed.ammo_drop_mult != Wave.TUNE.ammo_scale:
-		f.append("perk expiration must preserve base scarcity")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 13
-	var mods := RunModifiers.new()
-	for i in 200:
-		var perk := Wave.perk(rng, mods)
-		if perk.is_empty():
-			break
-		if perk.kind == "tradeoff" or perk.id in [&"heal_now", &"ammo_refill"]:
-			f.append("unsuitable auto pickup")
-		UpgradePool.apply(perk.id, mods)
-	if not Wave.perk(rng, mods).is_empty():
-		f.append("uncapped pickup")
+	var early := 0
+	var late := 0
+	for i in 30:
+		early += int(Rules.kind(3, i) == Rules.Kind.RUNNER)
+		late += int(Rules.kind(12, i) == Rules.Kind.RUNNER)
+	if early != 0 or late < 15 or Rules.kind(5, 0) != Rules.Kind.RUNNER or Rules.kind(10, 2) != Rules.Kind.TYRANT:
+		f.append("walkers first, runners later, swarm on special rounds")
+	# The starting pistol needs two or three body hits in round 1.
+	if Rules.health(1) > 26.0 * 3.0 or Rules.health(1) <= 26.0:
+		f.append("opening health")
+	if not (Rules.kill_value(&"melee", 0) >= Rules.kill_value(&"head", 0) and Rules.kill_value(&"head", 0) > Rules.kill_value(&"body", 0) and Rules.kill_value(&"body", 0) > Rules.TUNE.hit_points):
+		f.append("points order")
+	if Rules.how_killed({"tags": ["headshot"]}) != &"head" or Rules.how_killed({"tags": ["kick"]}) != &"melee" or Rules.how_killed({"source": "hazard", "tags": ["kick"]}) != &"env":
+		f.append("kill classification")
+	var spike := {"source": "hazard", "tags": ["lash"]}
+	if Rules.kill_value(&"env", 0) >= Rules.kill_value(&"body", 0) or Rules.kill_value(&"sling", 0) >= Rules.kill_value(&"body", 0):
+		f.append("hazard and sling kills must pay less than weapon kills")
+	if Rules.damage_limit(spike, Rules.Kind.TYRANT, 3000.0) > 300.0 or not is_finite(Rules.damage_limit(spike, 0, 3000.0)) or is_finite(Rules.damage_limit({"player_shot": true, "tags": []}, 2, 3000.0)):
+		f.append("no instant kills on the Tyrant, weapons stay unlimited")
+	for tier in 4:
+		for n in 5:
+			if not Rules.GUN_COST.has(Rules.wall_gun(tier, n)):
+				f.append("wall weapon without price")
+	if Rules.PERKS.size() < 5 or Rules.TUNE.perk_limit != 4 or Rules.perk_index(&"wind") < 0 or Rules.perk_index(&"nope") != -1:
+		f.append("perk table")
+	var line := Hud.prompt_parts({"action": "BUY", "name": "SMG", "cost": 750, "hold": 0.6}, 700)
+	if not line.note.contains("50 SHORT") or line.target != "BUY  SMG" or line.hold != 0.6:
+		f.append("prompt must show price and shortfall: %s" % line)
+	line = Hud.prompt_parts({"name": "QUICKLOAD", "note": "NO POWER", "idle": true}, 9000)
+	if line.key != "" or line.note != "NO POWER":
+		f.append("idle station must not invite a hold")
+	var centre := Radar.project(Vector3(3, 0, 4), Vector3(3, 0, 4), 1.2, 200.0)
+	var ahead := Radar.project(Vector3(0, 0, -10), Vector3.ZERO, 0.0, 200.0)
+	var turned := Radar.project(Vector3(-10, 0, 0), Vector3.ZERO, PI * 0.5, 200.0)
+	if centre != Vector2(100, 100) or ahead.y >= 100.0 or absf(ahead.x - 100.0) > 0.01 or turned.y >= 99.0 or absf(turned.x - 100.0) > 0.01:
+		f.append("minimap must turn with the view: %s %s" % [ahead, turned])
 	return f

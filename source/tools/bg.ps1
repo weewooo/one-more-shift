@@ -103,7 +103,9 @@ if ($CheckWindowIcon) {
 	}
 	[BgDesk]::IconProbe = [ReleaseIcon]::Observe($exePath, (Resolve-Path -LiteralPath $CheckWindowIcon).Path)
 }
-$code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000)
+. "$PSScriptRoot\load_guard.ps1"
+$slot = Enter-LoadSlot gpu
+try { $code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000) } finally { Exit-LoadSlot $slot }
 if ($CheckWindowIcon -and $code -eq 0) {
 	if (-not [BgDesk]::IconResult) { Show-Out; throw 'Both icons must match the running game window on the private desktop.' }
 	Write-Host ([BgDesk]::IconResult)

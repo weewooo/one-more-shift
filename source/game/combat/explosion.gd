@@ -65,7 +65,10 @@ static func detonate(src: Node3D, pos: Vector3, tags: Array, tuning: CombatTunin
 	Sfx.play_at(src, pos, &"explosion", &"land", 0.08, 6.0)
 
 static func _hurt_player(src: Node3D, pos: Vector3, tags: Array, tuning: CombatTuning, covered: bool) -> void:
-	var pl := Launch.find_player(src.get_tree()) as Node3D
+	for pl in Launch.players(src.get_tree()):
+		_hurt_one(pl as Node3D, src, pos, tags, tuning, covered)
+
+static func _hurt_one(pl: Node3D, src: Node3D, pos: Vector3, tags: Array, tuning: CombatTuning, covered: bool) -> void:
 	if pl == null or (covered and _chain.has(pl)):
 		return
 	var radius := tuning.explosion_radius

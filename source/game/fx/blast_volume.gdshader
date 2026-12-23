@@ -53,7 +53,7 @@ void vertex() {
 void fragment() {
 	vec3 pigment;
 	if (kind > 0.5 && kind < 1.5) {
-		vec3 ash = mix(vec3(0.032, 0.028, 0.029), vec3(0.18, 0.165, 0.156), facet);
+		vec3 ash = mix(vec3(0.008, 0.014, 0.018), vec3(0.050, 0.068, 0.078), facet);
 		pigment = mix(ash, vec3(0.68, 0.095, 0.023), floor(heat * 4.0) * 0.25);
 	} else {
 		pigment = vec3(0.51, 0.039, 0.009);

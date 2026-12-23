@@ -5,6 +5,7 @@
 param([string]$GameExe)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../../../tools/env.ps1"
+. "$PSScriptRoot/../../../tools/load_guard.ps1"
 if ($GameExe) {
     $package = Get-Item -LiteralPath $GameExe
     if ($package.PSIsContainer -or $package.Extension -ne '.exe' -or $package.FullName.StartsWith('\\')) {
@@ -87,6 +88,7 @@ $wrong = New-DuelTestToken
 $socket = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 0))
 try { $port = $socket.Client.LocalEndPoint.Port } finally { $socket.Dispose() }
 Write-Output "DEDICATED evidence $folder"
+$slots = Enter-LoadSlots cpu 4   # server, two players and one rejected client run at the same time
 try {
     Start-DuelTestProcess 'server' @('--', '--friends-host',
         '--friends-ip=127.0.0.1', "--friends-port=$port", '--friends-map=0') $invite
@@ -124,6 +126,7 @@ try {
         if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
         $process.Dispose()
     }
+    Exit-LoadSlots $slots
     $env:APPDATA = $originalProfile
     $env:OMS_FRIENDS_TOKEN = $originalToken
     foreach ($file in Get-ChildItem -LiteralPath $folder -Filter '*.log' -File) {

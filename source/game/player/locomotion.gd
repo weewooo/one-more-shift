@@ -279,7 +279,9 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 		return
 
 	# --- mantle / vault trigger: forward + (jump or airborne) into a ledge
-	if not rope_jump and _mantle_cd <= 0.0 and input.y < -0.3 and (jump_edge or _buffer > 0.0 or not on_floor):
+	# A fast swing brushes past beams and corners. Grabbing them there would be a dead stop.
+	var swinging := roped and MovementMath.hspeed(body.velocity) > t.swing_speed_ref
+	if not rope_jump and not swinging and _mantle_cd <= 0.0 and input.y < -0.3 and (jump_edge or _buffer > 0.0 or not on_floor):
 		var ledge := MovementProbe.find_ledge(body.get_world_3d().direct_space_state, body.global_position, facing, RADIUS, t)
 		if not ledge.is_empty():
 			if roped:
@@ -291,6 +293,8 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 			return
 
 	var v := body.velocity
+	if grapple != null:
+		v = grapple.launch_velocity(v)
 	if rope_jump:
 		v.y = rope_jump_speed(v.y, t)
 		jump_kind = &"air"
@@ -351,7 +355,15 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 		_sliding = false
 		v = step_velocity(v, false, wish_dir, speed, false, t, dt)
 		update_jump_timers(false, false, false, false, dt)
+		var line := (grapple.body_center(body) - grapple.anchor).normalized()
+		if grapple.taut:
+			v = MovementMath.swing_pump(v, line, wish_dir, t, dt)
 		v = grapple.apply(v, body, dt)
+		if grapple.arrived(body, v, wish_dir):
+			# Never hang below an edge the player wants to get over. A free beam is passed underneath.
+			v.y = maxf(v.y, grapple.climb_speed(body, wish_dir, t.gravity))
+			grapple.detach(&"arrive")
+			roped = false
 	elif not handled:
 		# --- slide start: crouch edge while fast on the ground, or landing with crouch active
 		if on_floor and not _sliding and (crouch_edge or (landing and crouch_now)) and MovementMath.hspeed(v) >= t.slide_min_speed:
@@ -495,6 +507,7 @@ func _end_slide() -> void:
 	_unlatch_crouch(get_parent())
 
 func _on_grapple_attached() -> void:
+	air_jumps_left = tuning.air_jumps   # every swing gives the air jump back
 	if _sliding:
 		_end_slide()
 	if _wallrunning:

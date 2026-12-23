@@ -97,7 +97,7 @@ func _concourse() -> void:
 		boxc(Vector3(0, 6.72, z), Vector3(12.3, 0.87, 0.4), &"panel_blue")
 		boxc(Vector3(0, 11.06, z), Vector3(12.3, 1.84, 0.4), &"panel_blue")
 		for x: float in [-4.5, -1.5, 1.5, 4.5]:
-			glass(Vector3(x, 8.65, z), Vector3(2.88, 3, 0.085))
+			glass(Vector3(x, 8.65, z), Vector3(2.8, 3, 0.085))
 		for x: float in [-3, 0, 3]:
 			boxc(Vector3(x, 8.65, z), Vector3(0.12, 3, 0.17), &"trim")
 		ChunkDress.truss_span(self, -6.1, 6.1, z, 6.28, 0.75)

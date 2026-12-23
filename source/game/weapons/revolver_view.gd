@@ -98,7 +98,9 @@ var _kick_t := 99.0
 var _reload_t := -1.0      ## s into the current reload, < 0 = none
 var _plan: Array[float] = []
 var snap := RecoilSnap.new()
-const FLASH_TIME := 0.048
+const FLASH_TIME := 0.055
+const FLASH_HIP := 1.5
+const FLASH_ADS := 0.62
 var _flash_time := 0.0
 var _flash_material := ShaderMaterial.new()
 var _mats: Array[ShaderMaterial] = []
@@ -378,7 +380,7 @@ func on_fire(action_rate := 1.0) -> void:
 	if style == &"pump":
 		_follow_t = PumpAnim.BACK_START / anim.action_rate
 	_flash_mesh.visible = _flash_time > 0.0
-	_flash_mesh.scale = Vector3.ONE * randf_range(0.85, 1.2) * lerpf(1.0, 0.56, _ads_t)
+	_flash_mesh.scale = Vector3.ONE * randf_range(0.85, 1.2) * lerpf(FLASH_HIP, FLASH_ADS, _ads_t)
 	_flash_mesh.rotation.z = randf() * TAU
 	_flash_light.visible = _flash_mesh.visible
 	anim.on_fire()
@@ -530,7 +532,9 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		sliding = p.locomotion.is_sliding()
 	var k := 1.0 - exp(-9.0 * dt)
 	_sprint_block = maxf(0.0, _sprint_block - dt)
-	var want_sprint := st == Locomotion.State.SPRINT and _ads_t < 0.1 and _sprint_block <= 0.0
+	# The free hand has the rope, the gun stays up and ready.
+	var roped := p != null and p.grapple != null and p.grapple.is_active()
+	var want_sprint := st == Locomotion.State.SPRINT and not roped and _ads_t < 0.1 and _sprint_block <= 0.0
 	# leaving the pose by fire is fast (about _sprint_raise s), coming back is the relaxed default
 	_pose_sprint = lerpf(_pose_sprint, 1.0 if want_sprint else 0.0, 1.0 - exp(-(4.0 / _sprint_raise) * dt) if _sprint_block > 0.0 else k)
 	_pose_slide = lerpf(_pose_slide, 1.0 if sliding else 0.0, k)

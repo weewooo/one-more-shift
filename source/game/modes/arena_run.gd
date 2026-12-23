@@ -13,18 +13,13 @@ signal state_changed(state: int)
 enum State { FIGHT, PICK, TRANSITION, OVER }
 const Difficulty := preload("res://game/settings/difficulty.gd")
 const WeaponDrop := preload("res://game/combat/weapon_drop.gd")
-const Wave := preload("res://game/modes/survival_wave.gd")
-const Perk := preload("res://game/modes/survival_perk.gd")
+const Rules := preload("res://game/modes/survival_rules.gd")
+const Solo := preload("res://game/modes/survival_solo.gd")
 var survival := false
+var solo: Solo               ## zombie match; it writes wave, points, kills and the fields below for HUD, bot and summary
 var points := 0
 var _boss: Rifleman
-var _boss_dead := false
-var _shock: Node
-var _empty_time := 0.0
-var _rescue_left := 0.0
 var _break_left := 0.0
-var _perk: Perk
-var boost_left := 0.0
 var _clear_left := 0.0
 var _notice := ""
 var _notice_left := 0.0
@@ -33,12 +28,6 @@ var progress := Progress.new()
 var medkit: HealthDrop
 var _spawn_wait := 0.0
 const Records := preload("res://game/modes/survival_records.gd")
-const Breach := preload("res://game/modes/survival_breach.gd")
-var _breach: Breach
-var _max_ammo: Perk
-var _since_ammo := 0
-var _ammo_rng := RandomNumberGenerator.new()
-var _survival_time := 0.0
 var score := 0
 var total_kills := 0
 var headshots := 0
@@ -79,15 +68,13 @@ var _picker: Node
 static func begin(tree: SceneTree, seed_value: int) -> void:
 	tree.set_meta(META, {"seed": seed_value, "wave": 1})
 	var initial := _fresh_mods()
-	if tree.get_meta(Wave.META, false):
-		initial.ammo_drop_mult = Wave.TUNE.ammo_scale
 	RunModifiers.install(tree, initial)
 
 static func end(tree: SceneTree) -> void:
 	if tree.has_meta(META):
 		tree.remove_meta(META)
-	if tree.has_meta(Wave.META):
-		tree.remove_meta(Wave.META)
+	if tree.has_meta(Rules.META):
+		tree.remove_meta(Rules.META)
 	RunModifiers.clear(tree)
 
 static func active(tree: SceneTree) -> bool:
@@ -121,7 +108,7 @@ static func pick_room(defs: Array, seed_value: int, w: int, recent: Array = []) 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	var tree := get_tree()
-	survival = tree.get_meta(Wave.META, false)
+	survival = tree.get_meta(Rules.META, false)
 	var m: Dictionary = tree.get_meta(META, {"seed": randi(), "wave": 1})
 	seed_ = int(m["seed"])
 	wave = int(m.get("wave", 1))
@@ -139,8 +126,9 @@ func _ready() -> void:
 	ev.mode_upgrade_picked.connect(_on_picked)
 	ev.player_died.connect(_on_player_died)
 	if survival:
-		_ammo_rng.seed = hash([seed_, "supply"])
-		ev.hit.connect(_on_survival_hit)
+		var record := Records.read()
+		best_wave = record.wave
+		best_score = record.score
 		return
 	progress.read_best()
 	best_score = progress.record_score
@@ -156,6 +144,15 @@ func _ready() -> void:
 func start(player: Node3D) -> void:
 	_player = player
 	_base_motion = player.locomotion.tuning
+	if survival:
+		solo = Solo.new()
+		solo.name = "ZombieSolo"
+		add_child(solo)
+		room_id = &"zombie"
+		if not solo.start(self, player, seed_, wave):
+			solo.queue_free()
+			solo = null
+		return
 	_build_room()
 
 func _exit_tree() -> void:
@@ -186,7 +183,7 @@ func _on_player_died() -> void:
 func _build_room() -> void:
 	if not is_inside_tree() or state != State.TRANSITION or not is_instance_valid(_player):
 		return
-	var def: ChunkDef = (load("res://game/world/survival_compound.gd") as GDScript).definition() if survival else pick_room(ChunkLibrary.all(), seed_, wave, _history)
+	var def: ChunkDef = pick_room(ChunkLibrary.all(), seed_, wave, _history)
 	if def == null:
 		push_error("ArenaRun: no eligible chunk")
 		return
@@ -214,8 +211,6 @@ func _build_room() -> void:
 	_clip = FallGuard.add_clip_box(arena, b)
 	# spawn markers from the chunk's slots (EnemyArena._spot_ok keeps them out of the player's view)
 	for s in def.spawn_slots:
-		if survival:
-			continue
 		var mk := Marker3D.new()
 		mk.name = "Spawn"
 		mk.position = s["pos"]
@@ -231,9 +226,6 @@ func _build_room() -> void:
 	var guard := arena.get_node_or_null("FallGuard") as FallGuard
 	if guard:
 		guard.enter_room(def.bounds, _player.global_position)
-	if survival:
-		_setup_horde()
-		return
 	_quota = quota(wave, Difficulty.scale(get_tree(), &"density"))
 	progress.begin(seed_, wave, _quota)
 	_spawn_wait = 0.0
@@ -271,12 +263,9 @@ func _place_player(def: ChunkDef) -> void:
 # ---------------------------------------------------------------- wave flow
 
 func _physics_process(dt: float) -> void:
-	if survival and state != State.OVER and _breach != null:
-		_horde_tick(dt)
-	if state != State.FIGHT or _player == null:
+	if survival or state != State.FIGHT or _player == null:
 		return
-	if not survival:
-		_notice_left = maxf(0.0, _notice_left - dt)
+	_notice_left = maxf(0.0, _notice_left - dt)
 	_kit_delay = maxf(0.0, _kit_delay - dt)
 	mods.update_reload(_player.locomotion.is_sliding())
 	var alive := 0
@@ -288,17 +277,13 @@ func _physics_process(dt: float) -> void:
 	_alive = alive
 	if kills >= _quota and alive == 0:
 		# Let the final hit, ragdoll and score land before the draft freezes the scene.
-		if not survival:
-			if _clear_left == 0.0:
-				_clear_left = TUNE.clear_seconds
-				_classic_notice("WAVE %02d   /   CLEAR" % wave)
-			_clear_left = maxf(0.0, _clear_left - dt)
-			if _clear_left > 0.0:
-				return
+		if _clear_left == 0.0:
+			_clear_left = TUNE.clear_seconds
+			_classic_notice("WAVE %02d   /   CLEAR" % wave)
+		_clear_left = maxf(0.0, _clear_left - dt)
+		if _clear_left > 0.0:
+			return
 		_clear_wave()
-		return
-	if survival:
-		_breach.advance(dt, self, alive)
 		return
 	# Replace actors lost without a kill event so an empty room cannot strand the wave.
 	if kills + alive >= _quota:
@@ -333,13 +318,10 @@ static func kit_chance(fraction: float, w: int, pressure: int, difficulty: float
 	return minf(TUNE.chance_limit, HealthDrop.chance(mult) * need * (1.0 + bonus) * difficulty)
 
 func _on_killed(target: Node, info: Dictionary) -> void:
-	if state != State.FIGHT or not target is Node3D or not target.is_in_group(&"enemy"):
+	if survival or state != State.FIGHT or not target is Node3D or not target.is_in_group(&"enemy"):
 		return
 	kills += 1
-	if survival:
-		_survival_kill(target, info)
-	else:
-		_classic_kill(info)
+	_classic_kill(info)
 	if info.get("source") == "hazard" or info.has("hazard_id"):
 		mods.trap_reward()
 	if kills >= _quota or not is_instance_valid(_player):
@@ -359,14 +341,10 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	if NavigationServer3D.map_get_iteration_id(nav_map) == 0:
 		return
 	var origin: Vector3 = (target as Node3D).global_position
-	var point: Vector3 = origin
-	if not survival:
-		point = _reachable_kit(nav_map, point)
-		if not point.is_finite():
-			return
-	point = NavigationServer3D.map_get_closest_point(nav_map, point)
-	if survival and point.distance_to(origin) > TUNE.nav_tolerance:
+	var point := _reachable_kit(nav_map, origin)
+	if not point.is_finite():
 		return
+	point = NavigationServer3D.map_get_closest_point(nav_map, point)
 	var probe := Vector3.UP * TUNE.floor_probe
 	var query := PhysicsRayQueryParameters3D.create(point + probe, point - probe, 1)
 	var hit := _player.get_world_3d().direct_space_state.intersect_ray(query)
@@ -376,25 +354,13 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	_room_node.add_child(kit)
 	kit.global_position = hit.position + Vector3.UP * TUNE.floor_offset
 	kit.reset_physics_interpolation()
-	if not survival:
-		medkit = kit
-		kit.tree_exiting.connect(_kit_removed.bind(kit), CONNECT_ONE_SHOT)
-		_classic_notice("MEDKIT   /   FOLLOW THE CROSS")
+	medkit = kit
+	kit.tree_exiting.connect(_kit_removed.bind(kit), CONNECT_ONE_SHOT)
+	_classic_notice("MEDKIT   /   FOLLOW THE CROSS")
 	_kit_delay = TUNE.minimum_interval
 	_critical_kills = 0
 
 func _clear_wave() -> void:
-	if survival:
-		_set_state(State.TRANSITION)
-		wave_cleared.emit(wave)
-		wave += 1
-		_break_left = Wave.TUNE.respite_seconds
-		Sfx.survival_cue(_player, _player.global_position, &"clear")
-		var hp: Damageable = _player.health.damageable
-		var missing := hp.max_health * Wave.TUNE.breather_ceiling - hp.health
-		if missing > 0:
-			_player.health.restore(minf(missing, Wave.TUNE.breather_heal))
-		return
 	score += progress.finish_wave()
 	var needs := _supply_state()
 	var aid := PackedStringArray()
@@ -432,7 +398,7 @@ func _apply_effects(fx: Dictionary) -> void:
 		return
 	if _base_motion != null:
 		var motion := mods.movement(_base_motion)
-		if not survival and mods.count(&"wall_relay") > 0:
+		if mods.count(&"wall_relay") > 0:
 			motion.wallrun_max_time += TUNE.wall_seconds
 		_player.locomotion.tuning = motion
 		_player.grapple.tuning = motion
@@ -473,155 +439,6 @@ func _spot_ok(spot: Node3D) -> bool:
 	return EnemyArena.spawn_allowed(_player.global_position, fwd, spot.global_position, clear, MIN_SPAWN_DIST)
 
 
-func spend_points(cost: int) -> bool:
-	if not survival or state == State.OVER or cost <= 0 or cost > points:
-		return false
-	points -= cost
-	return true
-
-func _begin_horde() -> void:
-	kills = 0
-	_boss = null
-	_boss_dead = false
-	_breach.begin()
-	Sfx.survival_cue(_player, _player.global_position, &"elite_wave" if Wave.elite_wave(wave) else &"wave")
-	_quota = Wave.quota(wave, Difficulty.scale(get_tree(), &"density"))
-	_spawn_timer = 0.0
-	_set_state(State.FIGHT)
-	get_tree().set_meta(META, {"seed": seed_, "wave": wave})
-	wave_started.emit(wave, room_id)
-
-func _horde_tick(dt: float) -> void:
-	_breach.repair_tick(dt, self)
-	_survival_time += dt
-	if boost_left > 0.0:
-		boost_left = maxf(0.0, boost_left - dt)
-		if boost_left == 0.0:
-			Wave.set_boost(mods, &"")
-	var holder: Node = _player.weapon_holder
-	if is_instance_valid(_max_ammo) and not _max_ammo.is_queued_for_deletion() and _max_ammo.collect(_player, dt):
-		holder.grant_max_ammo()
-		Sfx.survival_cue(_player, _player.global_position, &"max_ammo")
-		_notice = "MAX AMMO   /   RESERVES FULL"
-		_notice_left = 4.0
-		_max_ammo.queue_free()
-		_max_ammo = null
-	_rescue_left = maxf(0.0, _rescue_left - dt)
-	_empty_time = _empty_time + dt if holder.total_ammo() == 0 else 0.0
-	if _empty_time >= Wave.TUNE.dry_seconds and _rescue_left <= 0.0:
-		var rounds := Wave.rescue(holder.states, holder.current)
-		if rounds > 0:
-			holder._publish_ammo()
-			_rescue_left = Wave.TUNE.rescue_interval
-			_empty_time = 0.0
-			_notice = "LAST RESERVE   /   +%d AMMO" % rounds
-			_notice_left = 3.0
-	if is_instance_valid(_perk) and not _perk.is_queued_for_deletion() and _perk.collect(_player, dt):
-		Wave.set_boost(mods, _perk.option.id)
-		boost_left = Wave.TUNE.boost_seconds
-		Sfx.survival_cue(_player, _player.global_position, &"perk")
-		_notice = "%s   /   %s   ·   %ds" % [_perk.option.name, _perk.option.desc, ceili(boost_left)]
-		_notice_left = 3.0
-		_perk.queue_free()
-		_perk = null
-	_notice_left -= dt
-	if state == State.TRANSITION:
-		_break_left -= dt
-		if _break_left <= 0:
-			_begin_horde()
-
-func _setup_horde() -> void:
-	points = Wave.TUNE.wallet
-	var best := Records.read()
-	best_wave = best.wave
-	best_score = best.score
-	_break_left = Wave.TUNE.intro_seconds
-	_breach = Breach.new()
-	_breach.setup(_room_node, seed_)
-	var shop := (load("res://game/world/survival_shop.gd") as GDScript).new() as Node
-	_room_node.add_child(shop)
-	shop.setup(self)
-	_breach.shop = shop
-	Sfx.survival_cue(_player, _player.global_position, &"opening")
-
-func _spawn_infected(window: Dictionary) -> void:
-	var elite := Wave.elite_wave(wave) and not _boss_dead and not is_instance_valid(_boss)
-	var index := int(window.get("encounter_index", 0))
-	var fast := not elite and Wave.runner(wave, index)
-	var e := EnemyArena.RIFLEMAN.instantiate() as Rifleman
-	e.config = Wave.config(wave, elite, fast)
-	e.variant = e.config.role
-	e.equipment_seed = hash([seed_, wave, index])
-	e.set_meta(&"husk_look", posmod(index + wave * 2 + seed_, 5))
-	e.position = arena.to_local(window.outside)
-	arena.add_child(e)
-	e.home = window.inside
-	if window.get("kind") == &"rise":
-		e.enter_ground(window.inside, _player.global_position, float(window.duration) - float(window.warning))
-	else:
-		e.enter_window(window.outside, window.inside, float(window.get("sill", 0.9)))
-	e.brain.notify_hurt(_player.global_position, 1.0)
-	if elite:
-		_boss = e
-		_shock = (load("res://game/modes/survival_shock.gd") as GDScript).new()
-		e.add_child(_shock)
-		_shock.setup(e, _player)
-
-func _on_survival_hit(target: Node, info: Dictionary) -> void:
-	if state == State.FIGHT and is_instance_valid(target) and target.is_in_group(&"enemy") and info.get("player_shot", false):
-		target.set_meta(&"survival_hit", _survival_time)
-
-func _survival_kill(target: Node3D, info: Dictionary) -> void:
-	var elite := target == _boss
-	var assisted := _survival_time - float(target.get_meta(&"survival_hit", -INF)) <= Wave.TUNE.assist_window
-	var payout := Wave.payout(info, elite, assisted)
-	points += payout.value
-	score += payout.value
-	total_kills += 1
-	headshots += int(payout.head)
-	assists += int(payout.assist)
-	if elite:
-		_boss_dead = true
-	if payout.head or payout.assist or elite:
-		_notice = "%s   +%d" % ["BLOOM TYRANT" if elite else ("HEADSHOT" if payout.head else "ASSIST"), payout.value]
-		_notice_left = 1.25
-	_since_ammo += 1
-	var point: Vector3 = info.get("point", target.global_position)
-	var landing: Vector3 = target.get("home") if target is Rifleman else target.global_position
-	if not is_instance_valid(_max_ammo) and (_since_ammo >= Wave.TUNE.max_ammo_mercy or _ammo_rng.randf() < Wave.TUNE.max_ammo_chance):
-		_max_ammo = _drop_token({"id": Perk.MAX_AMMO, "name": "MAX AMMO"}, point, landing)
-		if is_instance_valid(_max_ammo):
-			_since_ammo = 0
-			_notice = "MAX AMMO   /   GOLD CACHE"
-			_notice_left = 3.0
-			return
-	if is_instance_valid(_perk) or boost_left > 0.0 or (not elite and _rng.randf() >= Wave.TUNE.perk_chance):
-		return
-	var option := Wave.perk(_rng, mods)
-	if option.is_empty():
-		return
-	_perk = _drop_token(option, point, landing)
-	if not is_instance_valid(_perk):
-		return
-	var second := Wave.perk(_rng, mods, option.id)
-	if second.is_empty():
-		return
-	for dir in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
-		var alternate := _token_floor(_perk.global_position + dir * Wave.TUNE.choice_spacing)
-		if alternate.is_finite() and absf(alternate.y - _perk.global_position.y) < 0.4:
-			var line := PhysicsRayQueryParameters3D.create(_perk.global_position + Vector3.UP, alternate + Vector3.UP, 1)
-			if not _player.get_world_3d().direct_space_state.intersect_ray(line).is_empty():
-				continue
-			var other := Perk.new()
-			other.option = second
-			_perk.add_child(other)
-			other.global_position = alternate
-			other.reset_physics_interpolation()
-			_perk.alternate = other
-			_notice = "CHOOSE ONE   /   WALK OVER A PERK"
-			_notice_left = 3.0
-			break
-
 func _token_floor(point: Vector3) -> Vector3:
 	var map := _nav.get_navigation_map()
 	if NavigationServer3D.map_get_iteration_id(map) == 0:
@@ -634,21 +451,6 @@ func _token_floor(point: Vector3) -> Vector3:
 	if hit.is_empty() or hit.normal.y < TUNE.floor_normal or nav.distance_to(hit.position) > TUNE.nav_tolerance:
 		return Vector3.INF
 	return hit.position
-
-func _drop_token(option: Dictionary, point: Vector3, landing: Vector3) -> Perk:
-	var floor_pos := _token_floor(point)
-	if not floor_pos.is_finite():
-		floor_pos = _token_floor(landing)
-	if not floor_pos.is_finite():
-		return null
-	var token := Perk.new()
-	token.option = option
-	_room_node.add_child(token)
-	token.global_position = floor_pos
-	token.reset_physics_interpolation()
-	Sfx.survival_cue(_player, floor_pos, &"perk_drop")
-	return token
-
 
 func _classic_notice(text: String) -> void:
 	_notice = text

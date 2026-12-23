@@ -71,6 +71,8 @@ func sample(tick: int) -> InputCmd:
 	if rig != null:
 		c.yaw = rig.yaw
 		c.pitch = rig.pitch
+	c.assist = clampi(int(GameSettings.get_value(HookAssist.SETTING)), 0, 3)
+	c.magnet = clampi(int(GameSettings.get_value(HazardMagnet.SETTING)), 0, 3)
 	if menu_open:
 		return c
 	if c.live:

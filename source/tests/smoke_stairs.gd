@@ -2,7 +2,7 @@ extends Node3D
 ## Stair walk smoke (headless, real player physics): for every stair flight in every chunk the player sprints straight up and
 ## straight down the flight (also walking, and up from a run-in with a jump-free approach). Fails if the player ever ends up more
 ## than 0.4 m below the flight's collision surface, below the lower end, or does not reach the far end region.
-## godot --headless --path . res://tests/smoke_stairs.tscn
+## godot --headless --path . res://tests/smoke_stairs.tscn     (-- --part=0/4 walks only every fourth flight, counted over all rooms)
 
 var fails: Array = []
 var player: Player
@@ -22,6 +22,13 @@ func _ready() -> void:
 	player = (load("res://game/player/player.tscn") as PackedScene).instantiate() as Player
 	add_child(player)
 	await _wait(5)
+	var part := 0
+	var parts := 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--part="):
+			part = int(a.get_slice("=", 1).get_slice("/", 0))
+			parts = maxi(1, int(a.get_slice("/", 1)))
+	var flight := 0
 	for def in ChunkLibrary.all():
 		var n := (load(ChunkLibrary.scene_path(def.id)) as PackedScene).instantiate() as ChunkBase
 		n.build_static()
@@ -32,6 +39,10 @@ func _ready() -> void:
 		await _wait(2)
 		var i := 0
 		for r in n.stair_runs:
+			flight += 1
+			if (flight - 1) % parts != part:
+				i += 1
+				continue
 			for down in [false, true]:
 				for sprint in [true, false]:
 					await _walk(String(def.id), i, r, down, sprint)

@@ -3,6 +3,9 @@ extends ChunkLvl
 ## variant: skybridge (glazed steel-truss bridge on the HIGH lane) | underpass (utility tunnel with trench + walkway on the LOW lane).
 
 const L := 12.0
+const DressB := preload("res://game/world/chunks/dress_b.gd")
+const HVAC := preload("res://game/world/chunks/sw_hvac.gd")
+const Street := preload("res://game/world/chunks/dress_c.gd")
 
 func meta() -> Dictionary:
 	var tags := PackedStringArray(["lane", "transit", "combat_room", "vroute"])
@@ -25,10 +28,14 @@ func _crate_like(base: Vector3, size: Vector3, id: StringName) -> void:
 # ---- skybridge ------------------------------------------------------------------------------------------------------
 func _bridge() -> void:
 	const H := 4.2
-	set_bounds(-3, 3, -1.8, H + 0.5, -L, 0)
+	set_bounds(-12, 12, YARD - 0.6, H + 0.5, -L, 0)
 	entry(Vector3(0, 0, 0))
 	exit_(Vector3(0, 0, -L))
-	skyline(-8.0)
+	skyline(YARD - 34.0, 22.0)
+	_roofs()
+	# Solid portals at both ends. The door is narrower than the bridge and left a strip of open air beside it.
+	for z: float in [-0.16, -L + 0.16]:
+		wall_z(z, -3, 3, 0, H, [0.0], &"panel_blue", 0.3, false)
 	# deck: grating slab on a deep truss
 	floor_(-3, 3, -L, 0, 0, &"steel_light", 0.4)
 	# Guide the baked exit edge through the next room's doorway. The full deck edge
@@ -50,13 +57,23 @@ func _bridge() -> void:
 		vbar(Vector3(-2.7, -1.45, z), Vector3(2.7, -1.45, z), 0.2, &"steel", 0.12)
 	# parapet (collision) + glazing with mullions up to the roof frame
 	for sx in [-1.0, 1.0]:
-		box(Vector3(sx * 2.7, 0, -L * 0.5), Vector3(0.3, 1.1, L - 0.5), &"concrete")
-		vbox(Vector3(sx * 2.7, 1.1, -L * 0.5), Vector3(0.38, 0.08, L - 0.4), &"steel")
+		# One bay per side is a doorway onto the outside stair: west at the near end, east at the far end.
+		var gate := 0 if sx < 0.0 else 5
+		var spans := [[-0.25, -0.9 - gate * 1.7], [-2.6 - gate * 1.7, -L + 0.25]]
+		for span in spans:
+			var len_: float = span[0] - span[1]
+			var mid: float = (span[0] + span[1]) * 0.5
+			box(Vector3(sx * 2.7, 0, mid), Vector3(0.3, 1.1, len_), &"concrete")
+			vbox(Vector3(sx * 2.7, 1.1, mid), Vector3(0.38, 0.08, len_), &"steel")
 		vbox(Vector3(sx * 2.7, H - 0.15, -L * 0.5), Vector3(0.3, 0.3, L - 0.4), &"steel")
 		for k in 7:
 			var z := -0.9 - k * 1.7
-			vbox(Vector3(sx * 2.7, 1.1, z), Vector3(0.12, H - 1.25, 0.12), &"steel")
-			if k < 6:
+			var beside := k == gate or k == gate + 1
+			vbox(Vector3(sx * 2.7, 0.0 if beside else 1.1, z), Vector3(0.12, H - (0.15 if beside else 1.25), 0.12), &"steel")
+			if sx < 0.0 and k == 3:
+				# The switch pier stands here: solid wall instead of a window that leads nowhere.
+				box(Vector3(-2.7, 1.1, z - 0.85), Vector3(0.24, H - 1.25, 1.6), &"panel_blue")
+			elif k < 6 and k != gate:
 				glass(Vector3(sx * 2.7, 2.55, z - 0.85), Vector3(0.1, 2.5, 1.5))
 	# end portals (the lane starts/ends in the room's doorway)
 	for z in [-0.15, -L + 0.15]:
@@ -84,8 +101,8 @@ func _bridge() -> void:
 		vboxc(panel + Vector3(-0.08, 0.05, -0.43), Vector3(0.055, 0.18, 0.08), &"paint_yellow")
 	# Upper lane power route follows the sill, leaving the glass breakable.
 	for side: float in [-1, 1]:
-		vboxc(Vector3(side * 2.53, 0.99, -6), Vector3(0.07, 0.08, 11.4), &"trim")
-		for z: float in [-2.4, -6.0, -9.6]:
+		vboxc(Vector3(side * 2.53, 0.99, -6 + side * 0.95), Vector3(0.07, 0.08, 6.6), &"trim")
+		for z: float in [-4.0, -6.0, -8.0]:
 			vboxc(Vector3(side * 2.49, 0.99, z), Vector3(0.022, 0.048, 1.14), &"lamp_cool_dim")
 	# Tool chest and long crate flank the utility pier.
 	_crate_like(Vector3(-1.3, 0, -4.2), Vector3(1.3, 1.1, 0.8), &"tool_chest")
@@ -102,6 +119,64 @@ func _bridge() -> void:
 	slot(Vector3(-1.0, 0, -9.5), &"ground")
 	slot(Vector3(0.6, 0, -6.0), &"flank")
 	reverb(Vector3(0, 2, -6), Vector3(6, 4.4, L), &"small")
+
+## Open roofs below and beside the bridge, with the city all around. Every window can be broken and jumped through; both
+## roofs connect under the deck, and two outside stairs lead back up, one to each end.
+const YARD := -4.0
+
+func _roofs() -> void:
+	floor_(-12, 12, -L, 0, YARD, &"concrete", 0.6)
+	vbox(Vector3(0, YARD, -L * 0.5), Vector3(23, 0.02, L - 0.4), &"roof_gravel")
+	for z: float in [-0.25, -L + 0.25]:
+		# Lift core under each door. Beside it only a parapet, so the view stays open.
+		box(Vector3(0, YARD, z), Vector3(6, -YARD - 0.4, 0.5), &"concrete_dark")
+		for s: float in [-1, 1]:
+			box(Vector3(7.5 * s, YARD, z), Vector3(9, 0.9, 0.4), &"concrete")
+			vbox(Vector3(7.5 * s, YARD + 0.9, z), Vector3(9, 0.09, 0.52), &"trim_light")
+	for s: float in [-1, 1]:
+		box(Vector3(11.75 * s, YARD, -L * 0.5), Vector3(0.5, 0.9, L), &"concrete")
+		vbox(Vector3(11.75 * s, YARD + 0.9, -L * 0.5), Vector3(0.62, 0.09, L), &"trim_light")
+		Street.parapet_x(self, 11.5 * s, -s, -L + 0.5, -0.5, YARD)
+		# Landing beside the open bay, stair down to the roof.
+		var near := -2.75 if s < 0 else -L + 2.75
+		var end := 0.0 if s < 0 else -L
+		floor_(minf(2.9 * s, 6.1 * s), maxf(2.9 * s, 6.1 * s), minf(near, end), maxf(near, end), 0, &"steel_light", 0.3)
+		var low := near + (-7.4 if s < 0 else 7.4)
+		stairs(Vector3(4.6 * s, YARD, low), Vector3(4.6 * s, 0, near), 1.9, &"steel_light")
+		var rim := end + signf(near - end) * 0.08
+		railing(Vector3(6.05 * s, 0, near), Vector3(6.05 * s, 0, rim))
+		railing(Vector3(2.95 * s, 0, rim), Vector3(6.05 * s, 0, rim))
+		railing(Vector3(2.95 * s, 0, near), Vector3(3.6 * s, 0, near))
+		railing(Vector3(5.6 * s, 0, near), Vector3(6.05 * s, 0, near))
+		vbox(Vector3(2.86 * s, 0.004, (near + end) * 0.5 - s * 0.24), Vector3(0.3, 0.01, 1.5), &"paint_yellow")
+		for px: float in [3.4, 5.8]:
+			pillar(Vector3(px * s, YARD, lerpf(end, near, 0.2)), -YARD - 0.3, 0.2, &"steel")
+		light(Vector3(5.0 * s, -1.3, -L * 0.5), 9.0, 1.5, Color("ffd8a1") if s < 0 else Color("b9d5ff"))
+	for z: float in [-3.5, -8.5]:
+		DressB.strip(self, Vector3(0, -0.46, z), 2.6, true, &"lamp_warm" if z > -6.0 else &"lamp_cool")
+	# Roof plant as cover, different on each side.
+	cover_col(Vector3(-9.2, YARD, -3.2), Vector3(2.4, 1.3, 1.6))
+	HVAC.unit(self, Vector3(-9.2, YARD, -3.2), Vector3(2.4, 1.3, 1.6), &"paint_blue", 0.0)
+	cover_col(Vector3(9.3, YARD, -8.9), Vector3(1.6, 1.25, 2.2))
+	HVAC.unit(self, Vector3(9.3, YARD, -8.9), Vector3(1.6, 1.25, 2.2), &"paint_green", PI * 0.5)
+	cover_col(Vector3(9.6, YARD, -3.0), Vector3(2.6, 2.2, 2.6))
+	ChunkDress.water_tank(self, Vector3(9.6, YARD, -3.0), 1.25, 2.0, &"wood")
+	prop_cover(Vector3(-1.4, YARD, -7.6), &"pallet_drums", Vector3(1.3, 1.1, 1.15))
+	cover_col(Vector3(1.6, YARD, -4.2), Vector3(1.4, 1.0, 1.2))
+	Street.crate(self, Vector3(1.6, YARD, -4.2), Vector3(1.4, 1.0, 1.2), true)
+	Street.skylight(self, Vector3(-9.4, YARD, -8.6), 2.2, 1.5)
+	colbox(Vector3(-9.4, YARD, -8.6), Vector3(2.2, 0.3, 1.5))
+	ChunkDress.vent_stack(self, Vector3(-7.4, YARD, -11.0), 1.5, 0.2)
+	ChunkDress.vent_stack(self, Vector3(-6.8, YARD, -11.1), 1.1, 0.17)
+	ChunkDress.antenna(self, Vector3(11.0, YARD, -11.2), 5.0)
+	Street.dish(self, Vector3(-10.8, YARD, -6.0), 0.7, 0.45)
+	Street.deck_wear(self, -11.2, -3.2, -11.2, -0.8, YARD, 3.0, 0.7)
+	Street.deck_wear(self, 3.2, 11.2, -11.2, -0.8, YARD, 7.0, 0.7)
+	slot(Vector3(-6.6, YARD, -8.4), &"flank")
+	slot(Vector3(6.9, YARD, -5.4), &"flank")
+	anchor(Vector3(0, -0.6, -6.0))
+	alt("roofs below")
+	alt("windows")
 
 # ---- underpass ------------------------------------------------------------------------------------------------------
 func _underpass() -> void:

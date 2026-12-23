@@ -57,8 +57,8 @@ func _physics_process(_dt: float) -> void:
 				_finish(false, "Wrong remote display name")
 				return
 			var body := s.sim.body if host else s.remote.body
-			var tag := body.get_node_or_null("NameTag") as Label3D
-			if tag == null or tag.text != s.name or not tag.visible:
+			var tag := RemotePlayer.Body.PartnerTag.of(body)
+			if tag == null or tag.text != s.name:
 				_finish(false, "Missing or incorrect remote name tag")
 				return
 			var layout := Net.world.get_node_or_null("TestRoom/OnlineMap")

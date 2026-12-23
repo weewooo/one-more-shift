@@ -188,7 +188,7 @@ static func _gatehouse(c: ChunkLvl, z0: float, z1: float, gate: float, loft: boo
 		var n := Vector3.RIGHT * side
 		var center := Vector3(face, G, gate)
 		for end: float in [-1, 1]:
-			var pier := center + Vector3(0, 0, (half + 0.18) * end)
+			var pier := center + Vector3(0, 0, (half + 0.172) * end)
 			D.bevel_box(c, pier + Vector3.UP * 1.7, Vector3(0.32, 3.4, 0.36), &"concrete", 0.046)
 			D.bevel_box(c, pier + Vector3.UP * 0.26, Vector3(0.51, 0.52, 0.51), &"concrete_dark", 0.035)
 			var corner := Vector3(face, roof - 0.32, gate + end * (half - 0.32))
@@ -228,7 +228,7 @@ static func _gatehouse(c: ChunkLvl, z0: float, z1: float, gate: float, loft: boo
 		c.box(Vector3(b.x - 0.09, top + 0.19, b.z), Vector3(0.18, 1.66, 4.58), &"paint_blue")
 		D.bay_window_cool(c, Vector3(b.x, top + 1.01, b.z), 4.17, 1.17, Vector3.RIGHT, 5)
 		for sign_: float in [-1, 1]:
-			var offset := Vector3(0, 0, 2.28 * sign_)
+			var offset := Vector3(0, 0, 2.292 * sign_)
 			c.vbar(a + offset, b + offset, 0.09, &"trim_light", 0.19)
 			# Thin diagonal vibration braces follow the roof rake.
 			c.vbar(a + offset + Vector3.RIGHT * 0.17, b + offset + Vector3.DOWN * 0.15, 0.09, &"trim")

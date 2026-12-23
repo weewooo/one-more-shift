@@ -60,7 +60,7 @@ func _glazed_bay(face: float, inward: float, side: float) -> void:
 			vboxc(post + Vector3.UP * 4.9, Vector3(0.11, 9.8, 0.12), &"trim", frame)
 		for y: float in [0.94, 4.4, 7.9]:
 			vboxc(mid + normal * 0.22 + Vector3.UP * y, Vector3(0.09, 0.13, span), &"steel_light", frame)
-	pillar(tip, 9.8, 0.52, &"steel")
+	pillar(tip, 9.83, 0.52, &"steel")
 	vbox(tip + Vector3.UP * 0.32, Vector3(0.54, 0.75, 0.54), &"hazard")
 
 func _irrigation(side: float) -> void:
@@ -119,7 +119,7 @@ func _roof(side: float) -> void:
 	var slope := Basis(Vector3.BACK, -side * atan2(rise, 14.5))
 	for i in 7:
 		var z := -3.0 - i * 6.0
-		boxx(Transform3D(slope, Vector3(7.25 * side, (EAVE + RIDGE) * 0.5, z)), Vector3(span, 0.1, 6), &"pane_cool")
+		boxx(Transform3D(slope, Vector3(7.25 * side, (EAVE + RIDGE) * 0.5, z)), Vector3(span, 0.1, 5.99), &"pane_cool")
 	for k in range(0 if side < 0 else 1, 6):
 		var f := k / 5.0
 		vboxc(Vector3(14.5 * f * side, RIDGE - f * rise - 0.1, -21), Vector3(0.09, 0.18, 42), &"trim")

@@ -26,9 +26,11 @@ func _layout() -> void:
 		vbox(Vector3(0, 5.55, z + face * 0.34), Vector3(40, 0.28, 0.25), &"paint_yellow")
 	Edge.mark_edge(self, PackedVector2Array(ROUTE))
 	for side: float in [-1, 1]:
-		# Low broken benches leave sky visible along both sides of the cutting.
+		# Continuous toe: between the turned blocks you could look down past the end of the ground.
+		vbox(Vector3(19.2 * side, 0, -26), Vector3(1.6, 0.55, 51), &"rock_dark")
+		# Broken benches keep the sky open. Wooded spoil heaps behind them end the view instead of a bare horizon.
 		for i in 12:
-			var h := 1.5 + 6.0 * pow(absf(cos(i * 0.53 + side)), 3.0)
+			var h := 3.1 + 4.6 * pow(absf(cos(i * 0.53 + side)), 3.0)
 			var p := Vector3(18.9 * side, 0, -2.35 - i * 4.3)
 			_outcrop(p, Vector3(2.1, h, 4.35))
 		for i in 17:
@@ -53,6 +55,7 @@ func _layout() -> void:
 			vbar(Vector3(x, 0.02, -25 + side * 15), Vector3(x, 3.02, -25 + side * 6.5), 0.23, &"hazard", 0.012)
 		slot(Vector3(12, 0, -25 + side * 8), &"flank")
 		slot(Vector3(-11, 0, -25 + side * 7), &"flank")
+	skyline(-10, 25, &"hills")
 	_conveyor()
 	for p: Vector3 in [Vector3(-3.2, 0, -8), Vector3(2.84, 0, -18), Vector3(-2, 0, -28), Vector3(2.4, 0, -37), Vector3(-3.4, 0, -45)]:
 		var size := Vector3(2.2, 1.45, 1.62)

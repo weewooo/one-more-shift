@@ -35,7 +35,7 @@ func _ready() -> void:
 			strict = false
 		elif a.begins_with("--out="):
 			out = a.substr(6)
-	var endless := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate()
+	var endless := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate()
 	endless.set("seed_override", seed_v)
 	add_child(endless)
 	var bot := TestBot.new()

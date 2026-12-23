@@ -23,7 +23,7 @@ func _run() -> void:
 	GameSettings.set_value(&"fov", 74.0, false)
 	Loadout.reset(false)
 	Loadout.set_slots(&"ar", &"pump")
-	var world := preload("res://game/world/gen/endless.tscn").instantiate()
+	var world := preload("res://game/world/gen/endless_rooms.tscn").instantiate()
 	world.set("seed_override", 28)
 	world.set("enemies", false)
 	add_child(world)

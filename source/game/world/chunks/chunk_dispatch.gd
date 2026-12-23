@@ -10,6 +10,7 @@ const PORTS := {
 	&"dispatch_gallery": Vector2(7.5, DECK),
 	&"dispatch_window": Vector2(13, DECK)
 }
+const DressB := preload("res://game/world/chunks/dress_b.gd")
 var outbound := false
 
 func meta() -> Dictionary:
@@ -42,6 +43,7 @@ func _layout() -> void:
 	_channel()
 	_gallery()
 	_transfer_marks()
+	_wall_finish()
 	if outbound:
 		_console()
 	else:
@@ -86,6 +88,22 @@ func _shell() -> void:
 			var x := 15.31 * side
 			box(_p(x, 0, u), Vector3(0.35, 10.96, 0.55), &"steel")
 			ChunkDress.bay_window_cool(self, _p(15.5 * side, 7.7, u + 2.8), 4.1, 2.4, Vector3(-side, 0, 0), int(u))
+
+## Wall base, dado, crown and bay posts. The four big faces were bare sheet metal.
+func _wall_finish() -> void:
+	var outer := _p(0, 0, 0.5).z
+	var into := 1.0 if outbound else -1.0
+	DressB.wall(self, true, outer, into, -15.5, 15.5, 0, 11, &"paint_blue", 1.35, 5.2, [Vector2(0, 2.0)], &"trim", false)
+	ChunkDress.door_surround(self, 0, outer, into, 0, DOOR_W, DOOR_H)
+	for x: float in [-10.4, -5.2, 5.2, 10.4]:
+		ChunkDress.bay_window_cool(self, Vector3(x, 7.7, outer), 3.9, 2.1, Vector3.BACK * into, int(absf(x)))
+	for side: float in [-1, 1]:
+		DressB.wall(self, false, 15.5 * side, -side, -L + 0.5, -0.5, 0, 11, &"paint_blue", 1.35, 16.0, [], &"trim", false)
+	var seam := _p(0, 0, L - 0.5).z
+	ChunkDress.door_surround(self, 0, seam, -into, 0, DOOR_W, DOOR_H)
+	for x: float in [7.5, 13.0]:
+		ChunkDress.door_surround(self, x, seam, -into, DECK, DOOR_W, DOOR_H, x < 10.0)
+	vbox(Vector3(-0.75, 5.9, seam - into * 0.05), Vector3(11.4, 0.22, 0.1), &"trim_light")
 
 ## Above the drain and below the gallery the fire wall is solid. Mark the
 ## lateral escape to the level crossing, including on the mirrored return trip.

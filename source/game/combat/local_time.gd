@@ -13,6 +13,13 @@ var _fx := {}   ## id -> {"scale": float, "left": float}   (left < 0 = until cle
 func push(id: StringName, s: float, duration := 0.0) -> void:
 	_fx[id] = {"scale": clampf(s, 0.02, 1.0), "left": duration if duration > 0.0 else -1.0}
 
+## Hit stop: this entity alone freezes at once (no easing in) for `duration` real seconds, then eases back out.
+func hit_stop(s: float, duration: float) -> void:
+	if duration <= 0.0:
+		return
+	push(&"hit_stop", s, maxf(duration, time_left(&"hit_stop")))
+	scale = minf(scale, clampf(s, 0.02, 1.0))
+
 func clear(id: StringName) -> void:
 	_fx.erase(id)
 

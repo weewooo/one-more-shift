@@ -15,11 +15,6 @@ func meta() -> Dictionary:
 func fx_biome() -> StringName:
 	return &"roof"
 
-func _emit_skyline() -> void:
-	if _sky_mi == null and variant in ["a", "b"]:
-		DC.horizon(self)
-	super()
-
 func _parapet(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 	box(Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5), Vector3(x1 - x0, 1.0, z1 - z0), &"concrete")
 	ChunkDress.parapet_cap(self, x0, x1, z0, z1, y)
@@ -76,6 +71,16 @@ func _layout() -> void:
 		"descent": _descent()
 		_: _run(variant == "b")
 
+## Concrete shaft with a painted band that climbs with the stair and dark posts. Four brick faces filled the view with orange.
+func _shaft_lining(a: Vector3, b: Vector3, y0: float, y1: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		var x := s * 3.478
+		vbar(Vector3(x, a.y + 0.55, a.z), Vector3(x, b.y + 0.55, b.z), 0.044, &"panel_green", 1.5)
+		vbar(Vector3(x, a.y + 1.36, a.z), Vector3(x, b.y + 1.36, b.z), 0.09, &"trim_light", 0.08)
+		for i in 5:
+			var z := lerpf(a.z, b.z, i / 4.0)
+			vbox(Vector3(s * 3.44, y0, z), Vector3(0.14, y1 - y0, 0.26), &"trim")
+
 func _access() -> void:
 	set_bounds(-4, 4, -0.5, 11.5, -24, 0)
 	entry(Vector3(0, 0, 0))
@@ -85,8 +90,9 @@ func _access() -> void:
 	box(Vector3(0, 0, -21), Vector3(8, 9.5, 6), &"brick")
 	_stair_canopy(10.0, -8.0, 0.0)
 	wall_z(-0.25, -4, 4, 0, 11, [0.0], &"brick")
-	wall_x(-3.75, -24, 0, 0, 11, [], &"brick")
-	wall_x(3.75, -24, 0, 0, 11, [], &"brick")
+	wall_x(-3.75, -24, 0, 0, 11, [], &"concrete")
+	wall_x(3.75, -24, 0, 0, 11, [], &"concrete")
+	_shaft_lining(Vector3(0, 0, -2), Vector3(0, 10, -18), 0.0, 10.9)
 	stairs(Vector3(0, 0, -2.0), Vector3(0, 10, -18.0), 3.0, &"steel_light")
 	floor_(-4, 4, -24, -18, 10, &"concrete", 0.5)
 	_membrane(-3.8, 3.8, -23.9, -18.1, 10)
@@ -122,8 +128,9 @@ func _descent() -> void:
 	floor_(-4, 4, -6.5, 0, 0, &"concrete", 0.5)
 	_membrane(-3.5, 3.5, -6.4, -0.1, 0)
 	skyline(bounds.position.y - 38.0, 22.0)
-	wall_x(-3.75, -24, -6.5, -10.5, 1, [], &"brick")
-	wall_x(3.75, -24, -6.5, -10.5, 1, [], &"brick")
+	wall_x(-3.75, -24, -6.5, -10.5, 1, [], &"concrete")
+	wall_x(3.75, -24, -6.5, -10.5, 1, [], &"concrete")
+	_shaft_lining(Vector3(0, 0, -6.5), Vector3(0, -10, -22), -10.0, 0.9)
 	_parapet(-4, -3.5, -6.5, 0, 0)
 	_parapet(3.5, 4, -6.5, 0, 0)
 	floor_(-4, 4, -24, 0, -10, &"concrete_dark")

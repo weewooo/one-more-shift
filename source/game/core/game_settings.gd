@@ -37,6 +37,8 @@ const DEFAULTS := {
 	&"shake_scale": 1.0,        ## screen shake from impacts and explosions (x motion_scale)
 	&"fov_kick_scale": 1.0,     ## FOV kick while sprinting / speeding (x motion_scale)
 	&"speed_fov": true,         ## FOV kick with speed on/off
+	&"hazard_magnet": 2,        ## 0 off, 1 low, 2 normal, 3 high: kicked and hooked enemies curve into nearby hazards
+	&"hook_assist": 2,          ## 0 off, 1 low, 2 normal, 3 high: the hook grabs what the crosshair just missed
 	&"aim_assist": false,       ## gameplay: gentle pull toward targets near the crosshair (off by default)
 	&"aim_assist_strength": 0.35,  ## 0..1
 	&"pad_curve_mode": 0,       ## 0 Standard (exponential with edge boost), 1 Linear (direct)
@@ -67,10 +69,13 @@ const DEFAULTS := {
 	&"hud_scale": 1.0,
 	&"flash_reduction": false,  ## no low-HP pulse, weaker muzzle flash / hit flashes (fx honours this)
 	&"colorblind": 0,           ## 0 off, 1 deuteranopia, 2 protanopia, 3 tritanopia (fx shader hook)
+	&"name_tags": true,         ## online partner: name above the head, arrow off-screen (the revive marker always shows)
+	&"name_tag_size": 1.0,
 	&"hints": true,             ## first-minute contextual hints
 	&"hints_seen": 0,           ## bitmask of hints already shown
 	&"kill_feed": true,         ## top-right list of recent kills
 	&"damage_indicator": true,  ## red arcs around the crosshair pointing at whoever hit you
+	&"zombie_minimap": true,    ## Zombie: minimap with zombies, doors and partner, top-left
 	&"fps_counter": false,      ## small frame-rate readout, top-left
 	# audio
 	&"vol_master": 0.35,        ## linear -> dB (0.35 = -9 dB); old default 0.8 migrated in v4
@@ -142,12 +147,13 @@ const RANGES := {
 	&"sensitivity": Vector2(0.05, 5.0), &"ads_sensitivity": Vector2(0.1, 2.0), &"fov": Vector2(60.0, 120.0),
 	&"scope_sensitivity": Vector2(0.1, 2.0), &"pad_scope_sensitivity": Vector2(0.1, 2.0), &"pad_vibration": Vector2(0.0, 1.0),
 	&"viewmodel_fov": Vector2(40.0, 100.0), &"aim_assist_strength": Vector2(0.0, 1.0), &"motion_scale": Vector2(0.0, 1.0),
-	&"pad_curve_mode": Vector2(0, 1), &"pad_sensitivity": Vector2(0.2, 3.0),
+	&"hazard_magnet": Vector2(0, 3), &"hook_assist": Vector2(0, 3), &"pad_curve_mode": Vector2(0, 1), &"pad_sensitivity": Vector2(0.2, 3.0),
 	&"pad_ads_sensitivity": Vector2(0.1, 2.0), &"pad_deadzone": Vector2(0.0, 0.5), &"pad_move_deadzone": Vector2(0.0, 0.5),
 	&"bob_scale": Vector2(0.0, 1.0), &"tilt_scale": Vector2(0.0, 1.0), &"shake_scale": Vector2(0.0, 1.0), &"fov_kick_scale": Vector2(0.0, 1.0),
 	&"crosshair_style": Vector2(0, CrosshairPainter.Style.OFF), &"crosshair_size": Vector2(1.0, 40.0), &"crosshair_gap": Vector2(0.0, 24.0),
 	&"crosshair_thickness": Vector2(1.0, 8.0), &"crosshair_opacity": Vector2(0.1, 1.0),
 	&"hitmarker_size": Vector2(0.5, 2.0), &"hitmarker_opacity": Vector2(0.1, 1.0), &"hud_scale": Vector2(0.7, 1.6),
+	&"name_tag_size": Vector2(0.8, 1.4),
 	&"colorblind": Vector2(0, 3), &"hints_seen": Vector2(0, 65535),
 	&"vol_master": Vector2(0.0, 1.0), &"vol_weapons": Vector2(0.0, 1.0), &"vol_enemies": Vector2(0.0, 1.0), &"vol_sfx": Vector2(0.0, 1.0),
 	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0), &"vol_ambience": Vector2(0.0, 1.0),
@@ -185,14 +191,15 @@ const PRESETS := {
 const CATEGORIES := {
 	&"difficulty": [&"difficulty_density", &"difficulty_accuracy", &"difficulty_speed", &"difficulty_aggression",
 		&"difficulty_damage", &"difficulty_regen", &"difficulty_ammo"],
-	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hints"],
+	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hazard_magnet", &"hook_assist", &"hints"],
 	&"camera": [&"sensitivity", &"ads_sensitivity", &"invert_y", &"fov", &"viewmodel_fov", &"motion_scale", &"bob_scale", &"tilt_scale",
 		&"scope_sensitivity", &"pad_scope_sensitivity", &"pad_vibration", &"unbuffered_mouse",
 		&"shake_scale", &"fov_kick_scale", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
 		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"pad_move_deadzone", &"aim_assist_pad"],
 	&"hud": [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness", &"crosshair_opacity", &"crosshair_outline",
+		&"name_tags", &"name_tag_size",
 		&"crosshair_color", &"hitmarker", &"hitmarker_size", &"hitmarker_opacity", &"hitmarker_kill_color", &"hud_scale",
-		&"flash_reduction", &"colorblind", &"gore", &"gore_pro_max", &"kill_feed", &"damage_indicator", &"fps_counter"],
+		&"flash_reduction", &"colorblind", &"gore", &"gore_pro_max", &"kill_feed", &"damage_indicator", &"zombie_minimap", &"fps_counter"],
 	&"video": [&"window_mode", &"monitor", &"resolution", &"post_processing", &"fps_cap", &"vsync"],
 	&"graphics": [&"gfx_preset", &"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog", &"gfx_particles", &"gfx_decals",
 		&"gfx_bloom", &"gfx_motion_blur", &"gfx_sharpen", &"gfx_aa", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_grain", &"gfx_screen_fx",

@@ -249,9 +249,9 @@ func _draw_vitals(start: Vector2, k: float, color: Color) -> void:
 
 func _draw_weapon(p: Rect2, k: float) -> void:
 	# The normal loadout may publish after the match has equipped its fixed sidearm.
-	var fixed := Net.match_game != null
+	var fixed := Net.match_game != null and Net.zombie_game == null
 	var weapon: Resource = Net.match_game.GUN if fixed else _weapon
-	var zombie := survival != null and not fixed and weapon != null
+	var zombie := (survival != null or Net.zombie_game != null) and weapon != null
 	var capacity := int(weapon.get("mag_size")) if weapon != null and weapon.get("mag_size") != null else 0
 	if zombie and is_instance_valid(_holder) and not _holder.states.is_empty() and _holder.current_def() == weapon:
 		capacity = _holder.state().mag_cap()
@@ -296,7 +296,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
 		UiStyle.hud_text(_panel, message, row, maxi(8, fs), col, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif zombie and reserve >= 0 and mag + reserve <= ceili(1.5 * capacity):
-		var message := "LOW AMMO   /   FIND CHALK BULLETS"
+		var message := "LOW AMMO"
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
 		UiStyle.hud_text(_panel, message, row, maxi(9, fs), UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif not zombie and _weapon_label_time > 0.0:

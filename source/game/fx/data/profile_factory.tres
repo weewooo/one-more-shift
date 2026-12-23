@@ -5,6 +5,9 @@
 [resource]
 script = ExtResource("1")
 biome = &"factory"
-ambient_tint = Color(0.89, 1, 1.07, 1)
+ambient_tint = Color(0.86, 1, 1.12, 1)
 fog_density = 0.00095
+fog_color = Color(0.3686, 0.6, 0.702, 1)
+fog_energy = 1
+ambient_gain = 1.5
 vol_density = 0.0026

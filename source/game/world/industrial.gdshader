@@ -5,6 +5,8 @@ uniform sampler2D pbr_albedo : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2D pbr_rough : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float pbr_scale = 0.3;
 uniform float pbr_mean = 0.7;
+// 0 = one flat painted colour (steel, wood, panels), up to 0.85 = concrete grain.
+uniform float photo = 0.6;
 uniform vec3 tint : source_color;
 uniform int surface_kind;
 varying vec3 world;
@@ -31,7 +33,7 @@ void fragment() {
 	float wear = (stains - 0.5) * 0.2 + (grit - 0.5) * 0.05;
 	vec3 detail = texture(pbr_albedo, p * pbr_scale).rgb;
 	float detail_rough = texture(pbr_rough, p * pbr_scale).r;
-	detail = mix(vec3(1.0), vec3(clamp(dot(detail, vec3(0.333)) / pbr_mean, 0.3, 1.7)), 0.85);
+	detail = mix(vec3(1.0), vec3(clamp(dot(detail, vec3(0.333)) / pbr_mean, 0.3, 1.7)), photo);
 	vec3 base = tint;
 	float seam = 0.0;
 	if (surface_kind == 1) {
@@ -41,7 +43,7 @@ void fragment() {
 		// Faded lane borders with worn paint.
 		float lane = abs(abs(world.x - 1.0) - 2.45);
 		float stripe = (1.0 - smoothstep(0.034, 0.042 + fwidth(lane), lane)) * smoothstep(0.31, 0.66, grit + wear);
-		base = mix(base, vec3(0.55, 0.36, 0.115), stripe);
+		base = mix(base, vec3(0.56, 0.29, 0.04), stripe);
 	} else if (surface_kind == 2 && axis.y < 0.7) {
 		seam = joint(p / vec2(2.4, 1.2), 0.003);
 		float band = 1.0 - smoothstep(1.75, 1.76, world.y);
@@ -53,6 +55,6 @@ void fragment() {
 		seam = joint(p / vec2(0.24, 6.0), 0.028);
 	}
 	ALBEDO = base * (1.0 + wear) * detail * (1.0 - seam * 0.55);
-	ROUGHNESS = clamp((surface_kind == 3 ? 0.59 : 0.8) * (0.55 + detail_rough * 0.9) + wear * 0.2, 0.35, 0.98);
+	ROUGHNESS = clamp((surface_kind == 3 ? 0.59 : 0.8) * (0.55 + mix(0.5, detail_rough, photo) * 0.9) + wear * 0.2, 0.35, 0.98);
 	METALLIC = surface_kind == 3 ? 0.28 : 0.0;
 }

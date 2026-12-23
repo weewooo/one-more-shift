@@ -13,9 +13,14 @@ static func grade(c: Color, p: FxProfile) -> Color:
 	var amount := p.tint_strength * (1.0 - smoothstep(0.10, 0.40, chroma))
 	var shadow := 1.0 - smoothstep(0.10, 0.42, lum)
 	var highlight := smoothstep(0.52, 0.78, lum) * (1.0 - smoothstep(0.82, 1.0, lum))
-	var tint := Color.WHITE.lerp(p.shadow_tint, shadow * amount).lerp(p.highlight_tint, highlight * amount)
+	# A cool tint on brown turns green. Warm shade leans to its own violet tint instead.
+	var cool := p.shadow_tint.lerp(p.warm_shadow_tint, smoothstep(0.02, 0.10, c.r - c.b))
+	var tint := Color.WHITE.lerp(cool, shadow * amount).lerp(p.highlight_tint, highlight * amount)
 	var r := Vector3(c.r * tint.r, c.g * tint.g, c.b * tint.b)
 	var l2 := r.x * 0.2126 + r.y * 0.7152 + r.z * 0.0722
+	# The tint changes hue only. Shade keeps its brightness, so nothing sinks into black.
+	r *= lum / maxf(l2, 0.0001)
+	l2 = lum
 	r = Vector3(l2, l2, l2).lerp(r, p.grade_saturation)
 	for i in 3:
 		var v := clampf(r[i], 0.0, 1.0)

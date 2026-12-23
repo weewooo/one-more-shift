@@ -4,9 +4,12 @@ extends RefCounted
 ## reader/writer. Nothing here uses Variant object decoding; every read is checked against the packet length.
 
 const MAGIC := 0x4F4D          ## "OM"
-## Gameplay only. V7 adds duel boundary events, co-op districts and timed Zombie pickups.
+## Gameplay only. V8 replaces the Zombie co-op state with the round-based match (zones, stations, perks, traps, kick).
+## V8 commands also carry the hook assist level and the grapple state carries the crosshair trail.
+## V10: zombies in the co-op snapshot carry their wounds (docs/GORE.md). V9 belongs to the co-op combat branch.
 ## Signaling has a separate compatibility version in webrtc_transport.gd.
-const PROTOCOL := 7
+## V11: kick, hook and hazards in co-op (COMBAT, BODIES), hazard magnet level in the command.
+const PROTOCOL := 11
 const TICK_RATE := 120
 const MAX_CMD_PACKET := 512    ## client -> host command packet cap (architecture section 8)
 const MAX_REQ_PACKET := 2048   ## any other client -> host packet
@@ -24,7 +27,7 @@ static func display_name(raw: String) -> String:
 		clean += ch
 	return clean.strip_edges() if not clean.strip_edges().is_empty() else "Player"
 
-enum Msg { HELLO = 1, WELCOME = 2, REFUSE = 3, BYE = 4, SPAWN = 5, DESPAWN = 6, PING = 7, PONG = 8, CMDS = 9, SNAP = 10, DUEL = 11, COOP = 12, REMATCH = 13 }
+enum Msg { HELLO = 1, WELCOME = 2, REFUSE = 3, BYE = 4, SPAWN = 5, DESPAWN = 6, PING = 7, PONG = 8, CMDS = 9, SNAP = 10, DUEL = 11, COOP = 12, REMATCH = 13, COMBAT = 14, BODIES = 15 }
 enum Refuse { VERSION = 1, PROTOCOL = 2, FULL = 3, SCHEMA = 4, BAD_HELLO = 5, KICKED = 6, NO_WORLD = 7, TIMEOUT = 8 }
 
 ## Quality bits of a remote player entry (`flags` u16): low 4 bits are Locomotion.State.

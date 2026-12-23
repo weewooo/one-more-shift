@@ -16,10 +16,16 @@ enum State { IDLE, LOBBY, CONNECTING, SYNCING, IN_MATCH, ENDED }
 
 const HELLO_TIMEOUT := 5.0
 const CONNECT_TIMEOUT := 10.0
+## Host accepted us and now loads the room. It pings while it can, but building a room blocks a slow PC for many seconds.
+const SYNC_SILENCE := 30.0
 const HOST_SILENCE := 5.0       ## client: no packet from the host this long ends the session
 const CLIENT_SILENCE := 10.0    ## host: no packet from an admitted client this long drops it
+const LOAD_SILENCE := 30.0      ## host: the same until its first command, it is still loading the room
+const KEEP_ALIVE := 1.0         ## host: seconds between pings to a guest that waits for the room
+const MAX_STEP := 0.25          ## a longer gap between two polls means this PC was busy, not that the other side was silent
 const MAX_CMD_PACKETS_PER_SEC := 90
 const MAX_REQ_PER_SEC := 10
+const RATE_BURST := 4.0         ## seconds of traffic that may arrive at once after a stall of this PC or of the line
 const MAX_STRIKES := 3
 const STRIKE_DECAY := 10.0      ## seconds of clean traffic that remove one strike
 const KICK_DELAY := 0.3
@@ -36,10 +42,11 @@ class PeerInfo extends RefCounted:
 	var t_rx := 0.0
 	var strikes := 0
 	var last_strike := 0.0
-	var win_start := 0.0
-	var cmd_packets := 0
-	var req_packets := 0
-	var rate_flagged := false
+	var playing := false         ## host: its first command arrived
+	var t_ping := 0.0
+	var cmd_budget := MAX_CMD_PACKETS_PER_SEC * RATE_BURST
+	var req_budget := MAX_REQ_PER_SEC * RATE_BURST
+	var t_rate_strike := -1.0
 
 var state := State.IDLE
 var is_host := false
@@ -74,8 +81,7 @@ func host(t: NetTransport, cfg: Dictionary, now: float) -> Error:
 	var e := t.open_host(cfg)
 	if e != OK:
 		return e
-	_t_open = now
-	_last_now = now
+	_open_clock(now)
 	t.peer_connected.connect(_on_connected)
 	t.peer_disconnected.connect(_on_disconnected)
 	set_state(State.LOBBY)
@@ -87,12 +93,16 @@ func join(t: NetTransport, cfg: Dictionary, now: float) -> Error:
 	var e := t.open_client(cfg)
 	if e != OK:
 		return e
-	_t_open = now
-	_last_now = now
+	_open_clock(now)
 	t.peer_connected.connect(_on_connected)
 	t.peer_disconnected.connect(_on_disconnected)
 	set_state(State.CONNECTING)
 	return OK
+
+func _open_clock(now: float) -> void:
+	_t_open = now
+	_last_now = now
+	_wall = now
 
 func close(reason := "closed") -> void:
 	if transport == null:
@@ -116,7 +126,6 @@ func _on_connected(id: int) -> void:
 	p.id = id
 	p.t_connect = now
 	p.t_rx = now
-	p.win_start = now
 	peers[id] = p
 	if not is_host:
 		_send_hello(now)
@@ -177,16 +186,31 @@ func kick(peer: int, code: int) -> void:
 
 # --- polling ----------------------------------------------------------------------------
 
+## Session time. All timeouts and stamps use it. It runs with the wall clock while this PC polls, and stands still while
+## it is blocked (loading a scene): in that time nobody read the packets that would have reset the timeouts.
 var _last_now := 0.0
+var _wall := 0.0
 
-func poll(now: float) -> void:
-	_last_now = now
+func poll(wall: float) -> void:
+	var gap := maxf(0.0, wall - _wall)
+	_wall = wall
+	_last_now += minf(gap, MAX_STEP)
+	var now := _last_now
+	if is_host:
+		for p: PeerInfo in peers.values():
+			p.cmd_budget = minf(MAX_CMD_PACKETS_PER_SEC * RATE_BURST, p.cmd_budget + gap * MAX_CMD_PACKETS_PER_SEC)
+			p.req_budget = minf(MAX_REQ_PER_SEC * RATE_BURST, p.req_budget + gap * MAX_REQ_PER_SEC)
 	if transport == null or state == State.ENDED:
 		return
 	transport.poll()
 	for pkt: Array in transport.take_packets():
 		_on_packet(int(pkt[0]), int(pkt[1]), pkt[2] as PackedByteArray, now)
 	_check_timeouts(now)
+	if is_host:
+		for p: PeerInfo in peers.values():
+			if p.admitted and not p.welcomed and now - p.t_ping >= KEEP_ALIVE:
+				p.t_ping = now
+				send_unreliable(p.id, Wire.Writer.new().u8(Wire.Msg.PING).f64(now).data())
 	for peer in _kick_at.keys():
 		if now >= float(_kick_at[peer]):
 			_kick_at.erase(peer)
@@ -205,7 +229,7 @@ func _check_timeouts(now: float) -> void:
 			if not p.admitted and now - p.t_connect > HELLO_TIMEOUT:
 				transport.disconnect_peer(id)
 				peers.erase(id)
-			elif p.admitted and now - p.t_rx > CLIENT_SILENCE:
+			elif p.admitted and now - p.t_rx > (CLIENT_SILENCE if p.playing else LOAD_SILENCE):
 				var gone: int = id
 				transport.disconnect_peer(gone)
 				peers.erase(gone)
@@ -218,7 +242,7 @@ func _check_timeouts(now: float) -> void:
 		refuse_reason = refusal_text(Wire.Refuse.TIMEOUT)
 		refused.emit(Wire.Refuse.TIMEOUT, refuse_reason)
 		close("timeout")
-	elif state == State.SYNCING and now - _t_hello_sent > CONNECT_TIMEOUT:
+	elif state == State.SYNCING and now - maxf(_t_hello_sent, (peers[1] as PeerInfo).t_rx if peers.has(1) else 0.0) > SYNC_SILENCE:
 		refuse_reason = refusal_text(Wire.Refuse.TIMEOUT)
 		refused.emit(Wire.Refuse.TIMEOUT, refuse_reason)
 		close("timeout")
@@ -250,26 +274,16 @@ func _on_packet(from: int, _ch: int, data: PackedByteArray, now: float) -> void:
 			counters["size_drops"] += 1
 			strike(p, now, "size %d" % data.size())
 			return
-		if now - p.win_start >= 1.0:
-			p.win_start = now
-			p.cmd_packets = 0
-			p.req_packets = 0
-			p.rate_flagged = false
 		if type == Wire.Msg.CMDS:
-			p.cmd_packets += 1
-			if p.cmd_packets > MAX_CMD_PACKETS_PER_SEC:
-				counters["rate_drops"] += 1
-				if not p.rate_flagged:
-					p.rate_flagged = true
-					strike(p, now, "cmd rate")
+			p.playing = true
+			p.cmd_budget -= 1.0
+			if p.cmd_budget < 0.0:
+				_too_fast(p, now, "cmd rate")
 				return
 		elif type != Wire.Msg.PING and type != Wire.Msg.PONG and type != Wire.Msg.BYE:
-			p.req_packets += 1
-			if p.req_packets > MAX_REQ_PER_SEC:
-				counters["rate_drops"] += 1
-				if not p.rate_flagged:
-					p.rate_flagged = true
-					strike(p, now, "request rate")
+			p.req_budget -= 1.0
+			if p.req_budget < 0.0:
+				_too_fast(p, now, "request rate")
 				return
 		match type:
 			Wire.Msg.HELLO: _host_hello(p, data, now)
@@ -313,6 +327,15 @@ func _on_packet(from: int, _ch: int, data: PackedByteArray, now: float) -> void:
 			transport.close()
 		_:
 			message.emit(from, type, data)
+
+## Drops the packet. One strike per second of flooding.
+func _too_fast(p: PeerInfo, now: float, why: String) -> void:
+	counters["rate_drops"] += 1
+	p.cmd_budget = maxf(p.cmd_budget, 0.0)
+	p.req_budget = maxf(p.req_budget, 0.0)
+	if p.t_rate_strike < 0.0 or now - p.t_rate_strike >= 1.0:
+		p.t_rate_strike = now
+		strike(p, now, why)
 
 func _host_hello(p: PeerInfo, data: PackedByteArray, _now: float) -> void:
 	if p.admitted:

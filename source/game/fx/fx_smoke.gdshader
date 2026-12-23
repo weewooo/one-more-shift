@@ -14,12 +14,14 @@ void fragment() {
 	float n = texture(flipbook, flip_uv(UV, phase)).r;
 	float d = length(UV - vec2(0.5)) * 2.0;
 	float mask = 1.0 - smoothstep(0.25, 1.0, d);
-	float a = clamp(mask * (n * 1.6 - 0.1), 0.0, 1.0) * COLOR.a * (1.0 - phase);
+	// Graphic cloud: a cut-out edge that eats inward with age, two tones.
+	float body = mask * (n * 1.6 - 0.1);
+	float a = step(0.16 + phase * 0.6, body);
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	view.xyz /= view.w;
-	float soft = clamp((-view.z - (-VERTEX.z)) / soft_distance, 0.0, 1.0);
-	ALBEDO = COLOR.rgb * (0.55 + n * 0.45);
+	float soft = step(0.02, -view.z - (-VERTEX.z));
+	ALBEDO = COLOR.rgb * (n > 0.52 ? 1.15 : 0.72);
 	ALPHA = a * soft * smoothstep(0.24, 1.2, -VERTEX.z);
 }

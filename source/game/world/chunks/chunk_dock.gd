@@ -18,6 +18,7 @@ func meta() -> Dictionary:
 
 func _layout() -> void:
 	set_bounds(-W, W, -0.5, H + 1.0, -L, 0)
+	skyline(-10, 25)
 	entry(Vector3(0, 0, 0))
 	exit_(Vector3(0, 0, -L), Vector3(0, 0, -1), ConnectorDef.STREET)
 	# Drain the yard just ahead of the scale. The top of the grating stays flush with the road.

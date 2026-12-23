@@ -19,6 +19,15 @@ static func get_default() -> PropLibrary:
 	return _default
 
 
+## Loads every prop once on the main thread. A load() inside a worker task can run the next task while it waits. That task
+## then asks for the same scene and gets null, which an exported build does not survive.
+func warm() -> void:
+	for p in props:
+		var model := p.instantiate()
+		if model != null:
+			model.free()
+
+
 func get_def(id: StringName) -> PropDef:
 	if _by_id.is_empty():
 		for p in props:

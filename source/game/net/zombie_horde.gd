@@ -1,10 +1,9 @@
 extends Node3D
 ## Host movement and hit resolution. Guests reconstruct only the visible pose.
-const CAP := 9
+const CAP := 18
 const Arsenal := preload("res://game/weapons/kiln_arsenal.gd")
 static var balance := preload("res://game/data/kiln_tuning.gd").new()
-const Wave := preload("res://game/modes/survival_wave.gd")
-const Pickup := preload("res://game/modes/survival_perk.gd")
+const Rules := preload("res://game/modes/survival_rules.gd")
 
 class Husk extends CharacterBody3D:
 	var equipment_seed: int
@@ -36,6 +35,18 @@ class Husk extends CharacterBody3D:
 	var threshold: Vector3
 	var landing: Vector3
 	var ring: MeshInstance3D
+	var gate: Node3D
+	var tear_left := 0.0
+	var rise_left := 0.0
+	var shove := Vector3.ZERO
+	var shove_left := 0.0
+	var trauma := EnemyTrauma.new()
+	var down := 0.0                ## 0 on its feet, 1 crawling because a leg is gone
+	var model: Node3D
+	var model_y := 0.0
+
+	func entering() -> bool:
+		return vault > 0.0 or rise_left > 0.0
 
 	func _ready() -> void:
 		collision_layer = 0
@@ -50,8 +61,9 @@ class Husk extends CharacterBody3D:
 			shape.shape = cap
 			shape.position.y = 0.89
 			add_child(shape)
-		var model := (load(config.model_path) as PackedScene).instantiate() as Node3D
+		model = (load(config.model_path) as PackedScene).instantiate() as Node3D
 		add_child(model)
+		model_y = model.position.y
 		skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
 		_mesh = model.find_child("Mercenary", true, false) as MeshInstance3D
 		if _mesh == null:
@@ -63,9 +75,28 @@ class Husk extends CharacterBody3D:
 		src.free()
 		anim.build(model, skeleton, lib, 1.0)
 		look.setup(skeleton, self)
+		trauma.fallback = false        # that one drives a Rifleman, crawl() below is its twin
+		trauma.attach(self)
 		last = global_position
 		previous = last
 		Sfx.creature_warning(self, last + Vector3.UP, config.role, false)
+
+	func lost_legs() -> int:
+		return int(trauma.is_severed(&"leg_l")) + int(trauma.is_severed(&"leg_r"))
+
+	## Same pace as in solo: limping, one leg gone, both gone.
+	func pace() -> float:
+		var lost := lost_legs()
+		if lost > 0:
+			return 0.5 if lost == 1 else 0.36
+		return 1.0 if trauma.gait() == &"walk" else 0.72
+
+	func crawl(dt: float) -> void:
+		var lost := lost_legs() if health > 0 and not entering() else 0
+		down = move_toward(down, 1.0 if lost > 0 else 0.0, dt * (2.6 if lost > 0 else 4.0))
+		var both := lost_legs() == 2
+		model.position.y = model_y - (0.80 if both else 0.42) * down
+		model.rotation.x = -(1.05 if both else 0.55) * down
 
 	func telegraph(seconds: float) -> void:
 		if seconds > 0.0 and windup <= 0.0:
@@ -108,6 +139,8 @@ class Husk extends CharacterBody3D:
 
 	func _process(dt: float) -> void:
 		age += dt
+		if down > 0.0 or lost_legs() > 0:
+			crawl(dt)
 		if health <= 0:
 			if global_position.y > 0.045 and global_position.y < 1.3:
 				global_position.y = move_toward(global_position.y, 0.04, dt * 3.8)
@@ -132,45 +165,27 @@ class Husk extends CharacterBody3D:
 
 var game: Node
 var units: Array[Husk] = []
-var _windows: Array[Dictionary]
-var _pending := Wave.quota(1, 1.0)
 var _serial := 0
-var _delay := 0.0
-var _bay := -1
-var _ammo: Pickup
-var _dry_kills := 0
-var _pickup_seq := 0
-var _drop_type := 0
-var _boost := 0
-var boost_left := 0.0
-var mods := RunModifiers.new()
-var _rng := RandomNumberGenerator.new()
+var last_claw := 30
+var wounds := WoundSync.new()
 
-func boost_name() -> String:
-	return str(UpgradePool.get_option(Wave.TEAM_BOOSTS[_boost - 1]).name) if _boost > 0 else ""
-
-func _apply_boost(index: int, duration: float) -> void:
-	boost_left = duration
-	if _boost != index:
-		_boost = index
-		Wave.set_boost(mods, Wave.TEAM_BOOSTS[index - 1] if index > 0 else &"")
-
-func setup(owner_game: Node, room: Node3D) -> void:
+func setup(owner_game: Node, _room: Node3D) -> void:
 	game = owner_game
-	_windows = room.survival_windows()
-	for window in _windows:
-		window.inside = room.to_global(window.inside)
-		window.outside = room.to_global(window.outside)
-	_rng.randomize()
 
-func remaining() -> int:
-	return _pending + units.size()
+func nearest_to(at: Vector3) -> Vector3:
+	var best := at + Vector3.FORWARD
+	var d := INF
+	for unit in units:
+		if unit.global_position.distance_squared_to(at) < d:
+			d = unit.global_position.distance_squared_to(at)
+			best = unit.global_position + Vector3.UP
+	return best
 
 func _create(id: int, kind: int, at: Vector3, health: int, guest: bool) -> Husk:
 	var unit := Husk.new()
 	unit.equipment_seed = id
 	unit.kind = kind
-	unit.config = Wave.config(game.wave, kind == 2, kind == 1)
+	unit.config = Rules.config(game.wave, kind)
 	unit.guest = guest
 	unit.health = health if guest else roundi(unit.config.max_health)
 	unit.position = at
@@ -179,77 +194,60 @@ func _create(id: int, kind: int, at: Vector3, health: int, guest: bool) -> Husk:
 	units.append(unit)
 	return unit
 
-func _spawn(dt: float) -> void:
-	_delay -= dt
-	if _delay > 0.0 or units.size() >= mini(CAP, Wave.limit(game.wave)) or _pending == 0:
-		return
-	if _bay < 0:
-		for window in game.shop.shop.annex_windows():
-			if game.shop.shop.annex_open(int(window.annex)) and not _windows.has(window):
-				_windows.append(window)
-		_bay = (_serial * (_windows.size() - 1) + game.wave) % _windows.size()
-		for offset in _windows.size():
-			var candidate: int = (_bay + offset) % _windows.size()
-			var p: Vector3 = _windows[candidate].inside
-			if p.distance_to(game.players[0].global_position) > 5 and p.distance_to(game.players[1].global_position) > 5:
-				_bay = candidate
-				break
-		_delay = game.boards.delay_at(_windows[_bay].inside)
-		if _delay > 0.0:
-			return
-	var kind := 0
-	if Wave.elite_wave(game.wave) and _pending == 2:
-		kind = 2
-	elif Wave.runner(game.wave, Wave.quota(game.wave, 1.15) - _pending):
-		kind = 1
+func arrive(kind: int, entry: Dictionary, share: float) -> Husk:
 	_serial = (_serial + 1) & 65535
-	var end: Vector3 = _windows[_bay].inside + Vector3.UP * 0.04
-	var start: Vector3 = _windows[_bay].outside
-	var unit := _create(_serial, kind, start, 0, false)
-	unit.threshold = start
-	unit.landing = end
-	unit.vault = unit.config.vault_time
-	unit.rotation.y = atan2(start.x - end.x, start.z - end.z)
-	_pending -= 1
-	_bay = -1
-	_delay = Wave.interval(game.wave)
+	var unit := _create(_serial, kind, entry.outside, 0, false)
+	unit.health = maxi(1, roundi(unit.config.max_health * share))
+	enter(unit, entry)
+	return unit
+
+func enter(unit: Husk, entry: Dictionary) -> void:
+	unit.threshold = entry.outside
+	unit.landing = entry.inside + Vector3.UP * 0.04
+	unit.velocity = Vector3.ZERO
+	unit.waypoints.clear()
+	unit.path_at = 0.0
+	if entry.rise:
+		unit.rise_left = Rules.TUNE.riser_seconds
+		unit.global_position = unit.landing + Vector3.DOWN * 1.7
+	else:
+		unit.gate = entry.gate
+		unit.tear_left = Rules.TUNE.tear_seconds
+		unit.vault = unit.config.vault_time
+		unit.global_position = unit.threshold
+		unit.rotation.y = atan2(unit.threshold.x - unit.landing.x, unit.threshold.z - unit.landing.z)
 
 func tick(dt: float) -> void:
-	if boost_left > 0.0:
-		var remaining_time := maxf(0.0, boost_left - dt)
-		_apply_boost(_boost if remaining_time > 0.0 else 0, remaining_time)
-	_collect(dt)
-	if game.net.tick < game.ready_at:
-		return
-	if remaining() == 0:
-		game.wave += 1
-		game.ready_at = game.net.tick + roundi(Wire.TICK_RATE * Wave.TUNE.respite_seconds)
-		for i in 2:
-			game.points[i] += 100
-		_pending = Wave.quota(game.wave, 1.15)
-		_delay = 0.0
-		return
 	_burn()
-	_spawn(dt)
-	for unit in units:
+	for unit: Husk in units.duplicate():
 		_hunt(unit, dt)
-		if not _inside(unit.global_position):
-			# Recover a missed floor before an invalid position can reject
-			# the guest's entire snapshot or strand the next wave.
-			unit.global_position = unit.landing
-			unit.velocity = Vector3.ZERO
-			unit.path_at = 0.0
-			unit.vault = 0.0
 
 func _hunt(unit: Husk, dt: float) -> void:
 	var point := unit.global_position
 	var cfg := unit.config
+	if unit.rise_left > 0.0:
+		unit.rise_left = maxf(0.0, unit.rise_left - dt)
+		unit.global_position = unit.landing + Vector3.DOWN * 1.7 * unit.rise_left / Rules.TUNE.riser_seconds
+		return
+	if unit.vault > 0.0 and is_instance_valid(unit.gate) and unit.gate.boards > 0:
+		unit.tear_left -= dt
+		if unit.tear_left <= 0.0:
+			unit.tear_left = Rules.TUNE.tear_seconds
+			unit.gate.tear()
+		return
 	if unit.vault > 0.0:
 		unit.vault = maxf(0.0, unit.vault - dt)
 		var t := 1.0 - unit.vault / cfg.vault_time
 		unit.global_position = unit.threshold.lerp(unit.landing, t) + Vector3.UP * (1.15 * sin(PI * t))
 		return
+	unit.gate = null
 	unit.cooldown = maxf(0.0, unit.cooldown - dt)
+	if unit.shove_left > 0.0:
+		unit.shove_left -= dt
+		unit.telegraph(0.0)
+		unit.velocity = unit.shove * maxf(0.0, unit.shove_left / 0.45) + Vector3.DOWN * 9.0
+		unit.move_and_slide()
+		return
 	if unit.windup <= 0.0:
 		var best := INF
 		unit.target = -1
@@ -273,13 +271,14 @@ func _hunt(unit: Husk, dt: float) -> void:
 			if unit.kind == 2:
 				for i in 2:
 					var feet: Vector3 = game.players[i].global_position
-					if game.hp[i] <= 0 or feet.distance_to(point) > cfg.melee_range or absf(feet.y - point.y) > Wave.TUNE.shock_height:
+					if game.hp[i] <= 0 or feet.distance_to(point) > cfg.melee_range or absf(feet.y - point.y) > Rules.TUNE.shock_height:
 						continue
 					var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, feet + Vector3.UP, 1)
 					if space.intersect_ray(ray).is_empty():
 						game.damage(i, roundi(cfg.melee_damage))
 			elif close and game.hp[unit.target] > 0:
-				game.damage(unit.target, roundi(cfg.melee_damage))
+				last_claw = roundi(cfg.melee_damage)
+				game.damage(unit.target, last_claw)
 		return
 	if close and unit.cooldown <= 0.0:
 		unit.telegraph(cfg.melee_windup)
@@ -305,7 +304,10 @@ func _hunt(unit: Husk, dt: float) -> void:
 		dir = dir.rotated(Vector3.UP, 1.25 if unit.equipment_seed % 2 else -1.25)
 	if dir.length_squared() > 0.01:
 		unit.rotation.y = lerp_angle(unit.rotation.y, atan2(-dir.x, -dir.z), minf(1, dt * cfg.turn_speed))
-	var move := dir * (0.0 if close else cfg.run_speed)
+	var pace: float = cfg.run_speed
+	if game.wave > 1 and game.game.remaining() <= Rules.TUNE.straggler_count:
+		pace = maxf(pace * Rules.TUNE.straggler_pace, 4.6)
+	var move := dir * (0.0 if close else pace * unit.pace())
 	for other in units:
 		if unit == other:
 			continue
@@ -342,13 +344,15 @@ func fire(i: int, cmd: InputCmd, weapon: WeaponDef) -> int:
 	var secondary: Husk
 	if weapon.id == &"kiln_arc":
 		secondary = _neighbor(victim, start, balance.arc_range[tier])
-	var hit_power := weapon.damage * pellets * mods.damage_mult
+	var hit_power: float = weapon.damage * pellets * game.mods[i].damage_mult
 	if head:
-		hit_power *= weapon.head_multiplier * mods.headshot_mult
-	var killed := _damage(victim, i, roundi(hit_power), head, tier)
+		hit_power *= weapon.head_multiplier * game.mods[i].headshot_mult
+	# Wounds as in solo: a burst head, too many lost limbs or a destroyed torso kill, whatever health is left.
+	if victim.trauma.strike(victim, start, weapon.damage * pellets, WoundModel.kind_of({"weapon": weapon})):
+		hit_power = maxf(hit_power, victim.health)
+	var killed := _damage(victim, i, roundi(hit_power), &"head" if head else &"body")
 	if secondary:
-		if _damage(secondary, i, roundi(balance.arc_damage[tier]), false, tier):
-			game.score[i] += 1
+		_damage(secondary, i, roundi(balance.arc_damage[tier]), &"body")
 	elif weapon.id == &"kiln_scatter" and not killed and victim.burn_left == 0:
 		victim.burn_owner = i
 		victim.burn_tier = tier
@@ -381,82 +385,72 @@ func _burn() -> void:
 		victim.burn_left -= 1
 		victim.burn_at = game.net.tick + roundi(balance.burn_interval * Wire.TICK_RATE)
 		var i := victim.burn_owner
-		if _damage(victim, i, roundi(balance.burn_damage[victim.burn_tier]), false, victim.burn_tier):
-			game.score[i] += 1
+		_damage(victim, i, roundi(balance.burn_damage[victim.burn_tier]), &"body")
 
-func _damage(victim: Husk, i: int, amount: int, head: bool, tier := 0) -> bool:
+func _damage(victim: Husk, i: int, amount: int, how: StringName) -> bool:
+	if victim.health <= 0:
+		return false
+	if game.game.one_hit_left > 0.0 and victim.kind != Rules.Kind.TYRANT:
+		amount = maxi(amount, victim.health)
 	victim.health -= amount
 	if victim.health > 0:
 		victim.impact(false)
-		game.points[i] += 10
+		game.game.hit(i)
 		return false
-	var payout := Wave.payout({"player_shot": true, "kiln_tier": tier, "tags": ["headshot"] if head else []}, victim.kind == 2, false)
-	game.points[i] += payout.value
-	_dry_kills += 1
-	if not is_instance_valid(_ammo):
-		var spot := victim.landing if victim.vault > 0.0 else victim.global_position
-		if _dry_kills >= Wave.TUNE.max_ammo_mercy or _rng.randf() < Wave.TUNE.max_ammo_chance:
-			_dry_kills = 0
-			_drop(spot)
-		elif _boost == 0 and (victim.kind == 2 or _rng.randf() < Wave.TUNE.perk_chance):
-			_drop(spot, _rng.randi_range(1, Wave.TEAM_BOOSTS.size()))
-	units.erase(victim)
-	victim.die()
+	_finish(victim, i, how)
 	return true
 
-func _drop(at: Vector3, kind := 0) -> void:
-	_drop_type = kind
-	_ammo = Pickup.new()
-	_ammo.option = UpgradePool.get_option(Wave.TEAM_BOOSTS[kind - 1]) if kind > 0 else {"id": &"max_ammo"}
-	_ammo.position = at
-	add_child(_ammo)
-	Sfx.survival_cue(self, at, &"perk_drop")
+func _finish(victim: Husk, i: int, how: StringName) -> void:
+	units.erase(victim)
+	if i >= 0 and how != &"trap":
+		game.score[i] += 1
+	wounds.bury(victim.equipment_seed, victim.trauma, game.net.tick)
+	game.game.killed(i, victim, how, victim.landing if victim.entering() else victim.global_position)
+	victim.die()
 
-func _remove_drop() -> void:
-	if is_instance_valid(_ammo):
-		_ammo.queue_free()
-	_ammo = null
-	_drop_type = 0
-
-func _collect(dt: float) -> void:
-	if not is_instance_valid(_ammo):
+func slay(victim: Node3D, i: int, how: StringName) -> void:
+	if victim.health <= 0:
 		return
-	_ammo.age += dt
-	if _ammo.age >= Wave.TUNE.perk_seconds:
-		_remove_drop()
-		return
-	_ammo._present()
-	for i in 2:
-		if game.hp[i] > 0 and _ammo.collect(game.players[i], 0.0):
-			var kind := _drop_type
-			Sfx.survival_cue(self, _ammo.global_position, &"perk" if kind else &"max_ammo")
-			_remove_drop()
-			if kind > 0:
-				_apply_boost(kind, Wave.TUNE.boost_seconds)
-			else:
-				_pickup_seq = (_pickup_seq + 1) & 255
-				game.max_ammo()
+	if how == &"trap" and victim.kind == Rules.Kind.TYRANT:
+		victim.health -= roundi(victim.config.max_health * Rules.TUNE.tyrant_share * 0.5)
+		if victim.health > 0:
+			victim.impact(false)
 			return
+	_finish(victim, i, how)
 
-## 12 + 9 * 13 = 129 bytes maximum. Validate the complete list before
-## mutating any live model, so a truncated packet cannot despawn the horde.
+## The boot throws everything in front of it back. Host-side twin of the solo kick.
+func kick(i: int, eye: Vector3, aim: Vector3, with: RunModifiers) -> int:
+	var struck := 0
+	for unit: Husk in units.duplicate():
+		if unit.entering():
+			continue
+		var to := unit.global_position + Vector3.UP * 1.1 - eye
+		var flat := (to * Vector3(1, 0, 1)).normalized()
+		if to.length() > 2.9 * with.kick_distance_mult or (aim * Vector3(1, 0, 1)).normalized().dot(flat) < 0.55:
+			continue
+		struck += 1
+		if not _damage(unit, i, roundi(Rules.TUNE.kick_damage * with.kick_force_mult), &"melee") and unit.kind != Rules.Kind.TYRANT:
+			unit.shove = flat * 11.0 * with.kick_force_mult
+			unit.shove_left = 0.45
+	return struck
+
+## 1 + 17 bytes per zombie with its wounds, then up to 49 bytes for bodies that just died. Validate the
+## complete list before mutating any live model, so a truncated packet cannot despawn the horde.
 func write(w: Wire.Writer) -> void:
-	w.u8(_pending).u8(units.size())
-	for unit in units:
+	var count := mini(units.size(), CAP)
+	w.u8(count)
+	for j in count:
+		var unit := units[j]
 		var p := unit.global_position
 		w.u16(unit.equipment_seed).u8(unit.kind).u16(unit.health)
 		w.i16(roundi(p.x * 100)).i16(roundi(p.y * 100)).i16(roundi(p.z * 100))
 		w.u8(roundi(unit.rotation.y * 256 / TAU)).u8(ceili(unit.windup * 100))
-	var item := _ammo.global_position if is_instance_valid(_ammo) else Vector3.ZERO
-	w.u8(_pickup_seq).u8(1 + floori(_ammo.age * 8) if is_instance_valid(_ammo) else 0)
-	w.i16(roundi(item.x * 100)).i16(roundi(item.y * 100)).i16(roundi(item.z * 100))
-	w.u8((_boost << 4) | _drop_type).u8(ceili(boost_left * 8.0))
+	wounds.write(w, units.slice(0, count), game.net.tick)
 
 func read(r: Wire.Reader) -> bool:
-	var pending := r.u8()
 	var count := r.u8()
 	var incoming := {}
-	if r.bad or pending + count > Wave.TUNE.quota_limit or count > CAP or r.left() != count * 13 + 10:
+	if r.bad or count > CAP or r.left() < count * 17 + 1:
 		r.bad = true
 		return false
 	for j in count:
@@ -466,44 +460,24 @@ func read(r: Wire.Reader) -> bool:
 		var p := Vector3(r.i16(), r.i16(), r.i16()) * 0.01
 		var yaw := r.u8() * TAU / 256
 		var attack := r.u8() * 0.01
-		if incoming.has(id) or kind > 2 or health < 1 or health > Wave.TUNE.boss_max_health or attack > 1.0 or not _inside(p):
+		if incoming.has(id) or kind > 2 or health < 1 or attack > 1.0 or not game.room.bounds.grow(8.0).has_point(game.room.to_local(p)):
 			r.bad = true
 			return false
 		incoming[id] = [kind, health, p, yaw, attack]
-	var seq := r.u8()
-	var age := r.u8()
-	var item := Vector3(r.i16(), r.i16(), r.i16()) * 0.01
-	var codes := r.u8()
-	var duration := r.u8() / 8.0
-	var boost := codes >> 4
-	var drop := codes & 15
-	if r.bad or age > 240 or not _inside(item) or (age == 0 and (item != Vector3.ZERO or drop != 0)):
+	var hurt := WoundSync.read(r, count)
+	if r.bad or r.left() != 0:
 		r.bad = true
 		return false
-	if boost > Wave.TEAM_BOOSTS.size() or drop > Wave.TEAM_BOOSTS.size() or duration > Wave.TUNE.boost_seconds or (boost == 0) != (duration == 0.0):
-		r.bad = true
-		return false
-	if boost != 0 and boost != _boost:
-		Sfx.survival_cue(self, item if age > 0 else game.players[game.mine].global_position, &"perk")
-	_apply_boost(boost, duration)
-	if _pickup_seq != seq:
-		_pickup_seq = seq
-		Sfx.survival_cue(self, _ammo.global_position if is_instance_valid(_ammo) else game.players[game.mine].global_position, &"max_ammo")
-	if age == 0:
-		_remove_drop()
-	else:
-		if _drop_type != drop:
-			_remove_drop()
-		if not is_instance_valid(_ammo):
-			_drop(item, drop)
-		_ammo.global_position = item
-		_ammo.age = float(age - 1) / 8.0
-		_ammo._present()
-	_pending = pending
+	var slot := 0
+	for id in incoming:   # same order as written
+		incoming[id].append(hurt.alive[slot])
+		slot += 1
 	var known := {}
-	for unit in units.duplicate():
+	for unit: Husk in units.duplicate():
 		if not incoming.has(unit.equipment_seed) or incoming[unit.equipment_seed][0] != unit.kind:
 			units.erase(unit)
+			if hurt.dead.has(unit.equipment_seed):
+				unit.trauma.apply_code(unit, hurt.dead[unit.equipment_seed])
 			unit.die()
 		else:
 			known[unit.equipment_seed] = unit
@@ -519,7 +493,5 @@ func read(r: Wire.Reader) -> bool:
 		unit.destination = data[2]
 		unit.facing = data[3]
 		unit.telegraph(data[4])
+		unit.trauma.apply_code(unit, data[5])
 	return true
-
-static func _inside(p: Vector3) -> bool:
-	return absf(p.x) <= 38 and p.y >= -2 and p.y <= 12 and p.z >= -40 and p.z <= 80

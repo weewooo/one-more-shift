@@ -3,12 +3,12 @@ shader_type spatial;
 // (keeps the scan's wear, dents and rust), a yellow/black chevron band that glows on a kicked fuse, and a procedural
 // flammable diamond (flame glyph) on two sides. Object space: origin bottom centre, height ~0.93 m, radius ~0.32 m.
 
+#include "res://game/fx/painted/painted_core.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic;
-uniform sampler2D rough_tex : hint_default_white, filter_linear_mipmap_anisotropic;
-uniform vec3 paint_dark : source_color = vec3(0.32, 0.04, 0.025);
-uniform vec3 paint_light : source_color = vec3(0.78, 0.14, 0.07);
-uniform vec3 band_yellow : source_color = vec3(0.86, 0.62, 0.12);
+uniform vec3 paint_dark : source_color = vec3(0.42, 0.17, 0.14);
+uniform vec3 paint_light : source_color = vec3(0.66, 0.29, 0.23);
+uniform vec3 band_yellow : source_color = vec3(0.60, 0.52, 0.35);
 uniform float band_y0 = 0.60;
 uniform float band_y1 = 0.70;
 uniform float warn_energy = 0.0;
@@ -25,12 +25,13 @@ float diamond_sdf(vec2 p, float r) {
 }
 
 void fragment() {
-	vec4 tex = texture(albedo_tex, UV);
+	vec4 brush = pt_surface();
+	vec4 tex = textureLod(albedo_tex, UV, 4.6); // broad zones only, no scanned scratches
 	float lum = dot(tex.rgb, vec3(0.3, 0.55, 0.15));
 	float blue = clamp((tex.b - max(tex.r, tex.g * 0.9)) * 6.0 + 0.15, 0.0, 1.0);
 	vec3 paint = mix(paint_dark, paint_light, clamp(lum * 2.2, 0.0, 1.0));
 	vec3 col = mix(tex.rgb, paint, blue);
-	float rough = texture(rough_tex, UV).r;
+	float rough = 0.7;
 	float ang = atan(obj.x, obj.z);
 	// chevron band
 	float inband = step(band_y0, obj.y) * step(obj.y, band_y1);
@@ -48,13 +49,12 @@ void fragment() {
 	float drop = length(fp * vec2(1.25, 0.85)) - 0.05 + max(fp.y, 0.0) * 0.55;
 	float tongue = length((fp - vec2(0.012, 0.03)) * vec2(1.6, 0.7)) - 0.02;
 	float flame = smoothstep(0.003, 0.0, drop) * (1.0 - smoothstep(0.003, 0.0, tongue) * 0.0);
-	vec3 labcol = mix(vec3(0.85, 0.25, 0.08), vec3(0.02), border);
+	vec3 labcol = mix(vec3(0.56, 0.24, 0.09), vec3(0.02), border);
 	labcol = mix(labcol, vec3(0.02), flame * (1.0 - border));
 	labcol = mix(labcol, vec3(0.95, 0.9, 0.8), smoothstep(0.003, 0.0, tongue) * flame);
 	col = mix(col, labcol * (0.65 + 0.5 * lum), label * mix(0.6, 1.0, blue));
-	ALBEDO = col;
+	ALBEDO = pt_color(brush, col, col);
 	ROUGHNESS = mix(rough, 0.55, label + inband * 0.5);
-	METALLIC = (1.0 - blue) * 0.6 * (1.0 - label);
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	METALLIC = (1.0 - blue) * 0.15 * (1.0 - label);
 	EMISSION = warn_color * warn_energy * inband * (0.4 + stripe);
 }

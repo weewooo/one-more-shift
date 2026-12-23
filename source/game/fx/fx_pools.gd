@@ -117,6 +117,20 @@ func _ramp(c0: Color, c1: Color, mid: Color = Color(0, 0, 0, -1)) -> GradientTex
 	tex.gradient = g
 	return tex
 
+## Graphic particles keep one opaque colour. They leave by shrinking, not by fading.
+func _flat(color: Color) -> GradientTexture1D:
+	return _ramp(color, color)
+
+func _pop(start: float) -> CurveTexture:
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, start))
+	c.add_point(Vector2(0.22, 1.0))
+	c.add_point(Vector2(0.55, 0.85))
+	c.add_point(Vector2(1.0, 0.0))
+	var tex := CurveTexture.new()
+	tex.curve = c
+	return tex
+
 func _curve(a: float, b: float) -> CurveTexture:
 	var c := Curve.new()
 	c.max_value = maxf(1.0, maxf(a, b))
@@ -142,7 +156,7 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.particle_flag_align_y = true
 			m.scale_min = 0.5
 			m.scale_max = 1.2
-			m.color_ramp = _ramp(Color(1, 1, 0.85), Color(0.9, 0.18, 0.02, 0), Color(1, 0.61, 0.22))
+			m.color_ramp = _ramp(Color(1, 1, 0.85), Color(1.0, 0.36, 0.08), Color(1, 0.7, 0.25))
 			m.scale_curve = _curve(1.0, 0.04)
 			if quality.floor_collision:
 				m.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
@@ -157,8 +171,10 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.damping_max = 2.5
 			m.scale_min = tuning.dust_size * 0.5
 			m.scale_max = tuning.dust_size
-			m.color_ramp = _ramp(Color(0.76, 0.72, 0.64, 0.38), Color(0.45, 0.53, 0.54, 0.0))
-			m.scale_curve = _curve(0.32, 1.15)
+			m.color_ramp = _flat(Color(0.40, 0.47, 0.48))
+			m.scale_curve = _pop(0.35)
+			m.angle_min = -40.0
+			m.angle_max = 40.0
 		"splinter":
 			m.spread = 60.0
 			m.initial_velocity_min = 1.5
@@ -189,8 +205,10 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.damping_max = 2.0
 			m.scale_min = 0.07
 			m.scale_max = 0.14
-			m.color_ramp = _ramp(Color(0.86, 0.74, 0.56, 0.27), Color(0.39, 0.5, 0.54, 0.0), Color(0.55, 0.63, 0.65, 0.14))
-			m.scale_curve = _curve(0.46, 1.64)
+			m.color_ramp = _flat(Color(0.36, 0.45, 0.49))
+			m.scale_curve = _pop(0.5)
+			m.angle_min = -40.0
+			m.angle_max = 40.0
 		"landing":
 			m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 			m.emission_ring_axis = Vector3.UP
@@ -208,8 +226,10 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.damping_max = 3.5
 			m.scale_min = 0.3
 			m.scale_max = 0.5
-			m.color_ramp = _ramp(Color(0.74, 0.69, 0.56, 0.32), Color(0.48, 0.57, 0.57, 0.0))
-			m.scale_curve = _curve(0.46, 1.22)
+			m.color_ramp = _flat(Color(0.30, 0.38, 0.40))
+			m.scale_curve = _pop(0.45)
+			m.angle_min = -40.0
+			m.angle_max = 40.0
 		"blood":
 			m.spread = 55.0
 			m.initial_velocity_min = 1.0
@@ -217,7 +237,8 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.gravity = Vector3(0, -9, 0)
 			m.scale_min = 0.03
 			m.scale_max = 0.09
-			m.color_ramp = _ramp(Color(0.45, 0.02, 0.02, 0.9), Color(0.25, 0.01, 0.01, 0.0))
+			m.color_ramp = _flat(preload("res://game/fx/gore/blood_palette.gd").linear(&"FRESH"))   # lit, the tone of the stains
+			m.scale_curve = _curve(1.0, 0.25)
 		"fireball":
 			m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 			m.emission_sphere_radius = 0.5
@@ -271,8 +292,8 @@ func _mesh(kind: String) -> Mesh:
 	match kind:
 		"spark", "blast_spark":
 			var b := BoxMesh.new()
-			b.size = Vector3(0.011, 0.16 if kind == "blast_spark" else 0.105, 0.011)
-			b.material = _solid(Color(1.0, 0.67, 0.29), 2.0)
+			b.size = Vector3(0.02, 0.2 if kind == "blast_spark" else 0.15, 0.02)
+			b.material = _solid(Color(1.0, 0.72, 0.26), 0.8)
 			mesh = b
 		"splinter":
 			var b2 := BoxMesh.new()
@@ -301,10 +322,8 @@ func _mesh(kind: String) -> Mesh:
 			sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 			sm.billboard_keep_scale = true
 			sm.vertex_color_use_as_albedo = true
-			sm.albedo_texture = FxTextures.soft_dot()
+			sm.albedo_texture = FxTextures.puff()
 			sm.albedo_color = tint
-			sm.proximity_fade_enabled = true     ## soft particles: no hard intersection lines with walls/floor
-			sm.proximity_fade_distance = 0.4
 			sm.disable_receive_shadows = true
 			mesh = _quad(sm)
 	_meshes[kind] = mesh

@@ -5,7 +5,7 @@ extends Node
 func _ready() -> void:
 	var fails: Array = []
 	var want := DailySeed.begin(get_tree())
-	var world := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate() as Node3D
+	var world := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate() as Node3D
 	world.enemies = false
 	add_child(world)
 	for i in 30:

@@ -46,18 +46,18 @@ func _ready() -> void:
 			errors += 1
 		c.free()
 	for key in [&"concrete", &"concrete_dark", &"lab", &"paint_red", &"paint_green", &"paint_blue", &"paint_white", &"paint_yellow"]:
-		var m := ChunkMats.get_mat(key) as StandardMaterial3D
-		if m.roughness < 0.6 or m.roughness_texture != null:
+		var m := ChunkMats.get_mat(key) as ShaderMaterial
+		if m == null or float(m.get_shader_parameter("rough")) < 0.6:
 			printerr("Unexpected gloss on ", key)
 			errors += 1
 	for tone: String in ["pine", "rock", "earth", "moss"]:
-		var day := ChunkMats.get_mat(StringName(tone)) as StandardMaterial3D
-		var shadow := ChunkMats.get_mat(StringName(tone + "_dark")) as StandardMaterial3D
-		if day == ChunkMats.get_mat(&"concrete") or shadow == ChunkMats.get_mat(&"concrete") or day.albedo_color.get_luminance() <= shadow.albedo_color.get_luminance():
+		var day := ChunkMats.get_mat(StringName(tone))
+		var shadow := ChunkMats.get_mat(StringName(tone + "_dark"))
+		if day == ChunkMats.get_mat(&"concrete") or shadow == ChunkMats.get_mat(&"concrete") or ChunkMats.tint_of(StringName(tone)).get_luminance() <= ChunkMats.tint_of(StringName(tone + "_dark")).get_luminance():
 			printerr("Missing or indistinguishable crossing materials: ", tone)
 			errors += 1
-		if tone != "pine" and (day.normal_texture == null or day.normal_texture != shadow.normal_texture):
-			printerr("Missing shared terrain relief: ", tone)
+		if tone == "rock" and day.get_shader_parameter("paint_tex") != shadow.get_shader_parameter("paint_tex"):
+			printerr("Missing shared terrain texture: ", tone)
 			errors += 1
 	if not _seals():
 		printerr("Route shutter size, facing, material, collision or mesh reuse mismatch")

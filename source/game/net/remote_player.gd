@@ -13,17 +13,18 @@ var body: Body
 static func color_for(id: int) -> Color:
 	return PALETTE[id % PALETTE.size()]
 
-static func make_body(color: Color) -> Body:
+static func make_body(color: Color, id := 1) -> Body:
 	var model := Body.new()
 	model.name = "Operator"
 	model.accent = color
+	model.number = id
 	return model
 
 static func create(id: int) -> RemotePlayer:
 	var r := RemotePlayer.new()
 	r.net_id = id
 	r.name = "RemotePlayer%d" % id
-	r.body = make_body(color_for(id))
+	r.body = make_body(color_for(id), id)
 	r.add_child(r.body)
 	return r
 

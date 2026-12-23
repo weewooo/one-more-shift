@@ -11,6 +11,7 @@ const KilnHits := preload("res://game/combat/kiln_hits.gd")
 const WeaponDrop := preload("res://game/combat/weapon_drop.gd")
 const DIFFICULTY := preload("res://game/settings/difficulty.gd")
 const IMPACT_MAX := 48
+const TRACER_AIR := 80.0   ## m a tracer flies when the shot meets nothing
 const FIRE_BUFFER := 0.3   ## s a trigger press is remembered while on cooldown/reloading
 const BURST_RESET := 0.25  ## s after the last shot (beyond fire_interval) until the consecutive-shot counter resets
 const SPRINT_RESUME := 0.35  ## s after the last shot until the sprint pose may come back
@@ -425,7 +426,8 @@ func _shoot(def: WeaponDef) -> void:
 	var origin := cam.global_position
 	var basis := cam.global_basis
 	var dir := -basis.z
-	last_shot = {"origin": origin, "dir": dir, "hit": {}, "def": def}
+	last_shot = {"origin": origin, "dir": dir, "hit": {}, "def": def, "ends": PackedVector3Array()}
+	var ends := PackedVector3Array()
 	var ads := rig.ads
 	var rc := def.recoil_for(burst, ads)
 	var ryaw := def.feel.shot_noise(burst, 6) * def.recoil_yaw * (def.recoil_ads_mult if ads else 1.0)
@@ -463,6 +465,8 @@ func _shoot(def: WeaponDef) -> void:
 		var hit := _cast(origin, d, def, struck, volley)
 		if i == 0:
 			last_shot["hit"] = hit
+		ends.append(hit.get("position", origin + d * minf(def.range_m, TRACER_AIR)))
+	last_shot["ends"] = ends
 	if volley != null:
 		volley.resolve()
 	_knock_back(def, origin, dir, struck)

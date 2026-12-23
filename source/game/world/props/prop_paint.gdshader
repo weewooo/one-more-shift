@@ -1,18 +1,28 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_disabled, cull_disabled;
 
+#include "res://game/fx/painted/painted_core.gdshaderinc"
+// Formerly scanned props: the scan gives only its large colour zones, the brush strokes come from the shared painted kit.
+
 uniform sampler2D pigment : source_color, filter_linear_mipmap;
-uniform vec4 tint : source_color = vec4(1.0);
+// Palette colour of the whole prop. Alpha 0 keeps the hue of each painted zone (carts, machines with several colours).
+// Large relief only (container ribs, chipped edges). 0 = smooth.
+uniform sampler2D relief : hint_normal, filter_linear_mipmap;
+uniform float relief_depth = 0.0;
+uniform vec4 flat_color : source_color = vec4(0.0);
+
+void vertex() {
+	pt_pos = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	pt_nrm = NORMAL;
+}
 
 void fragment() {
-	// Keep painted markings, suppress scanning noise and glitter at grazing angles.
-	vec3 base = texture(pigment, UV, 1.65).rgb * tint.rgb;
-	float value = dot(base, vec3(0.25, 0.65, 0.10));
-	float band = sqrt(max(value, 0.0)) * 6.0;
-	float tone = (floor(band) + smoothstep(0.30, 0.70, fract(band))) / 6.0;
-	vec3 ink = vec3(0.022, 0.034, 0.046);
-	vec3 paint = mix(vec3(value), base, 0.74) * (tone * tone + 0.018) / (value + 0.018);
-	float edge = smoothstep(0.04, 0.23, abs(dot(NORMAL, VIEW)));
-	ALBEDO = mix(ink, paint * vec3(0.98, 0.95, 0.88) + ink * 0.5, 0.32 + edge * 0.68);
-	ROUGHNESS = 0.92;
+	vec3 zone = textureLod(pigment, UV, 4.6).rgb * tint.rgb;
+	vec3 whole = textureLod(pigment, UV, 8.0).rgb * tint.rgb;
+	float wear = clamp(dot(zone, vec3(0.333)) / max(dot(whole, vec3(0.333)), 0.01), 0.55, 1.5);
+	vec3 base = mix(mix(zone, whole, 0.35), flat_color.rgb * mix(1.0, wear, 0.38), flat_color.a);
+	ALBEDO = pt_color(pt_surface(), base, mix(base, tint2.rgb, 0.6));
+	NORMAL_MAP = texture(relief, UV, 1.5).rgb;
+	NORMAL_MAP_DEPTH = relief_depth;
+	ROUGHNESS = 0.88;
 }

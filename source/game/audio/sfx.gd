@@ -27,6 +27,16 @@ const FILE_TRIM := {&"revolver_reload_insert_1": 4.0, &"revolver_reload_insert_2
 ## variant history, cooldowns and 3D positioning even when two guns share a file.
 const PROFILES := {
 	&"gun_low_mag": [&"gun_mech", 1.48, -9.0],
+	# Layers under the boot: low pressure, body, hard edge. Trap kills get the heavy slam and a deeper sub.
+	&"kick_thud": [&"shot_sub", 0.68, 0.0],
+	&"kick_body": [&"land_heavy", 0.82, -5.0],
+	&"kick_crack": [&"hit_body", 0.71, -1.0],
+	&"shield_rip": [&"hazards/hazard_door_rip", 1.24, 0.0],
+	&"sling_whip": [&"enemy_fly_whoosh", 1.28, -2.0],
+	&"trap_kill_slam": [&"hazards/hazard_press_slam", 0.79, -3.0],
+	&"trap_kill_sub": [&"shot_sub", 0.52, 1.0],
+	&"kill_thump": [&"shot_sub", 0.86, -5.0],
+	&"kill_confirm": [&"impact_metal", 0.61, -7.0],
 	&"glass_break": [&"glass_break", 1.0, -6.0],
 	&"enemy_husk_alert": [&"enemy_pain", 0.78, -9.0],
 	&"enemy_runner_alert": [&"enemy_pain", 1.21, -8.0],

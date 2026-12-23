@@ -334,6 +334,9 @@ static func kit(c: ChunkBase, id: StringName, base: Vector3, size: Vector3, side
 		model = load_model
 	else:
 		model = prop.instantiate()
+		if model == null:
+			push_warning("prop %s did not load, skipped" % id)
+			return
 		for body in model.find_children("*", "CollisionObject3D", true, false):
 			body.free()
 		model.rotation.y = angle

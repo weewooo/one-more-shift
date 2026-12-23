@@ -6,13 +6,14 @@ const POWER := {&"pump": 1.0, &"sniper": 0.9, &"revolver": 0.75, &"ar": 0.55, &"
 	&"dmr": 0.82, &"lmg": 0.66, &"carbine": 0.49, &"pistol": 0.4}
 const Trails := preload("res://game/fx/blood_trails.gd")
 const Profile := preload("res://game/fx/gore_profile.gd")
+const Palette := preload("res://game/fx/gore/blood_palette.gd")
 var _detail_budget := Profile.new()
 var _remote_budget := Profile.new()
 var _trails: Trails
 const ZONE_WEIGHT := {&"head": 1.33, &"belly": 1.12, &"torso": 1.0, &"arm_l": 0.79, &"arm_r": 0.79, &"leg_l": 0.9, &"leg_r": 0.9}
 var _pellet_frame := -1
 var _pellet_targets := {}
-var _drop_mesh: PrismMesh
+var _drop_mesh: SphereMesh
 var _flow := preload("res://game/fx/blood_flow.gd").new()
 var _shards := {}
 
@@ -41,6 +42,7 @@ func bullet(collider: Object, pos: Vector3, normal: Vector3, with_decal := true,
 		_:
 			_chips(kind, pos, n, size)
 			_dust(pos, n, size, false)
+			_sparks(pos, n, size * 0.55)
 			if with_decal:
 				decals.add("hole", pos + n * 0.01, n, tuning.decal_size * size)
 	return kind
@@ -55,22 +57,13 @@ func _sparks(pos: Vector3, n: Vector3, size: float) -> void:
 		m.scale_min = 0.2
 		m.scale_max = 0.45 if reduced else 0.85 * size
 
-## Let the hard fragments lead the slower plume. Each pooled material has its own two-stop fade.
-static func soften_onset(mat: ParticleProcessMaterial, phase: float) -> void:
-	var ramp := (mat.color_ramp as GradientTexture1D).gradient
-	if ramp.get_point_count() == 2:
-		var peak := ramp.get_color(0)
-		ramp.add_point(phase, peak)
-		ramp.set_color(0, Color(peak, 0.0))
-
 func _dust(pos: Vector3, n: Vector3, size: float, wood: bool) -> void:
 	var p := pools.emit("dust", pos + n * 0.03, n)
 	if p:
 		var m := p.process_material as ParticleProcessMaterial
-		soften_onset(m, 0.14)
-		m.color = Color(0.82, 0.55, 0.32, 0.54) if wood else Color(0.9, 0.92, 0.96, 0.82)
-		m.scale_min = 0.08
-		m.scale_max = tuning.dust_size * size * (0.62 if wood else 1.0)
+		m.color = Color(0.86, 0.66, 0.46) if wood else Color(0.96, 0.98, 1.0)
+		m.scale_min = tuning.dust_size * size * 0.18
+		m.scale_max = tuning.dust_size * size * (0.4 if wood else 0.5)
 		m.initial_velocity_max = (1.3 if wood else 2.0) * size
 
 func _chips(kind: StringName, pos: Vector3, n: Vector3, size: float) -> void:
@@ -277,7 +270,7 @@ func _wound(enemy: Rifleman, site: Dictionary, point: Vector3, normal: Vector3, 
 	var mark := decals.add("blood", point, normal, size)
 	if mark:
 		if stage > 1:
-			mark.modulate = Color(0.68, 0.43, 0.39)
+			mark.modulate = Color(mark.modulate * 0.9, 1.0)
 		_flow.follow(mark, anchor, size)
 
 func spray(pos: Vector3, normal: Vector3, strength: float, end: Vector3, wet := false) -> void:
@@ -299,12 +292,16 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 	if puff:
 		# A fast leading drop precedes the short fan. Align each tapered shape to its velocity.
 		if not _drop_mesh:
-			_drop_mesh = PrismMesh.new()
-			_drop_mesh.size = Vector3(0.52, 1.45, 0.34)
-			_drop_mesh.left_to_right = 0.32
+			_drop_mesh = SphereMesh.new()
+			_drop_mesh.radius = 0.12
+			_drop_mesh.height = 0.7
+			_drop_mesh.radial_segments = 6
+			_drop_mesh.rings = 3
+			# Lit like the stains on the floor. Unshaded drops glowed poster red as soon as the exposure opened up in a dark hall.
 			var dye := StandardMaterial3D.new()
-			dye.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			dye.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			dye.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			dye.roughness = 0.6
+			dye.metallic_specular = 0.12   # hardly any blue sky on the red
 			dye.vertex_color_use_as_albedo = true
 			_drop_mesh.material = dye
 		var mat := puff.process_material as ParticleProcessMaterial
@@ -314,18 +311,18 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 		# Reset every per-hit override when the ring cycles back to a lower setting.
 		puff.explosiveness = 0.94 if wet else 0.84
 		mat.spread = 50.0 - strength * 27.0 if wet else 42.0
-		mat.scale_min = 0.043 if wet else 0.03
+		mat.scale_min = 0.018
 		mat.initial_velocity_min = 1.8 if wet else 1.0
 		var density := sqrt(strength)
 		puff.amount_ratio = 0.5 + density * 0.5
-		mat.color = Color(0.63, 0.34, 0.3, density)
+		var lit := Palette.shade(pools, pos, Vector3.UP)
+		mat.color = Color(lit, lit, lit)
 		mat.scale_max = 0.045 + 0.065 * density
 		mat.initial_velocity_max = 2.4 + 2.2 * strength
 		if wet:
 			puff.amount_ratio = 0.42 + 0.58 * strength
-			mat.color = Color(1.48, 0.8, 0.71, 1.0)
 			var force := clampf(gore, 0.0, 1.45)
-			mat.scale_max = 0.092 + 0.135 * sqrt(force)
+			mat.scale_max = 0.07 + 0.11 * sqrt(force)
 			mat.initial_velocity_max = 4.0 + 4.8 * force
 		if detail != Profile.OFF:
 			# Narrow ballistic signature, wider fan for executions, heavier
@@ -336,7 +333,6 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 			mat.initial_velocity_min = 5.2
 			match detail:
 				Profile.ZOMBIE:
-					mat.color = Color(0.85, 0.55, 0.32, 1.0)
 					mat.spread = 46.0
 					mat.initial_velocity_max = 7.0
 					mat.scale_max *= 1.32
@@ -370,9 +366,26 @@ func blood(pos: Vector3, normal: Vector3, gore: float, floor_hit := Vector3.INF,
 				d.basis = Basis.looking_at(trail, floor_normal)
 			if wet:
 				if trail.length_squared() > 0.20 and floor_normal.y > 0.86 and pools.quality.blood_slots > 4:
-					d.texture_albedo = Trails.streak(counts.blood)
+					d.texture_albedo = FxTextures.blood("cast", counts.blood)
 				_flow.settle(d, size, floor_normal, counts.blood)
 	return true
+
+## One flat surface stain, for sprays and spurts of other systems. `amount` is the gore intensity (0 = nothing), `size` in
+## metres. With a `direction` the tongues point along it, without one the splat is round.
+func splat(pos: Vector3, normal: Vector3, size: float, amount: float, direction := Vector3.ZERO) -> Decal:
+	if amount <= 0.01 or size <= 0.0:
+		return null
+	var n := normal.normalized() if not normal.is_zero_approx() else Vector3.UP
+	var mark := decals.add("blood", pos + n * 0.01, n, size * lerpf(0.55, 1.0, clampf(amount, 0.0, 1.0)))
+	if mark == null:
+		return null
+	_flow.cancel(mark)
+	var along := direction.slide(n)
+	if along.length_squared() > 0.0001:
+		mark.basis = Basis.looking_at(along, n)
+		mark.texture_albedo = FxTextures.blood("cast", counts.blood)
+		mark.size = Vector3(mark.size.x * 0.8, mark.size.y, mark.size.z * 1.2)
+	return mark
 
 func landing(pos: Vector3, impact_speed: float) -> bool:
 	if impact_speed < tuning.landing_min_speed:

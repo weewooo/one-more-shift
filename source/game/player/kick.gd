@@ -14,11 +14,18 @@ var tuning: CombatTuning
 var cooldown := 0.0
 var leg: KickLeg
 var lash: Lash
+var magnet: HazardMagnet
+var punch: CombatPunch
 const CONTACT_WINDOW := ViewChoreo.KICK_CONTACT
 var _cue: Label3D
+var _ring: MeshInstance3D
+var _brackets: HookMarker
+var _hook_choice := {}
+var _cue_age := 0.0
 var _cue_left := 0.0
 var _incoming: Node3D
 var _contact_left := 0.0
+var past_view := Callable()   ## (on: bool) set by the net layer: pick targets where a remote player saw them
 var overdrive := 0.0   ## seconds left of the adrenaline kick (charged by a maxed style chain, consumed by the next kick)
 var _slid := {}   ## instance id -> time left before the same target can be slide-kicked again
 
@@ -43,6 +50,7 @@ func _ready() -> void:
 func _physics_process(dt: float) -> void:
 	cooldown = maxf(0.0, cooldown - dt)
 	_cue_left -= dt
+	_pulse_cue(dt)
 	if _cue_left <= 0.0:
 		_cue_left = Launch.response.cue_interval
 		_update_cue()
@@ -116,11 +124,16 @@ func try_kick() -> bool:
 	_contact_left = 0.0
 	_incoming = null
 	leg.play()
-	Sfx.play_or(&"kick_whoosh", &"jump", 0.1, 2.0)
+	if player.get("net_role") != 2:
+		Sfx.play_or(&"kick_whoosh", &"jump", 0.1, 2.0)
 	var origin := camera.global_position
 	var fwd := -camera.global_basis.z
 	var od := overdrive > 0.0
+	if past_view.is_valid():
+		past_view.call(true)
 	var hit := targets_in_cone(origin, fwd, OVERDRIVE_REACH if od else 1.0, OVERDRIVE_CONE if od else 0.0)
+	if past_view.is_valid():
+		past_view.call(false)
 	if not hit.is_empty():
 		_strike(hit, origin, fwd)
 		return true
@@ -170,8 +183,7 @@ func interrupt() -> void:
 	_cancel_strike()
 	_slid.clear()
 
-## Limit correction to a real open lane under the crosshair. Only the enemy
-## gets the launch velocity, and the trap still requires physical contact.
+## Props only: a real open lane under the crosshair. Characters use HazardMagnet. The trap still requires contact.
 func _lane(origin: Vector3, direction: Vector3) -> EnvHazard:
 	var cfg := Launch.response
 	var score := cos(deg_to_rad(cfg.kick_guide_angle))
@@ -195,17 +207,43 @@ func _lane(origin: Vector3, direction: Vector3) -> EnvHazard:
 		score = align
 	return best
 
-## At most one depth-tested prompt, on the actual device. It uses the
-## player's current binding, and disappears when the mechanism resets.
+## What the next action would do right now: {} or {trap, point, verb}. A held enemy first, then the one in front of the
+## boot, then the one under the crosshair of the hook.
+func preview() -> Dictionary:
+	var origin := camera.global_position
+	var fwd := -camera.global_basis.z
+	if lash != null:
+		var sling := lash.sling_plan()
+		if not sling.is_empty():
+			return sling.merged({"verb": ("[%s] LET GO" % Keybinds.prompt(&"grapple")) if lash.hanging() != null else "[%s] [%s]" % [Keybinds.prompt(&"grapple"), Keybinds.prompt(&"kick")]})
+	var near := targets_in_cone(origin, fwd, _t().magnet_cue_reach)
+	near.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return origin.distance_squared_to(Launch.point_of(a)) < origin.distance_squared_to(Launch.point_of(b)))
+	for n in near:
+		if HazardMagnet.steers(n):
+			var found := _catch(n, _base_velocity(fwd, _force_speed()), origin, fwd, false)
+			if not found.is_empty():
+				return found.merged({"verb": "[%s] KICK" % Keybinds.prompt(&"kick")})
+			break
+	if lash != null and near.is_empty():
+		var pull := lash.pull_preview()
+		if not pull.is_empty():
+			return pull.merged({"verb": "[%s] PULL" % Keybinds.prompt(&"grapple")})
+	return {}
+
+## At most one depth-tested prompt, on the device that will really catch the target. It uses the player's current binding
+## and disappears when the mechanism resets.
 func _update_cue() -> void:
-	if _cue:
-		_cue.hide()
-	if not camera.current or not InputSource.cmd_of(player).live:
+	var found := {}
+	if camera.current and InputSource.cmd_of(player).live and magnet != null and DisplayServer.get_name() != "headless":
+		found = preview()
+	_mark_hook(found)
+	if found.is_empty():
+		if _cue:
+			_cue.hide()
+			_ring.hide()
 		return
 	var origin := camera.global_position
-	var trap := _lane(origin, -camera.global_basis.z)
-	if not trap:
-		return
 	if not _cue:
 		_cue = Label3D.new()
 		_cue.name = "ThrowHint"
@@ -218,10 +256,78 @@ func _update_cue() -> void:
 		_cue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		camera.add_child(_cue)
 		_cue.top_level = true
-	var point := trap.throw_point(origin)
-	_cue.global_position = point + point.direction_to(origin) * Launch.response.contact_margin + Vector3.UP * 0.52
-	_cue.text = "[%s] KICK   /   %s" % [Keybinds.prompt(&"kick"), trap.throw_label()]
+		_ring = _make_ring()
+		camera.add_child(_ring)
+		_ring.top_level = true
+	if not _cue.visible:
+		_cue_age = 0.0
+	var point: Vector3 = found["point"]
+	var toward := point.direction_to(origin)
+	_ring.global_position = point + toward * Launch.response.contact_margin
+	_ring.global_basis = Basis.looking_at(toward, Vector3.UP if absf(toward.y) < 0.98 else Vector3.RIGHT) * Basis(Vector3.RIGHT, PI * 0.5)
+	_cue.global_position = _ring.global_position + Vector3.UP * 0.56
+	_cue.text = "%s   %s" % [found["verb"], HazardMagnet.label_of(found["trap"])]
 	_cue.show()
+	_ring.show()
+	_pulse_cue(0.0)
+
+## Brackets on a near miss that the hook would still grab. The hazard ring has priority.
+func _mark_hook(cue: Dictionary) -> void:
+	_hook_choice = {}
+	if lash == null or not cue.is_empty() or DisplayServer.get_name() == "headless" or not camera.current \
+			or not InputSource.cmd_of(player).live or lash.hanging() != null:
+		return
+	var rope: Grapple = player.get("grapple")
+	if rope == null or rope.is_active():
+		return
+	var choice := lash.choose() if lash.process_mode != Node.PROCESS_MODE_DISABLED else rope.choose()
+	if not choice.is_empty() and (not choice["direct"] or choice.get("mark", false)):
+		_hook_choice = choice
+
+func _process(dt: float) -> void:
+	if _hook_choice.is_empty() or player.get("grapple").is_active() or (lash != null and not lash.active.is_empty()):
+		if _brackets != null:
+			_brackets.hide()
+		return
+	if _brackets == null:
+		_brackets = HookMarker.new()
+		camera.add_child(_brackets)
+	var target: Variant = _hook_choice.get("target")
+	if _hook_choice.has("target") and not is_instance_valid(target):
+		_hook_choice = {}
+		return
+	var at: Vector3 = Launch.point_of(target) if target != null else _hook_choice["point"]
+	if _hook_choice.has("part"):
+		if not is_instance_valid(_hook_choice["part"]) or _hook_choice["part"].gone:
+			_hook_choice = {}
+			return
+		at = _hook_choice["part"].hook_point()
+	_brackets.point_at(camera, at, dt)
+
+func _make_ring() -> MeshInstance3D:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.33
+	torus.outer_radius = 0.36
+	torus.rings = 40
+	torus.ring_segments = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.72, 0.3, 0.75)
+	torus.material = mat
+	var ring := MeshInstance3D.new()
+	ring.name = "ThrowRing"
+	ring.mesh = torus
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return ring
+
+## The ring closes on the hazard once, then breathes slightly.
+func _pulse_cue(dt: float) -> void:
+	if _ring == null or not _ring.visible:
+		return
+	_cue_age += dt
+	var size := 1.0 + 0.7 * exp(-_cue_age * 11.0) + 0.05 * sin(_cue_age * 7.0)
+	_ring.scale = Vector3.ONE * size
 
 ## Compensate for gravity while keeping the impulse speed and the actual
 ## target's starting position. Refuse a sharp turn across the player's view.
@@ -233,6 +339,31 @@ static func guided_velocity(offset: Vector3, facing: Vector3, speed: float, grav
 	if facing.angle_to(arc) > deg_to_rad(Launch.response.throw_correction):
 		return Vector3.ZERO
 	return arc.normalized() * speed
+
+## Hazard that catches `n` when it leaves with `vel`. A held enemy goes where the crosshair points, first of all.
+func _catch(n: Node3D, vel: Vector3, origin: Vector3, fwd: Vector3, held: bool) -> Dictionary:
+	if magnet == null:
+		return {}
+	if held:
+		var aimed := magnet.find(n, vel.normalized() * maxf(vel.length(), _t().sling_speed), &"sling", origin, fwd)
+		if not aimed.is_empty():
+			return aimed
+	return magnet.find(n, vel, &"kick", Launch.point_of(n), vel)
+
+## Steer the launched body. The slow motion is short here: the throw is already decided.
+func _track(n: Node3D, found: Dictionary) -> void:
+	if magnet == null or found.is_empty():
+		return
+	magnet.track(n, found)
+	Launch.slowmo(n, &"kick", _t().kick_slow_scale, _t().magnet_slow_time)
+
+func _base_velocity(fwd: Vector3, speed: float) -> Vector3:
+	var level := Vector3(fwd.x, maxf(fwd.y, 0.0), fwd.z).normalized()
+	return (level + Vector3.UP * _t().kick_up).normalized() * speed + Vector3(player.velocity.x, 0.0, player.velocity.z) * 0.5
+
+func _force_speed() -> float:
+	var mods := _m()
+	return _t().kick_speed * (OVERDRIVE_SPEED if overdrive > 0.0 else 1.0) * float(mods.kick_distance_mult) * float(mods.kick_force_mult)
 
 func _guide(n: Node3D, origin: Vector3, direction: Vector3, speed: float) -> Vector3:
 	var trap := _lane(origin, direction)
@@ -271,8 +402,6 @@ func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
 	var tags: Array = ["kick", "overdrive"] if od else ["kick"]
 	if od:
 		overdrive = 0.0
-	var flat := Vector3(fwd.x, maxf(fwd.y, 0.0), fwd.z).normalized()
-	var dir := (flat + Vector3.UP * _t().kick_up).normalized()
 	var carry := Vector3(player.velocity.x, 0.0, player.velocity.z) * 0.5
 	var mods := _m()
 	var sup := 1.0
@@ -285,19 +414,23 @@ func _strike(hit: Array[Node3D], origin: Vector3, fwd: Vector3) -> void:
 	# Event subscribers see the contacting sole on this same simulation tick.
 	leg.contact()
 	for n in hit:
-		var vel := dir * speed + carry
+		var vel := _base_velocity(fwd, speed)
 		var combo := lash != null and lash.is_pulling(n, true)
-		var corrected := _guide(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
-		if not corrected.is_zero_approx():
-			vel = corrected
-		elif combo:
+		if combo:
 			# Keep forward momentum. Strafing must not bend a deliberate throw.
 			vel = _throw(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
+		var found := {}
+		if HazardMagnet.steers(n):
+			found = _catch(n, vel, origin, fwd, combo)
+			vel = found.get("velocity", vel)
+		else:
+			var corrected := _guide(n, origin, fwd, speed + maxf(0.0, carry.dot(fwd)))
+			if not corrected.is_zero_approx():
+				vel = corrected
 		_hit(n, vel, Launch.merge_tags(tags, ["lash", "pull_kick"]) if combo else tags, _t().kick_damage * force, vel.normalized())
-	Sfx.play_or(&"kick_impact", &"hit_body", 0.08, 4.0)
-	var rig: Variant = player.get("camera_rig")
-	if rig != null:
-		rig.add_shake(0.45 if od else 0.27)
+		_track(n, found)
+	if punch != null:
+		punch.kick_contact(hit, fwd, od or sup > 1.0)
 	kicked.emit(hit)
 
 ## Slide kick check (called every tick): launches Launchables just ahead of a fast slide.
@@ -325,16 +458,20 @@ func tick_slide_kick() -> Array:
 			continue
 		_slid[n.get_instance_id()] = 0.8
 		var vel := dirn * (speed * _t().slide_kick_speed_mul + _t().slide_kick_base) + Vector3.UP * _t().slide_kick_up
-		var corrected := _guide(n, origin, dirn, vel.length())
-		if not corrected.is_zero_approx():
-			vel = corrected
+		var found := {}
+		if HazardMagnet.steers(n):
+			found = _catch(n, vel, origin, dirn, false)
+			vel = found.get("velocity", vel)
+		else:
+			var corrected := _guide(n, origin, dirn, vel.length())
+			if not corrected.is_zero_approx():
+				vel = corrected
 		_hit(n, vel, ["slide_kick"], _t().slide_kick_damage, dirn)
+		_track(n, found)
 		done.append(n)
 	if not done.is_empty():
-		var rig: Variant = player.get("camera_rig")
-		if rig != null:
-			rig.add_shake(0.25)
-		Sfx.play_or(&"kick_impact", &"hit_body", 0.08, 4.0)
+		if punch != null:
+			punch.kick_contact(done, dirn)
 		kicked.emit(done)
 	return done
 

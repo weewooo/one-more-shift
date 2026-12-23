@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, fog_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, fog_disabled;
 
 // A short, irregular volume starts on the muzzle plane. The view and flash share the same FOV.
 uniform float vm_fov = 70.0;
@@ -22,10 +22,14 @@ void vertex() {
 }
 
 void fragment() {
-	float core = max(0.0, dot(NORMAL, VIEW)) * (1.0 - axial);
-	vec3 tint = mix(vec3(1.0, 0.18, 0.024), vec3(1.0, 0.83, 0.51), core);
-	tint = mix(tint, mix(charge_color.rgb, vec3(1.0), core * 0.75), charge_color.a);
+	// Drawn flame: three flat tones with a hard edge. It goes by losing its outer tones, not by fading.
+	float core = max(0.0, dot(NORMAL, VIEW)) * (1.0 - axial * 0.72);
+	float level = core * mix(0.35, 1.0, heat);
+	vec3 tint = vec3(1.0, 0.34, 0.06);
+	if (level > 0.30) { tint = vec3(1.0, 0.70, 0.16); }
+	if (level > 0.52) { tint = vec3(1.0, 0.95, 0.72); }
+	tint = mix(tint, mix(charge_color.rgb, vec3(1.0), step(0.52, level)), charge_color.a);
 	ALBEDO = tint;
-	EMISSION = tint * (1.5 + 6.0 * core);
-	ALPHA = heat * smoothstep(0.0, 0.40, core);
+	EMISSION = tint * 0.35;
+	ALPHA = step(0.10, level);
 }

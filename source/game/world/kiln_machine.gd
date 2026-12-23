@@ -85,7 +85,7 @@ func _init() -> void:
 	for x: float in [0.72,0.842,0.894]:
 		_inserts.append(_part(self,Vector3(x,2.2,0.89),Vector3(0.03,0.17,0.015),ChunkMats.get_mat(&"steel_light")))
 	var stamp := TextMesh.new()
-	stamp.text = "KILN / 09"
+	stamp.text = "REFIT"
 	stamp.font_size = 60
 	stamp.pixel_size = 0.0038
 	stamp.depth = 0.01

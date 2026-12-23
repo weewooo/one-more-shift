@@ -1,13 +1,18 @@
 extends Node3D
-## Endless mode: streamer + player + minimal environment. Seed: `--seed=N` user arg, `seed_override`, or random.
-## Dying reloads this scene (PlayerHealth.auto_restart) = new random seed. Call `streamer.regenerate(seed)` for an in-place restart.
+## Endless mode: world + player + minimal environment. Seed: `--seed=N` user arg, `seed_override`, or random.
+## Endless / Push and Daily play in the open world (game/world/open, docs/OPEN_WORLD.md). The room chain stays for own
+## routes (tree meta `custom_route`) and for scenes that set `rooms_mode` (endless_rooms.tscn: room tests and QA).
+## Dying reloads this scene (PlayerHealth.auto_restart) = new random seed.
 
 @export var seed_override := -1
 @export var dummies := false
 @export var enemies := true
-var streamer: ChunkStreamer
-var encounters: ChunkEncounters
+@export var rooms_mode := false
+var streamer: ChunkStreamer            ## room chain (null in the open world)
+var encounters: Node                   ## ChunkEncounters or OpenEncounters, always named "Encounters"
+var world: SectorStreamer              ## open world (null in rooms mode)
 var player: Node3D
+var _air_t := 0.0
 
 func _ready() -> void:
 	set_meta(&"fx_biome", &"industrial")
@@ -42,16 +47,6 @@ func _ready() -> void:
 	player = (load("res://game/player/player.tscn") as PackedScene).instantiate() as Node3D
 	player.name = "Player"
 	add_child(player)
-	streamer = ChunkStreamer.new()
-	streamer.name = "Streamer"
-	streamer.player = player
-	streamer.placeholder_dummies = dummies
-	add_child(streamer)
-	encounters = ChunkEncounters.new()
-	encounters.name = "Encounters"
-	encounters.streamer = streamer
-	encounters.enabled = enemies
-	add_child(encounters)
 	var s := seed_override
 	var daily := DailySeed.active(get_tree())
 	if not daily.is_empty():
@@ -68,9 +63,55 @@ func _ready() -> void:
 		if daily.is_empty() and (net == null or not net.active) and ChunkGenerator.valid_route(route):
 			s = int(route.seed)
 			rooms = route.rooms
-	var ms := streamer.regenerate(s, rooms)
+	var ms := -1.0
+	if rooms_mode or not rooms.is_empty():
+		ms = _start_rooms(s, rooms)
+	else:
+		ms = _start_open(s)
 	if OS.is_debug_build():
-		print("ENDLESS seed %d regenerate %.1f ms" % [s, ms])
-	player.get_node("CameraRig").yaw = 0.0   # face -Z
+		print("ENDLESS seed %d %s start %.1f ms" % [s, "rooms" if world == null else "open world", ms])
 	if net != null and net.active:
 		net.world_ready.call_deferred(self, player, "endless", s)
+
+func _start_rooms(s: int, rooms: Array) -> float:
+	streamer = ChunkStreamer.new()
+	streamer.name = "Streamer"
+	streamer.player = player
+	streamer.placeholder_dummies = dummies
+	add_child(streamer)
+	var enc := ChunkEncounters.new()
+	enc.name = "Encounters"
+	enc.streamer = streamer
+	enc.enabled = enemies
+	add_child(enc)
+	encounters = enc
+	var ms := streamer.regenerate(s, rooms)
+	player.get_node("CameraRig").yaw = 0.0   # face -Z
+	return ms
+
+func _start_open(s: int) -> float:
+	set_meta(&"fx_biome", &"street")           # outdoor air until the district profiles take over
+	world = SectorStreamer.new()
+	world.name = "World"
+	world.player = player
+	add_child(world)
+	var enc := OpenEncounters.new()
+	enc.name = "Encounters"
+	enc.world = world
+	enc.enabled = enemies
+	add_child(enc)
+	encounters = enc
+	return world.start(s)
+
+## Open world: hand the district mix at the player to FxDirector (it owns sky, fog and grading).
+func _process(dt: float) -> void:
+	if world == null or world.plan == null:
+		return
+	_air_t -= dt
+	if _air_t > 0.0:
+		return
+	_air_t = 0.1
+	var fx := get_node_or_null("/root/FxDirector")
+	if fx != null and fx.has_method(&"set_district_air"):
+		var p := world.player_gen()
+		fx.set_district_air(world.plan.blend(p.x, p.z))

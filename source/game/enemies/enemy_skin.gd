@@ -19,8 +19,8 @@ const TEX := {
 const BASE := {
 	"c_top": Color("b9ad86"), "c_top2": Color("918765"), "c_pants": Color("898064"), "c_vest": Color("574d3d"),
 	"c_pouch": Color("363937"), "c_glove": Color("393e47"), "c_boot": Color("282e32"), "c_helmet": Color("474b40"),
-	"c_gear": Color("232c34"), "c_face": Color("454844"), "c_pad": Color("424844"), "c_accent": Color("c59338"),
-	"accent": 1.0, "band": Vector2(0.32, 0.42), "camo": 0.20, "detail": 0.34, "vest_metal": 0.0, "bulk": 0.0, "hide_ids": Vector2(-1, -1),
+	"c_gear": Color("303b44"), "c_face": Color("454844"), "c_pad": Color("424844"), "c_accent": Color("c59338"),
+	"accent": 1.0, "band": Vector2(0.32, 0.42), "camo": 0.12, "detail": 0.08, "vest_metal": 0.0, "bulk": 0.0, "hide_ids": Vector2(-1, -1),
 }
 const ROLE := {
 	&"infected_runner": {"c_top": Color("503447"), "c_top2": Color("754040"), "c_vest": Color("382238"),
@@ -34,8 +34,8 @@ const ROLE := {
 		"c_helmet": Color("762a24"), "c_pants": Color("382c33"), "accent": 0.0, "bulk": 0.042},
 	&"rifleman": {},
 	&"sentinel": {"c_top": Color("718798"), "c_top2": Color("41596b"), "c_pants": Color("344453"),
-		"c_vest": Color("26313b"), "c_accent": Color("fff4d1"), "band": Vector2(0.26, 0.46)},
-	&"rusher": {"c_top": Color("929b9b"), "c_top2": Color("697478"), "c_pants": Color("576066"), "c_vest": Color("3b4042"),
+		"c_vest": Color("3d4b56"), "c_accent": Color("fff4d1"), "band": Vector2(0.26, 0.46)},
+	&"rusher": {"c_top": Color("929b9b"), "c_top2": Color("697478"), "c_pants": Color("576066"), "c_vest": Color("474e51"),
 			"c_pouch": Color("2a3036"), "c_helmet": Color("41474d"), "c_accent": Color("ac432e")},
 	&"marksman": {"c_top": Color("c8b491"), "c_top2": Color("a99270"), "c_pants": Color("97886a"), "c_vest": Color("5e503c"),
 			"c_pouch": Color("423f34"), "c_helmet": Color("565143"), "c_accent": Color("436d89")},
@@ -46,9 +46,31 @@ const ROLE := {
 	&"grenadier": {"c_top": Color("b3a878"), "c_top2": Color("736b4f"), "c_pants": Color("817958"), "c_vest": Color("554e3e"),
 			"c_pouch": Color("393b34"), "c_helmet": Color("484c3c"), "c_face": Color("333a3c"), "c_accent": Color("b98131"),
 			"band": Vector2(0.34, 0.44)},
-	&"heavy": {"c_top": Color("8d9794"), "c_top2": Color("687270"), "c_pants": Color("545e61"), "c_vest": Color("39454a"),
+	&"heavy": {"c_top": Color("8d9794"), "c_top2": Color("687270"), "c_pants": Color("545e61"), "c_vest": Color("4a585e"),
 			"c_pouch": Color("292f33"), "c_face": Color("303738"), "accent": 0.0, "vest_metal": 0.25, "bulk": 0.028},
+	&"shield": {"c_top": Color("59666a"), "c_top2": Color("414d51"), "c_pants": Color("363f43"), "c_vest": Color("2f393e"),
+			"c_pouch": Color("232b2f"), "c_helmet": Color("2d373b"), "c_accent": Color("a87c30")},
+	&"brute": {"c_top": Color("6b6459"), "c_top2": Color("4f4a42"), "c_pants": Color("4a463f"), "c_vest": Color("6a6353"),
+			"c_pouch": Color("39372f"), "c_helmet": Color("4a463b"), "c_accent": Color("b0472f"), "accent": 0.0},
 }
+## Ballistic shield of the bearer, a prop of its own: origin at the grip, front towards -Z, 0.70 x 1.20 m.
+## Hold it with the left hand at SHIELD_GRIP (actor space). Freed as a rigid body it needs one box, SHIELD_BOX at SHIELD_CENTRE.
+const SHIELD_GRIP := Vector3(-0.10, 1.06, -0.46)
+const SHIELD_BOX := Vector3(0.68, 1.18, 0.10)
+const SHIELD_CENTRE := Vector3(0, 0.01, -0.09)
+static func shield() -> MeshInstance3D:
+	var prop := MeshInstance3D.new()
+	prop.name = "Shield"
+	prop.mesh = preload("res://assets/characters/oms_gear/shield.res")
+	if not _cache.has("shield"):
+		var m := ShaderMaterial.new()
+		m.shader = painted("res://assets/materials/enemy_infected.gdshader")
+		paint(m, 0.3)      # steel: brush strokes, no folds
+		_cache["shield"] = m
+	prop.material_override = _cache["shield"]
+	return prop
+
+const LENS := Color("e8664a")   ## hostile soldiers share one lens colour, roles differ by outline and armband
 const PLATE := preload("res://assets/characters/art02/heavy_plate.res")
 const Garments := preload("res://game/enemies/human_kit.gd")
 static var _cache := {}
@@ -86,6 +108,24 @@ static func apply(mesh: MeshInstance3D, model_path: String, role: StringName, ha
 		att.add_child(plate)
 	return true
 
+## Both enemy shaders take their brush strokes from the shared kit. Without the kit they stay plain.
+const PAINT := "res://game/fx/painted/painted_character.gdshaderinc"
+const PAINT_KIT := "res://game/fx/painted/painted_mats.gd"
+static var _painted := {}
+static func painted(path: String) -> Shader:
+	if not _painted.has(path):
+		var shader := load(path) as Shader
+		if ResourceLoader.exists(PAINT):
+			var code := shader.code.replace("//#PAINT_KIT", '#include "%s"' % PAINT)
+			shader = Shader.new()
+			shader.code = code.replace("//#PAINT_USE", "return pt_dress(c, metres / 3.0, cloth_share);")
+		_painted[path] = shader
+	return _painted[path]
+
+static func paint(m: ShaderMaterial, strength := 0.9) -> void:
+	if ResourceLoader.exists(PAINT_KIT):
+		(load(PAINT_KIT) as Script).call(&"dress", m, 5.0, strength)
+
 static func apply_guard(body: Node3D, role: StringName, seed_index: int) -> void:
 	var mesh := body.find_child("Mercenary", true, false) as MeshInstance3D
 	if mesh != null:
@@ -96,36 +136,27 @@ static func material(model_file: String, role: StringName, has_shell := false, s
 	if _cache.has(key):
 		return _cache[key]
 	var m := ShaderMaterial.new()
-	m.shader = preload("res://game/enemies/field_kit.gdshader")
+	m.shader = painted("res://game/enemies/field_kit.gdshader")
+	paint(m)
 	var tex: Array = TEX[model_file]
 	m.set_shader_parameter(&"albedo_tex", load(tex[0]))
-	m.set_shader_parameter(&"mr_tex", load(tex[1]))
 	m.set_shader_parameter(&"normal_tex", load(tex[2]))
 	var p := BASE.duplicate()
 	p.merge(ROLE.get(role, {}), true)
 	match style:
-		0:
-			p.c_top2 = (p.c_top2 as Color).darkened(0.28)
-			p.c_pants = (p.c_pants as Color).darkened(0.26)
-			p.band = Vector2(0.36, 0.41)
-		1:
-			p.c_helmet = (p.c_top as Color).darkened(0.17)
-			p.c_top2 = (p.c_top2 as Color).lerp(Color("757963"), 0.42)
+		Garments.Cut.RADIO:
+			p.c_top2 = (p.c_top2 as Color).darkened(0.18)
 			p.band = Vector2(0.29, 0.36)
-		2:
-			p.c_vest = (p.c_vest as Color).lerp(Color("877355"), 0.43)
-			p.c_pad = (p.c_top as Color).darkened(0.25)
-			p.bulk = maxf(p.bulk, 0.009)
-		3:
-			p.c_pad = (p.c_vest as Color).lightened(0.11)
-			p.c_top2 = (p.c_top2 as Color).darkened(0.35)
-			p.bulk = maxf(p.bulk, 0.019)
 	if guard:
 		p.c_accent = Color("eb6538")
 		p.accent = 1.0
 		p.band = Vector2(0.26, 0.46)
 	if has_shell and model_file == "mercenary_b.glb":
 		p["hide_ids"] = Vector2(10, -1)
+	# Dark, calm bodies: the armband, the role mark and the lenses are the only bright spots.
+	for k in ["c_top", "c_top2", "c_pants"]:
+		p[k] = (p[k] as Color).darkened(0.14)
+	p["c_lens"] = LENS
 	for k in p:
 		m.set_shader_parameter(StringName(k), p[k])   # Color -> source_color vec3 (sRGB to linear)
 	_cache[key] = m

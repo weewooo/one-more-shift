@@ -36,7 +36,7 @@ func _ready() -> void:
 	get_node("/root/AudioDirector").quit_game(0 if passed else 1)
 
 func _run_seed() -> void:
-	var endless := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate()
+	var endless := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate()
 	endless.set("seed_override", 1234)
 	endless.set("enemies", false)
 	add_child(endless)

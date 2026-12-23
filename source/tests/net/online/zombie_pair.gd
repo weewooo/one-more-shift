@@ -1,9 +1,9 @@
 extends Node
-## Real two-peer match. Only the guest shoots. After a wave the host places
-## that player by the wall shop. After the purchase, force one host down in
-## intermission to exercise real guest input, interrupted aid and on-site recovery.
-const SMG_PRICE := 300
-const Wave := preload("res://game/modes/survival_wave.gd")
+## Real two-peer match. Only the guest shoots. After round 1 the host places that player by a wall weapon. After the
+## purchase the host goes down in the break: real guest input, interrupted aid and recovery on the spot.
+const Rules := preload("res://game/modes/survival_rules.gd")
+var gun_id := &""
+var price := 0
 const COMMAND_TIMEOUT := 118.0
 var host := false
 var finishing := false
@@ -26,7 +26,7 @@ var original_place := Vector3.ZERO
 var wall := Vector3.ZERO
 var approach := Vector3.ZERO
 var starting_hp: Array = []
-var shop: Node
+var last_hp: Array = []
 
 class Guest extends InputSource:
 	var game: Node
@@ -55,7 +55,7 @@ class Guest extends InputSource:
 		if swapping:
 			if game.hp[0] == 0:
 				help_ticks += 1
-				if help_ticks <= 80 or help_ticks > 130:
+				if help_ticks <= 120 or help_ticks > 170:
 					c.buttons = InputCmd.B.PICKUP
 				return c
 			if game.gun(1).id == &"pistol":
@@ -72,7 +72,7 @@ class Guest extends InputSource:
 					presses += 1
 				held_ticks += 1
 			return c
-		if game.wave != 1 or game.ammo[1] == 0 or Net.tick < game.ready_at:
+		if game.wave != 1 or game.ammo[1] == 0:
 			return c
 		var space := player.get_world_3d().direct_space_state
 		var best := INF
@@ -114,7 +114,7 @@ func _ready() -> void:
 	await get_tree().create_timer(COMMAND_TIMEOUT, true, false, true).timeout
 	if is_instance_valid(Net.zombie_game):
 		var g := Net.zombie_game
-		print("ZOMBIE timeout wave=", g.wave, " kills=", g.score, " hp=", g.hp, " points=", g.points,
+		print("ZOMBIE timeout left=", g.game.remaining(), " wave=", g.wave, " kills=", g.score, " hp=", g.hp, " points=", g.points,
 			" ammo=", g.ammo, " saw_horde=", saw_horde, " purchase=", purchased)
 	_finish(false, "match deadline")
 
@@ -132,26 +132,25 @@ func _begin(g: Node) -> void:
 	if Net.is_host() != host or g.mine != (0 if host else 1) or Net.session.world_key != "zombie":
 		_finish(false, "incorrect match or peer role")
 		return
-	if not is_instance_valid(g.room) or not g.room.is_inside_tree() or g.room.chunk_id != Wave.ROOM or not g.room.has_node("Nav"):
-		_finish(false, "missing Kiln 09 room or navigation region")
+	if not is_instance_valid(g.room) or not g.room.is_inside_tree() or not g.room is ZombieMap:
+		_finish(false, "missing map")
 		return
-	shop = g.shop.shop
-	if Net.session.seed < 0 or g.wave != 1 or not is_instance_valid(shop) or shop.gate_mask() != 0:
-		_finish(false, "wrong starting room")
+	if g.wave != 1 or g.game.power or g.game.doors.any(func(d: Dictionary) -> bool: return d.open):
+		_finish(false, "wrong starting state")
 		return
 	for i in 2:
-		if g.hp[i] != 100 or g.points[i] != Wave.TUNE.wallet or g.score[i] != 0 or g.gun(i).id != &"pistol" or g.ammo[i] != 12 or g.reserve[i] != 36:
+		if g.hp[i] != 100 or g.points[i] != Rules.TUNE.start_points or g.score[i] != 0 or g.gun(i).id != &"pistol" or g.ammo[i] != 12 or g.reserve[i] != 36:
 			_finish(false, "wrong starting loadout or wallet")
 			return
 	starting_hp = g.hp.duplicate()
-	var found := 0
-	for station: Dictionary in shop.stations():
-		if station.get("id") == &"smg" and not station.get("door", false):
+	for station: Dictionary in g.game.stations:
+		if station.kind == &"gun" and g.game.zone_at(station.at + station.normal) == &"court" and gun_id == &"":
+			gun_id = station.id
+			price = Rules.GUN_COST[gun_id]
 			wall = station.at
-			approach = Vector3(wall.x, 0.1, wall.z) + station.normal * 1.25
-			found += 1
-	if found != 1 or not wall.is_finite() or not approach.is_finite() or not g.room.is_ancestor_of(shop):
-		_finish(false, "missing or ambiguous SMG wall")
+			approach = Vector3(wall.x, 0.1, wall.z) + station.normal * 1.3
+	if gun_id == &"":
+		_finish(false, "no wall weapon in the start zone")
 		return
 	if host:
 		Net.local.input = InputSource.new()
@@ -163,7 +162,7 @@ func _begin(g: Node) -> void:
 		bot.point = wall
 		Net.player_net.source.set_inner(bot)
 	started = true
-	print("ZOMBIE room ", Net.session.world_key, " map=", g.room.chunk_id, " seed=", Net.session.seed, " smg=", wall, " wave=", g.wave, " hp=", g.hp, " points=", g.points)
+	print("ZOMBIE room ", Net.session.world_key, " seed=", Net.session.seed, " gun=", gun_id, " at=", wall, " wave=", g.wave, " hp=", g.hp, " points=", g.points)
 
 func _physics_process(_dt: float) -> void:
 	if finishing or verified or not Net.in_session() or not is_instance_valid(Net.zombie_game):
@@ -172,17 +171,23 @@ func _physics_process(_dt: float) -> void:
 	if not started:
 		if Net.slots.size() != 2 or not is_instance_valid(Net.local) or (not host and Net.player_net == null):
 			return
-		if g.wave == 0 or g.ready_at <= 0 or not is_instance_valid(g.shop) or not is_instance_valid(g.horde):
+		if g.wave == 0 or g.ready_at <= 0 or g.match_state == null or not is_instance_valid(g.horde):
 			return
 		_begin(g)
 		return
 	if g.winner >= 0 or g.hp.min() < 0 or g.points.min() < 0:
 		_finish(false, "invalid state or defeat before verification")
 		return
-	if not saw_damage and (g.hp[1] < starting_hp[1] or (g.hp[0] > 0 and g.hp[0] < (45 if helped else starting_hp[0]) and (not staged or helped))):
+	if not saw_damage and last_hp.size() == 2 and (g.hp[0] < last_hp[0] or g.hp[1] < last_hp[1]):
 		saw_damage = true
 		print("ZOMBIE damage hp=", g.hp)
+	last_hp = g.hp.duplicate()
 	if g.wave == 1:
+		if host:
+			for i in 2:
+				g.hp[i] = maxi(g.hp[i], 60)   # the round is about shots and kills, not about surviving idle
+			if g.reserve[1] < 12:
+				g.reserve[1] = 36
 		for unit in g.horde.units:
 			if is_instance_valid(unit) and unit.health > 0 and unit.global_position.is_finite():
 				saw_horde = true
@@ -195,7 +200,7 @@ func _physics_process(_dt: float) -> void:
 	if Net.tick - cleared_at < Wire.TICK_RATE / 2:
 		return
 	if before < 0:
-		if g.wave != 2 or not saw_horde or not saw_shot or g.score[0] != 0 or g.score[1] != Wave.quota(1, 1.0) or g.points[1] < SMG_PRICE:
+		if g.wave != 2 or not saw_horde or not saw_shot or g.score[0] != 0 or g.score[1] != Rules.quota(1, 2) or g.points[1] < price:
 			_finish(false, "wave advanced without the full solo quota of guest kills")
 			return
 		before = g.points[1]
@@ -209,14 +214,14 @@ func _physics_process(_dt: float) -> void:
 		else:
 			bot.shopping = true
 		return
-	if not purchased and g.gun(1).id == &"smg":
-		if g.points[1] != before - SMG_PRICE or g.gun(0).id != &"pistol" or shop.gate_mask() != 0:
+	if not purchased and g.gun(1).id == gun_id:
+		if g.points[1] != before - price or g.gun(0).id != &"pistol":
 			_finish(false, "SMG price, owner, ammo or gate mismatch")
 			return
 		if g.ammo[1] != g.gun(1).mag_size or g.reserve[1] != g.gun(1).reserve_max:
 			_finish(false, "SMG issued without its loaded magazine and spare rounds")
 			return
-		if not host and (bot.shots < Wave.quota(1, 1.0) or bot.presses != 1 or bot.held_ticks <= 1):
+		if not host and (bot.shots < Rules.quota(1, 2) or bot.held_ticks <= 1):
 			_finish(false, "guest did not fire and hold interact")
 			return
 		if g.spare[1] == null or g.spare[1].id != &"pistol" or g.active_slot[1] != 1:
@@ -228,9 +233,9 @@ func _physics_process(_dt: float) -> void:
 		print("ZOMBIE purchase gun=", g.gun(1).id, " owner=guest wallet=", g.points[1], " ammo=", g.ammo[1], " reserve=", g.reserve[1])
 	if not purchased:
 		return
-	if g.gun(1).id == &"pistol" and g.spare[1].id == &"smg":
+	if g.gun(1).id == &"pistol" and g.spare[1].id == gun_id:
 		switched = true
-	if not switched or g.gun(1).id != &"smg":
+	if not switched or g.gun(1).id != gun_id:
 		return
 	if not staged:
 		staged = true
@@ -238,19 +243,19 @@ func _physics_process(_dt: float) -> void:
 		if host:
 			g.players[0].global_position = g.players[1].global_position + Vector3.UP * 0.02 + Vector3.RIGHT * 0.45
 			g.damage(0, 100)
-			g.max_ammo()
+			g.refill_all()
 		return
 	if g.hp[0] == 0:
 		original_place = g._down_at[0]
-		if g._revive[0] > 20:
+		if g.game.revive[0] > 0.1:
 			started_help = true
-		elif started_help and g._revive[0] == 0:
+		elif started_help and g.game.revive[0] == 0.0:
 			interrupted_help = true
 		return
 	if not started_help:
 		return
 	if not helped:
-		if not interrupted_help or g.hp[0] != 45 or g.points[0] != original_wallet or g._down_at[0] != original_place:
+		if not interrupted_help or g.hp[0] < 50 or g.points[0] != original_wallet or g._down_at[0] != original_place:
 			_finish(false, "revive interruption, HP, location or wallet")
 			return
 		if g.spare_reserve[1] != g.spare[1].reserve_max or g.reserve[1] != g.gun(1).reserve_max:

@@ -2,7 +2,7 @@ extends RefCounted
 
 const Hits := preload("res://game/combat/kiln_hits.gd")
 const Arsenal := preload("res://game/weapons/kiln_arsenal.gd")
-const Wave := preload("res://game/modes/survival_wave.gd")
+const Rules := preload("res://game/modes/survival_rules.gd")
 const Volley := preload("res://game/weapons/pellet_volley.gd")
 
 func run() -> Array:
@@ -16,10 +16,10 @@ func run() -> Array:
 				failures.append("Weapon refit lost its effect or tier")
 				break
 			var secondary := Hits.secondary(gun, info.kiln_effect, rank, Vector3.ZERO, Vector3.RIGHT)
-			var reward := Wave.payout(secondary, false, true)
+			var how := Rules.how_killed(secondary)
 			if not secondary.player_shot or secondary.weapon != gun or not secondary.kiln_secondary:
 				failures.append("Secondary lost player or weapon credit")
-			if reward.head or reward.assist or secondary.has("last_bullet") or secondary.has("pellet_hits"):
+			if how != &"body" or secondary.has("last_bullet") or secondary.has("pellet_hits"):
 				failures.append("Secondary duplicated direct-hit rewards")
 			if rank < 2:
 				gun = Arsenal.upgrade(gun)
@@ -30,7 +30,8 @@ func run() -> Array:
 
 func _actor(room: Node3D, at: Vector3) -> Rifleman:
 	var actor := (load("res://game/enemies/rifleman.tscn") as PackedScene).instantiate() as Rifleman
-	actor.variant = &"infected"
+	actor.config = Rules.config(10, Rules.Kind.WALKER)   # survives one volley, a round 1 body would not
+	actor.variant = actor.config.role
 	actor.position = at
 	actor.ai_enabled = false
 	room.add_child(actor)

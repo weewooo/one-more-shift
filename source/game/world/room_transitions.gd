@@ -43,7 +43,7 @@ static func _window(a: EnemyArena, room_number: int, glass: bool) -> Dictionary:
 		var pane := BreakableGlass.new()
 		pane.name = "GlassWindow"
 		pane.add_to_group(&"surface_glass")
-		pane.size = Vector3(0.12, top - sill, z1 - z0)
+		pane.size = Vector3(0.12, top - sill - 0.012, z1 - z0 - 0.012)
 		pane.position = Vector3(WALL_X, (top + sill) * 0.5, zc)
 		a.add_child(pane)
 	else:

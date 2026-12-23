@@ -5,18 +5,18 @@
 
 [sub_resource type="Resource" id="Resource_feel"]
 script = ExtResource("2")
-snap_back = 0.036
-snap_up = 0.004
-snap_pitch = 6.25
+snap_back = 0.0475
+snap_up = 0.0052
+snap_pitch = 7.8125
 snap_recover = 0.134
 snap_roll = 1.65
 cam_snap_pitch = 0.33
-cam_roll = 0.18
+cam_roll = 0.324
 body_jolt = 0.005
 snap_yaw = 0.32
 snap_rise = 0.018
 snap_stack = 1.08
-snap_ads = 0.41
+snap_ads = 0.3154
 cam_snap_freq = 6.1
 snap_wobble = 0.034
 seed = 7
@@ -59,3 +59,4 @@ shake_trauma = 0.09
 hit_impulse = 1.4
 view_kick = 2.45
 sprint_raise_time = 0.12
+fov_punch = 1.2

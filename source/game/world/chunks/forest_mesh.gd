@@ -73,7 +73,8 @@ func facet(a: Vector3, b: Vector3, d: Vector3, outward: Vector3, mat: StringName
 		solid.append(d)
 
 ## Buttresses lean back into the cliff and end in staggered broken crests, hiding the barrier.
-func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int) -> void:
+## `reach` and `rise` scale the foot depth and the height; `caps` closes the start (1), the end (2) or both (3) where the rock stops at an opening.
+func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int, reach := 1.0, rise := 1.0, caps := 0) -> void:
 	var prev := PackedVector3Array()
 	var along := (b - a).normalized()
 	for i in count + 1:
@@ -90,6 +91,14 @@ func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int) -> void:
 			base + inward * ledge + Vector3.UP * rng.randf_range(6.6, 8.6),
 			base + inward * rng.randf_range(0.25, 0.83) + Vector3.UP * height,
 			base + Vector3.UP * (height + rng.randf_range(-0.3, 0.15))])
+		if reach != 1.0 or rise != 1.0:
+			for j in edge.size():
+				var step := edge[j] - base
+				edge[j] = base + inward * inward.dot(step) * reach + Vector3.UP * step.y * (rise if j > 0 else 1.0)
+		if (caps & 1 and i == 0) or (caps & 2 and i == count):
+			var back := base - Vector3.UP * 0.23
+			for j in 5:
+				facet(back, edge[j], edge[j + 1], along * (-1.0 if i == 0 else 1.0), &"rock_dark")
 		if i > 0:
 			for j in 5:
 				var key: StringName = &"rock_dark" if j < 4 else &"moss_dark"

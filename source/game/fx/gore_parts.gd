@@ -1,5 +1,5 @@
 extends RefCounted
-## Split only after death. The original skeleton continues to drive the remaining clothing.
+## Death effects and which limbs a blast, a machine or a volley takes. The wounds themselves: EnemyTrauma and WoundView.
 const PARTS := ["Core", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg", "Head"]
 const KITS := [
 	[
@@ -23,13 +23,12 @@ const LIMIT := 14
 const Profile := preload("res://game/fx/gore_profile.gd")
 const PELLET_PARTS := {&"head": 5, &"arm_l": 1, &"arm_r": 2, &"leg_l": 3, &"leg_r": 4}
 
-## Infected have a separate, vertex-painted skin. Never substitute human meshes
-## if a streamed or custom actor has no compatible set of cut surfaces.
-static func _kit(e: Rifleman) -> Array:
-	if e.config.weapon == &"claws":
-		var pieces: Array = e._mesh.get_meta(&"infected_parts", [])
-		return pieces if pieces.size() == PARTS.size() else []
-	return KITS[int(e.config.model_path.get_file() == "mercenary_b.glb")]
+## Separate limb meshes of a mercenary, for pieces that come off.
+static func human_parts(actor: Node) -> Array:
+	var cfg := actor.get("config") as EnemyConfig
+	return KITS[int(cfg != null and cfg.model_path.get_file() == "mercenary_b.glb")]
+
+const ZONE_OF_PART := {1: &"arm_l", 2: &"arm_r", 3: &"leg_l", 4: &"leg_r", 5: &"head"}
 
 static func cuts(info: Dictionary, strength: float, sk: Skeleton3D) -> Array:
 	if strength < 0.5:
@@ -196,9 +195,6 @@ static func _capture(e: Rifleman, info: Dictionary) -> Intake:
 static func _crush(e: Rifleman, sever: Array, face: Vector3, intensity: float, info: Dictionary) -> void:
 	if FxQuality.gore() < 0.75 or not e.is_dead() or not e._mesh:
 		return
-	var kit := _kit(e)
-	if kit.is_empty() or e._mesh.mesh == kit[0]:
-		return # A later corpse shot got there first.
 	_split(e, sever, face, intensity, info)
 	var fx := e.get_node_or_null("/root/FxDirector")
 	if fx and fx.impacts != null:
@@ -208,6 +204,7 @@ static func _crush(e: Rifleman, sever: Array, face: Vector3, intensity: float, i
 
 static func on_death(e: Rifleman, info: Dictionary) -> void:
 	var intake := _capture(e, info)
+	e.trauma.record(info, e)
 	var strength := FxQuality.gore() * clampf(info.get("blast_falloff", 1.0), 0.0, 1.0)
 	var gun := info.get("weapon") as WeaponDef
 	if gun:
@@ -228,14 +225,11 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 	var wet: bool = FxQuality.gore() >= 0.75 and (gun != null or machine or info.get("player_grenade", false))
 	if wet and gun and gun.id == &"pump" and info.has("pellet_zones"):
 		intensity *= ImpactFx.pellet_power(info, gun.pellets) * 1.28
-		_abdomen(e, info, strength)
 	var site := ImpactFx.hit_site(info) if wet else info
 	var pt: Vector3 = site.get("point", e.aim_point())
 	var dir: Vector3 = site.get("dir", info.get("dir", Vector3.UP))
 	dir = dir.normalized() if not dir.is_zero_approx() else Vector3.UP
 	var sever := cuts(info, strength, e.skeleton) if FxQuality.gore() >= 0.75 else []
-	if wet and gun and gun.id != &"pump":
-		_core_wound(e, info)
 	var fx := e.get_node_or_null("/root/FxDirector")
 	if fx != null and fx.impacts != null:
 		var mode_id := Profile.mode(e, e.config.weapon == &"claws")
@@ -316,247 +310,36 @@ static func _bone_part(bone: String) -> int:
 		"Head", "Neck": return 5
 	return 0
 
-static func _part_budget(e: Rifleman) -> int:
-	var mode_id := Profile.mode(e, e.config.weapon == &"claws")
-	var fx := e.get_node_or_null("/root/FxDirector")
-	var low: bool = fx != null and fx.quality != null and Profile.reduced(fx.quality.blood_slots)
-	return mini(LIMIT, Profile.part_cap(mode_id, low))
-
+## The wound of this shot was recorded before (EnemyPhysical.hit_corpse). True when it tore something off.
 static func on_corpse_hit(e: Rifleman, info: Dictionary, dir: Vector3, strength: float) -> bool:
-	if FxQuality.gore() < 0.75 or strength < 0.30:
+	if FxQuality.gore() < 0.75 or strength < 0.30 or not e.is_dead():
 		return false
+	if info.has("severed_zone"):
+		return true
 	var bone := String(info.get("impact_bone", info.get("hit_bone", "")))
-	if e.is_dead():
-		_core_wound(e, info)
 	var index := corpse_part(bone, info.get("weapon"), strength)
-	if index == 0 and int(info.get("impact_stage", 0)) >= 3:
-		index = _bone_part(bone)
-		strength = maxf(0.82, strength)
-	if index == 0 and e.is_dead() and int(info.get("impact_stage", 0)) >= 2:
+	if index > 0:
+		var name := bone.trim_prefix(EnemyRig.P)
+		return e.trauma.sever(e, ZONE_OF_PART[index], WoundModel.kind_of(info), dir, strength, WoundModel.is_low(name))
+	if int(info.get("impact_stage", 0)) >= 2:
 		# Follow the real struck body, without another kill, new particle system
 		# or unbounded stack of overlapping trails at one wound.
 		var socket := e.physical.by_name.get(bone.trim_prefix(EnemyRig.P)) as PhysicalBone3D
 		var fx := e.get_node_or_null("/root/FxDirector")
 		if socket and fx and fx.impacts != null:
 			fx.impacts.track_bleed(socket, dir, minf(strength, 0.92))
-	if index == 0 or not e.is_dead() or e._mesh == null or e.get_tree().get_node_count_in_group(&"gore_parts") >= _part_budget(e):
-		return false
-	var kit := _kit(e)
-	if kit.is_empty():
-		return false
-	if e._mesh.mesh != kit[0]:
-		_split(e, [index], dir, strength, info)
-		return true
-	if index == 5 and e.helmet_on:
-		e._knock_helmet(info)
-	# Never rebuild the core or regrow an already detached piece.
-	for piece in e._gear_meshes:
-		if piece.mesh == kit[index]:
-			e._gear_meshes.erase(piece)
-			piece.get_parent().remove_child(piece)
-			piece.skin = null
-			_detach(e, piece, index, dir, strength)
-			return true
 	return false
 
 static func _split(e: Rifleman, sever: Array, dir: Vector3, intensity: float, info: Dictionary) -> void:
-	if sever.is_empty() or e._mesh == null:
+	if e._mesh == null:
 		return
-	var available := _part_budget(e) - e.get_tree().get_node_count_in_group(&"gore_parts")
-	if available <= 0:
-		return
-	# Keep overflow pieces skinned on the original ragdoll. Never drop a
-	# visible body segment merely because the detached-part pool is full.
-	sever = sever.slice(0, available)
-	var kit := _kit(e)
-	if kit.is_empty():
-		return
-	e._mesh.mesh = kit[0]
-	if 5 in sever and e.helmet_on:
+	if (5 in sever or e.trauma.is_severed(&"head")) and e.helmet_on:
 		e._knock_helmet(info)
-	for i in range(1, PARTS.size()):
-		var piece := MeshInstance3D.new()
-		piece.mesh = kit[i]
-		piece.material_override = e._mesh.material_override
-		if i not in sever:
-			piece.skin = e._mesh.skin
-			piece.skeleton = e._mesh.skeleton
-			piece.transform = e._mesh.transform
-			e._mesh.get_parent().add_child(piece)
-			e._gear_meshes.append(piece)
-		else:
-			_detach(e, piece, i, dir, intensity)
-
-## A concentrated hit opens one persistent injury per core, including follow-up
-## shots on a moving ragdoll. The rig stays intact for subsequent hit queries.
-static func _core_wound(e: Rifleman, info: Dictionary) -> void:
-	var weapon := info.get("weapon") as WeaponDef
-	var heavy := weapon != null and weapon.id in [&"sniper", &"kiln_scatter"]
-	if e.skeleton == null or e.skeleton.has_node("CoreWound"):
-		return
-	if not heavy and int(info.get("impact_stage", 0)) < 2:
-		return
-	var bone := String(info.get("impact_bone", info.get("hit_bone", ""))).trim_prefix(EnemyRig.P)
-	if bone not in ["Hips", "Spine", "Spine2"]:
-		return
-	var idx := e.skeleton.find_bone(EnemyRig.P + bone)
-	var contact := ImpactFx.hit_site(info)
-	if idx < 0 or not contact.has("point"):
-		return
-	var frame := e.skeleton.global_transform * e.skeleton.get_bone_global_pose(idx)
-	var point: Vector3 = contact.point
-	var inward: Vector3 = contact.get("dir", info.get("dir", Vector3.ZERO))
-	var socket := BoneAttachment3D.new()
-	socket.name = "CoreWound"
-	socket.bone_idx = idx
-	e.skeleton.add_child(socket)
-	var offset := frame.affine_inverse() * (point + inward.normalized() * 0.025)
-	var cut := _cap(socket, 0.106, offset)
-	_expose(cut, frame.basis.inverse() * inward, bone != "Hips")
-	e._gear_meshes.append(cut)
-
-## The rig has a single core. Keep the pelvis and spine intact and bind the exposed
-## patch to the moving abdomen at the actual pellet contact, only on lethal hits.
-static func _abdomen(e: Rifleman, info: Dictionary, strength: float) -> void:
-	var zones: Dictionary = info["pellet_zones"]
-	var points: Dictionary = info.get("pellet_points", {})
-	var hits := int(zones.get(&"belly", 0))
-	if hits * strength < 2.4 or not points.has(&"belly") or e.skeleton == null:
-		return
-	var sk := e.skeleton
-	var site: Dictionary = info.get("pellet_contacts", {}).get(&"belly", {})
-	var idx := sk.find_bone(String(site.get("hit_bone", EnemyRig.P + "Spine")))
-	if idx < 0:
-		return
-	var pos := sk.get_bone_global_pose(idx).affine_inverse() * sk.to_local(points[&"belly"])
-	var attachment := BoneAttachment3D.new()
-	attachment.name = "CoreWound"
-	attachment.bone_idx = idx
-	sk.add_child(attachment)
-	var cut := _cap(attachment, clampf(0.044 + 0.013 * hits * strength, 0.06, 0.145), pos)
-	var inward: Vector3 = site.get("dir", info.get("dir", Vector3.ZERO))
-	var frame := sk.global_transform * sk.get_bone_global_pose(idx)
-	_expose(cut, frame.basis.inverse() * inward, true)
-	e._gear_meshes.append(cut)
-
-## One cached, faceted set of three broken rib pairs. Local +Z points
-## out of the wound. The cut is attached to the struck bone and shares
-## visibility and cleanup with its detail, including changing gore settings.
-static var _ribs: ArrayMesh
-
-static func exposed_ribs() -> ArrayMesh:
-	if _ribs:
-		return _ribs
-	var model := preload("res://game/world/hazards/trap_profiles.gd").new()
-	for side in [-1.0, 1.0]:
-		for row in 3:
-			var h := (1 - row) * 0.026
-			var outside := Vector3(0.092 * side, h - 0.02, 0.022)
-			var bend := Vector3(0.055 * side, h - 0.005, 0.071)
-			var tip := Vector3(side * (0.014 if row != 1 else 0.034), h, 0.089)
-			model.shaft(outside, bend, 0.009, &"ceramic", 6)
-			model.shaft(bend, tip, 0.0075, &"ceramic", 6)
-			model.shaft(tip, tip + Vector3(-0.008 * side, 0.002, 0.005), 0.004, &"ceramic", 5)
-	_ribs = model.mesh()
-	return _ribs
-
-static func _expose(cut: MeshInstance3D, inward: Vector3, chest: bool) -> void:
-	if not inward.is_zero_approx():
-		var dir := inward.normalized()
-		cut.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.96 else Vector3.RIGHT)
-	if chest:
-		var ribs := MeshInstance3D.new()
-		ribs.name = "ExposedRibs"
-		ribs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ribs.mesh = exposed_ribs()
-		ribs.scale = Vector3.ONE * (cut.mesh as SphereMesh).radius / 0.106
-		cut.add_child(ribs)
-	cut.scale = Vector3(1.0, 1.36, 0.78)
-
-static func _cap(parent: Node3D, radius: float, offset: Vector3) -> MeshInstance3D:
-	var cut := MeshInstance3D.new()
-	var cap := SphereMesh.new()
-	cap.radius = radius
-	cap.height = radius * 1.12
-	cap.radial_segments = 12
-	cap.rings = 5
-	cap.material = preload("res://game/fx/gore_cut.tres")
-	cut.mesh = cap
-	cut.position = offset
-	cut.add_to_group(&"gore_wounds")
-	parent.add_child(cut)
-	return cut
-
-static func _detach(e: Rifleman, piece: MeshInstance3D, i: int, dir: Vector3, intensity: float) -> void:
-	if i == 5:
-		var mask := e.skeleton.get_node_or_null("Carapace") as Node3D
-		if mask:
-			mask.hide()
-	# The simulator starts after the death callback. Invisible bones must not prop the torso up.
-	var side := "Left" if i % 2 else "Right"
-	var segments := ["Head"] if i == 5 else [side + "Arm", side + "ForeArm"] if i < 3 else [side + "UpLeg", side + "Leg", side + "Foot"]
-	for key in segments:
-		var pb := e.physical.by_name[key] as PhysicalBone3D
-		pb.set_deferred("collision_mask", 0)
-		pb.set_deferred("collision_layer", 0)
-	var sk := e.skeleton
-	var bone := sk.find_bone(EnemyRig.P + PARTS[i])
-	var socket := BoneAttachment3D.new()
-	socket.bone_idx = bone
-	sk.add_child(socket)
-	var radius := 0.075 if i < 3 or i == 5 else 0.105
-	var offset := Vector3.UP * (0.04 if i < 3 else 0.125 if i < 5 else 0.0)
-	var stump := _cap(socket, radius, offset)
-	e._gear_meshes.append(stump)
-	if i != 5:
-		var shard := MeshInstance3D.new()
-		var bone_end := CylinderMesh.new()
-		bone_end.radial_segments = 7
-		bone_end.rings = 1
-		bone_end.top_radius = radius * 0.16
-		bone_end.bottom_radius = radius * 0.23
-		bone_end.height = radius * 1.05
-		bone_end.material = HazardMats.get_mat(&"ceramic")
-		shard.mesh = bone_end
-		shard.position.y = radius * 0.54
-		shard.rotation.z = 0.17 if i % 2 else -0.17
-		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		stump.add_child(shard)
-	if e.get_tree().get_node_count_in_group(&"gore_parts") >= _part_budget(e):
-		piece.free()
-		return
-	var rb := RigidBody3D.new()
-	rb.collision_layer = 0
-	rb.collision_mask = 1
-	rb.mass = 2.0 if i < 3 else 4.0
-	rb.add_to_group(&"gore_parts")
-	var rest := sk.get_bone_global_rest(bone)
-	var center := rest.affine_inverse() * piece.mesh.get_aabb().get_center()
-	var cs := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = radius
-	shape.height = maxf(2.0 * radius, center.y * 1.8)
-	cs.shape = shape
-	rb.add_child(cs)
-	piece.skeleton = NodePath()
-	piece.transform = Transform3D(Basis.IDENTITY, -center) * rest.affine_inverse()
-	rb.add_child(piece)
-	_cap(rb, radius, offset - center)
-	e.get_parent().add_child(rb)
-	rb.global_transform = sk.global_transform * sk.get_bone_global_pose(bone) * Transform3D(Basis.IDENTITY, center)
-	var out := (rb.global_position - e.aim_point()).normalized()
-	var kick := clampf(intensity, 0.5, 1.65) * (0.76 if i in [3, 4] else 1.0)
-	rb.linear_velocity = (dir * 4.25 + out * 2.65 + Vector3.UP * 3.25) * kick
-	rb.angular_velocity = (out.cross(dir) * 9.0 + Vector3(3.0, -4.0, 2.0)) * kick
-	var fx := e.get_node_or_null("/root/FxDirector")
-	var mode_id := Profile.mode(e, e.config.weapon == &"claws")
-	var low: bool = fx != null and fx.quality != null and Profile.reduced(fx.quality.blood_slots)
-	if not low and mode_id not in [Profile.OFF, Profile.DAILY]:
-		# Detached pieces collide with scenery only. Preserve the authoritative
-		# ragdoll velocity and keep the visual impulse bounded even on blasts.
-		var factor := 1.24 if mode_id == Profile.ARENA else 0.78 if mode_id == Profile.ZOMBIE else 1.08
-		rb.linear_velocity = (rb.linear_velocity * factor).limit_length(13.5)
-		rb.angular_velocity = (rb.angular_velocity * factor).limit_length(21.0)
-	if fx and fx.impacts != null:
-		fx.impacts.track_bleed(rb, rb.linear_velocity, kick, Profile.OFF if low else mode_id)
-	e.get_tree().create_timer(Profile.part_lifetime(mode_id, low)).timeout.connect(rb.queue_free)
+	var kind := WoundModel.kind_of(info)
+	var hit := String(info.get("impact_bone", info.get("hit_bone", ""))).trim_prefix(EnemyRig.P)
+	for i: int in sever:
+		var zone: StringName = ZONE_OF_PART[i]
+		e.trauma.sever(e, zone, kind, dir, intensity, WoundModel.zone_of(hit) == zone and WoundModel.is_low(hit))
+	if e.trauma.view != null:
+		# The simulator starts after the death callback and would switch the limb collisions back on.
+		e.trauma.view.retire_all.call_deferred()

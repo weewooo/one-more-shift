@@ -27,7 +27,7 @@ func _layout() -> void:
 		_filter_bank(end)
 		slot(CENTER + Vector3(3.0 * end, 0, 0))
 	light(CENTER + Vector3.UP * 5.2, 10, 3.5, Color("7de2c6"))
-	hazard_scene(&"electric", CENTER + Vector3(17.27, 0, 0), -PI * 0.5)
+	hazard_scene(&"electric", CENTER + Vector3(17.262, 0, 0), -PI * 0.5)
 	slot(CENTER + Vector3(14, 0, 0))
 	slot(CENTER + Vector3(-12.4, 0, 0), &"flank")
 	alt("clarifier rim")

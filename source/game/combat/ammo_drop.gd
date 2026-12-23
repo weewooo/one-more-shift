@@ -92,14 +92,12 @@ static func begin_survival(holder: Node) -> void:
 		state.reserve = mini(state.reserve, state.mag_cap())
 	holder._publish_ammo()
 
+## Zombie sells ammo at walls and drops Full Load. Zombies only leave a case when the player is practically dry.
 static func survival_chance(states: Array[WeaponState], nearby: bool) -> float:
 	var remaining := 0.0
 	for state in states:
 		remaining += float(state.mag + state.reserve) / state.mag_cap()
-	if remaining <= 0.25:
-		return 0.65 if not nearby else 0.12
-	var chance := lerpf(0.26, 0.045, smoothstep(0.25, 2.5, remaining))
-	return chance * (0.25 if nearby else 1.0)
+	return 0.0 if remaining > 0.5 or nearby else 0.3
 
 static func should_spawn(player: Node, role: StringName, point: Vector3, roll: float) -> bool:
 	var holder: Variant = player.get("weapon_holder") if player != null else null

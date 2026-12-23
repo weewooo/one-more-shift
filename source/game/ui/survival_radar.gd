@@ -1,87 +1,107 @@
 extends Control
-## North-up schematic of Kiln 09. Locked wings show their access gate.
-## Stations use the actual interaction points, in the same frame as the map.
-const Shop := preload("res://game/world/survival_shop.gd")
+## Minimap, top-left. Player in the centre, view direction up. Shows zones, closed doors, zombies, partner, crate,
+## power and press. Setting `zombie_minimap` hides it.
 const UI := preload("res://game/ui/ui_style.gd")
-const ORIGIN := Vector2(81, 69)
-const UNIT := 1.53
-const OPEN := Color("394e52")
-const CLOSED := Color("232e32")
-const BOX := Color("76d9fd")
-var site: Node3D
-var player: Node3D
-var partner: Node3D
-var _mask := -1
-var _stations: Array[Dictionary]
-var _timer := 0.0
+const SIZE := 208.0
+const RANGE := 30.0                 ## metres from the centre to the edge
+const FLOOR := Color("51676b")
+const LOCKED := Color("2a3639")
+const FOE := Color("ff5d49")
+const MATE := Color("76d9fd")
+var game: Node                      ## survival_match.gd
+var seat := 0
+var _tick := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	clip_contents = true
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+
+static func enabled(settings: Node) -> bool:
+	return settings == null or settings.get_value(&"zombie_minimap") != false
 
 func _process(dt: float) -> void:
-	_timer -= dt
-	if _timer > 0.0:
-		return
-	_timer = 0.05
-	if is_instance_valid(site) and _mask != site.gate_mask():
-		_mask = site.gate_mask()
-		_stations = site.stations()
-	queue_redraw()
+	visible = game != null and enabled(get_node_or_null("/root/GameSettings"))
+	_tick -= dt
+	if visible and _tick <= 0.0:
+		_tick = 0.033
+		queue_redraw()
 
-func _at(world: Vector3) -> Vector2:
-	var point := site.to_local(world)
-	return ORIGIN + Vector2(point.x, point.z) * UNIT
-
-func _block(x: float, z: float, width: float, depth: float, open: bool) -> void:
-	var shape := Rect2(ORIGIN + UNIT * Vector2(x, z), UNIT * Vector2(width, depth))
-	draw_rect(shape.grow(-0.65), OPEN if open else CLOSED)
+## World metres to map pixels around the player, turned so the view points up.
+static func project(world: Vector3, centre: Vector3, yaw: float, pixels: float) -> Vector2:
+	var d := world - centre
+	return Vector2(d.x, d.z).rotated(yaw) * (pixels * 0.5 / RANGE) + Vector2.ONE * pixels * 0.5
 
 func _draw() -> void:
-	if not is_instance_valid(site) or not is_instance_valid(player) or _mask < 0:
+	if game == null or not is_instance_valid(game) or game.crew == null or game.crew.body(seat) == null:
 		return
-	var k := minf(size.y / 865.0, size.x / 1410.0)
-	draw_set_transform(Vector2(40 * k, size.y * 0.49 - 123 * k), 0.0, Vector2.ONE * k)
-	UI.hud_plate(self, Rect2(0, 0, 162, 246), 1.0, 0.82)
-	_block(-13.5, -36.5, 27, 36.5, true)
-	_block(-4.0, 0, 8, 6.8, true)
-	for branch in 2:
-		var side := 2 * branch - 1
-		var hall: bool = site._is_open(side)
-		_block(-34 if side < 0 else 4, 0, 30, 6.8, hall)
-		_block(-34 if side < 0 else 14, -11, 20, 11, hall)
-		for j in 4:
-			var width := 15.0 if j == 0 else 27.0
-			var start: float = Shop.DOOR_Z[j]
-			var end: float = Shop.DOOR_Z[j+1] if j < 3 else 75.0
-			_block(-width - 1.0 if side < 0 else 1.0, start, width, end - start, site.annex_open(side * (j+1)))
-	for j in 4:
-		if site._is_open(Shop.LINKS[j]):
-			_block(-2, Shop.CROSS_Z[j] - 1.8, 4, 3.6, true)
-	for station in _stations:
-		var at := _at(station.at)
-		if station.door:
-			draw_rect(Rect2(at - Vector2.ONE * 2.2, Vector2.ONE * 4.4), UI.ACCENT)
-		elif station.side in [Shop.FORGE, Shop.SALVAGE]:
-			var left: bool = station.side == Shop.FORGE
-			draw_circle(at, 5, UI.ACCENT if left else BOX, true, -1, true)
-			draw_circle(at, 2, UI.INK)
-		elif station.has("id"):
-			draw_circle(at, 2, UI.TEXT)
-	if is_instance_valid(partner):
-		draw_circle(_at(partner.global_position), 4, BOX)
-	var pos := _at(player.global_position)
-	var rig := player.get_node_or_null("CameraRig") as Node3D
-	var aim := site.global_basis.inverse() * (-rig.global_basis.z if rig else -player.global_basis.z)
-	var front := Vector2(aim.x, aim.z).normalized()
-	if front.is_zero_approx():
-		front = Vector2.UP
-	var wing := front.orthogonal() * 4.3
-	draw_colored_polygon(PackedVector2Array([pos + front * 7, pos - front * 4 + wing, pos - front * 4 - wing]), UI.VITAL)
-	var west: bool = site._is_open(-1)
-	var east: bool = site._is_open(1)
-	var font := UI.head_font()
-	var forge := "FORGE   /   UPGRADE" if west else "FOUNDRY   /   %d" % Shop.WINGS[-1][1]
-	var box := "WEAPON BOX" if east else "SECURITY   /   %d" % Shop.WINGS[1][1]
-	UI.hud_text(self, forge, Vector2(0, 210), 16, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, 162, font)
-	UI.hud_text(self, box, Vector2(0, 233), 16, BOX, HORIZONTAL_ALIGNMENT_CENTER, 162, font)
+	var s := size.x
+	var k := s / SIZE
+	var me: Vector3 = game.crew.body(seat).global_position
+	var look: Vector3 = game.crew.aim(seat)
+	var yaw := atan2(-look.x, -look.z)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(UI.INK, 0.74))
+	var level: float = game.to_map(me).y
+	for id: StringName in game.zones:
+		var z: Dictionary = game.zones[id]
+		for b: AABB in z.boxes:
+			var poly := PackedVector2Array()
+			for c: Vector3 in [b.position, b.position + Vector3(b.size.x, 0, 0), b.position + Vector3(b.size.x, 0, b.size.z), b.position + Vector3(0, 0, b.size.z)]:
+				poly.append(project(game.map.to_global(c), me, yaw, s))
+			var here: bool = level >= b.position.y - 1.0 and level <= b.end.y + 1.0
+			draw_colored_polygon(poly, Color(FLOOR if z.open else LOCKED, 0.92 if here else 0.4))
+			poly.append(poly[0])
+			draw_polyline(poly, Color(UI.TEXT if z.open else UI.TEXT_DIM, 0.42 if z.open else 0.16), maxf(1.0, 1.4 * k), true)
+	for d: Dictionary in game.doors:
+		var side: Vector3 = game.map.global_basis * Vector3.RIGHT.rotated(Vector3.UP, d.yaw) * float(d.size.x) * 0.5
+		var at: Vector3 = game.map.to_global(d.pos)
+		var a := project(at - side, me, yaw, s)
+		var b := project(at + side, me, yaw, s)
+		var usable: bool = game.zone_open(d.zones[0]) or game.zone_open(d.zones[1])
+		var tint := Color(UI.TEXT, 0.35) if d.open else (UI.ACCENT if usable else UI.ACCENT_DIM)
+		draw_line(a, b, tint, (2.0 if d.open else 4.0) * k, true)
+	for st: Dictionary in game.stations:
+		match st.kind:
+			&"box":
+				if st.ref == int(game.box.spot):
+					_mark(project(st.at, me, yaw, s), MATE, k)
+			&"power":
+				if not game.power:
+					_mark(project(st.at, me, yaw, s), UI.DANGER, k)
+			&"upgrade":
+				if game.power:
+					_mark(project(st.at, me, yaw, s), UI.ACCENT, k)
+			&"perk":
+				if game.power:
+					draw_circle(project(st.at, me, yaw, s), 2.4 * k, Color("e8d9ff"))
+	for item: Dictionary in game.drops:
+		draw_circle(project(item.node.global_position, me, yaw, s), 4.0 * k, UI.VITAL)
+	var few: bool = game.phase == 1 and game.remaining() <= 5
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+	for unit: Node3D in game.crew.units():
+		var p := project(unit.global_position, me, yaw, s)
+		var rim := 7.0 * k
+		var outside := p.x < rim or p.y < rim or p.x > s - rim or p.y > s - rim
+		if outside:
+			# The last ones stay on the rim, so a stray zombie always has a direction.
+			var away := (p - size * 0.5)
+			p = size * 0.5 + away * (s * 0.5 - rim) / maxf(absf(away.x), absf(away.y))
+		var dy := unit.global_position.y - me.y
+		var r := (4.6 if game.crew.kind_of(unit) == 2 else 3.4) * k
+		if few:
+			draw_circle(p, r + (1.5 + 2.5 * pulse) * k, Color(FOE, 0.35))
+		draw_circle(p, r, Color(FOE, 0.55 if outside and not few else 1.0))
+		if absf(dy) > 2.2:
+			draw_line(p + Vector2(0, -signf(dy) * 6.5) * k + Vector2(-2.5, 0) * k, p + Vector2(0, -signf(dy) * 6.5) * k + Vector2(2.5, 0) * k, FOE, 1.6 * k)
+	for i in game.crew.seats():
+		if i == seat or game.crew.body(i) == null:
+			continue
+		var p := project(game.crew.body(i).global_position, me, yaw, s).clamp(Vector2.ONE * 8.0 * k, size - Vector2.ONE * 8.0 * k)
+		draw_circle(p, 5.0 * k, UI.INK)
+		draw_circle(p, 4.0 * k, UI.DANGER if game.down[i] else MATE)
+	var c := size * 0.5
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * k, c + Vector2(5.4, 6) * k, c + Vector2(0, 3) * k, c + Vector2(-5.4, 6) * k]), UI.VITAL)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(UI.TEXT, 0.2), false, maxf(1.0, k))
+
+func _mark(p: Vector2, tint: Color, k: float) -> void:
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5.5) * k, p + Vector2(5.5, 0) * k, p + Vector2(0, 5.5) * k, p + Vector2(-5.5, 0) * k]), tint)

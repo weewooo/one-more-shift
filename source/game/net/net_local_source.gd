@@ -6,6 +6,8 @@ extends InputSource
 
 var inner: InputSource
 var sink := Callable()
+var waiting := false          ## still building the map: stand still
+var ready := false            ## tells the host that this peer can play, see InputCmd.B.READY
 
 func _init(src: InputSource) -> void:
 	set_inner(src)
@@ -20,6 +22,12 @@ func sample(tick: int) -> InputCmd:
 	var raw := inner.sample(tick)
 	var c := Wire.normalize_cmd(raw)
 	c.live = raw.live
+	if waiting:
+		c.move = Vector2.ZERO
+		c.buttons = 0
+		c.edges = 0
+		c.slot = 0
+	c.set_held(InputCmd.B.READY, ready)
 	c.seq = tick
 	if sink.is_valid():
 		sink.call(c)

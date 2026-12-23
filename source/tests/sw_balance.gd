@@ -172,7 +172,7 @@ func _daily() -> bool:
 	var settings := root.get_node("GameSettings")
 	settings.apply_difficulty(2, false)
 	var seed_value := DailySeed.begin(self)
-	var world := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate()
+	var world := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate()
 	world.seed_override = seed_value + 1
 	world.enemies = false
 	root.add_child(world)

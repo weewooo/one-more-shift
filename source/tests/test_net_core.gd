@@ -30,6 +30,7 @@ func run() -> Array:
 	_ids(f)
 	_simlink(f)
 	_session_checks(f)
+	_slow_pc(f)
 	return f
 
 func _wire(f: Array) -> void:
@@ -315,3 +316,55 @@ func _session_checks(f: Array) -> void:
 	var h := s.hello_packet()
 	var r := Wire.Reader.new(h)
 	if r.u8() != Wire.Msg.HELLO or r.u16() != Wire.MAGIC or r.u16() != Wire.PROTOCOL: f.append("hello header")
+
+## A PC that is busy loading a scene polls late. That must never look like a silent partner.
+func _slow_pc(f: Array) -> void:
+	# guest: opens the connection, then loads for 25 s before the first poll
+	var guest := NetSession.new()
+	var link := FakeTransport.new()
+	guest.join(link, {}, 100.0)
+	guest.poll(125.0)
+	if guest.state != NetSession.State.CONNECTING: f.append("a guest that loaded for 25 s gave up before the first try")
+	link.peer_connected.emit(1)
+	guest.poll(125.1)
+	# the host needs 28 s to build the room
+	for i in 280:
+		guest.poll(125.1 + i * 0.1)
+	if guest.state != NetSession.State.SYNCING: f.append("the guest left while the host was loading the room")
+	for i in 40:
+		guest.poll(153.1 + i * 0.1)
+	if guest.state != NetSession.State.ENDED: f.append("a host that never answers must end the wait")
+	var alone := NetSession.new()
+	alone.join(FakeTransport.new(), {}, 0.0)
+	for i in 110:
+		alone.poll(i * 0.1)
+	if alone.state != NetSession.State.ENDED or alone.refuse_reason != NetSession.refusal_text(Wire.Refuse.TIMEOUT):
+		f.append("no host: the attempt must end after about 10 s")
+	# host: admits the guest, pings while the room is missing, forgives a burst after its own stall, still stops a flood
+	var host := NetSession.new()
+	var hl := FakeTransport.new()
+	host.host(hl, {"max_players": 2}, 0.0)
+	host.poll(0.1)
+	hl.peer_connected.emit(2)
+	hl.inbox.append([2, 0, NetSession.new().hello_packet()])
+	host.poll(0.2)
+	if not host.peers.has(2) or not host.peers[2].admitted:
+		f.append("hello refused")
+		return
+	hl.sent.clear()
+	for i in 30:
+		host.poll(0.3 + i * 0.1)
+	var pings := hl.sent.filter(func(p: Array) -> bool: return p[3][0] == Wire.Msg.PING).size()
+	if pings < 2 or pings > 5: f.append("host sent %d pings in 3 s while loading" % pings)
+	host.poll(23.0)
+	if not host.peers.has(2): f.append("host dropped the guest because the host itself was loading")
+	var cmds := Wire.encode_cmds([InputCmd.new()])
+	for i in 180:
+		hl.inbox.append([2, 1, cmds])
+	host.poll(26.0)
+	if host.counters["rate_drops"] != 0 or host.counters["strikes"] != 0: f.append("three seconds of queued commands counted as a flood")
+	for k in 40:
+		for i in 60:
+			hl.inbox.append([2, 1, cmds])
+		host.poll(26.1 + k * 0.1)
+	if host.counters["kicks"] == 0: f.append("600 packets per second must get a peer kicked")

@@ -8,7 +8,7 @@ var failures: Array = []
 
 func _ready() -> void:
 	GameSettings.apply_difficulty(1, false)
-	var endless := preload("res://game/world/gen/endless.tscn").instantiate()
+	var endless := preload("res://game/world/gen/endless_rooms.tscn").instantiate()
 	endless.set("seed_override", 42)
 	add_child(endless)
 	var bot := TestBot.new()

@@ -49,7 +49,7 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	seed(42)
 	if mode in ["traversal", "streaming", "endless"]:
-		var world := preload("res://game/world/gen/endless.tscn").instantiate()
+		var world := preload("res://game/world/gen/endless_rooms.tscn").instantiate()
 		world.set("enemies", mode != "traversal")
 		world.set("seed_override", 42)
 		world.process_mode = Node.PROCESS_MODE_PAUSABLE

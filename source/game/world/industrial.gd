@@ -3,9 +3,9 @@ extends Node
 ## contain only render instances, so navmesh baking and collision stay intact.
 
 const SURFACE := preload("res://game/world/industrial.gdshader")
-const STEEL := Color("394147")
-const EDGE := Color("586166")
-const MARK := Color("bf873e")
+const STEEL := Color("243e46")
+const EDGE := Color("627879")
+const MARK := Color("c59338")
 const SKY := Color("c2d4df")
 var _batches := {}
 var _materials := {}
@@ -42,30 +42,30 @@ func _finish_body(body: StaticBody3D) -> void:
 	var center := body.position
 	var id := String(body.name)
 	var kind := 0
-	var tint := Color("797975")
+	var tint := Color("788f8e")
 	if id == "Floor":
 		kind = 1
-		tint = Color("858583")
+		tint = Color("788f8e")
 	elif id == "Shutter":
 		kind = 3
 		tint = STEEL
 	elif id.begins_with("Wall") or id.begins_with("RunWall"):
 		kind = 2
-		tint = Color("a4a39c")
+		tint = Color("afbfbc")
 		if id.begins_with("Run"):
-			_box(center + Vector3.UP * (size.y * 0.5 - 0.06), Vector3(size.x + 0.04, 0.12, size.z + 0.04), STEEL)
+			_box(center + Vector3.UP * (size.y * 0.5 - 0.054), Vector3(size.x + 0.04, 0.12, size.z + 0.04), STEEL)
 	elif id.contains("Crate") or id.begins_with("Rack") or id.begins_with("Cover") or id.begins_with("Ledge"):
 		kind = 3
-		tint = Color("746858") if id.contains("Crate") or id.begins_with("Cover") else Color("556068")
+		tint = Color("957354") if id.contains("Crate") or id.begins_with("Cover") else Color("3f6875")
 		_frame(center, size)
 	elif id.contains("Beam") or id.contains("Rail") or id.contains("Overhang"):
 		kind = 3
-		tint = Color("816035")
-		_box(center + Vector3.UP * (size.y * 0.5 - 0.055), Vector3(size.x + 0.05, 0.11, size.z + 0.05), MARK)
+		tint = Color("889d9c")
+		_box(center + Vector3.UP * (size.y * 0.5 - 0.05), Vector3(size.x + 0.05, 0.11, size.z + 0.05), MARK)
 	elif id.contains("Post") or id.contains("Pillar"):
 		kind = 3
 		tint = STEEL
-		for h in [0.09, size.y - 0.09]:
+		for h in [0.09, size.y - 0.084]:
 			_box(center + Vector3.UP * (h - size.y * 0.5), Vector3(size.x + 0.12, 0.18, size.z + 0.12), EDGE)
 	elif not id.contains("Ramp"):
 		_box(center + Vector3.UP * (size.y * 0.5 - 0.09), Vector3(size.x + 0.025, 0.065, size.z + 0.025), MARK)
@@ -79,6 +79,7 @@ func _finish_body(body: StaticBody3D) -> void:
 		var set_ := "steel" if kind == 3 else "concrete"
 		mat.set_shader_parameter("pbr_albedo", load("res://assets/textures/pbr/%s/color.jpg" % set_))
 		mat.set_shader_parameter("pbr_rough", load("res://assets/textures/pbr/%s/rough.jpg" % set_))
+		mat.set_shader_parameter("photo", 0.0 if kind == 3 else 0.6)
 		mat.set_shader_parameter("pbr_scale", 0.45 if kind == 3 else 0.3)
 		mat.set_shader_parameter("pbr_mean", 0.33 if kind == 3 else 0.73)
 		_materials[key] = mat
@@ -88,15 +89,15 @@ func _finish_body(body: StaticBody3D) -> void:
 
 func _frame(center: Vector3, size: Vector3) -> void:
 	for side in [-1, 1]:
-		_box(center + Vector3.UP * (side * (size.y * 0.5 - 0.045)), Vector3(size.x + 0.045, 0.09, size.z + 0.045), STEEL)
+		_box(center + Vector3.UP * (side * (size.y * 0.5 - 0.04)), Vector3(size.x + 0.045, 0.09, size.z + 0.045), STEEL)
 	var count := ceili(size.x / 2.2)
 	for i in count + 1:
 		var x := size.x * (float(i) / count - 0.5)
 		for side in [-1, 1]:
-			_box(center + Vector3(x, 0, side * size.z * 0.5), Vector3(0.085, size.y, 0.085), STEEL)
+			_box(center + Vector3(x, 0, side * size.z * 0.5), Vector3(0.085, size.y - 0.02, 0.085), STEEL)
 	for j in range(1, ceili(size.z / 2.2)):
 		var z := size.z * (float(j) / ceili(size.z / 2.2) - 0.5)
-		_box(center + Vector3(0, 0, z), Vector3(size.x + 0.045, size.y, 0.085), STEEL)
+		_box(center + Vector3(0, 0, z), Vector3(size.x + 0.045, size.y - 0.02, 0.085), STEEL)
 	if size.y > 2.4:
 		_box(center, Vector3(size.x + 0.04, 0.095, size.z + 0.04), EDGE)
 
@@ -108,7 +109,7 @@ func _shell(w: float, d: float, h: float) -> void:
 		var basis := Basis(Vector3.UP, face * PI * 0.5)
 		var wall := Vector3(0, 0, -distance * 0.5)
 		_box(basis * (wall + Vector3(0, (ROOF + h) * 0.5, -0.65)), Vector3(span + 2, ROOF - h, 0.22), EDGE, basis)
-		_box(basis * (wall + Vector3(0, h - 0.14, 0)), Vector3(span, 0.28, 0.32), STEEL, basis)
+		_box(basis * (wall + Vector3(0, h - 0.134, 0)), Vector3(span, 0.29, 0.32), STEEL, basis)
 		var bays := roundi(span / 5.0)
 		var step := span / bays
 		for bay in bays:
@@ -150,6 +151,8 @@ func _flush(room: Node3D) -> void:
 		for i in batch.instance_count:
 			batch.set_instance_transform(i, _batches[color][i])
 		var node := MultiMeshInstance3D.new()
+		if OS.is_debug_build():
+			node.set_meta(&"boxes", _batches[color])   # headless audits cannot read instance transforms back
 		node.multimesh = batch
 		room.add_child(node)
 
@@ -159,41 +162,25 @@ func _light(room: Node3D) -> void:
 		world = WorldEnvironment.new()
 		room.add_child(world)
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = SKY
-	env.background_energy_multiplier = 0.94
+	# Same start values as Endless. Tonemap, fog, glow and grading belong to FxDirector and the biome profiles.
+	var air := ProceduralSkyMaterial.new()
+	air.sky_top_color = Color(0.36, 0.45, 0.58)
+	air.sky_horizon_color = Color(0.66, 0.68, 0.7)
+	air.ground_horizon_color = Color(0.5, 0.5, 0.5)
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = air
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c3cfda")
-	env.ambient_light_energy = 0.49
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.95
-	env.ssao_radius = 1.0
-	env.ssao_intensity = 2.5
-	env.fog_density = 0.0016
-	env.fog_light_color = Color("8c9cab")
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 0.96
-	env.glow_intensity = 0.32
-	env.glow_hdr_threshold = 1.25
+	env.ambient_light_color = Color(0.66, 0.64, 0.6)
+	env.ambient_light_energy = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = env
-	var settings := room.get_node("/root/GameSettings")
-	settings.changed.connect(_update_post.bind(env))
-	_update_post(&"post_processing", env)
 	var sun := room.get_node_or_null("Sun") as DirectionalLight3D
 	if not sun:
 		sun = DirectionalLight3D.new()
 		room.add_child(sun)
-	sun.rotation_degrees = Vector3(-57, 32, 0)
-	sun.light_energy = 1.55
-	sun.light_color = Color("ffedce")
+	sun.rotation_degrees = Vector3(-52, -35, 0)
+	sun.light_energy = 1.1
+	sun.light_color = Color.WHITE
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
-
-func _update_post(key: StringName, env: Environment) -> void:
-	if key != &"post_processing":
-		return
-	var enabled := bool(get_node("/root/GameSettings").get_value(key))
-	env.ssao_enabled = enabled
-	env.glow_enabled = enabled
-	env.adjustment_enabled = enabled
-	env.fog_enabled = enabled

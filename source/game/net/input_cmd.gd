@@ -8,6 +8,7 @@ extends RefCounted
 enum B {
 	JUMP = 1, CROUCH = 2, SPRINT = 4, ADS = 8, FIRE = 16, GRAPPLE = 32, KICK = 64, ROLL = 128,
 	GRENADE = 256, LASH = 512, PICKUP = 1024, RELOAD = 2048, INSPECT = 4096, SWAP_NEXT = 8192, SWAP_PREV = 16384,
+	READY = 32768,  ## the guest has built his map, a match that waits for it may start
 }
 
 var seq := 0
@@ -18,6 +19,8 @@ var buttons := 0
 var edges := 0
 var slot := 0                 ## requested weapon slot, 1-based, 0 = none
 var live := true
+var magnet := 0               ## hazard magnet level 0..3 of this player (HazardMagnet), also in the slot byte
+var assist := 0               ## hook assist level 0..3 of this player (HookAssist), travels in the top bits of the slot byte
 
 func held(bit: int) -> bool:
 	return buttons & bit != 0
@@ -38,6 +41,8 @@ func duplicate_cmd() -> InputCmd:
 	c.edges = edges
 	c.slot = slot
 	c.live = live
+	c.assist = assist
+	c.magnet = magnet
 	return c
 
 ## Same command with the one-shot parts cleared (a repeated command must not fire its edges twice).
@@ -68,7 +73,7 @@ func to_bytes() -> PackedByteArray:
 	b.put_16(clampi(roundi(pitch / PITCH_STEP), -32768, 32767))
 	b.put_u16(buttons & 0xFFFF)
 	b.put_u16(edges & 0xFFFF)
-	b.put_u8(slot & 0xFF)
+	b.put_u8((slot & 0x0F) | (magnet & 3) << 4 | (assist & 3) << 6)
 	return b.data_array
 
 static func from_bytes(data: PackedByteArray) -> InputCmd:
@@ -83,5 +88,8 @@ static func from_bytes(data: PackedByteArray) -> InputCmd:
 	c.pitch = b.get_16() * PITCH_STEP
 	c.buttons = b.get_u16()
 	c.edges = b.get_u16()
-	c.slot = b.get_u8()
+	var tail := b.get_u8()
+	c.slot = tail & 0x0F
+	c.magnet = tail >> 4 & 3
+	c.assist = tail >> 6
 	return c

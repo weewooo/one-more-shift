@@ -25,21 +25,6 @@ static func fbox(c: ChunkBase, n: Vector3, face: float, d: float, y: float, w: f
 # ROOFS
 # ==================================================================================================================
 
-## Extend the city across the distant horizon. Keep each block in its own group so
-## skyline_avoid can hide it when the generator places a route through that volume.
-static func horizon(c: ChunkBase) -> void:
-	var y0: float = c._sky.ground_y
-	var seed_ := c.bounds.size.z
-	for k in range(-3, 4):
-		var x := k * 23.0
-		var z := c.bounds.position.z - 92.0 - 42.0 * _r(k, seed_)
-		var top := 8.0 + 26.0 * _r(seed_, k)
-		var width := 18.0 + 8.0 * _r(k, 7.0)
-		var group := [[Vector3(x, (top + y0) * 0.5, z), Vector3(width, top - y0, 20)]]
-		if k % 2:
-			group.append([Vector3(x + 2.0, top + 2.0, z), Vector3(9, 4, 12)])
-		c._sky_groups.append(group)
-
 ## The striped lip and cross plates show both ends of a narrow, unguarded bridge.
 static func bridge(c: ChunkBase, far_z: float, ramp_x: float, ramp_y: float) -> void:
 	for s: float in [-1.0, 1.0]:

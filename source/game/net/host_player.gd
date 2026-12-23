@@ -33,7 +33,7 @@ static func spawn(world: Node, net_id: int, peer: int, xf: Transform3D, local: P
 	for n: Node in [pl.weapon_holder, pl.lash, pl.kick, pl.grenade, pl.get_node_or_null("PlayerAudio"), pl.get_node_or_null("GlassWatch"), pl.get_node_or_null("DebugOverlay")]:
 		if n != null:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
-	h.body = RemotePlayer.make_body(RemotePlayer.color_for(net_id))
+	h.body = RemotePlayer.make_body(RemotePlayer.color_for(net_id), net_id)
 	pl.add_child(h.body)
 	h.player = pl
 	return h

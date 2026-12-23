@@ -18,11 +18,6 @@ func meta() -> Dictionary:
 func fx_biome() -> StringName:
 	return &"street"
 
-func _emit_skyline() -> void:
-	if _sky_mi == null and variant == "street":
-		DC.horizon(self)
-	super()
-
 ## Tie the grapple beam to the existing lamp posts, leaving the fire escape open.
 func _gantry(street: bool) -> void:
 	var z := -20.0 if street else -12.0

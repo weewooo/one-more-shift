@@ -45,6 +45,8 @@ func start(network: Node) -> void:
 		for slot in net.slots.values():
 			if not slot.is_local:
 				players[1] = slot.player
+	if mine == 0 and is_instance_valid(players[1]):
+		players[1].grapple.pull_target = Callable()   # same rule on both sides: the rope takes walls, never bodies
 	_events = get_node("/root/Events")
 	var local := players[mine]
 	for node in [local.weapon_holder, local.grenade, local.kick, local.lash, local.health]:
@@ -63,6 +65,8 @@ func start(network: Node) -> void:
 		_room = room
 		room.set_physics_process(false)
 		for child in room.get_children():
+			if net.cooperative and child.name == &"SpikeWall":
+				continue             # stateless, both sides can keep it
 			if child.name.begins_with("Dummy") or child.name.begins_with("Barrel") or child.name.begins_with("Crate") or child.name in [&"SpikeWall", &"TrainingRange"]:
 				_park(child)
 	for group in [&"ammo_drop", &"health_drop", &"weapon_drop"]:

@@ -17,7 +17,7 @@ func _layout() -> void:
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -52))
 	floor_(-16, 16, -52, 0, 0, &"concrete_dark", 1.2)
-	floor_(-16, 16, -52, 0, 12.5, &"corrugated_rust")
+	floor_(-16, 16, -52, 0, 12.52, &"corrugated_rust")
 	for s: float in [-1, 1]:
 		_shell(s)
 		_gallery(s)
@@ -95,8 +95,8 @@ func _crossing() -> void:
 	var dir := a.direction_to(b)
 	for s: float in [-1, 1]:
 		var lip := dir.cross(Vector3.UP) * s * 1.72
-		var edge := Vector3.UP * 0.19
-		vbar(a + lip - edge, b + lip - edge, 0.16, &"paint_yellow", 0.34)
+		var edge := Vector3.UP * 0.196
+		vbar(a + lip - edge, b + lip - edge, 0.16, &"paint_yellow", 0.364)
 		railing(a + lip + dir * 1.8, a + lip + dir * 8.6)
 		railing(b + lip - dir * 1.8, b + lip - dir * 8.6)
 		vbar(a + lip * 0.9 + Vector3.UP * 0.006, b + lip * 0.9 + Vector3.UP * 0.006, 0.12, &"paint_white", 0.008)

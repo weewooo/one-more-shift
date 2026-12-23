@@ -18,6 +18,14 @@ extends Resource
 @export var muzzle_light_energy := 5.0
 @export var muzzle_light_range := 8.0
 @export var muzzle_light_time := 0.046
+@export var tracer_speed := 240.0            ## m/s of the player's own tracer (visual, the shot itself is instant)
+@export var tracer_length := 5.0
+@export var tracer_width := 0.022
+@export var tracer_time_min := 0.045         ## s a tracer stays visible at least, for close walls
+@export var impact_star_size := 1.0
+@export var impact_light_energy := 1.1       ## short light where a bullet strikes something solid
+@export var impact_light_range := 3.2
+@export var impact_light_time := 0.07
 @export var muzzle_smoke_amount := 5
 @export var muzzle_smoke_life := 0.36
 @export var muzzle_forward := 0.9

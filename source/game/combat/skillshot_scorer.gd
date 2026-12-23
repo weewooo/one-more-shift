@@ -8,7 +8,10 @@ const LOW_HEALTH := 0.3   ## kills below this player health fraction earn the lo
 const LONG_RANGE_M := 35.0
 const CHAIN_WINDOW := SkillshotSet.DEFAULT_STYLE_WINDOW # fallback for older HUD payloads
 const TRAP_TAGS := ["environment:spikes", "environment:press", "environment:electric", "environment:live_wire",
-	"environment:fan", "environment:void", "environment:hook", "environment:cargo_drop", "environment:wall"]
+	"environment:fan", "environment:void", "environment:hook", "environment:cargo_drop",
+	"environment:transformer", "environment:gas_tank", "environment:rebar", "environment:saw_bench", "environment:furnace_mouth",
+	"environment:live_puddle", "environment:meat_hooks", "environment:forklift", "environment:chipper", "environment:shop_window",
+	"environment:car_alarm", "environment:wall"]
 const MAX_CHAIN := 5            ## chain multiplier = 1 + CHAIN_STEP * (chain - 1): x2.0 at the cap
 const CHAIN_STEP := 0.25
 const META_AWARDS: Array[StringName] = [&"two_fer", &"chain_reaction", &"hat_trick", &"bounty_hunter"]   ## never count as the kill's style
@@ -188,7 +191,8 @@ static func _finish_points(award: Dictionary, d: SkillshotDef, tags: Array, repe
 	award.trap_factor = factor
 	award.variety = false
 	award.multi = multi
-	award.points = maxi(1, roundi(base * factor * (1.0 + 0.25 * (multi - 1))))
+	var share := CombatRules.current().trap_points if award.has("environment") else 1.0
+	award.points = maxi(1, roundi(base * factor * share * (1.0 + 0.25 * (multi - 1))))
 
 ## Launch tags are ordered by impulse. Movement tags describe the action, not an extra hit.
 static func actions(tags: Array) -> PackedStringArray:

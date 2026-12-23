@@ -4,9 +4,10 @@ extends ChunkBase
 const L := 12.0
 const H := 4.2
 const WALK_Y := 0.44
+## Glass front of the equipment booth, straight along the aisle. The machines stand behind it.
 const LAB_PANES := [
-	[Vector3(-2.39, 0, -2.0), Vector3(-0.65, 0, -4.1)],
-	[Vector3(-0.65, 0, -7.9), Vector3(-2.39, 0, -10.0)]
+	[Vector3(-1.46, 0, -4.05), Vector3(-1.46, 0, -6.0)],
+	[Vector3(-1.46, 0, -6.0), Vector3(-1.46, 0, -7.95)],
 ]
 
 func meta() -> Dictionary:
@@ -177,6 +178,14 @@ func _lab() -> void:
 		vbar(a + Vector3.UP * 2.89, b + Vector3.UP * 2.89, 0.24, &"trim_light", 0.09)
 		vbar(a + Vector3.UP * 0.06, b + Vector3.UP * 0.06, 0.22, &"trim", 0.12)
 		vbar(a.lerp(b, 0.1) + Vector3.UP * 2.83, a.lerp(b, 0.9) + Vector3.UP * 2.83, 0.13, lamp, 0.04)
+	# Side walls and header close the booth, so the glass reads as an observation window into a plant room.
+	for z: float in [-4.05, -7.95]:
+		box(Vector3(-side * 2.02, 0, z), Vector3(0.96, 3.9, 0.12), &"lab")
+		vbox(Vector3(-side * 2.02, 0, z), Vector3(0.97, 1.1, 0.15), accent)
+	box(Vector3(-side * 1.46, 3.38, -6.0), Vector3(0.12, 0.5, 3.9), &"lab")
+	vbox(Vector3(-side * 1.38, 3.02, -6.0), Vector3(0.05, 0.3, 1.5), &"trim")
+	vbox(Vector3(-side * 1.35, 3.13, -6.0), Vector3(0.03, 0.08, 1.2), lamp)
+	_nav_box(Transform3D(Basis.IDENTITY, Vector3(-side * 1.46, 1.5, -6.0)), Vector3(0.2, 3.0, 3.9))
 	_lab_walkway(side, relay)
 	if relay:
 		_relay_bay()
@@ -281,30 +290,29 @@ func _build_extra_dynamic() -> void:
 		var a: Vector3 = pane[0]
 		var b: Vector3 = pane[1]
 		var window := BreakableGlass.new()
-		window.size = Vector3(0.1, 2.64, a.distance_to(b) - 0.22)
+		window.size = Vector3(0.1, 2.628, a.distance_to(b) - 0.232)
 		window.position = (a + b) * 0.5 + Vector3.UP * 1.49
 		window.rotation.y = atan2(b.x - a.x, b.z - a.z)
 		window.ready.connect(_safety_film.bind(window), CONNECT_ONE_SHOT)
 		_dyn.add_child(window)
 
-## One batch of frosted slashes on both sides. Parenting to the pane itself
+## A plain frosted band on both sides, at eye level. Parenting to the pane itself
 ## removes the film at the same instant as the glass, leaving open lanes clear.
 func _safety_film(window: BreakableGlass) -> void:
 	var film := MultiMeshInstance3D.new()
 	film.name = "SafetyFilm"
 	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var stripe := BoxMesh.new()
-	stripe.size = Vector3(0.004, 0.11, 0.16)
+	stripe.size = Vector3(0.004, 0.07, window.size.z - 0.06)
 	stripe.material = ChunkMats.get_mat(&"paint_white")
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = stripe
-	batch.instance_count = 12
-	for i in 12:
-		var side := 1.0 if i < 6 else -1.0
-		var z := (float(i % 6) - 2.5) * window.size.z * 0.156
-		var p := Vector3(side * (window.size.x * 0.5 + 0.006), -0.28, z)
-		batch.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -0.34), p))
+	batch.instance_count = 4
+	for i in 4:
+		var side := 1.0 if i < 2 else -1.0
+		var p := Vector3(side * (window.size.x * 0.5 + 0.006), -0.2 - 0.12 * (i % 2), 0)
+		batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, p))
 	film.multimesh = batch
 	window._mesh.add_child(film)
 

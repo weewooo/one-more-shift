@@ -1,7 +1,7 @@
 extends Node3D
 ## Ground pulse anchored to the start of the windup. Only the advancing edge
 ## hits, once. Jumping over it or breaking line of sight avoids the hit.
-const Wave := preload("res://game/modes/survival_wave.gd")
+const Rules := preload("res://game/modes/survival_rules.gd")
 var boss: Rifleman
 var player: Node3D
 var warning := false
@@ -51,7 +51,7 @@ func _finish() -> void:
 	_casting = false
 	warning = false
 	visible = false
-	_cooldown = Wave.TUNE.shock_cooldown
+	_cooldown = Rules.TUNE.shock_cooldown
 
 func _physics_process(dt: float) -> void:
 	if not is_instance_valid(boss) or not is_instance_valid(player):
@@ -61,7 +61,7 @@ func _physics_process(dt: float) -> void:
 		_finish()
 		queue_free()
 		return
-	var cfg := Wave.TUNE
+	var cfg := Rules.TUNE
 	var step := dt * boss.local_time.scale
 	_cooldown -= step
 	if boss.mode != Rifleman.Mode.ALIVE:

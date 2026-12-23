@@ -1,11 +1,11 @@
 class_name ChunkMats
 extends RefCounted
-## Materials shared by all chunks: CC0 ambientCG PBR sets (assets/textures/pbr/*, see ASSET_LICENSES.md), triplanar in chunk space,
-## anisotropic mipmapped sampling (no moire on long corridors and ceilings), one shared instance per key. Call warm() once on
-## the main thread. Texel density: 2048 px per 1/scale metres (scale 0.3 -> 3.3 m tile -> ~615 px/m, 0.5 -> 1024 px/m).
+## Materials shared by all chunks, one shared instance per key. Call warm() once on the main thread.
+## Surfaces come from the painted kit (game/fx/painted, docs/PAINTED_TEXTURES.md): the colour here is the palette tone, the texture
+## only adds brush strokes around it. Lamps, panes, cables, foliage and the distant skyline stay flat.
 
-const DIR := "res://assets/textures/pbr/%s/%s"
 const SKYLINE := preload("res://assets/materials/skyline.gdshader")
+const SOFT := preload("res://game/fx/painted/painted_soft.gdshader")
 const SKYFOG := preload("res://assets/materials/skyline_fog.gdshader")
 
 static var _m := {}
@@ -13,54 +13,56 @@ static var _m := {}
 static func warm() -> void:
 	if not _m.is_empty():
 		return
-	# Large colour planes and shallow relief keep silhouettes readable at speed.
-	# Neutral multipliers compensate for the source value of the matte slab and road textures.
-	_pbr(&"concrete", "concrete", Color("afbfbc"), 0.79, 0.00, 0.24, 0.48)
-	_pbr(&"concrete_dark", "concrete", Color("788f8e"), 0.81, 0.00, 0.24, 0.43)
-	_pbr(&"concrete_wet", "concrete", Color("5f7878"), 0.62, 0.00, 0.24, 0.4)
-	_pbr(&"lab", "lab", Color("c2d4d2"), 0.72, 0.00, 0.30, 0.28)
-	_pbr(&"asphalt", "asphalt", Color("dfedf4"), 0.78, 0.00, 0.28, 0.5)
-	_pbr(&"corrugated", "corrugated", Color("788e90"), 0.7, 0.16, 0.40, 0.38)
-	_pbr(&"corrugated_rust", "corrugated", Color("806e62"), 0.75, 0.1, 0.40, 0.32)
-	_pbr(&"steel", "steel", Color("627879"), 0.64, 0.26, 0.52, 0.17)
-	_pbr(&"steel_light", "steel", Color("889d9c"), 0.62, 0.24, 0.46, 0.15)
-	_pbr(&"rust", "rust", Color("895949"), 0.76, 0.16, 0.54, 0.24)
-	_pbr(&"brick", "brick", Color("956d5d"), 0.79, 0.00, 0.48, 0.56)
-	_pbr(&"brick_dark", "brick", Color("694f4a"), 0.81, 0.00, 0.48, 0.5)
-	_pbr(&"wood", "wood", Color("957354"), 0.75, 0.00, 0.50, 0.31)
-	_pbr(&"hazard", "hazard", Color("d0c0a3"), 0.67, 0.14, 0.50, 0.34)
-	_pbr(&"rubber", "rubber", Color("2c3941"), 0.84, 0.00, 0.60, 0.28)
-	_pbr(&"panel_green", "corrugated", Color("4f6a5f"), 0.71, 0.00, 0.40, 0.29)
-	_pbr(&"panel_blue", "corrugated", Color("3f6875"), 0.71, 0.00, 0.40, 0.29)
-	_pbr(&"panel_sand", "corrugated", Color("a18f71"), 0.71, 0.00, 0.40, 0.29)
-	_pbr(&"roof_gravel", "gravel", Color("738585"), 0.83, 0.00, 0.48, 0.38)
-	# Faceted spruce uses silhouette shading. The ground reuses one existing relief map at three scales.
+	# key, kind, palette colour, roughness, strength of the strokes. Floors are calmer than what stands on them.
+	# The concrete, lab and road tones include the darkening of the photos they had before, so the rooms keep their brightness.
+	_painted(&"concrete", &"concrete", Color("7f8a88"), 0.79, 0.65)
+	_painted(&"concrete_dark", &"concrete", Color("576867"), 0.81, 0.65)
+	_painted(&"concrete_wet", &"concrete", Color("455757"), 0.68, 0.65)
+	_painted(&"lab", &"tiles", Color("9cab99"), 0.72, 0.5, {"second": 0.55})
+	_painted(&"asphalt", &"asphalt", Color("393c3a"), 0.85, 0.6)
+	_painted(&"corrugated", &"corrugated", Color("788e90"), 0.72, 0.75, {"metal": 0.06})
+	_painted(&"corrugated_rust", &"corrugated", Color("806e62"), 0.76, 0.75, {"metal": 0.04})
+	_painted(&"panel_green", &"corrugated", Color("4f6a5f"), 0.72, 0.75)
+	_painted(&"panel_blue", &"corrugated", Color("3f6875"), 0.72, 0.75)
+	_painted(&"panel_sand", &"corrugated", Color("a18f71"), 0.72, 0.75)
+	_painted(&"steel", &"painted_steel", Color("627879"), 0.68, 0.5, {"metal": 0.1})
+	_painted(&"steel_light", &"painted_steel", Color("889d9c"), 0.68, 0.5, {"metal": 0.1})
+	_painted(&"rust", &"painted_steel", Color("895949"), 0.78, 0.7)
+	_painted(&"brick", &"brick", Color("956d5d"), 0.82, 0.8)
+	_painted(&"brick_dark", &"brick", Color("694f4a"), 0.84, 0.8, {"tint2": Color("6f6c66")})
+	_painted(&"wood", &"wood_planks", Color("957354"), 0.78, 0.85)
+	_painted(&"hazard", &"marking", Color("9a855a"), 0.75, 0.9)
+	_painted(&"rubber", &"leather", Color("2c3941"), 0.84, 0.8)
+	_painted(&"roof_gravel", &"gravel", Color("738585"), 0.86, 0.8)
+	_painted(&"rock", &"rock", Color("818780"), 0.86, 0.9)
+	_painted(&"rock_dark", &"rock", Color("566461"), 0.88, 0.9)
+	_painted(&"earth", &"soil", Color("79634d"), 0.92, 0.9)
+	# Steep faces of dark earth are trunks, posts and logs.
+	_painted(&"earth_dark", &"forest_floor", Color("4e463d"), 0.92, 0.9, {"wall": &"bark", "tint2": Color("475c40")})
+	_painted(&"log", &"bark", Color("4e463d"), 0.92, 0.9, {"turn_wall": true, "turn_floor": true})   # lying trunks along x
+	_painted(&"moss", &"grass", Color("708354"), 0.94, 0.8)
+	_painted(&"moss_dark", &"grass", Color("475c40"), 0.95, 0.8)
 	_flat(&"pine", Color("3f6052"), 0.87, 0.0)
 	_flat(&"pine_dark", Color("294a40"), 0.91, 0.0)
-	_pbr(&"rock", "gravel", Color("818780"), 0.81, 0.0, 0.145, 0.38)
-	_pbr(&"rock_dark", "gravel", Color("566461"), 0.85, 0.0, 0.145, 0.34)
-	_pbr(&"earth", "gravel", Color("79634d"), 0.90, 0.0, 0.32, 0.27)
-	_pbr(&"earth_dark", "gravel", Color("4e463d"), 0.87, 0.0, 0.32, 0.31)
-	_pbr(&"moss", "gravel", Color("708354"), 0.93, 0.0, 0.68, 0.19)
-	_pbr(&"moss_dark", "gravel", Color("475c40"), 0.95, 0.0, 0.68, 0.23)
-	_flat(&"freight", Color.WHITE, 0.73, 0.05)
-	var freight: StandardMaterial3D = _m[&"freight"]
-	freight.vertex_color_use_as_albedo = true
-	_flat(&"drum_poly", Color("819c97"), 0.68, 0.0)
-	_flat(&"packing_board", Color("a88a65"), 0.84, 0.0)
-	_flat(&"car_a", Color("496a79"), 0.65, 0.08)
-	_flat(&"car_b", Color("874f46"), 0.65, 0.08)
-	_flat(&"car_c", Color("697961"), 0.65, 0.08)
+	_painted(&"freight", &"painted_steel", Color.WHITE, 0.75, 0.5, {"vertex_tint": 1.0})
+	_painted(&"drum_poly", &"painted_steel", Color("819c97"), 0.7, 0.4)
+	_painted(&"packing_board", &"cardboard", Color("a88a65"), 0.86, 0.6)
+	_painted(&"car_a", &"painted_steel", Color("496a79"), 0.68, 0.28)
+	_painted(&"car_b", &"painted_steel", Color("874f46"), 0.68, 0.28)
+	_painted(&"car_c", &"painted_steel", Color("697961"), 0.68, 0.28)
+	_painted(&"paint_green", &"painted_steel", Color("4f6a5f"), 0.72, 0.45)
+	_painted(&"paint_blue", &"painted_steel", Color("3f6875"), 0.72, 0.45)
+	_painted(&"paint_red", &"painted_steel", Color("98433b"), 0.72, 0.42)
+	_painted(&"paint_white", &"painted_steel", Color("cad1c4"), 0.74, 0.4)
+	_painted(&"paint_yellow", &"painted_steel", Color("c59338"), 0.72, 0.4)
+	_painted(&"crane_yellow", &"painted_steel", Color("a08c5a"), 0.8, 0.5)       # old machine enamel, with a rubbed tone beside it
+	_painted(&"crane_worn", &"painted_steel", Color("857650"), 0.88, 0.6)
+	_painted(&"paint_ochre", &"painted_steel", Color("8f8062"), 0.88, 0.7)        # worn hand-painted markings
+	_painted(&"trim", &"painted_steel", Color("243e46"), 0.74, 0.5, {"metal": 0.05})
+	_painted(&"trim_light", &"painted_steel", Color("788f91"), 0.7, 0.45, {"metal": 0.08})
 	_flat(&"glass_dark", Color("1d3039"), 0.23, 0.06)
 	_flat(&"puddle", Color("314c50"), 0.19, 0.0)
-	_flat(&"paint_green", Color("4f6a5f"), 0.72, 0.05)
-	_flat(&"paint_blue", Color("3f6875"), 0.72, 0.05)
-	_flat(&"paint_red", Color("98433b"), 0.70, 0.05)
-	_flat(&"paint_white", Color("cad1c4"), 0.73, 0.05)
-	_flat(&"paint_yellow", Color("c59338"), 0.71, 0.04)
 	_flat(&"cable", Color("19252e"), 0.72, 0.0)
-	_flat(&"trim", Color("243e46"), 0.73, 0.12)
-	_flat(&"trim_light", Color("788f91"), 0.65, 0.23)
 	_grime(&"contact", 0.54, _contact_mask())
 	_grime(&"grime", 0.11)
 	_grime(&"grime_heavy", 0.17)
@@ -68,6 +70,15 @@ static func warm() -> void:
 	var dust := _patch_mask(false)
 	_grime(&"stain", 0.23, dust)
 	_grime(&"stain_heavy", 0.38, dust)
+	# Trodden soil and moss, borders broken up by the strokes.
+	for soft in [[&"soil_soft", &"soil", Color("79634d"), 0.92], [&"moss_soft", &"grass", Color("55694a"), 0.85]]:
+		var ground := ShaderMaterial.new()
+		ground.shader = SOFT
+		ground.set_shader_parameter("tint", soft[2])
+		ground.set_shader_parameter("mask", dust)
+		ground.set_shader_parameter("cover", soft[3])
+		PaintedMats.fill(ground, soft[1], {"strength": 0.85})
+		_m[soft[0]] = ground
 	_flat(&"wet_film", Color(0.20, 0.22, 0.23, 0.68), 0.13, 0.0)
 	var wet: StandardMaterial3D = _m[&"wet_film"]
 	wet.albedo_texture = _patch_mask(true)
@@ -87,6 +98,9 @@ static func warm() -> void:
 		var glass: StandardMaterial3D = _m[key]
 		glass.albedo_texture = glazing
 		glass.emission_texture = glazing
+	var look := preload("res://game/fx/data/profile_hall.tres")
+	if look.hard_wanted():
+		harden(look.hard_edge)
 	var sk := ShaderMaterial.new()
 	sk.shader = SKYLINE
 	_m[&"skyline"] = sk
@@ -95,9 +109,28 @@ static func warm() -> void:
 	gm.set_shader_parameter("ground", true)
 	gm.set_shader_parameter("wall_color", Color(0.3, 0.29, 0.28))
 	_m[&"skyline_ground"] = gm
+	var hm := ShaderMaterial.new()
+	hm.shader = SKYLINE
+	hm.set_shader_parameter("hill", true)
+	hm.set_shader_parameter("wall_color", Color(0.31, 0.37, 0.30))
+	_m[&"skyline_hill"] = hm
+	for far in [[&"skyline_meadow", Color(0.25, 0.27, 0.19)], [&"skyline_tree", Color(0.12, 0.23, 0.18)]]:
+		var fm2 := hm.duplicate() as ShaderMaterial
+		fm2.set_shader_parameter("wall_color", far[1])
+		_m[far[0]] = fm2
 	var fm := ShaderMaterial.new()
 	fm.shader = SKYFOG
 	_m[&"skyline_fog"] = fm
+	# Open world (game/world/open): the relay mast beam. The ground has its own shader (ow_ground.gdshader).
+	var beam := StandardMaterial3D.new()
+	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam.albedo_color = Color(0.55, 0.95, 1.0, 0.5)
+	beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.disable_fog = true
+	beam.disable_receive_shadows = true
+	_m[&"ow_beam"] = beam
 
 static func get_mat(key: StringName) -> Material:
 	return _m.get(key, _m[&"concrete"])
@@ -105,34 +138,15 @@ static func get_mat(key: StringName) -> Material:
 static func keys() -> Array:
 	return _m.keys()
 
-static func _tex(set_: String, file: String) -> Texture2D:
-	var p := DIR % [set_, file]
-	return load(p) as Texture2D if ResourceLoader.exists(p) else null
+## Palette colour of a key, whatever kind of material it has.
+static func tint_of(key: StringName) -> Color:
+	var m := get_mat(key)
+	return (m as BaseMaterial3D).albedo_color if m is BaseMaterial3D else m.get_shader_parameter("tint")
 
-static func _base(m: StandardMaterial3D, scale: float) -> void:
-	m.uv1_triplanar = true
-	m.uv1_triplanar_sharpness = 4.0
-	m.uv1_scale = Vector3(scale, scale, scale)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-
-static func _pbr(key: StringName, set_: String, tint: Color, rough: float, metal: float, scale: float, normal: float) -> void:
-	var m := StandardMaterial3D.new()
-	_base(m, scale)
-	if set_ == "brick":
-		# The 2048 x 1024 brick scan has a 2:1 aspect ratio on vertical walls.
-		m.uv1_scale = Vector3(scale, scale * 2.0, scale)
-	m.albedo_color = tint
-	if set_ in ["hazard", "concrete", "asphalt", "lab"]:
-		m.albedo_texture = _tex(set_, "color.jpg")
-	m.roughness = rough
-	m.metallic = metal
-	var nt := _tex(set_, "normal.jpg")
-	if nt:
-		m.normal_enabled = true
-		m.normal_texture = nt
-		m.normal_scale = normal
-	_m[key] = m
+static func _painted(key: StringName, kind: StringName, tint: Color, rough: float, strength: float, options := {}) -> void:
+	var all := {"rough": rough, "strength": strength}
+	all.merge(options, true)
+	_m[key] = PaintedMats.make(kind, tint, all)
 
 static func _flat(key: StringName, tint: Color, rough: float, metal: float) -> void:
 	var m := StandardMaterial3D.new()
@@ -201,3 +215,19 @@ static func _grime(key: StringName, alpha: float, mask: Texture2D = null) -> voi
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_m[key] = m
+
+## A/B look variant: one lit tone and one shade tone per plane. In toon diffuse the roughness is the width of the edge,
+## so every mirror term goes too (a low roughness would otherwise reflect the room).
+static func harden(edge: float) -> void:
+	for key: StringName in _m:
+		if _m[key] is ShaderMaterial and _m[key].shader == PaintedMats.SURFACE:
+			PaintedMats.harden(_m[key], edge)
+			continue
+		var m := _m[key] as StandardMaterial3D
+		if m == null or m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or m.emission_enabled:
+			continue
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.metallic = 0.0
+		m.metallic_specular = 0.0
+		m.roughness = edge

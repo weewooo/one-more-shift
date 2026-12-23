@@ -18,6 +18,7 @@ extends RefCounted
 
 const ROOT := "res://assets/vegetation/"
 const CELL := 24.0
+const FLAT := preload("res://game/world/dress/foliage_flat.gdshader")
 
 ## kind -> asset id, mesh indices inside the glTF (one mesh per variant), uniform scale range, tint, visibility range, shadows.
 const KINDS := {
@@ -88,20 +89,25 @@ static func _collect(n: Node, out: Array) -> void:
 	for ch in n.get_children():
 		_collect(ch, out)
 
-## One-time material tweak on the shared glTF meshes: alpha scissor instead of blending (no sorting cost), two-sided, muted tint.
+## One-time material swap on the shared glTF meshes: the scan's outline with two flat palette greens, bark in one flat brown.
 static func _tune(mesh: Mesh, tint: Color) -> void:
 	for s in mesh.get_surface_count():
 		var m := mesh.surface_get_material(s)
 		if m is BaseMaterial3D:
 			var bm := m as BaseMaterial3D
-			if bm.get_meta(&"veg_tuned", false):
+			if bm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED or bm.albedo_texture == null:
+				var bark := StandardMaterial3D.new()
+				bark.albedo_color = Color("4e463d")
+				bark.roughness = 0.9
+				bark.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mesh.surface_set_material(s, bark)
 				continue
-			bm.set_meta(&"veg_tuned", true)
-			if bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-				bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				bm.alpha_scissor_threshold = 0.5
-			bm.cull_mode = BaseMaterial3D.CULL_DISABLED
-			bm.albedo_color = bm.albedo_color * tint
+			var flat := ShaderMaterial.new()
+			flat.shader = FLAT
+			flat.set_shader_parameter("cutout", bm.albedo_texture)
+			flat.set_shader_parameter("lit", Color("708354") * tint.lightened(0.3))
+			flat.set_shader_parameter("shade", Color("475c40") * tint.lightened(0.3))
+			mesh.surface_set_material(s, flat)
 
 ## True when every asset of at least one kind loaded (tests: skip visual checks when false).
 static func available() -> bool:

@@ -3,7 +3,7 @@ extends Node
 var SECONDS := 30.0
 
 func _ready() -> void:
-	var endless := (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate()
+	var endless := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate()
 	endless.set("seed_override", 7)
 	add_child(endless)
 	# A death reloads this scene. The original bot and its clock live under root.

@@ -4,3 +4,13 @@
 
 [resource]
 script = ExtResource("1")
+spark_amount = 16
+spark_speed = 9.5
+dust_amount = 9
+dust_size = 0.62
+splinter_amount = 15
+muzzle_light_energy = 8.5
+muzzle_light_range = 10.0
+muzzle_light_time = 0.06
+blood_decal_size = 1.15
+blood_amount = 18

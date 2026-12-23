@@ -53,6 +53,7 @@ func _scan_chunk(id: StringName, n: ChunkBase, space: PhysicsDirectSpaceState3D)
 	if mi == null or mi.mesh == null:
 		return
 	var misses: Array = []
+	var decor: Array = []
 	var samples := 0
 	var am := mi.mesh as ArrayMesh
 	for s in am.get_surface_count():
@@ -77,18 +78,32 @@ func _scan_chunk(id: StringName, n: ChunkBase, space: PhysicsDirectSpaceState3D)
 			# Godot uses clockwise faces. Use authored normals to reject slab undersides.
 			if normals[ii[t]].y < 0.7:
 				continue
-			for p in _tri_samples(a, b, c):
+			var spots := _tri_samples(a, b, c)
+			for p in spots:
 				samples += 1
 				var hit := _ray(space, n.to_global(p) + Vector3(0, 0.25, 0), n.to_global(p) - Vector3(0, GHOST_TOL, 0))
 				if hit.is_empty() and not _covered_above(space, n.to_global(p)) and not _supported_near(space, n.to_global(p)):
-					misses.append(p)
+					var share := area / spots.size()
+					# Paint and soft ground that reaches over the connector plane lies on the neighbour's floor (see the seam scan).
+					if p.x < n.bounds.position.x or p.x > n.bounds.end.x or p.z < n.bounds.position.z or p.z > n.bounds.end.z:
+						continue
+					var under := _ray(space, n.to_global(p), n.to_global(p) - Vector3(0, 40, 0))
+					if under.is_empty():
+						misses.append({"p": p, "m2": share})
+					else:
+						decor.append({"p": p, "m2": share, "flat": nrm.y})
+	if not decor.is_empty():
+		var parts: Array = []
+		for k in _cluster(decor).slice(0, MAX_REPORT):
+			parts.append("%s %.1f m2" % [k["c"], k["m2"]])
+		report.append("%s: decor without collision above solid floor: %s" % [id, ", ".join(parts)])
 	if not misses.is_empty():
 		var by := _cluster(misses)
 		var lines: Array = []
 		for k in mini(by.size(), MAX_REPORT):
 			lines.append("%s (%d pts)" % [by[k]["c"], by[k]["n"]])
-		report.append("%s: %d/%d ghost-floor samples, clusters: %s" % [id, misses.size(), samples, ", ".join(lines)])
-		fails.append("%s: %d walkable-looking visual samples without collision" % [id, misses.size()])
+		report.append("%s: %d/%d samples over a hole, clusters: %s" % [id, misses.size(), samples, ", ".join(lines)])
+		fails.append("%s: %d walkable-looking visual samples with nothing below them" % [id, misses.size()])
 	else:
 		report.append("%s: ok (%d samples)" % [id, samples])
 
@@ -147,16 +162,18 @@ func _tri_samples(a: Vector3, b: Vector3, c: Vector3) -> Array:
 
 func _cluster(pts: Array) -> Array:
 	var cl: Array = []
-	for p in pts:
+	for entry in pts:
+		var p: Vector3 = entry["p"]
 		var done := false
 		for c in cl:
 			if (c["c"] as Vector3).distance_to(p) < 2.5:
 				c["n"] += 1
+				c["m2"] += entry["m2"]
 				done = true
 				break
 		if not done:
-			cl.append({"c": Vector3(snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1)), "n": 1})
-	cl.sort_custom(func(x, y) -> bool: return x["n"] > y["n"])
+			cl.append({"c": Vector3(snappedf(p.x, 0.1), snappedf(p.y, 0.1), snappedf(p.z, 0.1)), "n": 1, "m2": entry["m2"]})
+	cl.sort_custom(func(x, y) -> bool: return x["m2"] > y["m2"])
 	return cl
 
 # ---------------------------------------------------------------------------------------------------------------- seams

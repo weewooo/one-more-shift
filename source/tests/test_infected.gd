@@ -49,6 +49,7 @@ func run_rig(parent: Node) -> Array:
 		if not actor._mesh.visible or actor._mesh.mesh == null or actor._mesh.mesh in EnemySkin.MESH.values():
 			failures.append("missing dedicated creature mesh")
 		meshes[actor._mesh.mesh] = true
+		failures.append_array(_wound_data(actor))
 		actor._fire_once()
 		actor._drop_weapon({})
 		if actor._gear.get_child_count() or actor._drop != null or actor.shots_fired or actor.config.drop_weapon:
@@ -95,3 +96,21 @@ func run_rig(parent: Node) -> Array:
 		failures.append("creature roles must have distinct meshes")
 	target.free()
 	return failures
+
+## Body and parts ship with the wound system's rest position and zone, equal to what WoundSkin would work out at run time.
+func _wound_data(actor: Node3D) -> Array:
+	var body: MeshInstance3D = actor._mesh
+	var frame := WoundSkin.rest_frame(actor, actor.skeleton)
+	var zones := PackedInt32Array()
+	for i in actor.skeleton.get_bone_count():
+		zones.append(1 + WoundModel.ZONES.find(WoundModel.zone_of(String(actor.skeleton.get_bone_name(i)).trim_prefix(EnemyRig.P))))
+	for mesh: ArrayMesh in [body.mesh] + body.get_meta(&"infected_parts"):
+		if not WoundSkin._ready_made(mesh):
+			return ["%s %s: no wound data" % [actor.variant, mesh.resource_name]]
+		var a := mesh.surface_get_arrays(0)
+		var want := WoundSkin._custom(a, frame, zones)
+		var have: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
+		for i in want.size():
+			if absf(want[i] - have[i]) > 0.002:
+				return ["%s %s: wound data differs at vertex %d, slot %d: %.3f, expected %.3f" % [actor.variant, mesh.resource_name, i / 4, i % 4, have[i], want[i]]]
+	return []

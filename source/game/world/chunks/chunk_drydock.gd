@@ -16,6 +16,7 @@ func _layout() -> void:
 	set_bounds(-16, 16, -4.8, 13, -52, 0)
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -52))
+	skyline(-10, 25)
 	_quays()
 	_tug()
 	_runway()
@@ -84,7 +85,7 @@ func _basin_landing(lip: float, s: float) -> void:
 	for x: float in [-9.365, -6.235]:
 		var top := Vector3(x, 0.95 + PIT * 0.5 / count, lip)
 		var bottom := Vector3(x, PIT + 0.95 - PIT * 0.5 / count, lip - s * 7.5)
-		vbar(top, bottom, 0.066, &"paint_yellow")
+		vbar(top, bottom, 0.076, &"paint_yellow")
 		vbox(top - Vector3.UP * 0.39, Vector3(0.095, 0.42, 0.095), &"lamp_warm")
 	var elbow := Vector3(-7.8, 0.018, lip + s * 2.0)
 	vbar(Vector3(-1, 0.018, lip + s * 2.0), elbow, 0.17, &"paint_yellow", 0.012)
@@ -113,7 +114,7 @@ func _tug() -> void:
 		vbar(Vector3(x + s * 1.74, 1.52, -28), Vector3(x + s * 1.74, 1.52, -32.9), 0.08, &"steel_light")
 		vbox(Vector3(x + s * 1.34, 3.41, -23), Vector3(0.12, 0.1, 0.18), &"lamp_green" if s > 0 else &"lamp_red")
 	for i in 5:
-		box(Vector3(x, 0.51, -19.17 + i * 0.64), Vector3(3.38 - i * 0.64, 0.23, 0.64), &"steel")
+		box(Vector3(x, 0.518, -19.17 + i * 0.64), Vector3(3.38 - i * 0.64, 0.23, 0.64), &"steel")
 	box(Vector3(x, 0.74, -24), Vector3(2.6, 2.56, 3.2), &"paint_white")
 	box(Vector3(x, 3.3, -24), Vector3(3.1, 0.18, 3.6), &"paint_red")
 	ChunkDress.bay_window(self, Vector3(x, 2.46, -22.4), 2.32, 1.02, Vector3.BACK)
