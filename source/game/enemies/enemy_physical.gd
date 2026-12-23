@@ -6,6 +6,10 @@ extends Node
 
 signal impact(amount: float, dir: Vector3, point: Vector3, hazard: String)
 signal settled()
+signal caught()               ## a stumbling body found its balance again
+
+const MAX_ACTIVE := 6          ## bodies with working muscles at a time. The rest keeps the cheap animated reactions.
+static var _active: Array[EnemyPhysical] = []
 
 const WATCH := ["Hips", "Spine2", "Head"]
 const IMPACT_GAP_TICKS := 12
@@ -44,6 +48,19 @@ var _finish_duration := 0.0
 var _flail := 0.0
 var _lt_prev := 1.0
 var _reeling := false
+# Active ragdoll. `soft` = the body reacts to a hit instead of being thrown: it does not count as launched.
+var soft := false
+var tone := 0.0               ## 0..1 how hard the muscles follow the animated pose
+var balance := 0.0            ## s of leg support left
+var falls := false            ## the legs lose this one
+var down := 0.0               ## s in pain on the floor before getting up
+var fall_dir := Vector3.ZERO
+var hurt_zone := &""
+var gone := {}                ## bones of torn-off limbs, left out when muscles drive the body
+var _weak := {}               ## bone -> muscle share while the hit limb is numb
+var _balance_len := 1.0
+var _fade := 0.0              ## > 0: dying body, muscles let go within this time
+var _struggle := 0.0
 var _pulse_t := 0.0               ## > 0 while a limb is partially simulated (active-ragdoll hit)
 var pulse_bones: Array[StringName] = []
 
@@ -67,6 +84,11 @@ func setup(sk: Skeleton3D, config: EnemyConfig, local_time: LocalTime, exclude: 
 			for pb in bones:
 				pb.add_collision_exception_with(e)
 
+## Bone names without prefix, from EnemyTrauma.missing_bones().
+func lost(names: Array[String]) -> void:
+	for nm in names:
+		gone[nm] = true
+
 func start(vel: Vector3, spin := 5.0) -> void:
 	if simulating:
 		return
@@ -84,6 +106,158 @@ func start(vel: Vector3, spin := 5.0) -> void:
 		pb.gravity_scale = cfg.ragdoll_gravity * lt.scale * lt.scale
 		pb.linear_velocity = vel * lt.scale
 		pb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spin * lt.scale
+
+## Free places in the muscle budget. Dead or finished bodies give theirs back.
+static func muscle_slot(who: EnemyPhysical) -> bool:
+	_active = _active.filter(func(p: Variant) -> bool: return is_instance_valid(p) and p.tone > 0.0 and p.simulating)
+	if _active.has(who):
+		return true
+	if _active.size() >= MAX_ACTIVE:
+		return false
+	_active.append(who)
+	return true
+
+## Would the legs hold? Pure. `force` 0..1, `leg` = the hit limb is a leg, `speed` = running speed m/s at the hit.
+static func keeps_balance(force: float, leg: bool, speed: float, sturdiness: float, luck: float) -> bool:
+	var load_ := force * 0.75 + (0.28 if leg else 0.0) + clampf((speed - 2.0) * 0.12, 0.0, 0.35) * (1.0 if leg else 0.4)
+	return load_ < 0.35 + sturdiness * 0.6 + (luck - 0.5) * 0.25
+
+## A hit takes over the body: momentum is kept, the shove goes in at the struck bone, muscles keep fighting.
+func stumble(vel: Vector3, dir: Vector3, force: float, bone: String, fall: bool) -> void:
+	start(vel, 0.0)
+	soft = true
+	falls = fall
+	tone = 0.9
+	_fade = 0.0
+	_balance_len = cfg.balance_time * (lerpf(0.3, 0.6, 1.0 - force) if fall else 1.0)
+	balance = _balance_len
+	down = cfg.writhe_time * (0.4 + force)
+	hurt_zone = EnemyLook.region_of(bone)
+	var flat := dir.slide(Vector3.UP).normalized()
+	fall_dir = (flat * (0.6 + force) * 2.5 + vel.slide(Vector3.UP)).normalized()
+	if fall_dir.is_zero_approx():
+		fall_dir = flat
+	_weak.clear()
+	var struck := by_name.get(bone) as PhysicalBone3D
+	if struck != null:
+		_weak[bone] = 0.05
+		for pair in [["UpLeg", "Leg"], ["Arm", "ForeArm"], ["Leg", "Foot"]]:
+			if bone.ends_with(pair[0]):
+				_weak[bone.trim_suffix(pair[0]) + pair[1]] = 0.1
+	var s := lt.scale
+	var push := flat * lerpf(1.2, 4.2, force) * s
+	for pb in bones:
+		pb.linear_velocity += push * (0.75 if hurt_zone == &"legs" else 1.0)
+	if struck != null:
+		struck.linear_velocity += dir.normalized() * lerpf(1.5, 5.0, force) * s
+	# A chest hit folds the body around the point of impact, a leg hit takes the leg away.
+	(by_name["Spine2" if hurt_zone != &"legs" else "Hips"] as PhysicalBone3D).angular_velocity += Vector3.UP.cross(flat) * lerpf(1.0, 5.0, force) * s
+
+## Death without a canned clip: the muscles let go over `seconds` while the momentum carries on.
+func crumple(seconds: float) -> void:
+	tone = 0.7
+	_fade = seconds
+
+func _muscles(delta: float, s: float) -> void:
+	var dt := delta * s
+	if _fade > 0.0:
+		tone = maxf(0.0, tone - dt * 0.7 / _fade)
+		if tone <= 0.0:
+			_fade = 0.0
+			return
+	var hips := by_name["Hips"] as PhysicalBone3D
+	var floor_hit := _ray(hips.global_position, Vector3.DOWN, 1.35)
+	var stand := 0.0
+	if soft and _fade <= 0.0:
+		balance = maxf(0.0, balance - dt)
+		stand = smoothstep(0.0, 0.25, balance / maxf(_balance_len, 0.01)) if falls else 1.0
+		if falls and balance <= 0.0:
+			tone = move_toward(tone, 0.6, dt * 2.5)
+		if floor_hit.is_empty():
+			# Stepped over an edge: nothing to stand on any more.
+			falls = true
+			balance = 0.0
+			stand = 0.0
+		elif not falls and hips.global_position.y - floor_hit["position"].y < 0.5:
+			falls = true         # sat down hard: that is a fall, not a catch
+			balance = 0.0
+	for key in _weak:
+		_weak[key] = move_toward(_weak[key], 1.0 if not falls else 0.3, dt * 1.6)
+	var prone := soft and falls and stand <= 0.05
+	var on_floor := prone and floor_near
+	_struggle += dt
+	var body := skeleton.global_basis.orthonormalized()
+	var root := skeleton.get_bone_global_pose(hips.get_bone_id()).origin
+	var pain := maxf(0.0, down + cfg.recover_delay - grounded) if on_floor else 0.0
+	for pb in bones:
+		if on_floor:   # a settled body ignores new velocities until it is woken
+			PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, false)
+		var nm := String(pb.bone_name).trim_prefix(EnemyRig.P)
+		var w := 0.0 if gone.has(nm) else tone * float(_weak.get(nm, 1.0))
+		if w < 0.02:
+			continue
+		if stand > 0.02 and _fade <= 0.0 and (nm.ends_with("Leg") or nm.ends_with("Foot")):
+			# Steps: the feet keep getting back under the pelvis instead of dragging the body over like a plank.
+			var goal := hips.global_position + skeleton.global_basis * (skeleton.get_bone_global_pose(pb.get_bone_id()).origin - root)
+			var step := hips.linear_velocity + (goal - pb.global_position) * 14.0 * s
+			pb.linear_velocity = pb.linear_velocity.lerp(step, clampf(delta * 26.0 * w * stand, 0.0, 1.0))
+		var want := Vector3.ZERO
+		if on_floor and nm in ["Hips", "Spine2"]:
+			# Rolls from side to side in pain, less and less.
+			var roll := torso_basis().y * sin(_struggle * 2.3 + (0.5 if nm == "Hips" else 0.0)) * 5.5 * minf(1.0, pain)
+			pb.angular_velocity = pb.angular_velocity.lerp(roll * s, clampf(delta * 30.0, 0.0, 1.0))
+			continue
+		if prone and _reach_dir(nm, on_floor) != Vector3.ZERO:
+			# Hands go out towards the ground, later to the wound. Knees draw up in pain.
+			want = pb.global_basis.y.normalized().cross(_reach_dir(nm, on_floor)) * 13.0
+		elif prone:
+			continue
+		else:
+			var pose := body * skeleton.get_bone_global_pose(pb.get_bone_id()).basis.orthonormalized()
+			var turn := Quaternion(pose * pb.global_basis.orthonormalized().inverse())
+			if turn.w < 0.0:
+				turn = -turn
+			var angle := turn.get_angle()
+			if angle < 0.004:
+				pb.angular_velocity *= 1.0 - minf(1.0, delta * 20.0 * w)
+				continue
+			want = turn.get_axis() * minf(angle * 16.0, 15.0)
+		var spin := pb.angular_velocity.lerp(want * s, clampf(delta * (34.0 if not on_floor else 70.0) * w, 0.0, 1.0))
+		if on_floor:
+			# Turn about the joint, not about the middle of the limb, or the ground and the joint cancel the motion.
+			pb.linear_velocity += (spin - pb.angular_velocity).cross(pb.global_basis.y.normalized() * 0.2)
+		pb.angular_velocity = spin
+	if stand > 0.02 and not floor_hit.is_empty() and _fade <= 0.0:
+		# The legs carry the pelvis: a spring to walking height, and steps that take the speed out.
+		var rest := skeleton.to_global(skeleton.get_bone_global_pose(hips.get_bone_id()).origin).y - skeleton.global_position.y
+		var sag := 0.09 if hurt_zone == &"legs" else 0.04
+		var lift := clampf((floor_hit["position"].y + rest - sag - hips.global_position.y) * 11.0, -2.5, 3.0) * s
+		var v := hips.linear_velocity
+		v.y = lerpf(v.y, lift, clampf(delta * 40.0 * stand, 0.0, 1.0))
+		var brake := 1.0 - delta * (2.6 if not falls else 0.5) * s
+		hips.linear_velocity = Vector3(v.x * brake, v.y, v.z * brake)
+		if not falls and balance <= 0.0:
+			caught.emit()
+
+## Direction a limb is pulled towards while falling or lying in pain. Zero = limp.
+func _reach_dir(nm: String, on_floor: bool) -> Vector3:
+	var side := -1.0 if nm.begins_with("Left") else 1.0
+	var arm := nm.ends_with("Arm")
+	if not on_floor:
+		if arm:
+			return (fall_dir * 0.8 + Vector3.DOWN * 0.6 + torso_basis().x * side * 0.25).normalized()
+		return Vector3.ZERO
+	var wave := sin(_struggle * 3.1 + side)
+	if arm:
+		var at := by_name.get("Hips" if hurt_zone in [&"hips", &"legs"] else "Spine2") as PhysicalBone3D
+		var from := by_name[nm] as PhysicalBone3D
+		return (at.global_position - from.global_position + torso_basis().y * 0.08 * wave).normalized()
+	if nm.ends_with("UpLeg"):
+		var b := torso_basis()
+		# On the back the knees come up, on the stomach they draw in sideways.
+		var lift := Vector3.UP if -b.z.y > -0.2 else b.x * side
+		return (lift * (0.75 + 0.35 * wave) - b.y * (0.55 - 0.3 * wave)).normalized()
+	return Vector3.ZERO
 
 func is_pinned() -> bool:
 	return _pin.is_valid()
@@ -202,6 +376,10 @@ func _exit_tree() -> void:
 
 func stop() -> void:
 	end_reel()
+	soft = false
+	tone = 0.0
+	balance = 0.0
+	_active.erase(self)
 	_active_corpses.erase(self)
 	corpse_sleeping = false
 	_corpse_age = 0.0
@@ -421,14 +599,19 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 	if alive and not suspended and get_parent() is Rifleman and allow_settle:
 		Launch.try_domino(get_parent(), hips, linear_scale, delta)
 	floor_near = _ray(hips.global_position, Vector3.DOWN, 0.55).size() > 0
+	if tone > 0.0 and not suspended and not is_pinned():
+		_muscles(delta, s)
+		if not simulating:
+			return
 	if alive and allow_settle:  # impact callbacks may already have killed the actor
-		_flail_drive(delta, s, suspended)
+		if not soft:
+			_flail_drive(delta, s, suspended)
 		var slow := hips.linear_velocity.length() < 3.0 * maxf(s, 0.2)
 		if allow_settle and floor_near and slow and not suspended:
 			grounded += delta * maxf(s, 0.2)
 		elif not floor_near:
 			grounded = maxf(0.0, grounded - delta)
-		if allow_settle and not suspended and age > 0.4 and (grounded >= cfg.recover_delay or age >= cfg.launch_timeout):
+		if allow_settle and not suspended and age > 0.4 and (grounded >= cfg.recover_delay + (down if soft else 0.0) or age >= cfg.launch_timeout):
 			settled.emit()
 
 ## Relative angular velocity (rad/s, torso frame: x right, y up, z back) a limb is driven toward while an alive enemy
@@ -488,7 +671,7 @@ func _check_impacts(s: float) -> void:
 			continue
 		var d := pv.normalized()
 		var along := d.dot(pv - v) / maxf(s, 0.05)   # true m/s lost along the travel direction
-		if along < cfg.impact_min_speed:
+		if along < cfg.impact_min_speed or (soft and balance > 0.0):
 			continue
 		var hit := _ray(pb.global_position, d, 0.9)
 		if hit.is_empty():

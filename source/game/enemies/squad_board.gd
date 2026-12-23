@@ -38,8 +38,14 @@ static func _gate_opened(door: RollerDoor) -> void:
 			actor.call("hear_open_gate", point)
 
 static var _boards := {}
+static var epoch := 0                    ## bumped by an origin shift, invalidates cached marker positions
+static var _suppressing := {}
 static var _firing := {}                 ## member -> token expiry (ms)
 const MAX_SHOOTERS := 2
+const MAX_SUPPRESSORS := 1               ## extra guns allowed to pin a hidden player (reduced damage, aimed at his last position)
+const ROUT_TIME := 7.0                  ## s a broken squad falls back before the survivors regroup and fight on
+const WARY_TIME := 14.0                 ## s a squad keeps out of throw lanes after a hazard killed one of them
+const BOUND_TIME := 3.0                 ## s per half while closing in across open ground
 # Shared across the loaded rooms. A tactical decision already has a bounded
 # shortlist of path probes. Keep agent goal changes on a separate allowance.
 const MAX_DECISIONS := 2
@@ -89,8 +95,11 @@ var call_log: Array = []               ## [{kind, who, t}] newest last (tests, d
 var _plan_t := 0.0
 var _call_t := -10.0
 var _last_frame := -1
-var _point_id := 0                 ## the one room member allowed to push past the current line
-var _point_until := 0.0
+var _points := {}                  ## member id -> board clock until which it may push past the current line
+var _rout_until := -1.0
+var wary_until := -1.0
+var air_until := -1.0              ## the player was seen in the air a moment ago: keep apart
+var air_call := -1.0
 
 static func for_key(key: Variant) -> SquadBoard:
 	if not _boards.has(key):
@@ -99,6 +108,7 @@ static func for_key(key: Variant) -> SquadBoard:
 
 ## The streamer calls this once per origin shift, regardless of squad size.
 static func rebase_world(d: Vector3) -> void:
+	epoch += 1
 	for board: SquadBoard in _boards.values():
 		if board.has_contact():
 			board.last_known -= d
@@ -106,6 +116,7 @@ static func rebase_world(d: Vector3) -> void:
 static func reset_all() -> void:
 	_boards.clear()
 	_firing.clear()
+	_suppressing.clear()
 	_knife.clear()
 	_budget_frame = -1
 	_gate_probe_at = 0
@@ -113,17 +124,26 @@ static func reset_all() -> void:
 ## Fairness: at most MAX_SHOOTERS enemies (all rooms) shoot at the player at the same time. A member asks before each
 ## burst and holds the token for `hold` seconds (renewed by asking again); `now_ms` is injectable for tests.
 static func request_fire(m: Object, hold: float, now_ms := -1) -> bool:
-	var now := Time.get_ticks_msec() if now_ms < 0 else now_ms
-	for k in _firing.keys():
-		if int(_firing[k]) < now or not is_instance_valid(k):
-			_firing.erase(k)
-	if _firing.has(m) or _firing.size() < MAX_SHOOTERS:
-		_firing[m] = now + int(hold * 1000.0)
+	return _take(_firing, MAX_SHOOTERS, m, hold, now_ms)
+
+## Suppressive bursts have their own small allowance, so pinning a hidden player never blocks an aimed shot.
+static func request_suppress(m: Object, hold: float, now_ms := -1) -> bool:
+	return _take(_suppressing, MAX_SUPPRESSORS, m, hold, now_ms)
+
+## Play time, not wall time: the tokens stand still while the game is paused or runs slow.
+static func _take(pool: Dictionary, limit: int, m: Object, hold: float, now_ms: int) -> bool:
+	var now := int(Engine.get_physics_frames() * 1000.0 / Engine.physics_ticks_per_second) if now_ms < 0 else now_ms
+	for k in pool.keys():
+		if int(pool[k]) < now or not is_instance_valid(k):
+			pool.erase(k)
+	if pool.has(m) or pool.size() < limit:
+		pool[m] = now + int(hold * 1000.0)
 		return true
 	return false
 
 static func release_fire(m: Object) -> void:
 	_firing.erase(m)
+	_suppressing.erase(m)
 
 static func shooters() -> int:
 	return _firing.size()
@@ -136,8 +156,8 @@ func join(m: Object) -> void:
 func leave(m: Object) -> void:
 	members.erase(m)
 	orders.erase(m)
-	if is_instance_valid(m) and _point_id == m.get_instance_id():
-		_point_id = 0
+	if is_instance_valid(m):
+		_points.erase(m.get_instance_id())
 
 func alive_count() -> int:
 	var n := 0
@@ -179,47 +199,103 @@ func update(dt: float, frame: int) -> void:
 			e["id"] = m.get_instance_id()
 			by_id[e["id"]] = m
 			entries.append(e)
+	_regroup(entries.size())
 	var plan := SquadBoard.plan(entries, strength(), peak)
-	var next := choose_lead(entries, plan, _point_id if clock < _point_until else 0)
-	if next != _point_id or clock >= _point_until:
-		_point_id = next
-		_point_until = clock + ADVANCE_COMMITMENT
+	var held: Array = _points.keys().filter(func(id: int) -> bool: return clock < float(_points[id]))
+	var next := choose_movers(entries, plan, held, advance_slots(entries.size()))
+	for id in _points.keys():
+		if not next.has(id):
+			_points.erase(id)
+	for id in next:
+		if clock >= float(_points.get(id, -1.0)):
+			_points[id] = clock + ADVANCE_COMMITMENT
 	orders.clear()
 	for id in plan:
 		orders[by_id[id]] = plan[id]
 
+## A broken squad falls back once. After ROUT_TIME the survivors count as a fresh, smaller squad and fight on.
+func _regroup(alive: int) -> void:
+	if peak < 3 or strength() >= 0.4 or alive == 0:
+		_rout_until = -1.0
+	elif _rout_until < 0.0:
+		_rout_until = clock + ROUT_TIME
+	elif clock >= _rout_until:
+		_rout_until = -1.0
+		peak = alive
+
+func routed() -> bool:
+	return _rout_until >= 0.0
+
+## A hazard just killed a member: everybody watches where he stands for a while.
+func scare() -> void:
+	wary_until = clock + WARY_TIME
+
+func airborne() -> bool:
+	return clock < air_until
+
+func wary() -> bool:
+	return clock < wary_until
+
+## Fire and movement across open ground: the halves of a squad take turns running and covering.
+func bound_turn(who: Object) -> bool:
+	return members.size() <= 1 or (members.find(who) + int(clock / BOUND_TIME)) % 2 == 0
+
+## Rank among the living, nearest to `point` first. Gives each searcher his own stop.
+func search_slot(who: Node3D, point: Vector3) -> int:
+	var mine := who.global_position.distance_squared_to(point)
+	var n := 0
+	for m in members:
+		if m != who and is_instance_valid(m) and not m.is_dead() and m.global_position.distance_squared_to(point) < mine:
+			n += 1
+	return n
+
+## Small teams keep one scout. Bigger squads attack from several sides while the rest covers.
+static func advance_slots(alive: int) -> int:
+	return 1 if alive <= 3 else 2 if alive <= 5 else 3
+
+static func choose_movers(entries: Array, plan_: Dictionary, held: Array, count: int) -> Array:
+	var out: Array = []
+	var rest := entries.duplicate()
+	for i in count:
+		var best := INF
+		var pick := 0
+		for entry: Dictionary in rest:
+			var cost := _lead_cost(entry, plan_, held.has(int(entry.id)))
+			if cost < best:
+				best = cost
+				pick = int(entry.id)
+		if pick == 0:
+			break
+		out.append(pick)
+		rest = rest.filter(func(e: Dictionary) -> bool: return int(e.id) != pick)
+	return out
+
 ## A room sends one scout forward. Support can still move between nearby pieces of cover.
 ## The short commitment prevents the lead from oscillating when two allies change places.
 func may_advance(who: Object) -> bool:
-	return members.size() <= 1 or _point_id == who.get_instance_id()
+	return members.size() <= 1 or _points.has(who.get_instance_id())
 
 static func choose_lead(entries: Array, plan_: Dictionary, incumbent: int = 0) -> int:
-	var lowest := INF
-	var choice := 0
-	for entry: Dictionary in entries:
-		if not entry.get("mobile", false):
-			continue
-		var id := int(entry.id)
-		var assignment := int(plan_.get(id, Order.NONE))
-		if assignment == Order.RETREAT or assignment == Order.SUPPRESS:
-			continue
-		var cost := float(entry.dist) - float(entry.aggression) * 5.0
-		if entry.get("pinned", false):
-			cost += 24.0
-		elif entry.get("healing", false):
-			cost -= 6.0
-		if assignment == Order.RUSH:
-			cost -= 18.0
-		elif assignment == Order.FLANK:
-			cost -= 13.0
-		elif entry.get("role") in [&"heavy", &"marksman", &"sentinel"]:
-			cost += 18.0
-		if id == incumbent:
-			cost -= 8.0
-		if cost < lowest:
-			lowest = cost
-			choice = id
-	return choice
+	var out := choose_movers(entries, plan_, [incumbent], 1)
+	return 0 if out.is_empty() else out[0]
+
+## INF = not available for an advance.
+static func _lead_cost(entry: Dictionary, plan_: Dictionary, incumbent: bool) -> float:
+	var assignment := int(plan_.get(int(entry.id), Order.NONE))
+	if not entry.get("mobile", false) or assignment == Order.RETREAT or assignment == Order.SUPPRESS:
+		return INF
+	var cost := float(entry.dist) - float(entry.aggression) * 5.0
+	if entry.get("pinned", false):
+		cost += 24.0
+	elif entry.get("healing", false):
+		cost -= 6.0
+	if assignment == Order.RUSH:
+		cost -= 18.0
+	elif assignment == Order.FLANK:
+		cost -= 13.0
+	elif entry.get("role") in [&"heavy", &"marksman", &"sentinel"]:
+		cost += 18.0
+	return cost - (8.0 if incumbent else 0.0)
 
 ## Radio call: at most one every CALLOUT_GAP s per squad. Returns true when it was spoken. The audio hook plays
 ## `enemy_callout` (falls back to the spotted bark); other systems can listen to `callout`.
@@ -260,6 +336,11 @@ static func plan(entries: Array, strength_frac: float, peak_count: int, retreat_
 			continue
 		var better: bool = (e.get("role") == &"heavy") and sup.get("role") != &"heavy"
 		var tie: bool = (e.get("role") == &"heavy") == (sup.get("role") == &"heavy")
+		# With the player hidden only an automatic weapon can keep him down.
+		if tie and e.get("auto", true) != sup.get("auto", true):
+			if e.get("auto", true):
+				sup = e
+			continue
 		if better or (tie and float(e["dist"]) < float(sup["dist"])):
 			sup = e
 	out[sup["id"]] = Order.SUPPRESS

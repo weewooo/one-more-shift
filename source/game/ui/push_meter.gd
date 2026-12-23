@@ -55,7 +55,7 @@ func _draw_meter() -> void:
 	var gs := get_node_or_null("/root/GameSettings")
 	var k := clampf(_ctl.size.y / 1080.0, 0.6, 3.0) * (float(gs.get_value(&"hud_scale")) if gs != null else 1.0)
 	var sc := run.scorer
-	var tag := "DAILY PUSH" if not run.day_key.is_empty() else "PUSH"
+	var tag := run.title()
 	var score := group(sc.score)
 	var delta := sc.score - run.best
 	var comparison := "FIRST RUN"

@@ -5,16 +5,16 @@ extends Node
 func _ready() -> void:
 	var fails: Array = []
 	var want := DailySeed.begin(get_tree())
-	var world := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate() as Node3D
+	var world := (load("res://game/world/gen/push.tscn") as PackedScene).instantiate() as Node3D
 	world.enemies = false
 	add_child(world)
 	for i in 30:
 		await get_tree().physics_frame
 	var ui := world.get_node("UI") as UiRoot
-	var before := RunRecords.load_records()
+	var before := RunRecords.load_records(RunRecords.path_for(&"push"))
 	ui.stats.data["score"] = 123
 	ui.finish_run()
-	var rec := RunRecords.load_records()
+	var rec := RunRecords.load_records(RunRecords.path_for(&"push"))
 	if int(rec["daily"].get(DailySeed.today_key(), -1)) < 123:
 		fails.append("daily best not recorded: %s" % [rec["daily"]])
 	if (rec["top"] as Array).size() < mini(RunRecords.TOP_SIZE, (before["top"] as Array).size() + 1):

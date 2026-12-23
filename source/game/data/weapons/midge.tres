@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.0235
+snap_up = 0.0036
+snap_pitch = 3.9
+snap_recover = 0.05
+snap_roll = 1.2
+cam_snap_pitch = 0.17
+cam_roll = 0.24
+body_jolt = 0.0032
+snap_yaw = 0.6
+snap_side = 0.0016
+snap_rise = 0.01
+snap_wobble = 0.05
+snap_stack = 1.35
+snap_ads = 0.34
+cam_snap_freq = 8.6
+seed = 12
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"midge"
+display_name = "Midge 9"
+sound = &"midge"
+optic = &"iron"
+view_style = &"pistol"
+auto = true
+shot_db = -1.5
+damage = 17.0
+head_multiplier = 1.7
+fire_interval = 0.052
+mag_size = 24
+reserve_max = 120
+reload_time = 1.45
+reload_kind = &"mag"
+reload_empty_extra = 0.3
+recoil_pitch = 1.05
+recoil_yaw = 0.5
+recoil_recovery = 7.0
+recoil_climb = 0.09
+recoil_yaw_drift = -0.05
+recoil_pattern_max_shots = 12
+recoil_ads_mult = 0.75
+range_m = 70.0
+spread_hip = 1.7
+spread_ads = 0.8
+spread_move = 0.5
+spread_bloom = 0.17
+spread_bloom_max = 2.4
+bloom_recovery = 6.5
+falloff_start = 8.0
+falloff_end = 24.0
+falloff_min_mult = 0.45
+ads_fov_scale = 0.88
+shake_trauma = 0.05
+hit_impulse = 0.4
+view_kick = 1.6
+sprint_raise_time = 0.05
+fov_punch = 0.25
+damage_class = "light"
+stagger_class = "twitch"

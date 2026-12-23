@@ -26,7 +26,7 @@ func run() -> Array:
 	loaded.path = s.path
 	if s.save_settings() != OK or not loaded.load_settings() or loaded.get_value(&"gfx_preset") != 6 or loaded.get_value(&"render_scale") != 0.75:
 		failures.append("Laptop did not survive reload")
-	loaded.set_value(&"gfx_aa", 1, false)
+	loaded.set_value(&"gfx_aa", 4, false)
 	if loaded.get_value(&"gfx_preset") != Settings.CUSTOM_PRESET or loaded.get_value(&"gfx_particles") != 0.25:
 		failures.append("manual settings did not preserve the Laptop budget")
 	loaded.set_value(&"resolution", Vector2i.ZERO, false)

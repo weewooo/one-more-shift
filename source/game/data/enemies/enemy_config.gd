@@ -31,6 +31,7 @@ extends Resource
 @export var run_speed := 4.6
 @export var strafe_speed := 2.4
 @export var turn_speed := 9.5              ## rad/s toward the aim direction
+@export var turn_rate_max := 6.5          ## rad/s cap of a body turn, nobody snaps around in one frame
 @export var head_max_lean_deg := 14.0      ## the head layer never leaves the head leaning more than this from its rest axis
 
 @export_group("Shooting")
@@ -49,7 +50,11 @@ extends Resource
 @export var first_warning_time := 0.26     ## longer tell before the first burst of an engagement, whose first round misses on purpose
 @export var warning_miss := 1.1            ## m beside the head the warning round passes
 
+@export var track_delay := 0.2            ## s the aim trails a moving target
+@export_range(0.0, 1.0) var track_lead := 0.62   ## share of that error corrected by leading (less against an airborne target)
+
 @export_group("Close combat")
+@export var charge_speed := 0.0            ## > 0: runs down a straight line after a tell and stuns itself on walls
 @export var pellets := 1                   ## shotgun: rays per shot
 @export var pellet_spread_deg := 4.0
 @export var melee_range := 0.0             ## > 0: knife rusher, no firearm
@@ -62,6 +67,8 @@ extends Resource
 @export var gait_rate := 5.7
 
 @export_group("Protection")
+@export var shield := false                ## carries a shield, see docs/ENEMY_HOOK_TARGETS.md
+@export var heavyweight := false           ## a plain kick only staggers it
 @export var helmet := false                ## a headshot knocks the helmet off first
 @export var helmet_hit_factor := 0.3       ## share of the damage the helmeted head still takes
 @export var armor := 0.0                   ## share of body damage the plates absorb
@@ -87,7 +94,7 @@ extends Resource
 @export var cover_health_frac := 0.5       ## takes cover when health falls to this fraction
 @export var cover_time_min := 2.5
 @export var cover_time_max := 4.5
-@export var cover_cooldown := 10.0         ## s before it takes cover again
+@export var cover_cooldown := 5.5         ## s before it takes cover again
 @export var flank_interval := 14.0         ## s between flank attempts (scaled by aggression)
 @export var reposition_interval := 5.0     ## s between moves to another firing spot
 @export var peek_interval := 2.2           ## s crouched in cover between peeks (randomised +-40%)
@@ -95,6 +102,16 @@ extends Resource
 @export_range(0.0, 1.0) var blind_fire_chance := 0.3   ## per hidden cycle: a wild burst over the cover instead of waiting
 @export var scatter_radius := 7.0          ## allies this close to a lashed or kicked enemy dive away
 @export var search_sweep_deg := 70.0      ## head sweep while searching the last known position
+
+@export_group("Open ground and squad play")
+@export var engage_range := 45.0           ## m: never opens fire on the player from farther away, it closes in instead
+@export var suppress_time := 9.0           ## s a suppressor keeps firing at the spot where the player vanished (0 = never)
+@export_range(0.0, 1.0) var suppress_damage := 0.4   ## damage share of those unaimed rounds
+@export var blast_react_min := 0.45         ## s before it runs from a live grenade or a flying barrel
+@export var blast_react_max := 0.95
+@export_range(0.0, 1.0) var blast_sense := 0.7       ## chance to notice a given blast at all
+@export var relocate_peeks := 2            ## peeks from one piece of cover before it moves to another
+@export var search_spread := 11.0          ## m around the last known position a squad fans out while searching
 
 @export_group("Reactions (poise, suppression)")
 @export var stagger_threshold := 45.0     ## damage inside the poise window that staggers (0 = never)
@@ -117,6 +134,10 @@ extends Resource
 @export var laser := false                ## marksman: visible laser line during the telegraph
 
 @export_group("Physical reactions")
+@export var active_ragdoll := true         ## hard hits hand the body to physics with muscles: it stumbles, catches itself or falls
+@export var balance_time := 0.75           ## s the legs fight for balance after a hard hit
+@export_range(0.0, 1.0) var sturdiness := 0.5   ## 1 = always catches itself, 0 = every hard hit puts it on the floor
+@export var writhe_time := 1.1             ## s it stays down in pain before it gets up (scaled by the hit)
 @export var impact_min_speed := 7.0        ## wall hits slower than this do nothing
 @export var impact_damage_per_mps := 5.0
 @export var ragdoll_gravity := 2.0

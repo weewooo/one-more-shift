@@ -4,6 +4,35 @@ extends RefCounted
 const START := "; One More Shift save\n"
 const END := "; End of save\n"
 
+## Unfinished background writes: path -> task id. Every other access to the same file waits for them, so the order of
+## writes never changes and a reader never sees the previous generation. Main thread only.
+static var _tasks := {}
+
+## The same checked write on a worker thread, for saves during play. `cfg` is copied here and may change afterwards.
+static func write_later(path: String, cfg: ConfigFile, validate: Callable) -> void:
+	settle(path)
+	var copy := ConfigFile.new()
+	for section in cfg.get_sections():
+		for key in cfg.get_section_keys(section):
+			var value: Variant = cfg.get_value(section, key)
+			copy.set_value(section, key, value.duplicate(true) if value is Array or value is Dictionary else value)
+	_tasks[path] = WorkerThreadPool.add_task(func() -> void:
+		var error := _write(path, copy, validate)
+		if error != OK:
+			push_warning("Could not save %s: %s" % [path, error_string(error)]), false, "save")
+
+static func saving(path: String) -> bool:
+	return _tasks.has(path) and not WorkerThreadPool.is_task_completed(_tasks[path])
+
+static func settle(path: String) -> void:
+	if _tasks.has(path):
+		WorkerThreadPool.wait_for_task_completion(_tasks[path])
+		_tasks.erase(path)
+
+static func settle_all() -> void:
+	for path: String in _tasks.keys():
+		settle(path)
+
 static func _read(path: String, cfg: ConfigFile, validate: Callable) -> Error:
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
@@ -49,6 +78,7 @@ static func _archive(path: String) -> Error:
 	return error
 
 static func read(path: String, cfg: ConfigFile, validate: Callable) -> Error:
+	settle(path)
 	var result := _read(path, cfg, validate)
 	if result != ERR_FILE_NOT_FOUND and result != ERR_FILE_CORRUPT:
 		return result
@@ -70,6 +100,10 @@ static func read(path: String, cfg: ConfigFile, validate: Callable) -> Error:
 	return error
 
 static func write(path: String, cfg: ConfigFile, validate: Callable) -> Error:
+	settle(path)
+	return _write(path, cfg, validate)
+
+static func _write(path: String, cfg: ConfigFile, validate: Callable) -> Error:
 	var error: Error = validate.call(cfg)
 	if error != OK:
 		return error

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"refit_2"
+title = "Second refit"
+body = Color(0.3569, 0.1294, 0.1882, 1)
+furniture = Color(0.1412, 0.1137, 0.1412, 1)
+accent = Color(0.851, 0.6431, 0.2549, 1)
+metal = Color(0.7529, 0.5686, 0.2471, 1)
+sight = Color(0.1843, 0.102, 0.1333, 1)
+wear = 0.75
+wear_color = Color(0.7686, 0.6039, 0.3529, 1)
+strokes = 0.6

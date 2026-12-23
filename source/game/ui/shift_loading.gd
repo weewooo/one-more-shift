@@ -8,6 +8,7 @@ const HISTORY := &"shift_tip_history"
 const TIPS := preload("res://game/data/loading_tips.json")
 const MODES := {
 	"res://game/world/enemy_arena.tscn": "arena",
+	"res://game/world/gen/push.tscn": "push",
 	"res://game/world/gen/endless.tscn": "endless",
 	"res://game/main.tscn": "training",
 	"res://game/world/editor/course.tscn": "custom map",
@@ -78,7 +79,7 @@ static func pick_tip(mode: String, history: Array) -> String:
 	rng.randomize()
 	var menu := mode in ["startup", "main menu"]
 	var choices: Array = TIPS.data["interface" if menu else "all"].duplicate()
-	if mode in ["arena", "endless"]:
+	if mode in ["arena", "endless", "push"]:
 		choices.append_array(TIPS.data.combat)
 	var local: Array = TIPS.data.get(mode, []).duplicate()
 	for recent in history:
@@ -187,7 +188,7 @@ func _open(packed: PackedScene) -> void:
 
 # Hold a drawing-only copy over deferred offline level construction.
 func _offline_cover() -> CanvasLayer:
-	if _mode not in ["arena", "zombie", "endless", "training", "custom map"] or DisplayServer.get_name() == "headless":
+	if _mode not in ["arena", "zombie", "push", "endless", "training", "custom map"] or DisplayServer.get_name() == "headless":
 		return null
 	var net := get_node_or_null("/root/Net")
 	if net != null and net.active:
@@ -212,7 +213,7 @@ func _offline_cover() -> CanvasLayer:
 func _reveal() -> void:
 	# Push installs its material prewarm on the first frame and removes it
 	# four process steps later. Never wait for a particular streamer state.
-	var frames := 5 if _mode == "endless" else 1
+	var frames := 5 if _mode in ["push", "endless"] else 1
 	for i in frames:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

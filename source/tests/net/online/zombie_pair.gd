@@ -39,6 +39,17 @@ class Guest extends InputSource:
 	var swapping := false
 	var help_ticks := 0
 	var returned := false
+	var keys := LocalInputSource.new()   ## the sampler of a real player: only a key event sets its use button
+
+	func _use(down: bool, tick: int) -> int:
+		for e in InputMap.action_get_events(&"weapon_pickup"):
+			if e is InputEventKey:
+				var press := e.duplicate() as InputEventKey
+				press.pressed = down
+				Input.parse_input_event(press)
+				break
+		Input.flush_buffered_events()
+		return keys.sample(tick).buttons & InputCmd.B.PICKUP
 
 	func _aim(c: InputCmd, delta: Vector3) -> void:
 		var direction := delta.normalized()
@@ -55,9 +66,9 @@ class Guest extends InputSource:
 		if swapping:
 			if game.hp[0] == 0:
 				help_ticks += 1
-				if help_ticks <= 120 or help_ticks > 170:
-					c.buttons = InputCmd.B.PICKUP
+				c.buttons = _use(help_ticks <= 120 or help_ticks > 170, tick)
 				return c
+			_use(false, tick)
 			if game.gun(1).id == &"pistol":
 				returned = true
 			if tick % 16 == 0:
@@ -66,7 +77,9 @@ class Guest extends InputSource:
 		if shopping and game.gun(1).id == &"pistol":
 			_aim(c, point - eye)
 			if player.global_position.distance_to(at) <= 0.55:
-				c.buttons = InputCmd.B.PICKUP
+				c.buttons = _use(true, tick)
+				if c.buttons == 0:
+					return c
 				if held_ticks == 0:
 					c.edges = c.buttons
 					presses += 1

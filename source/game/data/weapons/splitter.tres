@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.088
+snap_up = 0.016
+snap_pitch = 17.5
+snap_recover = 0.17
+snap_roll = 4.6
+cam_snap_pitch = 0.62
+cam_roll = 1.35
+body_jolt = 0.004
+snap_yaw = 1.0
+snap_rise = 0.017
+snap_ads = 0.42
+snap_wobble = 0.11
+cam_fov_ads = 0.4
+cam_snap_freq = 5.2
+seed = 14
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"splitter"
+display_name = "Splitter 12"
+sound = &"splitter"
+optic = &"iron"
+view_style = &"break"
+damage = 15.0
+head_multiplier = 1.4
+fire_interval = 0.22
+mag_size = 2
+reserve_max = 24
+reload_time = 1.72
+recoil_pitch = 7.5
+recoil_yaw = 0.9
+recoil_recovery = 10.0
+spread_hip = 5.6
+spread_ads = 4.4
+pellets = 14
+core_radius = 0.42
+range_m = 24.0
+falloff_start = 5.0
+falloff_end = 15.0
+falloff_min_mult = 0.2
+ads_fov_scale = 0.92
+shake_trauma = 0.3
+hit_impulse = 2.2
+fov_punch = 4.4
+knock_speed = 11.5
+knock_range = 5.5
+knock_pellets = 5
+view_kick = 4.0
+sprint_raise_time = 0.075
+damage_class = "shot"
+stagger_class = "launch"

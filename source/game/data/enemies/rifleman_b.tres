@@ -16,4 +16,4 @@ burst_min = 1
 burst_max = 1
 burst_pause_min = 0.65
 burst_pause_max = 1.05
-grenade_cooldown = 20.0
+grenade_cooldown = 14.0

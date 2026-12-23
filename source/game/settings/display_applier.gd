@@ -10,6 +10,15 @@ const GL_UNAVAILABLE := {
 	&"gfx_ssr_quality": 0, &"gfx_volfog": false, &"gfx_fog_quality": 0,
 	&"gfx_light_shafts": false, &"gfx_contact_shadows": false,
 }
+## The Mobile renderer keeps the look (flat colours, coloured shade, fog, glow) but has no screen-space passes.
+const MOBILE_UNAVAILABLE := {
+	&"gfx_sdfgi": false, &"gfx_ssao": false, &"gfx_ssao_quality": 0, &"gfx_ssil": false, &"gfx_ssr": false, &"gfx_ssr_quality": 0,
+	&"gfx_volfog": false, &"gfx_fog_quality": 0, &"gfx_light_shafts": false, &"gfx_contact_shadows": false,
+}
+## Written for the next start and read by the engine before the window opens (project setting project_settings_override).
+## Absent = Forward+, the project default. Lives next to the settings, so an update or reinstall keeps it.
+const RENDERER_FILE := "user://renderer.cfg"
+enum Renderer { AUTO, FULL, LIGHT }
 const FPS_CAPS: Array[int] = [30, 60, 120, 144, 165, 240, 360, 0]   ## 0 = unlimited
 const BUSES: Array[StringName] = [&"Master", &"Music", &"SFX", &"Weapons", &"Enemies", &"UI", &"Ambience"]
 const BUS_FOR_KEY := {
@@ -107,6 +116,51 @@ static func _apply_content_scale(res: Vector2i) -> void:
 static func compatibility() -> bool:
 	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
+static func mobile() -> bool:
+	return RenderingServer.get_current_rendering_method() == "mobile"
+
+## Graphics built into the processor, or no graphics card at all.
+static func weak_gpu() -> bool:
+	return not headless() and RenderingServer.get_video_adapter_type() in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]
+
+## A key the running renderer cannot honour. The stored value stays as it is.
+static func unavailable(key: StringName) -> bool:
+	return (key in GL_UNAVAILABLE and compatibility()) or (key in MOBILE_UNAVAILABLE and mobile())
+
+## What the running renderer makes of a stored value.
+static func effective(key: StringName, value: Variant) -> Variant:
+	if compatibility() and key in GL_UNAVAILABLE:
+		return GL_UNAVAILABLE[key]
+	if mobile():
+		if key in MOBILE_UNAVAILABLE:
+			return MOBILE_UNAVAILABLE[key]
+		# TAA and FSR 2 need motion vectors.
+		if key == &"gfx_aa" and int(value) in [2, 3]:
+			return 1
+		if key == &"gfx_upscaler" and int(value) == 2:
+			return 0
+	return value
+
+static func light_wanted(choice: int, weak: bool) -> bool:
+	return choice == Renderer.LIGHT or (choice == Renderer.AUTO and weak)
+
+## Returns true when the next start uses another renderer than this one.
+static func store_renderer(choice: int) -> bool:
+	if headless():
+		return false
+	var light := light_wanted(choice, weak_gpu())
+	if light:
+		var text := "[rendering]\n\nrenderer/rendering_method=\"mobile\"\n"
+		if FileAccess.get_file_as_string(RENDERER_FILE) != text:
+			var file := FileAccess.open(RENDERER_FILE, FileAccess.WRITE)
+			if file == null:
+				push_warning("Cannot store the renderer choice: " + error_string(FileAccess.get_open_error()))
+				return false
+			file.store_string(text)
+	elif FileAccess.file_exists(RENDERER_FILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RENDERER_FILE))
+	return not compatibility() and light != mobile()
+
 static func apply_render(viewport: Viewport, scale: float, fps_cap: int, aa := 1, sharpen := 0.3) -> void:
 	if compatibility():
 		aa = 0
@@ -191,6 +245,6 @@ static func effective_report() -> String:
 	var name: String = mode_names.get(m, str(m))
 	if m == DisplayServer.WINDOW_MODE_WINDOWED and DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_BORDERLESS):
 		name = "borderless"
-	return "window_mode=%s size=%s pos=%s screen=%d max_fps=%d vsync=%d" % [name, DisplayServer.window_get_size(),
+	return "renderer=%s window_mode=%s size=%s pos=%s screen=%d max_fps=%d vsync=%d" % [RenderingServer.get_current_rendering_method(), name, DisplayServer.window_get_size(),
 		DisplayServer.window_get_position(), DisplayServer.window_get_current_screen(), Engine.max_fps,
 		DisplayServer.window_get_vsync_mode()]

@@ -3,8 +3,9 @@ extends Node3D
 ## Player muzzle: short OmniLight burst (2 pooled lights), smoke puff, ejected shell (small RigidBody pool).
 ## Revolver keeps its casings in the cylinder, so it ejects none.
 
-const NO_EJECT: Array[StringName] = [&"revolver"]
-const STRENGTH := {&"pump": 1.0, &"sniper": 0.96, &"revolver": 0.87, &"ar": 0.67, &"smg": 0.49}
+const NO_EJECT: Array[StringName] = [&"revolver", &"splitter", &"tacker"]
+const STRENGTH := {&"pump": 1.0, &"sniper": 0.96, &"revolver": 0.87, &"ar": 0.67, &"smg": 0.49,
+	&"midge": 0.45, &"splitter": 1.15, &"ridgeback": 0.85, &"tacker": 0.12}
 var _last_ms := -1000
 var _power: Array[float] = [1.0, 1.0]
 var pools: FxPools

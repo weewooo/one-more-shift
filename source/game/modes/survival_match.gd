@@ -5,13 +5,17 @@ extends Node3D
 ##
 ## `crew` owns players, guns and zombies and answers: seats(), body(i), active(i), current(i), tier_of(i, id), needs_ammo(i, id),
 ## give(i, id), refill(i, id), refill_all(), upgrade(i, tier), perks_changed(i), raise(i, health, bled_out), move_back(i, at), hurt(i, amount, at),
-## units(), kind_of(unit), probe(unit), spawn(kind, entry, share), slay(unit, seat, how), recall(unit), reenter(unit, entry).
+## units(), kind_of(unit), probe(unit), spawn(kind, entry, share, pace), slay(unit, seat, how), recall(unit), reenter(unit, entry).
 const Rules := preload("res://game/modes/survival_rules.gd")
 const Site := preload("res://game/world/survival_site.gd")
 const Barricade := preload("res://game/modes/survival_barricade.gd")
 const Pickup := preload("res://game/modes/survival_perk.gd")
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 static var TUNE := Rules.TUNE
+
+const PACE := &"zombie_pace"          ## meta of every zombie: Rules.Pace, also the choice of gait
+const PAID := &"zombie_paid"          ## meta: hits already paid
+const MAIMED := &"zombie_maimed"      ## meta: lost an arm or a leg, stands outside the alive limit
 
 enum Phase { REST, FIGHT, OVER }
 enum Box { IDLE, ROLL, READY, LEAVE }
@@ -61,13 +65,14 @@ var one_hit_left := 0.0
 var double_left := 0.0
 var drops: Array[Dictionary] = []    ## {kind, node, age}
 
+var grenades: Array[int] = []        ## per seat
 var _armed: Array[bool] = []
 var _spawn_left := 0.0
 var _pending: Array[Dictionary] = [] ## risers under warning: {entry, kind, share, due}
 var _returns: Array[Dictionary] = [] ## recalled zombies: {kind, share}
+var _last_side := Vector3.ZERO        ## direction of the last arrival as the first player sees it
 var _drops_round := 0
 var _dry_kills := 0
-var _boss_due := false
 var _watch := {}                     ## unit instance id -> record
 var _watch_at := 0.0
 var _watch_i := 0
@@ -87,6 +92,7 @@ func setup(crew_: Node, map_: Node3D, seed_value: int, start_wave := 1) -> void:
 	rng.seed = hash([seed_value, "zombie_match"])
 	for i in crew.seats():
 		points.append(TUNE.start_points)
+		grenades.append(TUNE.grenade_start)
 		perks.append([] as Array[StringName])
 		down.append(false)
 		gone.append(false)
@@ -207,14 +213,18 @@ func _begin_round() -> void:
 	_returns.clear()
 	_pending.clear()
 	boards_paid.fill(0)
+	if wave > 1:
+		for i in crew.seats():
+			grenades[i] = mini(TUNE.grenade_limit, grenades[i] + TUNE.grenade_round)
 	quota = Rules.quota(wave, crew.seats(), density)
-	_boss_due = Rules.boss(wave)
 	_spawn_left = 0.4
 	round_began.emit(wave)
 
 func _clear_round() -> void:
 	phase = Phase.REST
 	rest_left = TUNE.round_rest
+	for i in crew.seats():
+		pay(i, Rules.clear_value(wave))
 	round_cleared.emit(wave)
 	wave += 1
 	for i in crew.seats():
@@ -234,7 +244,8 @@ func _spawn(dt: float, alive: Array) -> void:
 			# Someone walked onto the hatch. The arrival keeps its place in the round.
 			_returns.append(item)
 	_spawn_left -= dt
-	var open_slots := mini(Rules.alive_limit(wave, crew.seats()), quota - kills) - alive.size() - _pending.size()
+	var maimed := mini(TUNE.maimed_extra, alive.filter(func(u: Node3D) -> bool: return u.has_meta(MAIMED)).size())
+	var open_slots := mini(Rules.alive_limit(wave, crew.seats()) + maimed, quota - kills) - alive.size() - _pending.size()
 	if open_slots <= 0 or _spawn_left > 0.0:
 		return
 	var entry := pick_entry()
@@ -247,11 +258,7 @@ func _spawn(dt: float, alive: Array) -> void:
 		item = _returns.pop_back()
 	else:
 		var what := Rules.kind(wave, issued)
-		if what == Rules.Kind.TYRANT and not _boss_due:
-			what = Rules.Kind.RUNNER
-		if what == Rules.Kind.TYRANT:
-			_boss_due = false
-		item = {"kind": what, "share": 1.0}
+		item = {"kind": what, "share": 1.0, "pace": Rules.pace(wave, issued)}
 		issued += 1
 	item.entry = entry
 	entry.ready = clock + TUNE.window_cooldown
@@ -265,7 +272,7 @@ func _spawn(dt: float, alive: Array) -> void:
 
 func _release(item: Dictionary) -> void:
 	_quiet = 0.0
-	crew.spawn(item.kind, item.entry, item.share)
+	crew.spawn(item.kind, item.entry, item.share, item.pace)
 
 func _clear_of_players(at: Vector3, distance: float) -> bool:
 	for i in crew.seats():
@@ -301,10 +308,15 @@ func pick_entry() -> Dictionary:
 			continue
 		if entry.rise and d < 22.0 and _in_view(entry.inside):
 			continue
-		var score := d + rng.randf() * 12.0 + (0.0 if near.has(entry.zone) else 60.0) + (25.0 if d > TUNE.spawn_reach else 0.0)
+		var side: Vector3 = (entry.inside - spots[0]) * Vector3(1, 0, 1)
+		# Arrivals change sides: whoever only watches one direction gets company from another.
+		var same := 22.0 if side.normalized().dot(_last_side) > 0.5 else 0.0
+		var score := d + same + rng.randf() * 12.0 + (0.0 if near.has(entry.zone) else 60.0) + (25.0 if d > TUNE.spawn_reach else 0.0)
 		if score < best_score:
 			best_score = score
 			best = entry
+	if not best.is_empty():
+		_last_side = ((best.inside - spots[0]) * Vector3(1, 0, 1)).normalized()
 	return best
 
 func _in_view(at: Vector3) -> bool:
@@ -403,7 +415,7 @@ func _recall(unit: Node3D, why: String, at: Vector3) -> void:
 	recalled += 1
 	recall_log.append("round %d: %s at %s" % [wave, why, at.snapped(Vector3.ONE * 0.1)])
 	_watch.erase(unit.get_instance_id())
-	_returns.append({"kind": crew.kind_of(unit), "share": crew.health_share(unit)})
+	_returns.append({"kind": crew.kind_of(unit), "share": crew.health_share(unit), "pace": int(unit.get_meta(PACE, Rules.Pace.WALK))})
 	_spawn_left = minf(_spawn_left, 0.2)
 	crew.recall(unit)
 
@@ -447,9 +459,23 @@ func pay(seat: int, amount: int) -> void:
 	if seat >= 0 and seat < points.size() and amount > 0:
 		points[seat] += amount * (2 if double_left > 0.0 else 1)
 
-func hit(seat: int) -> void:
+## A shot that hurt but did not kill. One zombie pays for a few of them only, so a tough one is no bank.
+func hit(seat: int, unit: Node3D) -> void:
 	_quiet = 0.0
-	pay(seat, TUNE.hit_points)
+	var paid := int(unit.get_meta(PAID, 0))
+	if paid < TUNE.paid_hits:
+		unit.set_meta(PAID, paid + 1)
+		pay(seat, TUNE.hit_points)
+
+func has_grenade(seat: int, take := false) -> bool:
+	if grenades[seat] <= 0 or down[seat] or phase == Phase.OVER:
+		return false
+	if take:
+		grenades[seat] -= 1
+	return true
+
+func limb_off(seat: int) -> void:
+	pay(seat, TUNE.limb_points)
 
 func killed(seat: int, unit: Node3D, how: StringName, at: Vector3) -> int:
 	_quiet = 0.0
@@ -460,11 +486,11 @@ func killed(seat: int, unit: Node3D, how: StringName, at: Vector3) -> int:
 	var what: int = crew.kind_of(unit)
 	var value := Rules.kill_value(how, what)
 	pay(seat, value)
-	if kills >= quota and Rules.special(wave):
+	if kills >= quota and Rules.boss(wave):
 		drop(Rules.Drop.AMMO, at)
 	elif how != &"clear" and _drops_round < TUNE.drop_limit:
 		_dry_kills += 1
-		if rng.randf() < TUNE.drop_chance or _dry_kills > 45:
+		if rng.randf() < TUNE.drop_chance or _dry_kills > TUNE.drop_dry:
 			_dry_kills = 0
 			_drops_round += 1
 			drop(_roll_drop(), at)
@@ -571,6 +597,10 @@ func quote(i: int, s: Dictionary) -> Dictionary:
 					return {"name": title, "note": "AMMO FULL", "idle": true}
 				return {"action": "AMMO", "name": title, "cost": Rules.ammo_cost(s.id, tier), "ammo": true}
 			return {"action": "BUY", "name": title, "cost": int(Rules.GUN_COST[s.id])}
+		&"grenade":
+			if grenades[i] >= TUNE.grenade_limit:
+				return {"name": "GRENADE", "note": "%d OF %d" % [grenades[i], TUNE.grenade_limit], "idle": true}
+			return {"action": "BUY", "name": "GRENADE", "cost": int(TUNE.grenade_cost), "note": "%d OF %d" % [grenades[i], TUNE.grenade_limit]}
 		&"perk":
 			var perk: Dictionary = Rules.PERKS[s.ref]
 			if has_perk(i, perk.id):
@@ -651,7 +681,7 @@ func use(i: int, eye: Vector3, forward: Vector3, held: bool, pressed: bool, dt: 
 			progress[i] = revive[partner]
 			if revive[partner] >= 1.0:
 				_raise(partner)
-				pay(i, TUNE.clear_points / 4)
+				pay(i, TUNE.revive_points)
 				_armed[i] = false
 				release(i)
 		else:
@@ -741,6 +771,9 @@ func _commit(i: int, s: Dictionary, offer: Dictionary) -> bool:
 				crew.refill(i, s.id)
 			else:
 				crew.give(i, s.id)
+			cue(&"buy", s.at)
+		&"grenade":
+			grenades[i] += 1
 			cue(&"buy", s.at)
 		&"perk":
 			var id: StringName = Rules.PERKS[s.ref].id

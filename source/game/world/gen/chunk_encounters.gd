@@ -8,6 +8,7 @@ extends Node
 
 const RIFLEMAN := preload("res://game/enemies/rifleman.tscn")
 const DIFFICULTY := preload("res://game/settings/difficulty.gd")
+const ScarceAmmo := preload("res://game/combat/scarce_ammo.gd")
 const MIN_DIST := 16.0
 const TICK := 0.12
 
@@ -89,13 +90,17 @@ func _recovery(depth: int) -> bool:
 	if body == null or body.max_health <= 0.0:
 		return false
 	var capacity := 0
+	var loaded := 0
 	for slot: WeaponState in player.weapon_holder.states:
 		if slot == null or slot.def == null:
 			return false
+		if slot.endless:
+			continue                      # the pistol never runs out, it says nothing about the need
 		capacity += slot.mag_cap() + slot.def.reserve_max
+		loaded += slot.mag + slot.reserve
 	if capacity <= 0:
 		return false
-	var ammo := float(player.weapon_holder.total_ammo()) / capacity
+	var ammo := float(loaded) / capacity
 	return EncounterPlan.needs_recovery(body.health / body.max_health, ammo, _recent.level() == CombatIntensity.PEAK)
 
 func _physics_process(dt: float) -> void:
@@ -113,7 +118,7 @@ func _physics_process(dt: float) -> void:
 	_t = 0.0
 	var cd := streamer.cur_depth()
 	var lane := (streamer.gen.placed[streamer.cur] as ChunkGenerator.Placed).lane
-	var hall := EncounterPlan.hall_for(cd, depth_per_room)
+	var hall := _hall_at(streamer.cur)
 	if hall != _hall:
 		_hall = hall
 		Events.encounter_tier_changed.emit(hall, EncounterPlan.tier_for(hall))
@@ -141,16 +146,8 @@ func _physics_process(dt: float) -> void:
 			var r := RandomNumberGenerator.new()
 			r.seed = hash([streamer.gen.seed_, idx])
 			var recovery := _recovery(p.depth)
-			var plan := EncounterPlan.plan(streamer.gen.seed_, idx, p.depth, depth_per_room, p.lane,
-					DIFFICULTY.scale(get_tree(), &"density"), recovery)
-			var quota: int = plan.want
-			# Narrow approaches and the ramps of the garage cannot support a
-			# stacked group. Never remove the last slot of a bounty team.
-			if int(plan.bounty_slot) < 0:
-				if not p.def.has_tag("combat_room") and p.def.spawn_slots.size() <= 2:
-					quota = mini(quota, 2)
-				elif p.def.biome == &"garage":
-					quota = mini(quota, 3)
+			var plan := _plan_for(idx, p, recovery)
+			var quota := _quota(p, plan)
 			armed[idx] = {"depth": p.depth, "recovery": recovery, "container": container, "want": quota, "plan": plan, "spawned": 0, "kills": 0, "goal": 0, "rng": r, "used": {}, "posts": PackedVector3Array(), "attempt": 0}
 		if armed[idx].spawned < armed[idx].want:
 			queue.append(idx)
@@ -159,14 +156,34 @@ func _physics_process(dt: float) -> void:
 		# Let the old body and its navigation agent leave before allocating.
 		return
 	queue.sort_custom(func(i: int, j: int) -> bool:
-		var left: int = armed[i].depth * 2 + armed[i].spawned
-		var right: int = armed[j].depth * 2 + armed[j].spawned
+		var left := _fill_rank(armed[i])
+		var right := _fill_rank(armed[j])
 		return i < j if left == right else left < right)
 	for idx in queue:
 		_fill(idx)
 		if _spawned:
 			break
 	GenProf.mark("enc.tick", _te)
+
+func _fill_rank(a: Dictionary) -> int:
+	return a.depth * 2 + a.spawned
+
+## Hall number of a placed room. Push counts its own halls (push_encounters.gd).
+func _hall_at(idx: int) -> int:
+	return EncounterPlan.hall_for((streamer.gen.placed[idx] as ChunkGenerator.Placed).depth, depth_per_room)
+
+func _plan_for(idx: int, p: ChunkGenerator.Placed, recovery: bool) -> Dictionary:
+	return EncounterPlan.plan(streamer.gen.seed_, idx, p.depth, depth_per_room, p.lane, DIFFICULTY.scale(get_tree(), &"density"), recovery)
+
+## Narrow approaches and the ramps of the garage cannot support a stacked group. Never remove the last slot of a bounty team.
+func _quota(p: ChunkGenerator.Placed, plan: Dictionary) -> int:
+	var quota: int = plan.want
+	if int(plan.bounty_slot) < 0:
+		if not p.def.has_tag("combat_room") and p.def.spawn_slots.size() <= 2:
+			quota = mini(quota, 2)
+		elif p.def.biome == &"garage":
+			quota = mini(quota, 3)
+	return quota
 
 ## A runner can leave the entire budget posted behind a closed route.
 ## Reclaim one distant, occluded guard, never a body in play or a bounty.
@@ -503,9 +520,15 @@ func _unlock(idx: int) -> void:
 	for d in dyn.get_children():
 		if d is RollerDoor:
 			(d as RollerDoor).open("goal")
+			var at := (d as Node3D).global_position + (d as Node3D).global_basis.x * 2.5
+			if ScarceAmmo.active(get_tree()):
+				var id := EncounterPlan.cache_gun(streamer.gen.seed_, idx)
+				var gun := load(Loadout.def_path(id)) as WeaponDef
+				preload("res://game/combat/weapon_drop.gd").toss(node, gun, gun.mag_size * 2, at, Vector3.UP * 0.4)
+				continue
 			var drop := AmmoDrop.new()
 			node.add_child(drop)
-			drop.global_position = (d as Node3D).global_position + (d as Node3D).global_basis.x * 2.5 + Vector3(0, -1.6, 0)
+			drop.global_position = at + Vector3(0, -1.6, 0)
 
 func _on_releasing(idx: int, _node: Node3D) -> void:
 	if not armed.has(idx):

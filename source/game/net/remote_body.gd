@@ -7,6 +7,7 @@ const SPECIAL := {
 	&"kiln_arc": preload("res://assets/models/oms_kiln/kiln_arc.glb"),
 	&"kiln_scatter": preload("res://assets/models/oms_kiln/kiln_scatter.glb"),
 }
+const SHORT := [&"revolver", &"pistol"]   ## held with both hands on the grip
 const SIDEARM := "res://assets/models/weapons/revolver.glb"
 const Cards := preload("res://game/net/player_card_data.gd")
 const PartnerTag := preload("res://game/ui/partner_tag.gd")
@@ -157,7 +158,7 @@ func _process(dt: float) -> void:
 	_look.apply()
 	var elevation := clampf(pitch, -1.05, 1.05) - (1.0 - aim) * 0.45
 	var frame := global_basis * Basis(Vector3.RIGHT, elevation)
-	if _weapon_id in [&"revolver", &"pistol"]:
+	if _weapon_id in SHORT:
 		_look.fit_grip(frame, 0.46, 0.048, aim, false)
 	else:
 		var rig := &"ar" if _weapon_id == &"kiln_arc" else (&"pump" if _weapon_id == &"kiln_scatter" else _weapon_id)
@@ -202,7 +203,7 @@ func _lie(dt: float) -> void:
 func _pose_weapon() -> void:
 	var frame := _weapon_frame
 	var right := _sk.to_global(_sk.get_bone_global_pose(_knuckle).origin)
-	if _weapon_id in [&"revolver", &"pistol"]:
+	if _weapon_id in SHORT:
 		_gun.global_transform = Transform3D(frame.scaled(Vector3.ONE * 0.9), right - frame.x * 0.021)
 	else:
 		_gun.global_transform = Transform3D(frame, right - frame.y * 0.04)

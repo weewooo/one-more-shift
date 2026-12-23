@@ -30,6 +30,7 @@ var _spring := {}      ## region -> Vector3 (pitch, yaw, roll) displacement
 var _vel := {}
 var _bones := {}
 var _snap := 0.0       ## extra head yaw kick that decays (surprise)
+var _swinging := false ## any hit spring away from rest
 # Finger joints are measured from the two rigs' aim poses, in the weapon frame.
 # Preserve the cupped hand shape when a flinch pulls one elbow out of line.
 var _trigger_arm: Vector3i
@@ -44,6 +45,10 @@ var _leg_side := 0.0
 var _leg_age := 3.0
 var _guard_age := 1.2
 var _guard_done := false
+var holding := false          ## a serious wound keeps the free hand on it between bursts
+var lame := 0.0               ## lasting limp, -1 left .. 1 right
+var brace := Vector3.ZERO     ## shield handle in the body frame, zero = both hands on the gun
+var dangling := false         ## the left arm hangs, the gun is held one-handed
 var _wound_xy := Vector2.ZERO
 
 func _arm_joints(side: String) -> Vector3i:
@@ -73,6 +78,45 @@ func _reach(joints: Vector3i, target: Vector3, wrist: Basis) -> void:
 	var forearm := skeleton.get_bone_global_pose(joints.y).basis.orthonormalized()
 	skeleton.set_bone_pose_rotation(joints.z, (forearm.transposed() * wrist).get_rotation_quaternion())
 
+## Trunk with vest and pouches in chest axes around the Spine2 bone: half widths and centre (x across, z back), measured
+## from both soldier bodies by tests/qa_ai_gun_clip.gd.
+const TRUNK_HALF := Vector2(0.20, 0.18)
+const TRUNK_Z := -0.045
+const TRUNK_Y := Vector2(-0.56, 0.2)
+
+## Moves and turns a held gun until no hull point is inside the trunk. Works in any one space: `grip` is the trigger hand,
+## `hull` the gun's outline in its own frame. `turn` = share solved by turning about the hand, the rest by pushing it forward.
+static func clear_trunk(frame: Basis, grip: Vector3, chest: Vector3, axes: Basis, hull: PackedVector3Array, turn: float) -> Array:
+	var ahead := -axes.z
+	var inv := axes.transposed()
+	for pass_i in 5:
+		var worst := 0.003
+		var at := Vector3.ZERO
+		for h in hull:
+			var p := grip + frame * h
+			var q := inv * (p - chest)
+			if q.y < TRUNK_Y.x or q.y > TRUNK_Y.y:
+				continue
+			var x := q.x / (TRUNK_HALF.x if q.y < 0.1 else 0.17)
+			if absf(x) >= 1.0:
+				continue
+			var front := TRUNK_Z - TRUNK_HALF.y * sqrt(1.0 - x * x)
+			var into := q.z - front
+			if into > worst and q.z < 0.3:
+				worst = into
+				at = p
+		if worst <= 0.003:
+			break
+		var share := turn
+		var arm := at - grip
+		var axis := arm.cross(ahead)
+		if arm.length() < 0.12 or axis.length_squared() < 1e-6:
+			share = 0.0
+		else:
+			frame = Basis(axis.normalized(), minf(0.45, worst * share / arm.length())) * frame
+		grip += ahead * worst * (1.0 - share)
+	return [frame.orthonormalized(), grip]
+
 ## An open-handed hit clip can turn the support arm across the chest. Guide
 ## the gun out of the vest before solving both wrists, using the struck torso
 ## rather than the actor's still upright root. Leave firing poses untouched.
@@ -94,12 +138,25 @@ func clear_vest(axis: Vector3, aimed: float) -> Vector3:
 
 ## Fit a different length of pull and fore-end for each model, in skeleton space.
 ## The torso and aim layers dictate the direction. At low ready the stock drops.
-func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, masked: bool) -> void:
+func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, masked: bool, hull := PackedVector3Array()) -> Basis:
 	var frame := skeleton.global_basis.orthonormalized().transposed() * frame_world
 	var shoulder := skeleton.get_bone_global_pose(_trigger_arm.x).origin
 	var height := lerpf(-0.115, -0.021, aimed) - (0.023 if masked else 0.0)
 	var grip := shoulder + frame * Vector3(0.008, height, -stock)
+	if not hull.is_empty():
+		# The gun goes around the vest, never through it: slung forward at rest, straight ahead when shouldered.
+		var clear := clear_trunk(frame, grip, skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin, _chest_axes(), hull, 0.5 * (1.0 - aimed))
+		frame = clear[0]
+		grip = clear[1]
+		frame_world = skeleton.global_basis.orthonormalized() * frame
 	_reach(_trigger_arm, grip - frame * _trigger_offset, frame * _trigger_wrist)
+	if dangling:
+		_hang_arm()
+		return frame_world
+	if brace != Vector3.ZERO:
+		var held := skeleton.get_bone_global_pose(_support_arm.z).basis.orthonormalized()
+		_reach(_support_arm, skeleton.to_local(body.to_global(brace)), held)
+		return frame_world
 	var palm := grip + frame * Vector3(0, 0.03, -support)
 	_reach(_support_arm, palm - frame * _support_offset, frame * _support_wrist)
 	# The trigger hand and barrel keep the solved aim through a short one-handed burst.
@@ -108,7 +165,7 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 		if actor._throw_t <= 0.0 and not actor.physical.pulsing():
 			guard_wound(aimed)
 	if aimed <= 0.0:
-		return
+		return frame_world
 	# Sight down the barrel. Keep the impact layer's head snap and independent look.
 	var head := int(_bones["Head"])
 	var rest := skeleton.get_bone_global_rest(head).basis.orthonormalized()
@@ -120,6 +177,7 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 		var angle := minf(0.36, facing.angle_to(-frame.z)) * w
 		rotate_bone(skeleton, int(_bones["Neck"]), axis.normalized(), angle * 0.4)
 		rotate_bone(skeleton, head, axis.normalized(), angle * 0.6)
+	return frame_world
 
 # Animation changes poses, never the bind direction or bone indices.
 var _head := -1
@@ -235,7 +293,21 @@ func clear_wounds() -> void:
 	_leg_side = 0.0
 
 func limp() -> float:
+	if not is_zero_approx(lame):
+		return lame
 	return _leg_side * smoothstep(0.03, 0.16, _leg_age) * (1.0 - smoothstep(1.25, 2.45, _leg_age))
+
+## Keep the free hand on a serious wound. Empty zone = let go.
+func hold(zone: StringName, point := Vector3.INF) -> void:
+	holding = zone != &""
+	if zone == &"torso" and point.is_finite():
+		var axes := _chest_axes()
+		var delta := skeleton.to_local(point) - skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin
+		_wound_xy = Vector2(clampf(delta.dot(axes.x), -0.105, 0.105), clampf(delta.dot(axes.y), -0.20, 0.085))
+	if zone == &"r_arm":
+		_wound_xy = Vector2(0.15, 0.065)
+	elif zone == &"hips":
+		_wound_xy = Vector2(0.0, -0.20)
 
 func _guard_weight() -> float:
 	return smoothstep(0.135, 0.265, _guard_age) * (1.0 - smoothstep(0.84, 1.08, _guard_age))
@@ -253,6 +325,45 @@ func guard_wound(_aimed: float) -> void:
 	var target := palm - hold.y * 0.078
 	_reach(_support_arm, wrist.origin.lerp(target, w), wrist.basis.orthonormalized().slerp(hold, w))
 
+## A useless left arm swings loose beside the hip.
+func _hang_arm() -> void:
+	var shoulder := skeleton.get_bone_global_pose(_support_arm.x).origin
+	var wrist := skeleton.get_bone_global_pose(_support_arm.z).basis.orthonormalized()
+	var length := shoulder.distance_to(skeleton.get_bone_global_pose(_support_arm.y).origin) * 1.9
+	var down := (_skel_axis(Vector3.DOWN) - _skel_axis(Vector3.RIGHT) * 0.16 + _skel_axis(Vector3.FORWARD) * 0.06).normalized()
+	_reach(_support_arm, shoulder + down * length, Basis(Quaternion(wrist.y, down)) * wrist)
+
+## Prone on the elbows: one arm pulls while the other reaches, the legs drag behind. `phase` advances with the distance
+## covered, `push` tells which legs still help.
+func crawl_pose(foot: EnemyFootIK, phase: float, push: Array) -> void:
+	var right := _skel_axis(Vector3.RIGHT)
+	var hip := skeleton.to_global(skeleton.get_bone_global_pose(foot.hips).origin)
+	var drop := Vector3(0, 0.2 - (hip.y - body.global_position.y), 0)
+	skeleton.set_bone_pose_position(foot.hips, skeleton.get_bone_pose_position(foot.hips) + skeleton.global_basis.inverse() * drop)
+	rotate_bone(skeleton, foot.hips, right, -1.45)
+	rotate_bone(skeleton, foot.hips, _skel_axis(Vector3.UP), 0.10 * sin(phase))
+	_rot("Spine", right, 0.22)
+	_rot("Spine2", right, 0.20)
+	_rot("Spine2", _skel_axis(Vector3.UP), -0.22 * sin(phase))
+	_rot("Neck", right, 0.42)
+	_rot("Head", right, 0.38)
+	for i in foot.legs.size():
+		var side := -1.0 if i == 0 else 1.0
+		var helps: bool = push[i]
+		var bend := maxf(0.0, sin(phase + (PI if i == 0 else 0.0))) * 0.34 if helps else 0.0
+		foot._solve_leg(foot.legs[i], body.to_global(Vector3(side * (0.15 + bend * 0.5), 0.10, 0.84 - bend)))
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var joints := _support_arm if i == 0 else _trigger_arm
+		if i == 0 and dangling:
+			continue
+		var swing := sin(phase + (0.0 if i == 0 else PI))
+		var lift := maxf(0.0, cos(phase + (0.0 if i == 0 else PI))) * 0.13
+		var palm := body.to_global(Vector3(side * 0.27, 0.07 + lift, -0.66 - 0.20 * swing))
+		var wrist := skeleton.get_bone_global_pose(joints.z).basis.orthonormalized()
+		var ahead := (_skel_axis(Vector3.FORWARD) - _skel_axis(Vector3.UP) * 0.15).normalized()
+		_reach(joints, skeleton.to_local(palm), Basis(Quaternion(wrist.y, ahead)) * wrist)
+
 ## Hold contact through the damage frame, then let the leading hand drop.
 ## Work in actor space so a bent spine does not point the reach at the floor.
 func infected_reach(age: float, remaining: float, rate := 5.2, hand := 1.0,
@@ -267,9 +378,10 @@ func infected_reach(age: float, remaining: float, rate := 5.2, hand := 1.0,
 	var forward := _skel_axis(Vector3.FORWARD)
 	var up := _skel_axis(Vector3.UP)
 	_rot("Spine", right, -(0.31 if runner else 0.23) - 0.07 * slump + 0.18 * pull - 0.17 * strike)
-	_rot("Spine2", right, -0.13 - 0.05 * slump + 0.07 * pull)
-	_rot("Spine2", forward, hand * (0.09 + 0.085 * slump + 0.16 * pull - 0.15 * strike))
-	_rot("Spine2", up, hand * (0.12 - 0.52 * pull + 0.32 * strike))
+	_turn("Spine2", Quaternion(up, hand * (0.12 - 0.52 * pull + 0.32 * strike))
+			* Quaternion(forward, hand * (0.09 + 0.085 * slump + 0.16 * pull - 0.15 * strike))
+			* Quaternion(right, -0.13 - 0.05 * slump + 0.07 * pull))
+	# The head turns about the same axis before the neck leans sideways, as it always did.
 	_rot("Neck", right, -0.1 + 0.09 * pull)
 	_rot("Head", right, 0.28)
 	_rot("Neck", forward, hand * 0.12)
@@ -350,28 +462,41 @@ func rise_pose(foot: EnemyFootIK, t: float, lead: float, recoil: float) -> void:
 ## Knife stab: arm swings forward, torso leans into it. `t` 0..1 over the stab.
 func stab(t: float) -> void:
 	var s := sin(clampf(t, 0.0, 1.0) * PI)
+	_swinging = true
 	_spring[&"r_arm"] = Vector3(0.9 * s, 0.0, 0.0)
 	_spring[&"torso"] = Vector3(-0.28 * s, 0.0, 0.0)
 
 func _kick(region: StringName, impulse: Vector3) -> void:
 	# Pellets arriving together must not drive a joint past its natural range.
+	_swinging = true
 	_vel[region] = ((_vel[region] as Vector3) + impulse * 18.0).limit_length(13.0)
 
 func step(dt: float) -> void:
 	_leg_age = minf(3.0, _leg_age + dt)
 	_guard_age = minf(1.2, _guard_age + dt)
+	if holding:
+		_guard_age = clampf(_guard_age, 0.14, 0.6)
 	_guard_done = false
+	if not _swinging:
+		return
 	# Exact damped spring solution keeps the same impact and recovery at every animation LOD.
 	var decay := SPRING_C * 0.5
 	var omega := sqrt(SPRING_K - decay * decay)
 	var damping := exp(-decay * dt)
 	var c := cos(omega * dt) * damping
 	var s := sin(omega * dt) * damping / omega
+	var still := true
 	for r in _spring:
 		var x: Vector3 = _spring[r]
 		var v: Vector3 = _vel[r]
 		_spring[r] = (x * (c + decay * s) + v * s).limit_length(0.9)
 		_vel[r] = v * (c - decay * s) - x * (SPRING_K * s)
+		still = still and (_spring[r] as Vector3).length_squared() < 1e-9 and (_vel[r] as Vector3).length_squared() < 1e-9
+	if still:
+		_swinging = false
+		for r in _spring:
+			_spring[r] = Vector3.ZERO
+			_vel[r] = Vector3.ZERO
 
 func offset(region: StringName) -> Vector3:
 	return _spring.get(region, Vector3.ZERO)
@@ -381,6 +506,8 @@ func is_active() -> bool:
 		return true
 	if absf(yaw) > 0.002 or absf(pitch) > 0.002 or absf(_snap) > 0.002:
 		return true
+	if not _swinging:
+		return false
 	for r in _spring:
 		if (_spring[r] as Vector3).length_squared() > 1e-6 or (_vel[r] as Vector3).length_squared() > 1e-6:
 			return true
@@ -395,24 +522,36 @@ func apply() -> void:
 		var guard := _guard_weight()
 		_rot("Spine", right, -0.13 * guard)
 		_rot("Spine2", fwd, clampf(_wound_xy.x * 1.55, -0.14, 0.14) * guard)
-	for pair in LOOK_CHAIN:
-		var w: float = pair[1]
-		var yw := yaw * w + (_snap if pair[0] == "Head" else 0.0)
-		_rot(pair[0], up, yw)
-		_rot(pair[0], right, pitch * w)
+	# Turns of one bone are joined first: one pose write per bone instead of one per axis, same result.
+	if absf(yaw) > 1e-5 or absf(pitch) > 1e-5 or absf(_snap) > 1e-5:
+		for pair in LOOK_CHAIN:
+			var w: float = pair[1]
+			var yw := yaw * w + (_snap if pair[0] == "Head" else 0.0)
+			_turn(pair[0], Quaternion(right, pitch * w) * Quaternion(up, yw))
+	if not _swinging:
+		return
 	for r in REGIONS:
 		var o: Vector3 = _spring[r]
 		if o.length_squared() < 1e-6:
 			continue
 		for pair in REGIONS[r]:
 			var w: float = pair[1]
-			_rot(pair[0], right, o.x * w)
-			_rot(pair[0], up, o.y * w)
-			_rot(pair[0], fwd, o.z * w)
+			_turn(pair[0], Quaternion(fwd, o.z * w) * Quaternion(up, o.y * w) * Quaternion(right, o.x * w))
 
 func _skel_axis(world_local: Vector3) -> Vector3:
 	var b := body.global_basis * world_local
 	return (skeleton.global_basis.inverse() * b).normalized()
+
+## Rotate a bone by a turn given in skeleton space.
+func _turn(nm: String, turn: Quaternion) -> void:
+	var bone := int(_bones.get(nm, -1))
+	if bone < 0:
+		return
+	var p := skeleton.get_bone_parent(bone)
+	if p >= 0:
+		var base := skeleton.get_bone_global_pose(p).basis.get_rotation_quaternion()
+		turn = base.inverse() * turn * base
+	skeleton.set_bone_pose_rotation(bone, turn * skeleton.get_bone_pose_rotation(bone))
 
 func _rot(nm: String, axis_skel: Vector3, angle: float) -> void:
 	if absf(angle) < 1e-5:

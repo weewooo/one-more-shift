@@ -38,7 +38,7 @@ static func kind_of(info: Dictionary) -> StringName:
 			return &"tear"
 		if gun.id == &"kiln_arc":
 			return &"shock"
-		return &"puncture" if gun.id in [&"revolver", &"sniper", &"dmr"] else &"bullet"
+		return &"puncture" if gun.id in [&"revolver", &"sniper", &"dmr", &"ridgeback", &"tacker"] else &"bullet"
 	if info.get("source") == "explosion":
 		return &"blast"
 	if info.get("source") == "hazard":

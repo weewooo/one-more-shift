@@ -9,6 +9,7 @@ var stalled := 0.0
 var last_delta := Vector3.ZERO
 var _probe := 0.0
 var _side_lock := 0.0
+var peeks := 0            ## finished peeks from the current piece of cover
 
 # A shared one-tick snapshot keeps group traversal out of the marker and
 # shoulder loops. Store geometry only, never streamed nodes or reservations.
@@ -48,6 +49,7 @@ class DangerMap:
 				return true
 		return false
 
+const SNAPSHOT_TICKS := 5
 static var _danger: DangerMap
 static var _danger_world := RID()
 static var _danger_frame := -1
@@ -55,7 +57,8 @@ static var _danger_frame := -1
 static func _snapshot(e: Rifleman) -> DangerMap:
 	var world := e.get_world_3d().space
 	var frame := Engine.get_physics_frames()
-	if frame == _danger_frame and world == _danger_world:
+	# A few ticks of age are invisible in play and keep the group walk rare with many actors.
+	if _danger != null and world == _danger_world and frame >= _danger_frame and frame - _danger_frame < SNAPSHOT_TICKS:
 		return _danger
 	_danger_frame = frame
 	_danger_world = world
@@ -109,6 +112,7 @@ func reset() -> void:
 	stalled = 0.0
 	remaining = 0.0
 	_probe = 0.0
+	peeks = 0
 
 ## A distant wall behind the target is not local cover. Both shoulders of a crouched
 ## soldier must be screened, even against a player on a different floor.
@@ -178,7 +182,7 @@ func acquire(e: Rifleman, claims: Dictionary, flank := false) -> bool:
 	var current := origin.distance_to(goal)
 	var reach := 5.0 if e.brain.ducking else 15.0 if advancing else 6.5
 	var choices: Array = []
-	for n in e._cover_points():
+	for n in e._cover_points(reach):
 		var marker := n as Node3D
 		if not is_instance_valid(marker) or is_instance_valid(claims.get(marker)):
 			continue
@@ -194,7 +198,7 @@ func acquire(e: Rifleman, claims: Dictionary, flank := false) -> bool:
 			continue
 		var score := e.cover_score(point, d, dp, current) + angle
 		if marker == e._previous_cover:
-			score += 4.0
+			score += 8.0
 		choices.append([score, marker])
 	choices.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var checked := 0
@@ -249,6 +253,21 @@ func _abandon(e: Rifleman) -> void:
 	e.brain.state_timer = minf(e.brain.state_timer, 0.65)
 	e.brain.cover_cd = maxf(e.brain.cover_cd, 1.6)
 
+## Shot at or simply known: slip to another piece of cover from the hidden position. Keeps the old one if none is better.
+func relocate(e: Rifleman) -> bool:
+	peeks = 0
+	if not SquadBoard.navigation_slot(Engine.get_physics_frames(), true):
+		return false
+	var old := e._cover
+	e._previous_cover = old
+	if not acquire(e, Rifleman._claimed):
+		return false
+	Rifleman._claimed.erase(old)
+	phase = Phase.APPROACH
+	stalled = 0.0
+	e._say(&"moving")
+	return true
+
 ## If neither side is open, stop and look for a reachable angle on the next
 ## decision. Never flip a side preference on every physics frame in a narrow lane.
 func evade(e: Rifleman, dt: float, toward: Vector3, advance := false) -> Vector3:
@@ -291,6 +310,8 @@ func move(e: Rifleman, dt: float) -> Array:
 			return [Vector3.ZERO, face]
 	if phase == Phase.HIDE:
 		if remaining <= 0 and not e.brain.ducking:
+			if peeks >= e.config.relocate_peeks and relocate(e):
+				return [Vector3.ZERO, face]
 			var step := exit_step(e, hide, target, offset)
 			if step.is_zero_approx():
 				_abandon(e)
@@ -299,7 +320,8 @@ func move(e: Rifleman, dt: float) -> Array:
 			_phase(e, Phase.STEP, 0)
 		return [Vector3.ZERO, face]
 	if phase == Phase.FIRE:
-		if remaining <= 0.0 or (not e.sees_player and remaining < 0.85):
+		if remaining <= 0.0 or (not e.sees_player and remaining < 0.85 and not e.brain.wants_suppress(false)):
+			peeks += 1
 			_phase(e, Phase.RETURN, 0)
 		return [Vector3.ZERO, face]
 	var destination := hide + offset if phase == Phase.STEP else hide

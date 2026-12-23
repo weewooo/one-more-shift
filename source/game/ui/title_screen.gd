@@ -6,7 +6,8 @@ const _ML := preload("res://game/core/mouse_lock.gd")
 ## and the version number. `background` can be turned off for headless runs of other tests.
 
 const PLAY_SCENE := "res://game/world/enemy_arena.tscn"
-const ENDLESS_SCENE := "res://game/world/gen/endless.tscn"
+const PUSH_SCENE := "res://game/world/gen/push.tscn"
+const ENDLESS_SCENE := "res://game/world/gen/endless.tscn"      ## Roaming, and own routes
 const TRAINING_SCENE := "res://game/main.tscn"
 const CREDITS_SCENE := "res://game/ui/credits_screen.tscn"
 const FALLBACK_VERSION := "0.3.4"
@@ -224,9 +225,9 @@ func _build_notes(surface: Control, updates: UpdateCheck) -> void:
 	column.add_child(UiStyle.masthead("PATCH NOTES", 32))
 	var schedule := "Checks once per session and on request." if UpdateCheck.automatic() else "Checks only when you select Check releases."
 	for item in [
-		["ZOMBIE   /   CALDER FREIGHT", "A new map and new rules: open zones, switch on the power, buy perks, refit weapons and lure the horde through traps."],
-		["CUSTOM ROUTES", "Build a map on the grid or link three stops in Endless. Open Play, then Route editor."],
-		["PRIVATE MULTIPLAYER", "Invite a friend to a duel or co-op. Your friend sees your display name and may see your IP address."],
+		["PUSH IS BACK", "Endless halls, straight ahead, with hunters, gun lockers and scarce ammunition. The open world is now called Roaming."],
+		["ZOMBIE", "Faster zombies instead of tougher ones, limited grenades, no hook. For two, buying, opening and reviving works again."],
+		["PRIVATE MULTIPLAYER", "Both players need 0.4.1. Your friend sees your display name and may see your IP address."],
 		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. On installed Windows builds, Update downloads the installer, checks it and restarts the game. View release opens GitHub."]
 	]:
 		column.add_child(UiStyle.heading(item[0], 24, UiStyle.TEXT))
@@ -267,8 +268,9 @@ func _build_modes(net: Node) -> void:
 	picker.hide()
 	_root.add_child(picker)
 	picker.closed.connect(_menu_back)
-	picker.add_mode("push", "Push", "Solo   /   Endless", "Fight through a changing sequence of halls. Chain skillshots and see how far you can go.", _start_push)
-	picker.add_mode("daily", "Daily Push", "Solo   /   Daily challenge", "Take on today's route on Standard difficulty. Retry the same layout all day to improve your score.", _start_daily)
+	picker.add_mode("push", "Push", "Solo   /   Straight ahead", "Fight straight ahead, hall after hall, for as long as you last.", _start_push)
+	picker.add_mode("roaming", "Roaming", "Solo   /   Open world", "Roam one large open world and pick your own way through it.", _start_roaming)
+	picker.add_mode("daily", "Daily Push", "Solo   /   Daily challenge", "Play the same halls as everybody else today and beat your best score.", _start_daily)
 	if ArenaUnlock.is_arena_unlocked():
 		picker.add_mode("arena", "Arena", "Solo   /   Upgrades", "Clear waves of enemies and choose upgrades between fights.", play)
 	if ResourceLoader.exists("res://game/modes/survival_rules.gd"):
@@ -317,11 +319,15 @@ func _open_editor() -> void:
 
 func _start_push() -> void:
 	DailySeed.clear(get_tree())
+	play_push()
+
+func _start_roaming() -> void:
+	DailySeed.clear(get_tree())
 	play_endless()
 
 func _start_daily() -> void:
 	DailySeed.begin(get_tree())
-	play_endless()
+	play_push()
 
 func _start_survival() -> void:
 	DailySeed.clear(get_tree())
@@ -396,6 +402,11 @@ func _set_training(on: bool) -> void:
 		get_tree().set_meta(&"training_mode", true)
 	elif get_tree().has_meta(&"training_mode"):
 		get_tree().remove_meta(&"training_mode")
+
+func play_push() -> void:
+	ARENA_RUN.end(get_tree())
+	_set_training(false)
+	_go(PUSH_SCENE)
 
 func play_endless() -> void:
 	ARENA_RUN.end(get_tree())

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="EnemyConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/data/enemies/enemy_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Shield Bearer"
+role = &"shield"
+weapon = &"revolver"
+shield = true
+max_health = 110.0
+run_speed = 3.4
+walk_speed = 1.5
+strafe_speed = 2.2
+turn_rate_max = 2.3
+fire_range = 24.0
+damage = 9.0
+burst_min = 2
+burst_max = 2
+fire_rate = 2.2
+burst_pause_min = 1.3
+burst_pause_max = 1.9
+telegraph_time = 0.4
+first_warning_time = 0.6
+accuracy = 0.4
+aggression = 0.6
+preferred_min = 5.0
+preferred_max = 12.0
+cover_health_frac = 0.0
+flank_interval = 60.0
+suppression_resist = 1.0
+stagger_threshold = 60.0
+sturdiness = 0.7

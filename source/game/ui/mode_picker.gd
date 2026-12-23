@@ -122,6 +122,13 @@ func _illustrate() -> void:
 			for i in [-1, 0, 1]:
 				var p: Vector2 = x * (i * 60 - 24)
 				_art.draw_polyline([p - y * 62, p + x * 48, p + y * 62], amber if i == 1 else pale, 18, true)
+		"roaming":
+			# a district map: two roads, the way so far and a goal
+			_art.draw_polyline([x * -150 - y * 30, x * -40 - y * 12, x * 50 - y * 52, x * 150 - y * 40], pale, 7, true)
+			_art.draw_polyline([x * -110 + y * 78, x * -40 - y * 12, x * 24 + y * 40, x * 120 + y * 66], pale, 7, true)
+			_art.draw_circle(x * -40 - y * 12, 13, pale)
+			_art.draw_colored_polygon([x * 120 + y * 62, x * 98 + y * 20, x * 120 + y * 4, x * 142 + y * 20], amber)
+			_art.draw_circle(x * 120 + y * 24, 7, ink)
 		"daily":
 			_art.draw_arc(Vector2.ZERO, 69, -PI * 0.5, PI * 1.24, 80, pale, 10, true)
 			_art.draw_polyline([y * -48, Vector2.ZERO, x * 39 + y * 19], amber, 10, true)

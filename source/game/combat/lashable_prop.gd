@@ -125,6 +125,8 @@ func _build_body() -> void:
 func effective_gravity() -> float:
 	return Launch.gravity() * tuning.ragdoll_gravity
 
+var _rested := false   ## gravity and damping are written and no sound is on cooldown
+
 func is_launched() -> bool:
 	return _launched
 
@@ -159,9 +161,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_prev_vel = state.linear_velocity
 
 func _physics_process(dt: float) -> void:
+	# A prop asleep on the floor has nothing to do until something moves it.
+	if sleeping and _rested and not _launched and _pending.is_empty() and local_time.scale == 1.0 and not local_time.has_effect(&"suspend"):
+		return
 	_sfx_cd = maxf(0.0, _sfx_cd - dt)
 	var susp := local_time.has_effect(&"suspend")
 	local_time.sync_body(self, tuning.ragdoll_gravity * (0.12 if susp else 1.0), 0.0, 1.0 if susp else 0.0)
+	_rested = _sfx_cd <= 0.0 and not susp and local_time.scale == 1.0
 	for c in _pending:
 		_contact_fx(c[0], c[1], c[2], c[4])
 		_on_contact(c[0], c[1], c[2], c[3])

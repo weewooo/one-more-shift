@@ -33,6 +33,7 @@ var _holder: WeaponHolder
 var _locomotion: Locomotion
 var _pickup: WeaponDef
 var _pickup_text := ""
+var _pickup_rounds := -1
 var _pickup_pad := false
 var survival: Control
 
@@ -126,8 +127,30 @@ func _process(dt: float) -> void:
 		hp_ghost = hp_shown
 	elif _ghost_hold <= 0.0:
 		hp_ghost = lerpf(hp_shown, hp_ghost, exp(-3.5 * dt))
+		if hp_ghost - hp_shown < 0.05:
+			hp_ghost = hp_shown
+	_redraw_left -= dt
+	if _panel_moves() or _redraw_left <= 0.0 or _punch > 0.0:
+		_redraw_left = REDRAW_GAP
+		_panel.queue_redraw()
 	_punch = maxf(0.0, _punch - dt * 6.0)
-	_panel.queue_redraw()
+
+const REDRAW_GAP := 0.2
+var _redraw_left := 0.0
+var _drawn := []
+
+## Text and icons are only drawn again while something on the panel changes. A slow refresh covers rare changes such as a
+## new key binding or HUD size.
+func _panel_moves() -> bool:
+	if hp_shown != hp or hp_ghost != hp_shown or _weapon_label_time > 0.0 or not _hp_events.is_empty() or _training != null \
+			or (hp > 0.0 and hp <= hp_max * LOW_HP) or (is_instance_valid(_locomotion) and _locomotion.roll_cooldown > 0.0):
+		_drawn = []
+		return true
+	var now := [hp, hp_max, mag, reserve, _weapon, _other, _pickup, _pickup_text, survival != null and survival.has_prompt(), _panel.size]
+	if now == _drawn:
+		return false
+	_drawn = now
+	return true
 
 # ---------- panel (health + weapon) ----------
 func _ui_scale() -> float:
@@ -159,6 +182,9 @@ func _draw_panel() -> void:
 		var width := UiStyle.text_width(_pickup_text, font_size) + 32.0 * k
 		var r := Rect2((sz.x - width) * 0.5, sz.y * 0.63, width, font_size + 16 * k)
 		UiStyle.hud_plate(_panel, r, k, 1.0, UiStyle.ACCENT)
+		if _pickup_rounds >= 0 and is_instance_valid(_holder) and _holder.swap_hold > 0.0:
+			var part := clampf(_holder.swap_hold / WeaponHolder.ScarceAmmo.SWAP_HOLD, 0.0, 1.0)
+			_panel.draw_rect(Rect2(r.position, Vector2(r.size.x * part, r.size.y)), Color(UiStyle.ACCENT, 0.35))
 		UiStyle.hud_text(_panel, _pickup_text, r.position + Vector2(0, 8 * k + font_size * 0.85),
 			font_size, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER, width)
 
@@ -171,14 +197,17 @@ func _poll_pickup() -> void:
 		_holder = player.get("weapon_holder") as WeaponHolder if player != null else null
 		_locomotion = player.get("locomotion") as Locomotion if player != null else null
 	var next := _holder.pickup_candidate() if _holder != null and Net.match_game == null else null
-	if next == _pickup and _pickup_pad == ToggleState.using_pad:
+	var rounds := _holder.pickup_rounds() if next != null else -1
+	if next == _pickup and _pickup_pad == ToggleState.using_pad and rounds == _pickup_rounds:
 		return
+	_pickup_rounds = rounds
 	_pickup_pad = ToggleState.using_pad
 	_pickup = next
 	if _pickup == null:
 		return
 	var binding := Keybinds.prompt(&"weapon_pickup")
-	_pickup_text = "[%s]   Swap for %s" % [binding, _pickup.display_name]
+	_pickup_text = "[%s]   Swap for %s" % [binding, _pickup.display_name] if rounds < 0 \
+			else "Hold [%s]   %s   %d rounds" % [binding, _pickup.display_name, rounds]
 
 ## Slanted cells echo the loading-bay markings. The last cell can be partially filled.
 func _cell(at: Vector2, width: float, height: float, skew: float, col: Color) -> void:
@@ -263,7 +292,8 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	var base_y := p.end.y - 10.0 * k
 	var big := maxi(21, roundi(40.0 * k * (1.0 + 0.08 * _punch)))
 	var small := maxi(11, roundi(21.0 * k))
-	var reserve_text := "" if fixed else "/ " + (str(reserve) if reserve >= 0 else "--")
+	var endless := reserve >= WeaponHolder.ENDLESS
+	var reserve_text := "" if fixed else "/ " + ("∞" if endless else (str(reserve) if reserve >= 0 else "--"))
 	var mag_text := str(mag) if mag >= 0 else "--"
 	var reserve_x := right - UiStyle.text_width(reserve_text, small)
 	var mag_x := reserve_x - 8.0 * k - UiStyle.text_width(mag_text, big, UiStyle.head_font())
@@ -299,6 +329,9 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		var message := "LOW AMMO"
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
 		UiStyle.hud_text(_panel, message, row, maxi(9, fs), UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+	elif not zombie and is_instance_valid(_holder) and Time.get_ticks_msec() - int(_holder.last_take.get("at", -9999)) < 1400:
+		var got := "+%d %s" % [_holder.last_take.rounds, String(_holder.last_take.id).to_upper()]
+		UiStyle.hud_text(_panel, got, row, label_size, UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif not zombie and _weapon_label_time > 0.0:
 		var alpha := minf(1.0, _weapon_label_time * 3.0)
 		var title := _weapon_name(weapon)
@@ -395,6 +428,36 @@ const ICONS := {
 		[Vector2(0.00, 0.14), Vector2(0.24, 0.16), Vector2(0.24, 0.40), Vector2(0.04, 0.54)],                      # stock
 		[Vector2(0.26, 0.02), Vector2(0.62, 0.02), Vector2(0.62, 0.12), Vector2(0.26, 0.12)],                      # scope
 		[Vector2(0.38, 0.36), Vector2(0.46, 0.36), Vector2(0.44, 0.66), Vector2(0.38, 0.66)],                      # grip
+	],
+	"midge": [
+		[Vector2(0.14, 0.1), Vector2(0.74, 0.1), Vector2(0.74, 0.36), Vector2(0.14, 0.36)],
+		[Vector2(0.74, 0.13), Vector2(0.96, 0.13), Vector2(0.96, 0.33), Vector2(0.74, 0.33)],
+		[Vector2(0.24, 0.36), Vector2(0.42, 0.36), Vector2(0.33, 0.98), Vector2(0.17, 0.98)],
+		[Vector2(0.6, 0.36), Vector2(0.71, 0.36), Vector2(0.71, 0.62), Vector2(0.6, 0.62)],
+		[Vector2(0.42, 0.36), Vector2(0.56, 0.36), Vector2(0.53, 0.5), Vector2(0.41, 0.5)],
+	],
+	"splitter": [
+		[Vector2(0.42, 0.16), Vector2(1.0, 0.16), Vector2(1.0, 0.27), Vector2(0.42, 0.27)],
+		[Vector2(0.42, 0.3), Vector2(1.0, 0.3), Vector2(1.0, 0.4), Vector2(0.42, 0.4)],
+		[Vector2(0.44, 0.4), Vector2(0.74, 0.4), Vector2(0.7, 0.54), Vector2(0.46, 0.54)],
+		[Vector2(0.18, 0.18), Vector2(0.42, 0.12), Vector2(0.42, 0.52), Vector2(0.22, 0.48)],
+		[Vector2(0.16, 0.24), Vector2(0.3, 0.48), Vector2(0.14, 0.96), Vector2(0.0, 0.86)],
+	],
+	"ridgeback": [
+		[Vector2(0.54, 0.14), Vector2(1.0, 0.14), Vector2(1.0, 0.21), Vector2(0.54, 0.21)],
+		[Vector2(0.7, 0.25), Vector2(0.92, 0.25), Vector2(0.92, 0.31), Vector2(0.7, 0.31)],
+		[Vector2(0.52, 0.22), Vector2(0.72, 0.22), Vector2(0.72, 0.38), Vector2(0.52, 0.38)],
+		[Vector2(0.3, 0.1), Vector2(0.53, 0.1), Vector2(0.53, 0.38), Vector2(0.3, 0.38)],
+		[Vector2(0, 0.18), Vector2(0.31, 0.16), Vector2(0.31, 0.38), Vector2(0, 0.6)],
+		[Vector2(0.27, 0.42), Vector2(0.45, 0.42), Vector2(0.38, 0.72), Vector2(0.24, 0.72)],
+	],
+	"tacker": [
+		[Vector2(0, 0.16), Vector2(0.26, 0.16), Vector2(0.26, 0.4), Vector2(0, 0.4)],
+		[Vector2(0.28, 0.08), Vector2(0.66, 0.08), Vector2(0.66, 0.42), Vector2(0.28, 0.42)],
+		[Vector2(0.67, 0.14), Vector2(0.94, 0.14), Vector2(0.94, 0.34), Vector2(0.67, 0.34)],
+		[Vector2(0.93, 0.1), Vector2(1.0, 0.1), Vector2(1.0, 0.38), Vector2(0.93, 0.38)],
+		[Vector2(0.3, 0.44), Vector2(0.41, 0.44), Vector2(0.36, 0.88), Vector2(0.25, 0.88)],
+		[Vector2(0.5, 0.44), Vector2(0.68, 0.44), Vector2(0.74, 0.62), Vector2(0.66, 0.84), Vector2(0.52, 0.84), Vector2(0.46, 0.62)],
 	],
 	"generic": [
 		[Vector2(0.00, 0.12), Vector2(1.00, 0.12), Vector2(1.00, 0.30), Vector2(0.00, 0.30)],

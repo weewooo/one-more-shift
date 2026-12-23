@@ -11,9 +11,9 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyCompany("One More Shift")]
 [assembly: AssemblyProduct("One More Shift")]
-[assembly: AssemblyVersion("0.4.0")]
-[assembly: AssemblyFileVersion("0.4.0")]
-[assembly: AssemblyInformationalVersion("0.4.0")]
+[assembly: AssemblyVersion("0.4.1")]
+[assembly: AssemblyFileVersion("0.4.1")]
+[assembly: AssemblyInformationalVersion("0.4.1")]
 #if REMOVE
 [assembly: AssemblyTitle("Uninstall One More Shift")]
 [assembly: AssemblyDescription("Uninstall One More Shift")]
@@ -33,7 +33,7 @@ namespace OneMoreShift {
     // accepts a GUID, never a path, and substitutes a private user root and registry hive.
     internal sealed class Profile {
         internal const string Title = "One More Shift";
-        internal const string Version = "0.4.0";
+        internal const string Version = "0.4.1";
         internal const string Game = "OneMoreShift.exe";
         internal const string Uninstaller = "OneMoreShift-Uninstall.exe";
         internal const string RegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OneMoreShift";

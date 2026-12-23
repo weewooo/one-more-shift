@@ -23,7 +23,7 @@ func _ready() -> void:
 	Events.health_changed.connect(func(c: float, m: float) -> void: _hp_frac = c / maxf(m, 1.0))
 
 static func scores(target: Node) -> bool:
-	return is_instance_valid(target) and (target is TargetDummy or target.is_in_group(&"enemy"))
+	return is_instance_valid(target) and not target.has_meta(&"no_points") and (target is TargetDummy or target.is_in_group(&"enemy"))
 
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if not scores(target) or info.get("source") == "enemy":

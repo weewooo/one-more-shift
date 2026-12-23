@@ -1,12 +1,17 @@
 class_name PushRun
 extends Node
-## Endless "Push" loop (DECISIONS 2026-12-17, proposal C). Added by endless.gd next to the UI root.
+## Score loop of Push, Daily and Roaming (DECISIONS 2026-12-17, proposal C). Added by endless.gd next to the UI root.
+## `mode` picks the board and the personal bests: Push and Roaming never share a record. An own route is unranked.
 ## Score = skillshot points x multiplier (PushScorer); halls come from the encounter escalation (Events.encounter_tier_changed,
 ## fallback: streamer depth). Writes the push score/halls into RunStats so records, BestWatch and the summary use them.
 ## Death folds the run into PushBoard (all-time + Daily Push day) and emits Events.push_run_end for the summary.
 
 const TUNING_PATH := "res://game/data/push_tuning.tres"
 const EMIT_HZ := 15.0
+const BOARDS := {&"push": "user://push_halls.cfg", &"roaming": "user://roaming_board.cfg"}
+const TITLES := {&"push": "PUSH", &"roaming": "ROAMING", &"route": "OWN ROUTE"}
+
+var mode: StringName = &"push"
 
 var tuning: PushTuning
 var scorer: PushScorer
@@ -23,17 +28,33 @@ var _poll_left := 0.0
 var _ended := false
 var _ev: Node   ## Events autoload (by path: the script stays loadable in `-s` test runs)
 
+func title() -> String:
+	return "DAILY PUSH" if not day_key.is_empty() else TITLES.get(mode, "PUSH")
+
+func board_path() -> String:
+	return BOARDS.get(mode, PushBoard.PATH)
+
+func records_path() -> String:
+	return RunRecords.path_for(mode)
+
+## Banner and hunter warnings of the straight chain.
+func watch(enc: PushEncounters) -> void:
+	var banner := (load("res://game/ui/push_banner.gd") as GDScript).new() as CanvasLayer
+	banner.name = "PushBanner"
+	add_child(banner)
+	banner.call("listen", enc)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	tuning = load(TUNING_PATH) as PushTuning
 	scorer = PushScorer.new(tuning)
-	board = PushBoard.load_board()
+	board = PushBoard.load_board(board_path())
 	best = PushBoard.best_score(board)
 	var daily := DailySeed.active(get_tree())
 	day_key = str(daily.get("key", ""))
 	var net := get_node_or_null("/root/Net")
 	solo_progress = not get_tree().get_meta(&"training_mode", false) and (net == null or not net.active)
-	if not solo_progress:
+	if not solo_progress or mode == &"route":
 		ranked = false
 		var st := _stats()
 		if st != null:
@@ -82,7 +103,7 @@ func _score(points: int) -> void:
 	_ev.push_multiplier_changed.emit(scorer.mult, scorer.decay01())
 
 func _on_killed(target: Node, info: Dictionary) -> void:
-	if not _ended and info.get("source") != "enemy" and target is Node and target.is_in_group(&"enemy"):
+	if not _ended and info.get("source") != "enemy" and target is Node and target.is_in_group(&"enemy") and not target.has_meta(&"no_points"):
 		scorer.action()
 
 func _reach(hall: int) -> void:
@@ -90,7 +111,7 @@ func _reach(hall: int) -> void:
 		return
 	_sync_stats()
 	# Checkpoint only the unlock. A run in progress has no final score or rank.
-	if solo_progress and not arena_reached and scorer.halls >= ArenaUnlock.ROOMS_NEEDED:
+	if solo_progress and mode != &"roaming" and not arena_reached and scorer.halls >= ArenaUnlock.ROOMS_NEEDED:
 		arena_reached = true
 		var records := RunRecords.load_records()
 		if not ArenaUnlock.is_unlocked_in(records):
@@ -136,12 +157,13 @@ func _on_died() -> void:
 	var entry := scorer.stats()
 	entry["date"] = Time.get_datetime_string_from_system(false, true)
 	entry["daily"] = day_key
+	entry["mode"] = String(mode)
 	entry["ranked"] = ranked
 	entry["distance"] = roundi(float(st.data.get("distance", 0.0))) if st != null else 0
-	board = PushBoard.load_board()   # fresh: another run may have written since _ready
+	board = PushBoard.load_board(board_path())   # fresh: another run may have written since _ready
 	var ranks := PushBoard.add_run(board, entry, day_key, tuning)
-	if ranked and PushBoard.save_board(board) != OK:
-		push_warning("PushBoard: could not save " + PushBoard.PATH)
+	if ranked and PushBoard.save_board(board, board_path()) != OK:
+		push_warning("PushBoard: could not save " + board_path())
 	result = entry.duplicate()
 	result.merge(ranks)
 	result["new_best"] = ranked and scorer.score > int(ranks["best"])

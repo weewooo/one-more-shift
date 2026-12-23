@@ -4,6 +4,7 @@ extends Node
 ## being called, so gameplay code needs no changes. Budgets and looks come from FxQuality / FxProfile / FxTuning.
 ## Headless runs skip all rendering side (tests build the pieces directly).
 
+const CombatWarm := preload("res://game/fx/combat_warm.gd")
 const BLEND_DISTANCE := 6.0
 const BIOMES := {
 	&"hall": preload("res://game/fx/data/profile_hall.tres"),
@@ -39,7 +40,8 @@ var _shot_pending := false
 var _pending_shift := Vector3.ZERO
 var biome := &"hall"
 var flash_scale := 1.0              ## flash_reduction: scales muzzle and blast light bursts
-var _warmed := false
+var _warm_key := ""                 ## settings the current pipelines were prepared for
+var _warming := false
 var _settings_pending := false
 var _lighting_dirty := false
 var _districts := {}                ## chunk id -> district profile key
@@ -73,8 +75,16 @@ func _harden_soldiers(look: FxProfile) -> void:
 func _on_node_added(n: Node) -> void:
 	if n is ChunkBase and n.get_parent() == _scene and _scene is EnemyArena and not get_tree().get_meta(&"oms_survival", false):
 		_arena_air.call_deferred(n)
+	if n is MeshInstance3D and (n as MeshInstance3D).skin != null and (n as MeshInstance3D).layers & 1:
+		(n as MeshInstance3D).layers |= PostFx.FIGURE_LAYER
+	if n is Rifleman and FxQuality.gore() > 0.01:
+		n.ready.connect(_prepare_wounds.bind(n), CONNECT_ONE_SHOT)
 	if n is Light3D and not (n is DirectionalLight3D) and profile != null and quality != null:
 		PostFx.apply_light(n as Light3D, profile, quality)
+
+## An enemy gets its cuttable body on arrival, spread over frames. On the first hit the shot waited 316 ms for it.
+func _prepare_wounds(actor: Rifleman) -> void:
+	actor.trauma.attach(actor)
 
 func _arena_air(room: ChunkBase) -> void:
 	if not is_instance_valid(room) or room.get_parent() != _scene or not is_instance_valid(_world):
@@ -88,9 +98,6 @@ func _build() -> void:
 	_settings_pending = false
 	var next := FxQuality.resolve()
 	var rebuild := pools == null or quality.preset_name != next.preset_name or quality.particle_scale != next.particle_scale
-	# Particle counts change while dragging the slider, but the shaders stay the same.
-	if quality != null and quality.floor_collision != next.floor_collision:
-		_warmed = false
 	quality = next
 	profile = BIOMES[&"hall"]
 	if screen == null:
@@ -116,6 +123,8 @@ func _build() -> void:
 	if (_lighting_dirty or rebuild) and is_instance_valid(_scene) and _scene == get_tree().current_scene:
 		_on_scene(_scene)
 	_lighting_dirty = false
+	if is_instance_valid(_scene):
+		warm_up.call_deferred()
 
 func _build_pools() -> void:
 	for n in [pools, muzzle, explosions]:
@@ -319,7 +328,7 @@ func _on_setting(key: StringName) -> void:
 	if not String(key).begins_with("gfx_") and key not in [&"post_processing", &"render_scale", &"motion_scale", &"colorblind", &"flash_reduction"]:
 		return
 	if key in [&"post_processing", &"gfx_shadows", &"gfx_ssr", &"gfx_ssao", &"gfx_ssil", &"gfx_volfog",
-			&"gfx_bloom", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_sdfgi", &"gfx_dof", &"gfx_shadow_distance",
+			&"gfx_bloom", &"gfx_reflections", &"gfx_contact_shadows", &"gfx_figure_shadows", &"gfx_sdfgi", &"gfx_dof", &"gfx_shadow_distance",
 			&"gfx_fog_quality", &"gfx_ssao_quality", &"gfx_ssr_quality", &"gfx_light_shafts", &"gfx_brightness"]:
 		_lighting_dirty = true
 	# GameSettings emits each changed key separately while applying one preset.
@@ -476,14 +485,25 @@ func stats() -> Dictionary:
 ## and meshes as the real pools), an omni light and a decal are drawn for a few frames, then everything is freed. Nothing
 ## enters the player's world, so no residue is possible.
 func warm_up() -> void:
-	if pools == null or _warmed:
+	if pools == null or _warming:
 		return
-	_warmed = true
+	var key := _pipeline_key()
+	if key == _warm_key:
+		return
+	_warm_key = key
+	_warming = true
 	var vp := SubViewport.new()
 	vp.size = Vector2i(96, 96)
 	vp.own_world_3d = true
 	# The offscreen warm-up must support the same reflections as the main viewport.
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Pipelines depend on these. A different anti-aliasing would warm the wrong ones.
+	var main := get_viewport()
+	vp.use_taa = main.use_taa
+	vp.msaa_3d = main.msaa_3d
+	vp.screen_space_aa = main.screen_space_aa
+	vp.scaling_3d_mode = main.scaling_3d_mode
+	vp.scaling_3d_scale = main.scaling_3d_scale
 	add_child(vp)
 	var cam := Camera3D.new()
 	vp.add_child(cam)
@@ -494,8 +514,14 @@ func warm_up() -> void:
 	env_node.environment = env
 	vp.add_child(env_node)
 	var light := OmniLight3D.new()
+	light.shadow_enabled = quality.shadow_filter > 0
 	light.position = Vector3(0, 2, 0)
 	vp.add_child(light)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, -30, 0)
+	sun.shadow_enabled = quality.sun_shadows()
+	PostFx.shape_sun_shadow(sun, quality)
+	vp.add_child(sun)
 	# Warm both kit materials even when the first scene is the title screen.
 	for skin in EnemySkin.MESH:
 		var kit := MeshInstance3D.new()
@@ -528,6 +554,18 @@ func warm_up() -> void:
 	d.texture_albedo = FxTextures.decal("hole", 0)
 	d.size = Vector3(2, 2, 2)
 	vp.add_child(d)
+	var stage := Node3D.new()
+	vp.add_child(stage)
+	await CombatWarm.fill(stage)
 	for i in 4:
 		await get_tree().process_frame
 	vp.queue_free()
+	_warming = false
+	if _pipeline_key() != _warm_key:
+		warm_up.call_deferred()         # a setting changed meanwhile
+
+## Everything that selects other shader pipelines. Particle counts and distances do not.
+func _pipeline_key() -> String:
+	var vp := get_viewport()
+	return str([vp.use_taa, vp.msaa_3d, vp.screen_space_aa, vp.scaling_3d_mode, quality.shadow_filter, quality.figure_shadows, quality.ssr, quality.ssao, quality.ssil,
+		quality.volfog, quality.glow, quality.floor_collision, quality.contact_shadows, FxQuality.gore() > 0.01])

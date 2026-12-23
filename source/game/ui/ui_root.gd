@@ -198,8 +198,10 @@ func _show_gameplay(on: bool) -> void:
 	if hud.survival != null:
 		bounty.visible = on
 	var push := get_parent().get_node_or_null("Push") as PushRun
-	if push != null and push.meter != null:
-		push.meter.visible = on
+	if push != null:
+		for layer in push.get_children():      # score meter and Push banner
+			if layer is CanvasLayer:
+				layer.visible = on
 
 func _arena_available() -> bool:
 	var push := get_parent().get_node_or_null("Push") as PushRun
@@ -223,7 +225,7 @@ func open_pause() -> void:
 	var push := get_parent().get_node_or_null("Push") as PushRun
 	var mode := "ARENA" if get_parent() is EnemyArena else "TRAINING"
 	if push != null:
-		mode = "DAILY PUSH" if not push.day_key.is_empty() else "PUSH"
+		mode = push.title()
 		if not push.ranked:
 			mode += "   /   UNRANKED"
 	_style_label.text = "%s     /     HALL %02d     /     %s" % [mode, data.room, RunStats.format_time(data.time)]
@@ -234,7 +236,7 @@ func open_pause() -> void:
 	_combo_label.text = "" if last.is_empty() else "Last combo     " + RunStats.combo_text(last)
 	if _arena_button != null and _arena_button.disabled:
 		_refresh_arena()
-	var rec := RunRecords.load_records() if push != null and push.solo_progress else {}
+	var rec := RunRecords.load_records(push.records_path()) if push != null and push.solo_progress else {}
 	if int(rec.get("runs", 0)) > 0:
 		if not _combo_label.text.is_empty():
 			_combo_label.text += "\n"
@@ -307,9 +309,11 @@ func finish_run() -> void:
 	var run := stats.data.duplicate()
 	var push := get_parent().get_node_or_null("Push") as PushRun
 	var eligible := push != null and push.solo_progress
-	run["ranked"] = eligible and push.ranked
-	if not eligible:
-		run.erase("room")
+	var own_path := push.records_path() if eligible else RunRecords.PATH
+	var ranked: bool = eligible and push.ranked
+	run["ranked"] = ranked and own_path == RunRecords.PATH
+	if not eligible or push.mode == &"roaming":
+		run.erase("room")          # Arena opens through halls, not through the open world
 	run["date"] = Time.get_datetime_string_from_system(false, true)
 	if not daily.is_empty():
 		run["daily"] = str(daily["key"])
@@ -317,6 +321,18 @@ func finish_run() -> void:
 	record_news = RunRecords.merge_run(records, run, (stats.data.get("awards_seen", {}) as Dictionary).keys())
 	if RunRecords.save_records(records) != OK:
 		push_warning("RunRecords: could not save " + RunRecords.PATH)
+	if own_path == RunRecords.PATH:
+		return
+	# Push and Roaming keep their own bests, ranks and Daily bests. The summary shows those beside the shared codex.
+	var codex: Dictionary = records["codex"]
+	var own := RunRecords.load_records(own_path)
+	run["ranked"] = ranked
+	run["room"] = stats.data["room"]
+	record_news = RunRecords.merge_run(own, run)
+	if RunRecords.save_records(own, own_path) != OK:
+		push_warning("RunRecords: could not save " + own_path)
+	records = own
+	records["codex"] = codex
 
 func restart() -> void:
 	_leave_online()

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"day_shift"
+title = "Day Shift"
+rarity = 3
+body = Color(0.3647, 0.4471, 0.5255, 1)
+furniture = Color(0.8235, 0.7255, 0.549, 1)
+sight = Color(0.2392, 0.298, 0.3569, 1)
+accent = Color(0.851, 0.5686, 0.1843, 1)
+metal = Color(0.5608, 0.6392, 0.702, 1)
+wear = 0.75
+wear_color = Color(0.7608, 0.8, 0.8235, 1)

@@ -82,7 +82,7 @@ func _pose_rise(e: Rifleman, t: float, dt: float) -> void:
 	e._model.position.y = e._model_base_y - depth
 	e.anim.set_locomotion(Vector3.ZERO, false, dt, 0.0)
 	e.anim.advance(dt)
-	e.look.rise_pose(e.foot, t, hand, recoil)
+	e.anim.rise(t, recoil)
 	recoil = move_toward(recoil, 0.0, dt * 5.0)
 	# Only expose the hit areas which actually break the surface. The floor
 	# occludes the buried half of each capsule in ordinary weapon raycasts.
@@ -136,8 +136,8 @@ func advance(e: Rifleman, dt: float) -> void:
 			gate.tear()
 		e.velocity = Vector3.ZERO
 		e.anim.set_locomotion(Vector3.ZERO, false, dt, 0.0)
+		e.anim.tear(1.0 - clampf(tear_left / TUNE.tear_seconds, 0.0, 1.0))
 		e.anim.advance(dt)
-		e.look.infected_reach(age, clampf(tear_left / TUNE.tear_seconds, 0.0, 1.0), e.config.gait_rate, hand, e.config.role, 1.0)
 		return
 	var t := minf(elapsed / e.config.vault_time, 1.0)
 	var dir := (finish - start).slide(Vector3.UP).normalized()
@@ -151,7 +151,7 @@ func advance(e: Rifleman, dt: float) -> void:
 	e.global_position = p
 	e.anim.set_locomotion(Vector3.FORWARD * 1.8, false, dt, 0.0)
 	e.anim.advance(dt)
-	e.look.window_pose(e.foot, ledge, t, hand)
+	e.anim.climb(t)
 	if t >= 1.0:
 		_finish(e)
 

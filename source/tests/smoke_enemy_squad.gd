@@ -297,6 +297,10 @@ func _grenade() -> void:
 	await _clear()
 
 func _squad() -> void:
+	# The checks below need a living target. A squad with good angles can kill a motionless player in this time.
+	var pd := player.get_node("Damageable") as Damageable
+	pd.max_health = 10000.0
+	pd.reset()
 	var sup := [0]
 	var cb := func(a: float): sup[0] += 1
 	Events.player_suppressed.connect(cb)
@@ -327,7 +331,7 @@ func _squad() -> void:
 	_check(squad[1].board == squad[0].board, "enemies in one room share one blackboard")
 	_check(board.has_contact(), "blackboard knows the last contact")
 	_check(saw_sup and saw_flank_order, "one suppresses while one flanks (sup %s flank %s)" % [saw_sup, saw_flank_order])
-	_check(flanked, "the flanker actually moves around")
+	_check(flanked, "the flanker actually moves around (player took %.0f)" % (10000.0 - pd.health))
 	var kinds := {}
 	for c in board.call_log:
 		kinds[c["kind"]] = true

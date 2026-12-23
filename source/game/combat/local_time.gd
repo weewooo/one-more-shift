@@ -45,6 +45,8 @@ func time_left(id: StringName) -> float:
 
 ## Advance real time by `dt`: expire effects, ease `scale`.
 func tick(dt: float) -> void:
+	if _fx.is_empty() and scale == 1.0:
+		return
 	for k in _fx.keys():
 		var e: Dictionary = _fx[k]
 		if float(e["left"]) >= 0.0:
@@ -69,6 +71,10 @@ func sync_body(b: RigidBody3D, base_gravity := 1.0, base_lin_damp := 0.0, base_a
 		b.linear_velocity *= r
 		b.angular_velocity *= r
 		b.set_meta(&"lt_prev", scale)
-	b.gravity_scale = base_gravity * scale * scale
-	b.linear_damp = base_lin_damp * scale
-	b.angular_damp = base_ang_damp * scale
+	# Every write goes through to the physics server, so only real changes are written.
+	if b.gravity_scale != base_gravity * scale * scale:
+		b.gravity_scale = base_gravity * scale * scale
+	if b.linear_damp != base_lin_damp * scale:
+		b.linear_damp = base_lin_damp * scale
+	if b.angular_damp != base_ang_damp * scale:
+		b.angular_damp = base_ang_damp * scale

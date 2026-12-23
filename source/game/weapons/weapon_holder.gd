@@ -10,6 +10,8 @@ const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const KilnHits := preload("res://game/combat/kiln_hits.gd")
 const WeaponDrop := preload("res://game/combat/weapon_drop.gd")
 const DIFFICULTY := preload("res://game/settings/difficulty.gd")
+const ScarceAmmo := preload("res://game/combat/scarce_ammo.gd")
+const ENDLESS := 9999   ## reserve published for the sidearm that never runs out
 const IMPACT_MAX := 48
 const TRACER_AIR := 80.0   ## m a tracer flies when the shot meets nothing
 const FIRE_BUFFER := 0.3   ## s a trigger press is remembered while on cooldown/reloading
@@ -42,6 +44,11 @@ var _impacts: Array[MeshInstance3D] = []
 var _impact_mesh: CylinderMesh
 var _impact_mat: StandardMaterial3D
 var _survival := false
+var _scarce := false           ## Push and Roaming: guns are the ammunition (game/combat/scarce_ammo.gd)
+var swap_hold := 0.0           ## s the pickup key has been held on the current offer
+var _swap_lock := false        ## one hold is one swap
+var _swap_slot := -1           ## slot the requested gun goes into
+var last_take := {}            ## {id, rounds, at (ms)} of the last rounds collected by walking (HUD)
 
 const GrenadeAbility := preload("res://game/player/grenade_ability.gd")
 var _grenade: GrenadeAbility
@@ -89,6 +96,7 @@ func _ready() -> void:
 	if _survival:
 		# Wall purchases are run-local. Never read or overwrite a bench profile.
 		defs = [Kiln.stock(&"pistol")]
+	_scarce = not _survival and ScarceAmmo.active(get_tree())
 	var selected := defs.is_empty()
 	var source := Loadout.defs() if selected else defs
 	if selected and source.size() < 2:
@@ -101,9 +109,13 @@ func _ready() -> void:
 			ids = Progress.equipped(template.id) if selected else Attachments.ids_of(template)
 		var d := Attachments.apply(template, ids)
 		defs.append(d)
-		states.append(WeaponState.new(d))
+		if _scarce:
+			ScarceAmmo.limit(d)
+		states.append(WeaponState.new(d, ScarceAmmo.start_reserve(d) if _scarce else -1))
 		_reward_carry.append(0.0)
 		views.append(_make_view(d, states.size() == 1))
+	if _scarce:
+		_add_sidearm()
 	view = views[0]
 	var loco := player.get_node_or_null("Locomotion") if player != null else null
 	if loco != null:
@@ -118,6 +130,20 @@ func _ready() -> void:
 	_publish_ammo()
 	_announce()
 	_announce.call_deferred()   # HUD built after us still gets the starting weapon
+
+## Third slot of the scarce rules. A loadout that already holds the pistol keeps its two slots.
+func _add_sidearm() -> void:
+	for s in states:
+		if s.def.id == ScarceAmmo.SIDEARM:
+			s.endless = true
+			return
+	var d := (load(Loadout.def_path(ScarceAmmo.SIDEARM)) as WeaponDef).duplicate() as WeaponDef
+	var s := WeaponState.new(d)
+	s.endless = true
+	defs.append(d)
+	states.append(s)
+	_reward_carry.append(0.0)
+	views.append(_make_view(d, false))
 
 func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 	var v := RevolverView.new()
@@ -157,7 +183,13 @@ func _on_landed(speed: float) -> void:
 
 func _announce() -> void:
 	_bus().weapon_changed.emit(defs[current])
-	_bus().loadout_changed.emit(defs[current], defs[1 - current] if defs.size() == 2 else null)
+	_bus().loadout_changed.emit(defs[current], _other_def())
+
+## The other gun beside the ammo counter. The sidearm is always there, so it never takes that place.
+func _other_def() -> WeaponDef:
+	if defs.size() == 2:
+		return defs[1 - current]
+	return defs[1 if current == 0 else 0] if defs.size() == 3 else null
 
 func state() -> WeaponState:
 	return states[current]
@@ -192,9 +224,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_swap(0)
 	elif event.is_action_pressed("weapon_2"):
 		_swap(1)
+	elif event.is_action_pressed("weapon_3"):
+		_swap(2)
 
 func _swap(i: int) -> void:
-	if i == current or i >= states.size():
+	if i == current or i < 0 or i >= states.size():
 		return
 	state().cancel_reload()
 	state().interrupt_burst()
@@ -228,10 +262,14 @@ func _damage_mult(zone: int) -> float:
 func _publish_ammo() -> void:
 	if view != null and view.anim is RevolverView.PistolAnim:
 		(view.anim as RevolverView.PistolAnim).slide_locked = state().mag == 0
-	_bus().ammo_changed.emit(state().mag, state().reserve)
+	_bus().ammo_changed.emit(state().mag, ENDLESS if state().endless else state().reserve)
 
 func pickup_candidate() -> WeaponDef:
 	return _pickup.weapon if is_instance_valid(_pickup) and not _pickup.is_queued_for_deletion() else null
+
+## Rounds inside the offered gun, -1 where drops always hold one full magazine.
+func pickup_rounds() -> int:
+	return _pickup.rounds if _scarce and pickup_candidate() != null else -1
 
 func survival_tier(slot: int = -1) -> int:
 	var index := current if slot == -1 else slot
@@ -299,14 +337,20 @@ func grant_max_ammo() -> void:
 		slot.reserve = slot.def.reserve_max
 	_publish_ammo()
 
-func _check_pickup() -> void:
+func _check_pickup(dt: float) -> void:
+	var before := _pickup
 	_pickup = null
-	if not InputSource.cmd_of(player).live or defs.size() != 2:
+	if not InputSource.cmd_of(player).live or (defs.size() != 2 and not _scarce):
 		return
 	var best := -1.0
 	for node in get_tree().get_nodes_in_group(WeaponDrop.GROUP):
 		var drop := node as WeaponDrop
-		if drop == null or drop.weapon == null or drop.weapon.id == defs[0].id or drop.weapon.id == defs[1].id:
+		if drop == null or drop.weapon == null:
+			continue
+		if _scarce and ScarceAmmo.carries(states, drop.weapon.id):
+			_collect(drop)
+			continue
+		if drop.weapon.id == defs[0].id or drop.weapon.id == defs[1].id:
 			continue
 		if drop.weapon.id in Kiln.SPECIAL or Kiln.tier(drop.weapon) > 0:
 			continue
@@ -314,6 +358,9 @@ func _check_pickup() -> void:
 		if score > best:
 			best = score
 			_pickup = drop
+	if _scarce:
+		_hold_swap(dt, is_instance_valid(before) and before == _pickup)
+		return
 	if _pickup == null or not InputSource.cmd_of(player).pressed(InputCmd.B.PICKUP):
 		return
 	# One loaded magazine only. Loose ammunition is still collected separately.
@@ -331,9 +378,83 @@ func _check_pickup() -> void:
 	_reward_carry[current] = 0.0
 	_select(current)
 
+## Walking over a gun of a carried type empties it into the reserve.
+func _collect(drop: WeaponDrop) -> void:
+	if drop.rounds <= 0 or drop.display:
+		return
+	var off := drop.to_global(drop.center) - player.global_position
+	if absf(off.y) > 1.9 or Vector2(off.x, off.z).length_squared() > ScarceAmmo.TAKE_RADIUS * ScarceAmmo.TAKE_RADIUS:
+		return
+	for s in states:
+		if s.def.id == drop.weapon.id:
+			var room := ScarceAmmo.room_for(s)
+			if room > 0 and drop.may_ask():
+				NetShare.ask(drop, &"claim_rounds", [room])
+			return
+
+## The host gave us rounds out of a gun on the floor.
+func accept_rounds(id: StringName, rounds: int) -> void:
+	var n := ScarceAmmo.take(states, id, rounds)
+	if n <= 0:
+		return
+	var now := Time.get_ticks_msec()
+	last_take = {"id": id, "rounds": n + (int(last_take.rounds) if last_take.get("id") == id and now - int(last_take.at) < 900 else 0), "at": now}
+	Sfx.play(&"revolver_cock", 0.03)
+	_publish_ammo()
+
+func _hold_swap(dt: float, same: bool) -> void:
+	var held := InputSource.cmd_of(player).held(InputCmd.B.PICKUP)
+	if not held:
+		_swap_lock = false
+	if not held or _swap_lock or _pickup == null or not same or _throw_locked():
+		swap_hold = 0.0
+		return
+	swap_hold += dt
+	if swap_hold < ScarceAmmo.SWAP_HOLD:
+		return
+	swap_hold = 0.0
+	_swap_lock = true
+	swap_for(_pickup)
+
+## Asks for the offered gun. The host answers with accept_gun() and lays our old one on the floor with all it still holds.
+func swap_for(drop: WeaponDrop) -> void:
+	_swap_slot = ScarceAmmo.swap_slot(states, current)
+	if _swap_slot < 0 or drop == null or drop.weapon == null or not drop.may_ask():
+		return
+	state().cancel_reload()
+	state().interrupt_burst()
+	var old := states[_swap_slot]
+	var aim := -rig.camera.global_basis.z
+	NetShare.ask(drop, &"claim_gun", [WeaponDrop.note(old.def, old.mag + old.reserve,
+			rig.camera.global_position + aim * 0.5 + Vector3.DOWN * 0.35, Vector3(aim.x, 0.0, aim.z).normalized() * 1.6 + Vector3.UP * 1.2)])
+
+## The gun is ours, with the rounds that were inside.
+func accept_gun(gun: WeaponDef, rounds: int) -> void:
+	var slot := _swap_slot if _swap_slot >= 0 and _swap_slot < states.size() else ScarceAmmo.swap_slot(states, current)
+	var d := ScarceAmmo.limit(gun if DailySeed.active(get_tree()).is_empty() else Attachments.apply(gun, []))
+	var fresh := WeaponState.new(d, 0)
+	fresh.mag = mini(rounds, fresh.mag_cap())
+	fresh.reserve = mini(rounds - fresh.mag, d.reserve_max)
+	_pickup = null
+	views[slot].queue_free()
+	defs[slot] = d
+	states[slot] = fresh
+	views[slot] = _make_view(d, false)
+	_reward_carry[slot] = 0.0
+	_select(slot)
+
+## Relay masts and similar: a share of the cap for every gun. Returns true if anything was added.
+func refill_reserve(fraction: float) -> bool:
+	var added := 0
+	for s in states:
+		added += ScarceAmmo.take(states, s.def.id, ceili(s.def.reserve_max * fraction))
+	if added > 0:
+		_publish_ammo()
+	return added > 0
+
 func _physics_process(dt: float) -> void:
 	_apply_cmd_edges()
-	_check_pickup()
+	_check_pickup(dt)
 	var s := state()
 	var mods := _mods(get_tree())
 	for st in states:
@@ -382,6 +503,13 @@ func _hold_fire(s: WeaponState) -> void:
 	if s.def.auto and s.can_fire():
 		_fire_buffer = FIRE_BUFFER
 
+## An empty gun hands over to the other one, then to the sidearm.
+func _next_loaded() -> int:
+	for i in states.size():
+		if i != current and not states[i].endless and states[i].mag + states[i].reserve > 0:
+			return i
+	return ScarceAmmo.sidearm_slot(states)
+
 ## Shoots if a trigger press is buffered and the weapon is ready (called at input time, every physics tick and every frame).
 func _try_fire() -> void:
 	if _throw_locked():
@@ -410,7 +538,9 @@ func _try_fire() -> void:
 		_dry_latched = true
 		dry_fires += 1
 		_play_snd("dry", s.def, 0.02)
-		_start_reload()
+		if not _start_reload() and _scarce and ScarceAmmo.dry(s):
+			_swap(_next_loaded())
+			_dry_latched = true      # the held trigger does not empty the next gun
 
 func _process(dt: float) -> void:
 	_update_crosshair_fade(dt)
@@ -602,6 +732,8 @@ func add_ammo(mags: float, scale_drop := true) -> bool:
 
 ## Skillshot reward: `points` become ammo for every weapon (carry keeps the fractions). Returns rounds actually added.
 func reward_points(points: float) -> int:
+	if _scarce:
+		return 0
 	var n := AmmoReward.give(states, _reward_carry, points * _ammo_scale())
 	if n > 0:
 		_publish_ammo()
@@ -681,5 +813,5 @@ func _apply_cmd_edges() -> void:
 		_start_reload()
 	if c.slot == 1:
 		_swap(0)
-	elif c.slot == 2:
-		_swap(1)
+	elif c.slot >= 2:
+		_swap(c.slot - 1)

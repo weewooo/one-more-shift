@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"shop_grey"
+title = "Shop Grey"
+rarity = 1
+body = Color(0.298, 0.3373, 0.3686, 1)
+furniture = Color(0.1373, 0.1608, 0.1804, 1)
+sight = Color(0.1647, 0.1922, 0.2157, 1)
+metal = Color(0.4863, 0.5412, 0.5804, 1)
+accent = Color(0.5451, 0.6039, 0.6392, 1)
+wear = 0.7
+wear_color = Color(0.5529, 0.6039, 0.6431, 1)

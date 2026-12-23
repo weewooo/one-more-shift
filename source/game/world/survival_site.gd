@@ -5,6 +5,7 @@ const Rules := preload("res://game/modes/survival_rules.gd")
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const Chalk := preload("res://game/world/survival_chalk.gd")
 const Machine := preload("res://game/world/kiln_machine.gd")
+const Shell := preload("res://game/fx/grenade_visual.gd")
 
 const PRESS_FRAME := "res://assets/models/oms_zombie/trap_press_frame.glb"
 
@@ -34,7 +35,11 @@ func setup(match_: Node, plan: Dictionary) -> void:
 	for w: Dictionary in plan.wallbuys:
 		var nth := int(used.get(w.tier, 0))
 		used[w.tier] = nth + 1
-		_wall_gun(w, Rules.wall_gun(w.tier, nth))
+		var item := Rules.wall_gun(w.tier, nth)
+		if item == Rules.GRENADE:
+			_wall_grenade(w)
+		else:
+			_wall_gun(w, item)
 	for i in mini(Rules.PERKS.size(), plan.perk_slots.size()):
 		_perk(plan.perk_slots[i], i)
 	for i in plan.box_spots.size():
@@ -165,8 +170,8 @@ func _door(index: int) -> void:
 	_tags.append({"node": root, "door": index})
 
 # ---- wall guns ------------------------------------------------------------------------------------------------------
-func _wall_gun(entry: Dictionary, id: StringName) -> void:
-	var root := _frame(entry, "Wall_%s" % id)
+func _wall_board(entry: Dictionary, name_: String, label: String) -> Node3D:
+	var root := _frame(entry, name_)
 	var frame := model(root, "wall_buy_frame")
 	if frame != null:
 		frame.position.y = 1.55
@@ -174,6 +179,22 @@ func _wall_gun(entry: Dictionary, id: StringName) -> void:
 		_box(root, Vector3(0, 1.12, 0.0), Vector3(1.86, 0.86, 0.04), &"trim")
 		for y: float in [1.09, 1.97]:
 			_box(root, Vector3(0, y, 0.012), Vector3(1.92, 0.035, 0.05), &"steel_light", false)
+	_text(root, label, Vector3(0, 1.22, 0.032), 0.13, UiStyle.ACCENT)
+	_box(root, Vector3(0, 2.05, 0.1), Vector3(1.3, 0.05, 0.09), &"lamp_white", false)
+	_lamp(root, Vector3(0, 1.9, 0.55), Color("ffe6bd"), 2.8, 0.9)
+	return root
+
+func _wall_grenade(entry: Dictionary) -> void:
+	var root := _wall_board(entry, "Wall_grenade", "GRENADE   %d" % Rules.TUNE.grenade_cost)
+	for x: float in [-0.42, 0.0, 0.42]:
+		var shell := Shell.display(root)
+		shell.position = Vector3(x, 1.62, 0.13)
+		shell.scale = Vector3.ONE * 1.5
+		shell.rotation = Vector3(0.0, 0.5 - x, 0.12)
+	_station(&"grenade", 0, root.to_global(Vector3(0, 1.5, 0.08)), root.global_basis.z, 1.0)
+
+func _wall_gun(entry: Dictionary, id: StringName) -> void:
+	var root := _wall_board(entry, "Wall_%s" % id, "%s   %d" % [gun(id).display_name.to_upper(), Rules.GUN_COST[id]])
 	var outline := MeshInstance3D.new()
 	outline.mesh = Chalk.outline(id)
 	var bounds := outline.mesh.get_aabb()
@@ -182,9 +203,6 @@ func _wall_gun(entry: Dictionary, id: StringName) -> void:
 	outline.position = Vector3(0, 1.6, 0.03) - bounds.get_center() * fit
 	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(outline)
-	_text(root, "%s   %d" % [gun(id).display_name.to_upper(), Rules.GUN_COST[id]], Vector3(0, 1.22, 0.032), 0.13, UiStyle.ACCENT)
-	_box(root, Vector3(0, 2.05, 0.1), Vector3(1.3, 0.05, 0.09), &"lamp_white", false)
-	_lamp(root, Vector3(0, 1.9, 0.55), Color("ffe6bd"), 2.8, 0.9)
 	_station(&"gun", 0, root.to_global(Vector3(0, 1.5, 0.08)), root.global_basis.z, 1.0)["id"] = id
 
 # ---- perk machines --------------------------------------------------------------------------------------------------

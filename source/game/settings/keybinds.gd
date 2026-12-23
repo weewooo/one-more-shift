@@ -5,7 +5,7 @@ extends RefCounted
 
 const ACTIONS: Array[StringName] = [
 	&"move_forward", &"move_back", &"move_left", &"move_right", &"jump", &"sprint", &"crouch", &"combat_roll",
-	&"fire", &"ads", &"reload", &"weapon_1", &"weapon_2", &"grapple", &"kick", &"grenade",
+	&"fire", &"ads", &"reload", &"weapon_1", &"weapon_2", &"weapon_3", &"grapple", &"kick", &"grenade",
 ]
 const MAX_SLOTS := 2
 ## Project actions that are never listed for remapping (pause = Esc).

@@ -1,6 +1,6 @@
 # Real signaling, two isolated peers. Run only in the integrated -Online stage.
 # -Local builds the lobby from server/ and stays on this computer.
-param([switch]$Local, [string]$Go = 'go')
+param([switch]$Local, [string]$Scene = 'zombie_pair', [string]$Go = 'go')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../../../tools/env.ps1"
 . "$PSScriptRoot/../../../tools/load_guard.ps1"
@@ -17,7 +17,7 @@ function Start-ZombiePeer([string]$Role) {
     $env:TMP = $env:TEMP
     $env:FPS_NO_MOUSE_LOCK = '1'
     $flags = @('--headless','--audio-driver','Dummy','--path',('"' + $env:FPS_ROOT + '"'),
-        '--max-fps','120','res://tests/net/online/zombie_pair.tscn','--',$Role,('"' + $key + '"'),'--no-music')
+        '--max-fps','120',"res://tests/net/online/$Scene.tscn",'--',$Role,('"' + $key + '"'),'--no-music')
     if ($Local) { $flags += '--oms-local-lobby' }
     $peers[$Role] = Start-Process -FilePath $env:GODOT -WindowStyle Hidden -PassThru -ArgumentList $flags `
         -RedirectStandardOutput "$dir/$Role.out" -RedirectStandardError "$dir/$Role.err"

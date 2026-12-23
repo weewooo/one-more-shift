@@ -21,7 +21,7 @@ static func of(collider: Object) -> StringName:
 	for c in n.get_children():
 		if c is MeshInstance3D:
 			var mat: Material = (c as MeshInstance3D).material_override
-			if mat is ShaderMaterial and int(mat.get_shader_parameter("surface_kind")) == 3:
+			if mat is ShaderMaterial and mat.get_shader_parameter("surface_kind") == 3:
 				return &"metal"
 			if mat is StandardMaterial3D and (mat as StandardMaterial3D).metallic > 0.6:
 				return &"metal"

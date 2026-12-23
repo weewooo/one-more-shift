@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/weapon_skins/splash.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"overspray"
+title = "Overspray"
+rarity = 5
+body = Color(0.1647, 0.1412, 0.251, 1)
+furniture = Color(0.1255, 0.1137, 0.2, 1)
+sight = Color(0.1137, 0.102, 0.1725, 1)
+accent = Color(0.9412, 0.7608, 0.2196, 1)
+metal = Color(0.5608, 0.5255, 0.7216, 1)
+pattern = ExtResource("2")
+pattern_slots = Array[StringName]([&"body", &"furniture", &"sight"])
+pattern_size = 0.26
+pattern_a = Color(0.8471, 0.251, 0.498, 1)
+pattern_b = Color(0.1843, 0.6902, 0.6588, 1)
+pattern_c = Color(0.9098, 0.7216, 0.2275, 1)
+wear = 0.3
+wear_color = Color(0.7255, 0.6627, 0.8784, 1)

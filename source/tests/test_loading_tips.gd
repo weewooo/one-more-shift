@@ -16,13 +16,13 @@ func run() -> Array:
 	if seen.size() < 30:
 		failures.append("Insufficient loading tips")
 	var history := []
-	for mode in ["startup", "training", "arena", "endless", "main menu"]:
+	for mode in ["startup", "training", "arena", "push", "endless", "main menu"]:
 		for i in 30:
 			var previous := history.duplicate()
 			var text := Loading.pick_tip(mode, history)
 			if text in previous:
 				failures.append("Repeated a recent tip")
-			for other in ["training", "arena", "endless"]:
+			for other in ["training", "arena", "push", "endless"]:
 				if other != mode and text in Loading.TIPS.data[other]:
 					failures.append("Tip for wrong mode " + mode)
 	for mode in ["private session", "zombie"]:

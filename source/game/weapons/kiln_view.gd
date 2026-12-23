@@ -12,6 +12,9 @@ const FIRE := Color("ff8124")
 const CHARGED := Color("579bff")
 const MAXED := Color("ea67ff")
 
+## Barrel radius at the tip of the guns from guns.py, metres. The sawn-off gets one ring per barrel.
+const TIP := {&"pistol": 0.0088, &"midge": 0.0092, &"splitter": 0.0142, &"ridgeback": 0.0112, &"tacker": 0.025}
+
 var shell: Node3D
 
 func fit(view: Node3D, inst: Node3D, id: StringName, rig: StringName, tier: int,
@@ -50,8 +53,8 @@ func _bands(muzzle: Node3D, id: StringName, rig: StringName, tier: int, color: C
 		radius = 0.042
 	elif id == &"kiln_scatter":
 		radius = 0.014
-	elif rig == &"pistol":
-		radius = 0.012
+	elif TIP.has(id):
+		radius = TIP[id]
 	elif AttachmentVisuals.TIP.has(rig):
 		var tip: Vector4 = AttachmentVisuals.TIP[rig]
 		radius = tip.x * 0.001
@@ -61,7 +64,8 @@ func _bands(muzzle: Node3D, id: StringName, rig: StringName, tier: int, color: C
 	# The P9 slide hides the barrel from behind while in battery. Repeat the
 	# band count on its moving shoulders, below the front sight and clear of the notch.
 	if rig == &"pistol":
-		var slide := muzzle.get_parent().find_child("Slide", true, false) as Node3D
+		var own := id == &"midge"   # its knob moves, the shroud under the stripes does not
+		var slide := muzzle.get_parent().find_child("Frame" if own else "Slide", true, false) as Node3D
 		if slide:
 			var pad := BoxMesh.new()
 			pad.size = Vector3(0.007, 0.0016, 0.0038)
@@ -70,7 +74,14 @@ func _bands(muzzle: Node3D, id: StringName, rig: StringName, tier: int, color: C
 					var stripe := MeshInstance3D.new()
 					stripe.mesh = pad
 					_attach(slide, stripe, strip)
-					stripe.transform = slide.transform.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(side * 0.0105, 0.0755, -0.134 + k * 0.008))
+					stripe.transform = slide.transform.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(side * 0.0068, 0.0646 if own else 0.0676, -0.134 + k * 0.008))
+	if id == &"splitter":
+		for side: float in [-1, 1]:
+			_ring(muzzle, id, rig, tier, radius, strip).position = muzzle.basis.inverse() * Vector3(side * 0.0126, 0, 0)
+	else:
+		_ring(muzzle, id, rig, tier, radius, strip)
+
+func _ring(muzzle: Node3D, id: StringName, rig: StringName, tier: int, radius: float, strip: ShaderMaterial) -> MeshInstance3D:
 	var band := SurfaceTool.new()
 	band.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var gap := 0.86 if rig == &"pump" else 0.0
@@ -94,6 +105,7 @@ func _bands(muzzle: Node3D, id: StringName, rig: StringName, tier: int, color: C
 	mi.mesh = band.commit()
 	_attach(muzzle, mi, strip)
 	mi.basis = muzzle.basis.inverse()
+	return mi
 
 static func _quad(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	for point: Vector3 in [a, b, c, a, c, d]:

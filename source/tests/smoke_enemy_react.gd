@@ -45,6 +45,7 @@ func _ready() -> void:
 	player.global_position = Vector3(-21, 0.1, -12)
 	fails.append_array(preload("res://tests/test_wound_reaction.gd").new().run_rig(arena))
 	await _stagger()
+	await _active()
 	await _knee()
 	await _weapon_drop()
 	await _knockdown()
@@ -77,8 +78,35 @@ func _stagger() -> void:
 	e.queue_free()
 	await _frames(5)
 
+## Active ragdoll: a hard torso hit is a physical stumble that keeps him alive and on this side of "launched".
+func _active() -> void:
+	var e := _spawn(Vector3(10, 0, 18))
+	# Out of view the cheap stagger does. Look at him.
+	player.get_node("CameraRig").set("yaw", atan2(player.global_position.x - 10.0, player.global_position.z - 18.0))
+	e.config.sturdiness = 1.0
+	await _frames(40)
+	var hb := _hitbox(e, false, "Spine")
+	hb.apply_hit(46.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	await _frames(4)
+	_check(e.stumbles == 1 and e.physical.soft and e.mode == Rifleman.Mode.RAGDOLL, "hard hit hands the body to physics")
+	_check(not e.is_launched(), "a stumbling man is not airborne prey")
+	await _frames(300)
+	_check(e.mode == Rifleman.Mode.ALIVE and not e.physical.simulating, "sturdy man is back on his feet, mode %d" % e.mode)
+	e.config.sturdiness = 0.0
+	e.react.stagger_cd = 0.0
+	hb.apply_hit(46.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	await _frames(170)
+	_check(e.falls == 1 and e.physical.hips_pos().y - e.global_position.y < 0.6, "weak man goes down")
+	e.launch(Vector3(0, 6, -12), {"tags": ["kick"]})
+	_check(e.is_launched() and not e.physical.soft, "a kick on the way down is a real launch")
+	await _frames(900)
+	_check(e.mode == Rifleman.Mode.ALIVE, "gets up again, mode %d" % e.mode)
+	e.queue_free()
+	await _frames(5)
+
 func _knee() -> void:
 	var e := _spawn(Vector3(10, 0, 10))
+	e.config.active_ragdoll = false    # the animated stagger: far away, over the muscle budget, or switched off
 	await _frames(40)
 	var hb := _hitbox(e, false, "Leg")
 	_check(hb != null, "leg hitbox")

@@ -2,7 +2,7 @@ extends RefCounted
 ## Camera-space sleeve endpoints keep elbows below the frame as the hands follow the weapon.
 const Finishes = preload("res://game/weapons/weapon_finishes.gd")
 const FABRIC := Color("404b46")
-const LEATHER := Color("393e47")
+const LEATHER := Color("2d3139")
 const RUBBER := Color("202630")
 const GUARD := Color("29313c")
 const THREAD := Color("616c68")
@@ -20,9 +20,9 @@ var _trigger: MeshInstance3D
 var _trigger_face := Vector3.ZERO
 var _index_clear := 0.0
 var emitter := Node3D.new()
-var leather := _sewn_leather()
-var shell := surface_material(GUARD, 0.76)
-var canvas := surface_material(FABRIC, 0.94)
+var leather := _glove_leather()
+var shell := ViewMaterials.paint(surface_material(GUARD, 0.76), ViewMaterials.GRIP_STROKES, 0.3, 0.35)
+var canvas := ViewMaterials.paint(surface_material(FABRIC, 0.94), ViewMaterials.CLOTH_STROKES, 0.45, 0.5)
 var seam := surface_material(THREAD, 0.94)
 var rubber := ViewMaterials.solid(RUBBER, 0, 0.90)
 var light := ViewMaterials.solid(Color("358190"), 0, 0.5, true)
@@ -185,29 +185,10 @@ static func launcher_recoil(t: float) -> float:
 ## [z, dorsal radius, radial radius, optional dorsal and radial offsets] in mm, distal to proximal.
 enum Cut { PALM, FINGER, THUMB, WRIST, CUFF, PAD }
 static var _patterns := {}   # geometry is identical across the five weapons, materials are per view
-static var _cloth: ImageTexture
 
-## Two folded edges, lockstitch and fine twill. The grain follows the finger when a joint turns.
-static func _sewn_leather() -> ShaderMaterial:
-	if _cloth == null:
-		var swatch := Image.create(256, 64, false, Image.FORMAT_RGBA8)
-		for y in 64:
-			for x in 256:
-				var edge := absf(x - 127.5) - 46.0
-				var shade := lerpf(0.54, 0.72, smoothstep(-1.0, 1.0, edge))
-				shade -= 0.19 * exp(-edge * edge * 0.48)
-				shade += 0.022 * sin((x + y) * PI * 0.5) + 0.014 * cos((x - y) * PI)
-				var tint := Color(shade, shade, shade)
-				if absf(edge - 3.0) < 2.0:
-					var d := Vector2(edge - 3.0, maxf(0.0, absf(float(y % 16) - 7.5) - 4.1)).length()
-					tint = tint.lerp(Color(0.97, 0.935, 0.85), 1.0 - smoothstep(0.50, 1.5, d))
-				swatch.set_pixel(x, y, tint)
-		swatch.generate_mipmaps()
-		_cloth = ImageTexture.create_from_image(swatch)
-	var mat := surface_material(LEATHER.lightened(0.135), 0.84)
-	mat.set_shader_parameter(&"use_albedo_tex", true)
-	mat.set_shader_parameter(&"albedo_tex", _cloth)
-	return mat
+## Plain work glove: one dark tone and broad strokes. The facets carry the shape.
+static func _glove_leather() -> ShaderMaterial:
+	return ViewMaterials.paint(surface_material(LEATHER, 0.86), ViewMaterials.GRIP_STROKES, 0.24, 0.55)
 
 ## Each metacarpal fades into the heel. The thenar eminence is part of the same palm surface,
 ## so the thumb leaves a curved web instead of a separate lump intersecting the grip.
@@ -236,15 +217,46 @@ static func _palm_point(p: Vector3, radial: Vector2) -> Vector3:
 	p.z += 2.2 * heel * radial.y
 	return p
 
+## Sides per section and the outline error in mm that may be cut away: every glove part is a handful of flat planes.
+const FACETS := {Cut.PALM: [12, 1.5], Cut.FINGER: [7, 0.9], Cut.THUMB: [7, 1.1], Cut.WRIST: [9, 1.3], Cut.CUFF: [9, 0.8], Cut.PAD: [8, 0.6]}
+
+## Keeps the sections that shape the outline (Douglas-Peucker over radii and offsets).
+static func _key_rings(rings: Array, error: float) -> Array:
+	if rings.size() < 3:
+		return rings
+	var a: Array = rings[0]
+	var b: Array = rings[-1]
+	var worst := 0.0
+	var at := -1
+	for i in range(1, rings.size() - 1):
+		var r: Array = rings[i]
+		var t: float = (float(r[0]) - float(a[0])) / (float(b[0]) - float(a[0]))
+		var off := 0.0
+		for k in range(1, 5):
+			var have := float(r[k]) if r.size() > k else 0.0
+			var from: float = a[k] if a.size() > k else 0.0
+			var to: float = b[k] if b.size() > k else 0.0
+			off = maxf(off, absf(have - lerpf(from, to, t)))
+		if off > worst:
+			worst = off
+			at = i
+	if worst <= error:
+		return [a, b]
+	var out := _key_rings(rings.slice(0, at + 1), error)
+	out.pop_back()
+	out.append_array(_key_rings(rings.slice(at), error))
+	return out
+
 static func _panel_mesh(side: int, cut: Cut, rings: Array, width: float) -> ArrayMesh:
-	var count := 16 if cut in [Cut.FINGER, Cut.PAD] else (40 if cut == Cut.PALM else 24)
+	var count: int = FACETS[cut][0]
+	rings = _key_rings(rings, FACETS[cut][1])
 	var points := PackedVector3Array()
 	var coords := PackedVector2Array()
 	for ring: Array in rings:
 		var centre := Vector3(ring[3], ring[4], ring[0]) if ring.size() > 3 else Vector3(0, 0, ring[0])
 		for i in count:
 			# Mirror the lateral coordinate and the sampling order together to keep face winding.
-			var angle := TAU * float(i * side) / count
+			var angle := TAU * (float(i) + 0.5) * side / count
 			var unit := Vector2.from_angle(angle)
 			var radius := Vector2(unit.x * (1.0 + 0.13 * unit.y * unit.y),
 					unit.y * (1.0 + 0.07 * unit.x * unit.x))
@@ -285,31 +297,32 @@ static func _panel_mesh(side: int, cut: Cut, rings: Array, width: float) -> Arra
 			points.append(p)
 			coords.append(Vector2(u, v))
 
-	# Indexed smooth normals through each section. Duplicate just the seam for wrapped UVs.
+	# One normal per facet.
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var last := rings.size() - 1
-	for row in rings.size():
-		var base := row * count
-		for col in count + 1:
-			var k := col % count
-			var across := points[base + (k + 1) % count] - points[base + (k + count - 1) % count]
-			var along := points[mini(last, row + 1) * count + k] - points[maxi(0, row - 1) * count + k]
-			var uv := coords[base + k]
-			if col == count:
-				uv += Vector2(0, 9) if cut == Cut.CUFF else Vector2.RIGHT
-			surface.set_normal(across.cross(along).normalized())
-			surface.set_uv(uv)
-			surface.add_vertex(points[base + k] * 0.001)
-			if row > 0 and col > 0:
-				var here := row * (count + 1) + col - 1
-				var prev := here - count - 1
-				for idx in [prev, here, prev + 1, prev + 1, here, here + 1]:
-					surface.add_index(idx)
-	for col in range(1, count - 1):
-		var end := last * (count + 1)
-		for idx in [0, col, col + 1, end, end + col + 1, end + col]:
-			surface.add_index(idx)
+	var base := 0
+	for row in last:
+		for col in count:
+			var next := (col + 1) % count
+			var quad := [row * count + col, row * count + next, (row + 1) * count + col, (row + 1) * count + next]
+			var normal := (points[quad[3]] - points[quad[0]]).cross(points[quad[2]] - points[quad[1]]).normalized()
+			for k: int in quad:
+				surface.set_normal(normal)
+				surface.set_uv(coords[k])
+				surface.add_vertex(points[k] * 0.001)
+			for k in [0, 2, 1, 1, 2, 3]:
+				surface.add_index(base + k)
+			base += 4
+	for end in [0, last]:
+		for col in count:
+			surface.set_normal(Vector3.FORWARD if end == 0 else Vector3.BACK)
+			surface.set_uv(coords[end * count + col])
+			surface.add_vertex(points[end * count + col] * 0.001)
+		for col in range(1, count - 1):
+			for k in ([0, col, col + 1] if end == 0 else [0, col + 1, col]):
+				surface.add_index(base + k)
+		base += count
 	return surface.commit()
 
 static func _panel(parent: Node3D, mat: Material, side: int, cut: Cut, rings: Array, width := 1.0) -> MeshInstance3D:
@@ -452,6 +465,8 @@ func _pose_trigger(reload_t: float, anim: ViewAnim, dt: float) -> void:
 	var knuckle := middle_joints[0]
 	var tip := tips[0]
 	var bolt := (anim as SniperAnim).hand_amount() if anim is SniperAnim else 0.0
+	if anim is LeverAnim:
+		bolt = smoothstep(0.0, 0.25, (anim as LeverAnim).lever_amount())
 	_index_clear = move_toward(_index_clear, 1.0 if reload_t >= 0.0 else 0.0, dt * 12.0)
 	var axis := Vector3(-0.96, 0.0, 0.28)
 	var pad := right.to_local(_trigger.to_global(_trigger_face)) + Vector3.FORWARD * 0.008
@@ -490,7 +505,11 @@ var _pull := 0.0
 var _mantle := 0.0
 var _elbows: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
+## "spread" = how much wider the shoulders stand (m, mirrored), so both arms reach in at an angle.
+## "turn_r", "turn_l" = hand angles on the grip, "wrap", "wrap_l" = how much further the fingers of each hand close (rad).
 func set_holds(h: Dictionary) -> void:
+	for i in range(1, 4):
+		fingers[i].rotation.y += float(h.get("wrap", 0.0)) - float(holds.get("wrap", 0.0))
 	holds = h
 
 func begin_reload(times: Array[float], style: StringName, events: Array[StringName] = []) -> void:
@@ -527,6 +546,14 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		home = holds["l"]
 		at_weapon = holds["port"]
 		pouch = holds["pouch"]
+		right.rotation = holds.get("turn_r", Vector3(-0.12, 0.0, 0.0))
+		if anim is LeverAnim:
+			# The fingers stay in the loop, so the hand travels round the pivot of the lever.
+			var loop := (anim as LeverAnim).lever
+			var pivot := mt * loop.position
+			var turn := Basis(Vector3.RIGHT, loop.rotation.x * 0.8)
+			right.position = pivot + turn * (right.position - pivot)
+			right.rotation.x += loop.rotation.x * 0.8
 		var sn := anim as SniperAnim
 		if sn != null:
 			# the firing hand leaves the grip for the bolt handle and rides it back
@@ -599,6 +626,7 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	var left_rot := Vector3(-0.21, -0.25, 0.58 if pump else 0.22)
 	if anim is RevolverAnim:
 		left_rot = Vector3(-0.13, -0.23, 0.12)
+	left_rot = holds.get("turn_l", left_rot)
 	left_rot += Vector3(-0.5 * fetch, -0.2 + insert * 0.35, -0.5 + insert * 0.25) * reach
 	if not mag_hand.is_empty():
 		# glove origin sits behind the magazine so the palm lands on it (the gloved fist is built round x = +0.03)
@@ -637,9 +665,10 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	# Roll the heel up the near wall, letting the knuckles carry the lower edge.
 	# Keep the animated socket fixed when the pump cycles or the hand releases.
 	var cradle := 0.0 if pistol else support
-	var bank := cradle if pump != null or anim is MagAnim or anim is SniperAnim else 0.0
+	var fore := pump != null or anim is MagAnim or anim is BreakAnim or anim is LeverAnim   # palm lies under a fore-end
+	var bank := cradle if fore or anim is SniperAnim else 0.0
 	var rest := Basis.from_euler(Vector3(0.0, -1.34, PI * 0.5))
-	if pump != null or anim is MagAnim:
+	if fore:
 		rest = Basis(Vector3.BACK, -0.66) * Basis.from_euler(Vector3(0, -1.28, PI * 0.5))
 	elif anim is SniperAnim:
 		# Seat the heel underneath the fore-end. Keep the knuckle line at
@@ -687,7 +716,7 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	if pump:
 		thumb_rest = Vector3(0.025, 0.004, 0.025)
 		thumb_angle = Vector3(1.03, -1.49, 0.0)
-	elif anim is MagAnim and not pistol:
+	elif fore and not pistol:
 		thumb_rest = Vector3(0.025, 0.005, 0.012)
 		thumb_angle = Vector3(1.12, -1.31, 0.0)
 	elif anim is SniperAnim:
@@ -711,7 +740,7 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		var k := i + 4
 		fingers[k].position.x = -0.005 + 0.013 * bank
 		var wrap := clampf(close - opening * (0.15 - i * 0.05), 0.0, 1.0)
-		var curl := lerpf(0.54 + i * 0.043, 0.29 + i * 0.058 if pistol else proximal + i * 0.012, support)
+		var curl := lerpf(0.54 + i * 0.043, 0.29 + i * 0.058 + float(holds.get("wrap_l", 0.0)) if pistol else proximal + i * 0.012, support)
 		var fan := (-0.175 + i * 0.045) if pistol else (i - 1.5) * -0.012
 		var bend := lerpf(1.14 + i * 0.065, turn + (0.09 if i == 1 else 0.0), cradle)
 		var tuck := lerpf(0.78 + i * 0.05, distal + i * 0.012, cradle)
@@ -725,7 +754,8 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		var wrist := hand.position + hand.basis * Vector3(0, -0.013, 0.024)
 		if i == 1:
 			wrist = wrist.lerp(left.position + left.basis * Vector3(0.004, -0.023, 0.014), bank)
-		var shoulder: Vector3 = inv * SHOULDER[i]
+		var spread: Vector3 = holds.get("spread", Vector3.ZERO) * (1.0 - smoothstep(0.0, 0.6, maxf(reach, maxf(_lash, _mantle))) if i == 1 else 1.0)
+		var shoulder: Vector3 = inv * (SHOULDER[i] + Vector3(spread.x if i == 0 else -spread.x, spread.y, spread.z))
 		var elbow := TwoBoneIK.elbow(shoulder, wrist, UPPER, FORE, inv * POLE[i])
 		_elbows[i] = elbow
 		var axis := elbow - wrist

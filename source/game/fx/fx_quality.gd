@@ -18,6 +18,7 @@ extends Resource
 @export var contact_shadows := false       ## approximated: tight SSAO detail + soft directional filter (Godot 4 has no screen-space contact shadows)
 @export var shadow_filter := 2             ## RenderingServer.ShadowQuality 0..5
 @export var shadow_distance := 120.0       ## sun shadow max distance, m (gfx_shadow_distance)
+@export var figure_shadows := false          ## with shadows off, people and infected still cast one simple sun shadow (gfx_figure_shadows)
 @export var sdfgi := false                 ## real-time GI (gfx_sdfgi), expensive
 @export var ssr_quality := 1               ## 0..3 -> ssr steps (gfx_ssr_quality)
 @export var fog_quality := 1               ## 0..2 froxel grid (gfx_fog_quality)
@@ -97,6 +98,7 @@ static func resolve() -> FxQuality:
 		_over(q, &"gfx_vignette", "vignette"); _over(q, &"gfx_brightness", "brightness"); _over(q, &"gfx_gamma", "gamma")
 		_over(q, &"gfx_shadow_distance", "shadow_distance"); _over(q, &"gfx_fog_quality", "fog_quality"); _over(q, &"gfx_light_shafts", "light_shafts")
 		_over(q, &"gfx_ssao_quality", "ssao_quality")
+		_over(q, &"gfx_figure_shadows", "figure_shadows")
 		var ssrq: Variant = read_setting(&"gfx_ssr_quality")
 		if ssrq != null:
 			q.ssr_quality = int(ssrq)
@@ -127,6 +129,10 @@ static func _over(q: FxQuality, key: StringName, prop: String) -> void:
 	var v: Variant = read_setting(key)
 	if v != null:
 		q.set(prop, v)
+
+## Some sun shadow is drawn: the full one, or the figures alone.
+func sun_shadows() -> bool:
+	return shadow_filter > 0 or figure_shadows
 
 static func gore() -> float:
 	var v: Variant = read_setting(&"gore")

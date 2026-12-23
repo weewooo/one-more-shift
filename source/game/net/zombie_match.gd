@@ -3,7 +3,7 @@ extends Node
 ## map before it touches anything. One-off messages (receipts, notices, sounds) ride along once, the channel is reliable.
 const Match := preload("res://game/modes/survival_match.gd")
 const Rules := preload("res://game/modes/survival_rules.gd")
-enum Note { SAY, SOLD, CUE, RISE }
+enum Note { SAY, SOLD, CUE, RISE, THROW }
 const TONES: Array[StringName] = [&"info", &"good", &"warn"]
 const MAX_NOTES := 12
 var _crew: Node
@@ -24,12 +24,16 @@ func setup(crew: Node, game_: Match) -> void:
 
 func _round_sound(n: int) -> void:
 	var p: Node3D = _crew.players[_crew.mine]
-	Sfx.survival_cue(p, p.global_position, &"elite_wave" if Rules.special(n) else &"wave")
+	Sfx.survival_cue(p, p.global_position, &"elite_wave" if Rules.boss(n) else &"wave")
 
 func _note(n: Dictionary) -> void:
 	_notes.append(n)
 	if _notes.size() > MAX_NOTES:
 		_notes.pop_front()
+
+func throw_grenade(seat: int, at: Vector3, speed: Vector3) -> void:
+	_crew.horde.throw(seat, at, speed)
+	_note({"k": Note.THROW, "a": seat, "at": at, "speed": speed})
 
 static func _pos(w: Wire.Writer, p: Vector3) -> void:
 	w.i16(roundi(p.x * 100)).i16(roundi(p.y * 100)).i16(roundi(p.z * 100))
@@ -44,7 +48,7 @@ func write(w: Wire.Writer) -> void:
 		for id: StringName in game.perks[i]:
 			bits |= 1 << Rules.perk_index(id)
 		w.u32(game.points[i]).u8(bits).u8(int(game.down[i]) | int(game.gone[i]) << 1)
-		w.u8(ceili(maxf(0.0, game.bleed[i]) * 4)).u8(roundi(clampf(game.revive[i], 0, 1) * 200)).u8(game.focus[i] + 2).u8(roundi(clampf(game.progress[i], 0, 1) * 200))
+		w.u8(ceili(maxf(0.0, game.bleed[i]) * 4)).u8(roundi(clampf(game.revive[i], 0, 1) * 200)).u8(game.focus[i] + 2).u8(roundi(clampf(game.progress[i], 0, 1) * 200)).u8(game.grenades[i])
 	var mask := 0
 	for i in game.doors.size():
 		mask |= int(game.doors[i].open) << i
@@ -69,6 +73,9 @@ func write(w: Wire.Writer) -> void:
 		match n.k:
 			Note.SAY: w.text(n.text, 80)
 			Note.SOLD: w.u16(n.cost).text(n.text, 80)
+			Note.THROW:
+				_pos(w, n.at)
+				_pos(w, n.speed)
 			_: _pos(w, n.at)
 	_notes.clear()
 
@@ -82,8 +89,8 @@ func read(r: Wire.Reader) -> bool:
 		return false
 	var rows: Array[Dictionary] = []
 	for i in 2:
-		var row := {"points": r.u32(), "perks": r.u8(), "flags": r.u8(), "bleed": r.u8() / 4.0, "revive": r.u8() / 200.0, "focus": r.u8() - 2, "progress": r.u8() / 200.0}
-		if row.perks >= 1 << Rules.PERKS.size() or row.flags > 3 or row.revive > 1.0 or row.progress > 1.0 or row.focus >= game.stations.size():
+		var row := {"points": r.u32(), "perks": r.u8(), "flags": r.u8(), "bleed": r.u8() / 4.0, "revive": r.u8() / 200.0, "focus": r.u8() - 2, "progress": r.u8() / 200.0, "grenades": r.u8()}
+		if row.perks >= 1 << Rules.PERKS.size() or row.flags > 3 or row.revive > 1.0 or row.progress > 1.0 or row.grenades > Rules.TUNE.grenade_limit or row.focus >= game.stations.size():
 			return false
 		rows.append(row)
 	var power := r.u8()
@@ -119,6 +126,11 @@ func read(r: Wire.Reader) -> bool:
 				note.cost = r.u16()
 				note.text = r.text()
 			Note.CUE, Note.RISE: note.at = _vec(r)
+			Note.THROW:
+				note.at = _vec(r)
+				note.speed = _vec(r)
+				if note.a > 1 or note.speed.length() > 25.0:
+					return false
 			_: return false
 		notes.append(note)
 	if r.bad:
@@ -152,6 +164,7 @@ func _apply(wave: int, phase: int, rest: float, quota: int, kills: int, rows: Ar
 		game.revive[i] = row.revive
 		game.focus[i] = row.focus
 		game.progress[i] = row.progress
+		game.grenades[i] = row.grenades
 	var fresh: bool = power != game.power or box.spot != game.box.spot
 	game.power = power
 	for key in box:
@@ -193,3 +206,4 @@ func _apply(wave: int, phase: int, rest: float, quota: int, kills: int, rows: Ar
 			Note.SOLD: game.sold.emit(note.a >> 1, note.text, note.cost, note.a & 1 == 1)
 			Note.CUE: Sfx.survival_cue(game, note.at, Sfx.SURVIVAL_CUES.keys()[mini(note.a, Sfx.SURVIVAL_CUES.size() - 1)])
 			Note.RISE: game.site.warn_riser(note.at)
+			Note.THROW: _crew.horde.throw(note.a, note.at, note.speed)

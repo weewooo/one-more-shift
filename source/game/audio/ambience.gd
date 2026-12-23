@@ -48,7 +48,7 @@ func set_biome(b: StringName) -> bool:
 		return false
 	if not ResourceLoader.exists(bed_path(b)):
 		return false
-	var st := load(bed_path(b)) as AudioStream
+	var st := Sfx._load(bed_path(b))
 	if st and "loop" in st:
 		st.set("loop", true)
 	var had := biome != &""
@@ -129,7 +129,7 @@ func _play_detail() -> void:
 	var ang := _rng.randf() * TAU
 	var dist := _rng.randf_range(12.0, 35.0)
 	voice.global_position = cam.global_position + Vector3(cos(ang) * dist, _rng.randf_range(-2.0, 8.0), sin(ang) * dist)
-	voice.stream = load(DIR + "amb_%s_detail_%d.ogg" % [set_name, _rng.randi_range(1, n)])
+	voice.stream = Sfx._load(DIR + "amb_%s_detail_%d.ogg" % [set_name, _rng.randi_range(1, n)])
 	voice.volume_db = _bed_db + 8.0 + _rng.randf_range(-4.0, 2.0)
 	voice.pitch_scale = _rng.randf_range(0.85, 1.1)
 	voice.play()

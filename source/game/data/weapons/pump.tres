@@ -55,3 +55,7 @@ knock_range = 7.0
 knock_pellets = 3
 view_kick = 3.6
 sprint_raise_time = 0.11
+damage_class = "shot"
+stagger_class = "launch"
+limb_factor = 1.5
+limb_range = 8.0

@@ -142,6 +142,15 @@ static func _piece(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 	parent.add_child(piece)
 	return piece
 
+## A resting copy for shelves and wall boards.
+static func display(parent: Node3D) -> Node3D:
+	_build_meshes()
+	var root := Node3D.new()
+	parent.add_child(root)
+	for mesh: Mesh in [_case_mesh, _lamp_mesh]:
+		_piece(root, mesh)
+	return root
+
 ## The hand copy uses the same coloured shell as the flying body, but is projected
 ## in viewmodel space. Its surface follows the glove even at extreme player FOVs.
 static func held(hand: Node3D) -> Node3D:

@@ -335,10 +335,10 @@ func _check(parent: Control, text: String, key: StringName, tip := "") -> CheckB
 	var c := CheckButton.new()
 	c.button_pressed = GameSettings.get_value(key) == true
 	c.text = "On" if c.button_pressed else "Off"
-	if key in DisplayApplier.GL_UNAVAILABLE and DisplayApplier.compatibility():
+	if DisplayApplier.unavailable(key):
 		c.disabled = true
 		c.text = "Unavailable"
-		tip = "Unavailable in Compatibility mode. Your saved setting is preserved."
+		tip = "The light renderer has no such effect. Your saved setting is kept." if DisplayApplier.mobile() else "Unavailable in Compatibility mode. Your saved setting is preserved."
 	c.toggled.connect(func(on: bool) -> void:
 		c.text = "On" if on else "Off"
 		GameSettings.set_value(key, on))
@@ -351,9 +351,9 @@ func _choice(parent: Control, text: String, key: StringName, items: Array, tip :
 	for n in items:
 		o.add_item(str(n))
 	o.selected = clampi(int(GameSettings.get_value(key)), 0, items.size() - 1)
-	if key in DisplayApplier.GL_UNAVAILABLE and DisplayApplier.compatibility():
+	if DisplayApplier.unavailable(key):
 		o.disabled = true
-		tip = "Unavailable in Compatibility mode. Your saved setting is preserved."
+		tip = "The light renderer has no such effect. Your saved setting is kept." if DisplayApplier.mobile() else "Unavailable in Compatibility mode. Your saved setting is preserved."
 	o.item_selected.connect(func(i: int) -> void:
 		GameSettings.set_value(key, i)
 		if after.is_valid():
@@ -770,6 +770,31 @@ func _session_notice(v: VBoxContainer) -> void:
 	if GameSettings.laptop_session():
 		v.add_child(UiStyle.heading("LAPTOP SESSION    /    Video and graphics changes last until exit.", 21))
 
+## Which renderer the next start uses. A wrong automatic choice is undone here, in both directions.
+func _renderer_row(v: VBoxContainer) -> void:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	var pick := OptionButton.new()
+	pick.name = "Renderer"
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for n in ["Automatic (light)" if DisplayApplier.weak_gpu() else "Automatic (full)", "Full", "Light"]:
+		pick.add_item(n)
+	pick.select(int(GameSettings.get_value(&"gfx_renderer")))
+	var again := Button.new()
+	again.name = "RestartRenderer"
+	again.text = "Restart now"
+	again.visible = DisplayApplier.store_renderer(pick.selected)
+	again.pressed.connect(func() -> void:
+		GameSettings.save_settings()
+		OS.set_restart_on_exit(true, OS.get_cmdline_args())
+		get_node("/root/AudioDirector").quit_game())
+	pick.item_selected.connect(func(i: int) -> void:
+		GameSettings.set_value(&"gfx_renderer", i)
+		again.visible = DisplayApplier.store_renderer(i))
+	box.add_child(pick)
+	box.add_child(again)
+	_row(v, "Renderer", box, "Light is made for laptops without a graphics card: same game, fewer lighting effects. Changes apply after a restart. Running now: %s." % ("Light" if DisplayApplier.mobile() else "Full"))
+
 func _build_graphics(v: VBoxContainer) -> void:
 	_session_notice(v)
 	if DisplayApplier.compatibility():
@@ -784,6 +809,7 @@ func _build_graphics(v: VBoxContainer) -> void:
 		_rebuild("Graphics")
 		_tabs.get_tab_bar().grab_focus.call_deferred())
 	_row(v, "Preset", pre, "Laptop targets integrated graphics with 75% render scale and no shadows. Manual changes switch to Custom.")
+	_renderer_row(v)
 	v.add_child(UiStyle.heading("UPSCALING AND ANTI-ALIASING", 22, UiStyle.TEXT_DIM))
 	var up := OptionButton.new()
 	for n in ["Off", "AMD FSR 1.0", "AMD FSR 2.2"]:
@@ -797,6 +823,10 @@ func _build_graphics(v: VBoxContainer) -> void:
 	_slider(v, "Render scale (3D)", &"render_scale", 0.05, "%.2f", "Resolution of the 3D image relative to the window. Lower is faster; combine with an upscaler.")
 	var aa := _choice(v, "Anti-aliasing", &"gfx_aa", ["Off", "FXAA", "TAA", "FSR 2 native", "SMAA"],
 		"FXAA: cheapest. SMAA: sharper edge smoothing. TAA: smoothest, slightly soft. FSR 2 native: FSR 2 as AA at full resolution.")
+	if DisplayApplier.mobile():
+		aa.set_item_disabled(2, true)
+		aa.set_item_disabled(3, true)
+		up.set_item_disabled(2, true)
 	if DisplayApplier.compatibility():
 		for control in [aa, up]:
 			control.select(0)
@@ -806,6 +836,7 @@ func _build_graphics(v: VBoxContainer) -> void:
 	_slider(v, "Sharpening", &"gfx_sharpen", 0.05, "%.2f", "Sharpens the image, useful with TAA or a lowered render scale.")
 	v.add_child(UiStyle.heading("LIGHTING AND SHADOWS", 22, UiStyle.TEXT_DIM))
 	_choice(v, "Shadow quality", &"gfx_shadows", ["Off", "Low", "Medium", "High"], "Shadow resolution and softness.")
+	_check(v, "Figure shadows", &"gfx_figure_shadows", "With shadow quality Off, people and infected still cast one simple shadow. Very cheap.")
 	_slider(v, "Shadow distance", &"gfx_shadow_distance", 10.0, "%.0f m", "How far away shadows are drawn.")
 	_check(v, "Contact shadows", &"gfx_contact_shadows", "Tighter shadow detail where objects touch the ground.")
 	# The flat ambient shade replaces it, see PostFx. No dead switch.

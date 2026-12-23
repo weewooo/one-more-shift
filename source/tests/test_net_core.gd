@@ -11,6 +11,10 @@ class FakeTransport extends NetTransport:
 		var o := inbox
 		inbox = []
 		return o
+	func open_host(_cfg: Dictionary) -> Error:
+		return OK
+	func open_client(_cfg: Dictionary) -> Error:
+		return OK
 	func is_open() -> bool:
 		return true
 

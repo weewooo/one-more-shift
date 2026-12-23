@@ -43,7 +43,7 @@ func run() -> Array:
 			var kinds: Array = a["kinds"]
 			if kinds.size() != a["want"] or a["want"] < 2 or a["want"] > EncounterPlan.MAX_WANT:
 				f.append("bad want %d" % a["want"])
-			var heavies := kinds.count(&"heavy")
+			var heavies := kinds.count(&"heavy") + kinds.count(&"brute")   # a brute takes the place of a heavy
 			if heavies > 2 or kinds.count(&"marksman") > 1:
 				f.append("heavy/marksman cap broken depth %d" % depth)
 			var t: int = a["tier"]

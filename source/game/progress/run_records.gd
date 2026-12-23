@@ -7,6 +7,12 @@ extends RefCounted
 const SafeConfig := preload("res://game/core/safe_config.gd")
 const PATH := "user://records.cfg"
 const VERSION := 1
+## Personal bests, local ranks and Daily bests of the two endless modes. Totals, codex and unlocks stay in PATH.
+const MODE_PATHS := {&"push": "user://records_push.cfg", &"roaming": "user://records_roaming.cfg"}
+
+static func path_for(mode: StringName) -> String:
+	return MODE_PATHS.get(mode, PATH)
+
 ## Run stat keys that are compared as "higher is better" (RunStats.data keys).
 const BEST_KEYS := ["score", "distance", "room", "best_chain", "kills", "time"]
 const LABELS := {"score": "Score", "distance": "Distance", "room": "Hall reached", "best_chain": "Best chain",

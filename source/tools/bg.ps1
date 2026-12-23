@@ -45,7 +45,14 @@ public static class BgDesk {
 	static void KillTree(int pid) {
 		try { var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("taskkill", "/T /F /PID " + pid) { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); } catch {}
 	}
-	// Runs a command line on a private desktop. Returns exit code; -1 = could not start; -2 = timeout (killed).
+	// Runs a command line on a private desktop. Returns exit code; -1 = could not start; -2 = timeout (killed);
+	// -3 = stopped because the output in LogFile reports a script that does not parse.
+	public static string LogFile;
+	static bool Broken() {
+		if (LogFile == null) return false;
+		try { using (var s = new System.IO.StreamReader(new System.IO.FileStream(LogFile, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))) return s.ReadToEnd().Contains("SCRIPT ERROR: Parse Error"); }
+		catch (System.IO.IOException) { return false; }
+	}
 	public static int Run(string cmdLine, string cwd, int timeoutMs) {
 		string name = "fpsbg_" + Guid.NewGuid().ToString("N").Substring(0, 8);
 		IntPtr desk = CreateDesktop(name, null, IntPtr.Zero, 0, 0x10000000u, IntPtr.Zero);
@@ -64,8 +71,10 @@ public static class BgDesk {
 				}
 				timeoutMs = Math.Max(0, timeoutMs - (int)watch.ElapsedMilliseconds);
 			}
-			int code; int rc = (int)WaitForSingleObject(pi.hProcess, timeoutMs);
-			if (rc != 0) { KillTree(pi.dwProcessId); TerminateProcess(pi.hProcess, 1); WaitForSingleObject(pi.hProcess, 5000); code = -2; }
+			var clock = System.Diagnostics.Stopwatch.StartNew(); bool broken = false;
+			int code; int rc;
+			while ((rc = (int)WaitForSingleObject(pi.hProcess, Math.Min(1000, Math.Max(0, timeoutMs - (int)clock.ElapsedMilliseconds)))) == 258 && clock.ElapsedMilliseconds < timeoutMs && !(broken = Broken())) {}
+			if (rc != 0) { KillTree(pi.dwProcessId); TerminateProcess(pi.hProcess, 1); WaitForSingleObject(pi.hProcess, 5000); code = broken ? -3 : -2; }
 			else GetExitCodeProcess(pi.hProcess, out code);
 			CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
 			return code;
@@ -105,12 +114,14 @@ if ($CheckWindowIcon) {
 }
 . "$PSScriptRoot\load_guard.ps1"
 $slot = Enter-LoadSlot gpu
+[BgDesk]::LogFile = $so
 try { $code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000) } finally { Exit-LoadSlot $slot }
 if ($CheckWindowIcon -and $code -eq 0) {
 	if (-not [BgDesk]::IconResult) { Show-Out; throw 'Both icons must match the running game window on the private desktop.' }
 	Write-Host ([BgDesk]::IconResult)
 }
 if ($code -eq -2) { Write-Host "bg.ps1: timeout after $TimeoutSec s, process killed"; Show-Out; exit 124 }
+if ($code -eq -3) { Write-Host 'bg.ps1: a script does not parse, run stopped'; Show-Out; exit 1 }
 if ($code -ne -1) { Show-Out; exit $code }
 
 throw "Private desktop unavailable. Silent background run cancelled."

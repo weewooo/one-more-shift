@@ -33,10 +33,18 @@
     "Throw a grenade {grenade} into a group before they spread out.",
     "Break a window with {fire} before jumping through it."
   ],
-  "endless": [
+  "push": [
     "Reach hall five in Push to unlock Arena.",
+    "Do not wait in a hall. After a while hunters come through the door behind you.",
+    "Hunters give no points and drop nothing. Walk on and they lose you.",
+    "Walk over a gun of a type you carry to take its rounds.",
+    "Out of rounds? Hold {weapon_pickup} on a dropped gun to swap.",
+    "The pistol on {weapon_3} never runs out."
+  ],
+  "endless": [
     "Look up before crossing open ground. A catwalk can give you a second route.",
-    "A broken window can open a shortcut. Check the landing first."
+    "A broken window can open a shortcut. Check the landing first.",
+    "Guns are the ammunition. Take the rounds or swap the weapon."
   ],
   "arena": [
     "Complete optional wave goals for extra score and ammo.",

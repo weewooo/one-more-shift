@@ -24,6 +24,12 @@ var seen_once := false
 var visible_velocity := Vector3.ZERO
 var _seen_health := -1.0
 var healing_window := 0.0
+var opening_window := 0.0        ## s left of a push because the player was seen reloading
+var _reload_seen := 0.0
+var air_threat := false          ## the player is in the air: high posts are worth more
+var shielded := false            ## walks behind a shield instead of taking cover
+var on_route := false            ## the body is walking a chosen flank route
+var escape_dir := Vector3.ZERO   ## where the player was heading when he slipped out of sight
 var just_spotted := false        ## true for one tick when the enemy notices the player (bark hook)
 var cover_cd := 0.0
 var flank_timer := 0.0
@@ -69,6 +75,7 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 	just_spotted = false
 	heard_age += dt
 	healing_window = maxf(0.0, healing_window - dt)
+	opening_window = maxf(0.0, opening_window - dt)
 	time_in_state += dt
 	cover_cd = maxf(0.0, cover_cd - dt)
 	# Cover and projectile warnings can interrupt ALERT. The reaction delay must still expire.
@@ -90,21 +97,25 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 		since_seen = 0.0
 		last_known = player_pos
 	else:
+		if since_seen <= 0.0 and visible_velocity.length() > 1.0:
+			escape_dir = visible_velocity.normalized()
 		since_seen += dt
 		visible_velocity = Vector3.ZERO
+		_reload_seen = 0.0
 		_seen_health = -1.0
 		healing_window = 0.0
 		engaged_time = maxf(0.0, engaged_time - dt * 2.0)
 	# Only plan a flank against a visible target. Break off if contact goes stale or we need cover.
 	if state == State.ENGAGE or state == State.FLANK:
-		if since_seen > cfg.lose_sight_time:
+		# A flank route leaves sight on purpose, and the suppressor watches the corner for longer.
+		if not (state == State.FLANK and on_route) and since_seen > patience():
 			_go(State.SEARCH)
 			return
-		var guard := order == SquadBoard.Order.SUPPRESS and not sees and since_seen > 0.65
+		var guard := order == SquadBoard.Order.SUPPRESS and not sees and since_seen > 0.65 and not can_suppress()
 		# After a first burst, ranged defenders seek a screen while their lead takes the angle.
 		var pressure := sees and state == State.ENGAGE and order != SquadBoard.Order.FLANK \
 				and time_in_state >= (2.1 if order == SquadBoard.Order.SUPPRESS else 2.85)
-		if cfg.melee_range <= 0 and (guard or pressure or health_frac <= cfg.cover_health_frac) and cover_cd <= 0.0:
+		if not shielded and cfg.melee_range <= 0 and (guard or pressure or health_frac <= cfg.cover_health_frac) and cover_cd <= 0.0:
 			_go(State.COVER)
 			return
 	match state:
@@ -116,6 +127,12 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 				_go(State.ENGAGE if since_seen < 1.5 else State.SEARCH)
 		State.ENGAGE:
 			if not sees:
+				# The player hides: that is when somebody has to go around. Only the last sighting is known.
+				if order == SquadBoard.Order.FLANK and cfg.melee_range <= 0.0 and seen_once and since_seen > cfg.reaction_max:
+					flank_timer -= dt
+					if flank_timer <= 0.0:
+						flank_timer = cfg.flank_interval * rng.randf_range(0.8, 1.3)
+						_go(State.FLANK)
 				return
 			engaged_time = minf(cfg.spread_tighten_time, engaged_time + dt)
 			flank_timer -= dt
@@ -126,6 +143,11 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 					_go(State.FLANK)
 		State.COVER:
 			state_timer -= dt
+			# Bold roles leave cover for a reloading player, unless they are badly hurt, pinned or falling back.
+			if opening_window > 0.0 and pushing() and not ducking and health_frac > 0.4 \
+					and order not in [SquadBoard.Order.RETREAT, SquadBoard.Order.SUPPRESS]:
+				_go(State.ENGAGE)
+				return
 			# A long approach can outlast the sighting. Do not keep leaning out at an empty lane.
 			if not ducking and since_seen >= cfg.lose_sight_time and time_in_state >= cfg.lose_sight_time:
 				cover_cd = cfg.cover_cooldown
@@ -137,7 +159,7 @@ func tick(dt: float, sees: bool, player_pos: Vector3, health_frac: float) -> voi
 		State.FLANK:
 			state_timer -= dt
 			if state_timer <= 0.0:
-				_go(State.ENGAGE)
+				_go(State.ENGAGE if since_seen <= cfg.lose_sight_time else State.SEARCH)
 		State.SEARCH:
 			state_timer -= dt
 			if sees:
@@ -175,6 +197,64 @@ func balance_shift(info: Dictionary, stride: Vector3, shot: Vector3, health: flo
 	var roll := shot.x * 0.08 + running.x * 0.14
 	var twist := running.cross(shot).y * 0.12
 	return (Vector3(pitch, twist, roll) * force * (1.0 + injury * 0.45)).limit_length(0.38)
+
+## Seconds without sight before the hunt starts.
+func patience() -> float:
+	return maxf(cfg.lose_sight_time, cfg.suppress_time) if order == SquadBoard.Order.SUPPRESS and can_suppress() else cfg.lose_sight_time
+
+## A reload seen for a full reaction delay is an opening to push.
+func observe_reload(active: bool, dt: float) -> void:
+	if not active or since_seen > 0.0:
+		_reload_seen = 0.0
+		return
+	_reload_seen += dt
+	if _reload_seen >= cfg.reaction_min:
+		opening_window = 1.2
+
+## Bold roles take the opening. Holders keep the lane.
+func pushing() -> bool:
+	return healing_window > 0.0 or (opening_window > 0.0 and cfg.aggression >= 0.4)
+
+func can_suppress() -> bool:
+	return cfg.suppress_time > 0.0 and cfg.weapon in [&"ar", &"smg", &"lmg", &"carbine"]
+
+## Fire at the place where the player vanished: only from memory, only for the suppressor, never once he is visible again.
+func wants_suppress(sees: bool) -> bool:
+	return can_suppress() and not sees and seen_once and order == SquadBoard.Order.SUPPRESS and not ducking \
+			and reaction_left <= 0.0 and since_seen >= 0.35 and since_seen < cfg.suppress_time \
+			and (state == State.ENGAGE or state == State.COVER)
+
+## Where searcher `slot` looks on its `leg`-th stop. The first one checks the last known position, the rest fan out
+## around it, ahead of the direction the player was last seen moving in.
+func search_leg(slot: int, leg: int, from: Vector3) -> Vector3:
+	var base := search_point()
+	if slot + leg == 0:
+		return base
+	var ahead := escape_dir
+	if ahead.is_zero_approx():
+		ahead = (base - from).slide(Vector3.UP).normalized()
+	var turn: float = [0.0, 0.9, -0.9, 1.9, -1.9][(slot + leg * 2) % 5]
+	return base + ahead.rotated(Vector3.UP, turn) * cfg.search_spread * (1.0 + 0.45 * leg)
+
+## Where a body in free flight comes down, at most `limit` s ahead. Used to cut off a swinger, never to shoot at him.
+static func landing(from: Vector3, vel: Vector3, floor_y: float, gravity := 20.0, limit := 1.8) -> Vector3:
+	var h := maxf(0.0, from.y - floor_y)
+	var t := minf(limit, (vel.y + sqrt(maxf(0.0, vel.y * vel.y + 2.0 * gravity * h))) / gravity)
+	return Vector3(from.x + vel.x * t, floor_y, from.z + vel.z * t)
+
+## Sideways step out of the line player -> enemy -> trap. Zero when the trap is not right behind the enemy.
+static func lane_exit(player: Vector3, me: Vector3, zone: AABB) -> Vector3:
+	var line := (me - player).slide(Vector3.UP)
+	var box := zone.grow(0.3)
+	var length := line.length()
+	if length < 0.5 or me.y > box.end.y or me.y + 1.8 < box.position.y:
+		return Vector3.ZERO
+	var dir := line / length
+	var chest := Vector3(me.x, clampf(me.y + 1.0, box.position.y, box.end.y), me.z)
+	if box.intersects_segment(chest, chest + dir * 7.0) == null:
+		return Vector3.ZERO
+	var across := dir.cross(Vector3.UP)
+	return across if (me - zone.get_center()).dot(across) >= 0.0 else -across
 
 func closing_speed(origin: Vector3) -> float:
 	return visible_velocity.dot((origin - last_seen).slide(Vector3.UP).normalized())
@@ -244,9 +324,10 @@ func angle_cost(origin: Vector3, point: Vector3, flank: bool) -> float:
 	if flank and (lateral < 2.75 or angle < 24.0 or angle > 135.0):
 		return INF
 	var change := minf(82.0, angle) * (0.088 if flank else 0.026)
-	var elevated := height > 1.45 and point.y - last_known.y >= 1.0 and point.y - last_known.y <= 7.5
+	# The height of a flying player says nothing about his ground, so any roof above our own floor counts.
+	var elevated := height > 1.45 and (air_threat or (point.y - last_known.y >= 1.0 and point.y - last_known.y <= 7.5))
 	if elevated:
-		change += 3.9 if cfg.role in [&"flanker", &"marksman"] else 2.2
+		change += (3.9 if cfg.role in [&"flanker", &"marksman"] else 2.2) * (1.8 if air_threat else 1.0)
 	return origin.distance_to(point) * 0.42 + cover_range_cost(distance, here.length()) - change
 
 ## The caller supplies only the hit direction or a previously observed position.
@@ -254,7 +335,7 @@ func notify_hurt(player_pos: Vector3, health_frac: float) -> void:
 	last_known = player_pos
 	if state == State.IDLE or state == State.SEARCH:
 		_alert(true)
-	elif cfg.melee_range <= 0 and state in [State.ENGAGE, State.FLANK] and cover_cd <= 0.0 \
+	elif not shielded and cfg.melee_range <= 0 and state in [State.ENGAGE, State.FLANK] and cover_cd <= 0.0 \
 			and health_frac <= maxf(0.76, cfg.cover_health_frac):
 		_go(State.COVER)
 
@@ -275,6 +356,9 @@ func reset() -> void:
 	visible_velocity = Vector3.ZERO
 	_seen_health = -1.0
 	healing_window = 0.0
+	opening_window = 0.0
+	_reload_seen = 0.0
+	escape_dir = Vector3.ZERO
 
 ## Cost in metres added to the travel distance to a viable, unclaimed cover point.
 func cover_range_cost(distance: float, current: float) -> float:

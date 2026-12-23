@@ -5,6 +5,9 @@ extends RefCounted
 
 const PROBE_NAME := "FxReflectionProbe"
 const MAX_PROBE_SIZE := Vector3(120.0, 40.0, 120.0)
+## Render layer of every skinned body besides layer 1. Lets the sun shadow figures alone on integrated graphics.
+const FIGURE_LAYER := 1 << 12
+const FIGURE_SHADOW_DISTANCE := 32.0
 
 static func apply(scene: Node, profile: FxProfile, q: FxQuality, post_enabled := true) -> Dictionary:
 	var world := _find_world(scene)
@@ -46,7 +49,8 @@ static func daylight(world: WorldEnvironment, outside: bool, q: FxQuality) -> vo
 	env.ambient_light_energy = float(env.get_meta(&"fx_ambient_base")) * hall.ambient_scale * (0.90 if outside else 1.0)
 	env.fog_sky_affect = 0.12 if outside else 0.35
 	sun.rotation_degrees = Vector3(-41, -29, 0) if outside else base[2]
-	sun.shadow_enabled = (outside or bool(base[3])) and q.shadow_filter > 0
+	sun.shadow_enabled = (outside or bool(base[3])) and q.sun_shadows()
+	shape_sun_shadow(sun, q)
 	sun.shadow_contact_shadows_allow = q.contact_shadows and sun.shadow_enabled
 	if not outside:
 		env.background_mode = base[0]
@@ -181,6 +185,21 @@ static func _apply_sun(scene: Node, p: FxProfile, q: FxQuality) -> void:
 		sun.shadow_blur = 1.25 if q.shadow_filter >= 3 else 1.0
 		## shadow distance scales the scene's own choice (arena 70 m, endless 100 m) by the preset (120 m = 1.0)
 		sun.directional_shadow_max_distance = float(sun.get_meta(&"fx_base_shadow")) * q.shadow_distance / 120.0
+		if sun.has_meta(&"fx_casts_shadows"):
+			sun.shadow_enabled = q.sun_shadows()
+		shape_sun_shadow(sun, q)
+
+## Full quality: everything casts, in the cascades the scene chose. Figures only: one small map for the bodies nearby.
+static func shape_sun_shadow(sun: DirectionalLight3D, q: FxQuality) -> void:
+	var few := q.shadow_filter <= 0 and q.figure_shadows
+	if not sun.has_meta(&"fx_shadow_mode"):
+		if not few:
+			return
+		sun.set_meta(&"fx_shadow_mode", sun.directional_shadow_mode)
+	sun.shadow_caster_mask = FIGURE_LAYER if few else 0xFFFFFFFF
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if few else int(sun.get_meta(&"fx_shadow_mode")) as DirectionalLight3D.ShadowMode
+	if few:
+		sun.directional_shadow_max_distance = FIGURE_SHADOW_DISTANCE
 
 ## Lamps and fixtures: energy grade, haze energy (visible cones), contact shadows. Called on scene load and for lights
 ## that stream in later (FxDirector watches node_added). Base values live in meta so re-applying never compounds.
@@ -258,6 +277,8 @@ static func _apply_engine_quality(q: FxQuality) -> void:
 	var shadow := clampi(q.shadow_filter, 0, 5) as RenderingServer.ShadowQuality
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow)
+	var few := q.shadow_filter <= 0 and q.figure_shadows
+	RenderingServer.directional_shadow_atlas_set_size(1024 if few else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096)), true)
 
 ## Pure benchmark presets only. DisplayApplier owns the live viewport, including independent MSAA.
 ## gfx_aa: 0 off, 1 FXAA, 2 TAA, 3 FSR 2 native AA, 4 SMAA, 5 MSAA 4x. gfx_upscaler: 0 bilinear, 1 FSR 1.0, 2 FSR 2.2.

@@ -1,9 +1,12 @@
 extends Node3D
 ## Host movement and hit resolution. Guests reconstruct only the visible pose.
-const CAP := 18
+const CAP := 36                  ## 24 in the late rounds, 4 for the second player, 6 crippled ones and some air
 const Arsenal := preload("res://game/weapons/kiln_arsenal.gd")
+const Shell := preload("res://game/combat/player_grenade.gd")
 static var balance := preload("res://game/data/kiln_tuning.gd").new()
 const Rules := preload("res://game/modes/survival_rules.gd")
+const Match := preload("res://game/modes/survival_match.gd")
+const DeathTable := preload("res://game/data/enemies/death_table.gd")
 
 class Husk extends CharacterBody3D:
 	var equipment_seed: int
@@ -16,7 +19,7 @@ class Husk extends CharacterBody3D:
 	var config: EnemyConfig
 	var skeleton: Skeleton3D
 	var _mesh: MeshInstance3D
-	var anim := EnemyAnim.new()
+	var anim: InfectedAnim
 	var look := EnemyLook.new()
 	var guest := false
 	var destination: Vector3
@@ -41,9 +44,9 @@ class Husk extends CharacterBody3D:
 	var shove := Vector3.ZERO
 	var shove_left := 0.0
 	var trauma := EnemyTrauma.new()
-	var down := 0.0                ## 0 on its feet, 1 crawling because a leg is gone
+	var blow := {}                 ## last shot in body axes, see struck()
+	var pace_now := 0.0            ## m/s, for deaths at a run
 	var model: Node3D
-	var model_y := 0.0
 
 	func entering() -> bool:
 		return vault > 0.0 or rise_left > 0.0
@@ -63,19 +66,17 @@ class Husk extends CharacterBody3D:
 			add_child(shape)
 		model = (load(config.model_path) as PackedScene).instantiate() as Node3D
 		add_child(model)
-		model_y = model.position.y
 		skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
 		_mesh = model.find_child("Mercenary", true, false) as MeshInstance3D
 		if _mesh == null:
 			_mesh = model.find_children("*", "MeshInstance3D", true, false)[0]
 		preload("res://game/enemies/infected_skin.gd").apply(self)
 		var src := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		var hips := NodePath(str(model.get_path_to(skeleton)) + ":" + EnemyRig.P + "Hips")
-		var lib := EnemyAnim.library_for(config.model_path, src, hips)
 		src.free()
-		anim.build(model, skeleton, lib, 1.0)
+		anim = InfectedAnim.new(equipment_seed, config.role)
+		anim.build(model, skeleton, null, 1.0)
+		model.scale = Vector3.ONE * anim.size
 		look.setup(skeleton, self)
-		trauma.fallback = false        # that one drives a Rifleman, crawl() below is its twin
 		trauma.attach(self)
 		last = global_position
 		previous = last
@@ -90,13 +91,6 @@ class Husk extends CharacterBody3D:
 		if lost > 0:
 			return 0.5 if lost == 1 else 0.36
 		return 1.0 if trauma.gait() == &"walk" else 0.72
-
-	func crawl(dt: float) -> void:
-		var lost := lost_legs() if health > 0 and not entering() else 0
-		down = move_toward(down, 1.0 if lost > 0 else 0.0, dt * (2.6 if lost > 0 else 4.0))
-		var both := lost_legs() == 2
-		model.position.y = model_y - (0.80 if both else 0.42) * down
-		model.rotation.x = -(1.05 if both else 0.55) * down
 
 	func telegraph(seconds: float) -> void:
 		if seconds > 0.0 and windup <= 0.0:
@@ -119,7 +113,10 @@ class Husk extends CharacterBody3D:
 
 	func impact(lethal: bool) -> void:
 		if not lethal:
-			anim.play_hit(&"hit_front", 0.35)
+			if blow.is_empty():
+				anim.play_hit(&"hit_front", 0.35)
+			else:
+				anim.play_hit(InfectedAnim.hit_name(blow.dir, blow.region, blow.force, blow.blast, pace_now), blow.flinch, blow.left)
 		var cam := get_viewport().get_camera_3d()
 		if cam == null or FxQuality.gore() < 0.01:
 			return
@@ -135,12 +132,22 @@ class Husk extends CharacterBody3D:
 		telegraph(0.0)
 		health = 0
 		age = 0.0
-		anim.play_death(EnemyAnim.death_clip(Vector3.BACK, false, 0.42))
+		if blow.is_empty():      # a guest only sees the wounds
+			var zone := trauma.worst()
+			var region: StringName = {&"arm_l": &"l_arm", &"arm_r": &"r_arm", &"leg_l": &"legs", &"leg_r": &"legs"}.get(zone, zone)
+			blow = {"dir": Vector3.BACK, "region": region, "force": 0.4, "blast": trauma.is_severed(&"arm_l") or trauma.is_severed(&"arm_r"),
+					"left": zone in [&"arm_l", &"leg_l"], "worn": equipment_seed % 3 == 0}
+		anim.play_death(InfectedAnim.death_name(blow.dir, blow.region, blow.force, blow.blast, pace_now, blow.worn), blow.left)
+
+	## Host: remembers the shot that is about to land, for the reaction and for the death it may cause.
+	func struck(weapon: WeaponDef, dir: Vector3, distance: float, head: bool) -> void:
+		var region := &"head" if head else &"torso"
+		var row := DeathTable.answer(DeathTable.class_of({"weapon": weapon}), region, distance)
+		blow = {"dir": global_basis.inverse() * dir, "region": region, "force": clampf(row.push / 4.0 + 0.15, 0.0, 1.0),
+				"blast": row.kind == &"shotgun" and row.reach > 0.5, "left": randf() < 0.5, "worn": row.kind == &"smg" or anim.hits_taken() >= 5, "flinch": row.flinch}
 
 	func _process(dt: float) -> void:
 		age += dt
-		if down > 0.0 or lost_legs() > 0:
-			crawl(dt)
 		if health <= 0:
 			if global_position.y > 0.045 and global_position.y < 1.3:
 				global_position.y = move_toward(global_position.y, 0.04, dt * 3.8)
@@ -154,18 +161,17 @@ class Husk extends CharacterBody3D:
 		var travel := global_position - last
 		last = global_position
 		travel.y = 0.0
+		pace_now = lerpf(pace_now, travel.length() / maxf(dt, 0.001), 1.0 - exp(-8.0 * dt))
 		stride += travel.length()
 		if stride > 1.45:
 			stride = 0.0
 			Sfx.play_at(self, last + Vector3.UP * 0.15, config.step_sound, &"enemy_step", 0.08, -7.0)
-		anim.set_locomotion(global_basis.inverse() * travel / maxf(dt, 0.001), false, dt)
-		anim.advance(dt)
-		look.infected_reach(age, windup / config.melee_windup, config.gait_rate,
-			1.0 if equipment_seed % 2 == 0 else -1.0, config.role, config.melee_cooldown - cooldown)
+		anim.tick_husk(self, travel, dt)
 
 var game: Node
 var units: Array[Husk] = []
 var _serial := 0
+var _shooter := -1              ## seat whose shot is being resolved, for the points of a lost limb
 var last_claw := 30
 var wounds := WoundSync.new()
 
@@ -181,22 +187,27 @@ func nearest_to(at: Vector3) -> Vector3:
 			best = unit.global_position + Vector3.UP
 	return best
 
-func _create(id: int, kind: int, at: Vector3, health: int, guest: bool) -> Husk:
+func _create(id: int, kind: int, pace: int, at: Vector3, health: int, guest: bool) -> Husk:
 	var unit := Husk.new()
 	unit.equipment_seed = id
 	unit.kind = kind
-	unit.config = Rules.config(game.wave, kind)
+	unit.config = Rules.config(game.wave, kind, pace, Rules.own_tempo(id))
+	unit.set_meta(Match.PACE, pace)
 	unit.guest = guest
 	unit.health = health if guest else roundi(unit.config.max_health)
 	unit.position = at
 	unit.destination = at
 	add_child(unit)
+	if not guest:
+		unit.trauma.severed.connect(func(zone: StringName, _event: Dictionary) -> void:
+			if zone != &"head" and _shooter >= 0:
+				game.game.limb_off(_shooter))
 	units.append(unit)
 	return unit
 
-func arrive(kind: int, entry: Dictionary, share: float) -> Husk:
+func arrive(kind: int, entry: Dictionary, share: float, pace: int) -> Husk:
 	_serial = (_serial + 1) & 65535
-	var unit := _create(_serial, kind, entry.outside, 0, false)
+	var unit := _create(_serial, kind, pace, entry.outside, 0, false)
 	unit.health = maxi(1, roundi(unit.config.max_health * share))
 	enter(unit, entry)
 	return unit
@@ -306,7 +317,7 @@ func _hunt(unit: Husk, dt: float) -> void:
 		unit.rotation.y = lerp_angle(unit.rotation.y, atan2(-dir.x, -dir.z), minf(1, dt * cfg.turn_speed))
 	var pace: float = cfg.run_speed
 	if game.wave > 1 and game.game.remaining() <= Rules.TUNE.straggler_count:
-		pace = maxf(pace * Rules.TUNE.straggler_pace, 4.6)
+		pace = maxf(pace * Rules.TUNE.straggler_pace, Rules.TUNE.straggler_least)
 	var move := dir * (0.0 if close else pace * unit.pace())
 	for other in units:
 		if unit == other:
@@ -348,8 +359,11 @@ func fire(i: int, cmd: InputCmd, weapon: WeaponDef) -> int:
 	if head:
 		hit_power *= weapon.head_multiplier * game.mods[i].headshot_mult
 	# Wounds as in solo: a burst head, too many lost limbs or a destroyed torso kill, whatever health is left.
+	_shooter = i
 	if victim.trauma.strike(victim, start, weapon.damage * pellets, WoundModel.kind_of({"weapon": weapon})):
 		hit_power = maxf(hit_power, victim.health)
+	_shooter = -1
+	victim.struck(weapon, dir, origin.distance_to(start), head)
 	var killed := _damage(victim, i, roundi(hit_power), &"head" if head else &"body")
 	if secondary:
 		_damage(secondary, i, roundi(balance.arc_damage[tier]), &"body")
@@ -395,7 +409,7 @@ func _damage(victim: Husk, i: int, amount: int, how: StringName) -> bool:
 	victim.health -= amount
 	if victim.health > 0:
 		victim.impact(false)
-		game.game.hit(i)
+		game.game.hit(i, victim)
 		return false
 	_finish(victim, i, how)
 	return true
@@ -417,6 +431,37 @@ func slay(victim: Node3D, i: int, how: StringName) -> void:
 			victim.impact(false)
 			return
 	_finish(victim, i, how)
+
+## Both peers fly the shell for the eye. Only the host's blast counts.
+func throw(i: int, at: Vector3, speed: Vector3) -> void:
+	var shell := Shell.new()
+	Rules.arm_grenade(shell)
+	shell.on_blast = _blast.bind(i) if game.mine == 0 else func(_at: Vector3) -> void: pass
+	add_child(shell)
+	shell.add_collision_exception_with(game.players[i])
+	shell.fly(at, speed)
+
+func _blast(at: Vector3, i: int) -> void:
+	var space := get_world_3d().direct_space_state
+	for unit: Husk in units.duplicate():
+		var body := unit.global_position + Vector3.UP
+		var distance := body.distance_to(at)
+		var amount := Rules.grenade_damage(distance)
+		if amount <= 0.0 or not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, body, 1)).is_empty():
+			continue
+		if _damage(unit, i, roundi(amount), &"grenade") or unit.kind == Rules.Kind.TYRANT:
+			continue
+		if distance <= Rules.TUNE.grenade_legs:
+			_shooter = i
+			Rules.take_leg(unit, at)
+			_shooter = -1
+		if not unit.entering():
+			unit.shove = ((body - at) * Vector3(1, 0, 1)).normalized() * Rules.TUNE.grenade_push
+			unit.shove_left = 0.45
+	for j in 2:
+		var away: float = game.players[j].global_position.distance_to(at) / Rules.TUNE.grenade_radius
+		if away < 1.0:
+			game.damage(j, roundi(Rules.TUNE.grenade_self * (1.0 - away)))
 
 ## The boot throws everything in front of it back. Host-side twin of the solo kick.
 func kick(i: int, eye: Vector3, aim: Vector3, with: RunModifiers) -> int:
@@ -442,7 +487,7 @@ func write(w: Wire.Writer) -> void:
 	for j in count:
 		var unit := units[j]
 		var p := unit.global_position
-		w.u16(unit.equipment_seed).u8(unit.kind).u16(unit.health)
+		w.u16(unit.equipment_seed).u8(unit.kind | int(unit.get_meta(Match.PACE, 0)) << 4).u16(unit.health)
 		w.i16(roundi(p.x * 100)).i16(roundi(p.y * 100)).i16(roundi(p.z * 100))
 		w.u8(roundi(unit.rotation.y * 256 / TAU)).u8(ceili(unit.windup * 100))
 	wounds.write(w, units.slice(0, count), game.net.tick)
@@ -455,15 +500,16 @@ func read(r: Wire.Reader) -> bool:
 		return false
 	for j in count:
 		var id := r.u16()
-		var kind := r.u8()
+		var type := r.u8()
+		var kind := type & 15
 		var health := r.u16()
 		var p := Vector3(r.i16(), r.i16(), r.i16()) * 0.01
 		var yaw := r.u8() * TAU / 256
 		var attack := r.u8() * 0.01
-		if incoming.has(id) or kind > 2 or health < 1 or attack > 1.0 or not game.room.bounds.grow(8.0).has_point(game.room.to_local(p)):
+		if incoming.has(id) or kind >= Rules.Kind.size() or type >> 4 >= Rules.Pace.size() or health < 1 or attack > 1.0 or not game.room.bounds.grow(8.0).has_point(game.room.to_local(p)):
 			r.bad = true
 			return false
-		incoming[id] = [kind, health, p, yaw, attack]
+		incoming[id] = [kind, health, p, yaw, attack, type >> 4]
 	var hurt := WoundSync.read(r, count)
 	if r.bad or r.left() != 0:
 		r.bad = true
@@ -485,7 +531,7 @@ func read(r: Wire.Reader) -> bool:
 		var data: Array = incoming[id]
 		var unit: Husk = known.get(id)
 		if unit == null:
-			unit = _create(id, data[0], data[2], data[1], true)
+			unit = _create(id, data[0], data[5], data[2], data[1], true)
 			unit.rotation.y = data[3]
 		if unit.health > data[1]:
 			unit.impact(false)
@@ -493,5 +539,5 @@ func read(r: Wire.Reader) -> bool:
 		unit.destination = data[2]
 		unit.facing = data[3]
 		unit.telegraph(data[4])
-		unit.trauma.apply_code(unit, data[5])
+		unit.trauma.apply_code(unit, data[6])
 	return true

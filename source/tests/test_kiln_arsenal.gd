@@ -8,10 +8,13 @@ func run() -> Array:
 	for id: StringName in Kiln.SPECIAL:
 		if id in Loadout.available() or Loadout.is_valid_pair(id, &"ar"):
 			failures.append("Zombie receiver leaked into the normal bench: %s" % id)
-	for id: StringName in Loadout.WEAPONS:
-		_check_upgrade(id, failures)
-	for id: StringName in Kiln.SPECIAL:
-		_check_upgrade(id, failures)
+	for list: Array in [Loadout.WEAPONS, Loadout.FIELD, Kiln.SPECIAL.keys()]:
+		for id: StringName in list:
+			_check_upgrade(id, failures)
+	# docs/MODES.md, Zombie: "wall rifle 36, first refit 63, second refit 108".
+	var first := Kiln.upgrade(Kiln.stock(&"carbine"))
+	if Kiln.stock(&"carbine").damage != 36.0 or first.damage != 63.0 or Kiln.upgrade(first).damage != 108.0:
+		failures.append("Wall rifle left the refit damage of docs/MODES.md")
 	var arc := Kiln.stock(&"kiln_arc")
 	var pump := Kiln.stock(&"kiln_scatter")
 	if arc.auto or arc.burst_size != 1 or arc.pellets != 1 or arc.reload_kind != &"mag" or arc.damage != 86:
@@ -46,12 +49,25 @@ func run() -> Array:
 		_check_holder(tree, failures)
 	return failures
 
+## Every stored value of a resource and of the resources inside it.
+func _values(res: Resource) -> Dictionary:
+	var out := {"meta": res.get_meta_list()}
+	for p in res.get_property_list():
+		if p.usage & PROPERTY_USAGE_STORAGE:
+			var v: Variant = res.get(p.name)
+			if v is Array or v is Dictionary:
+				v = v.duplicate(true)
+			out[p.name] = _values(v) if v is Resource and not v is Script else v
+	return out
+
 func _check_upgrade(id: StringName, failures: Array) -> void:
 	var base := Kiln.stock(id)
 	var sibling := Kiln.stock(id)
 	if base == null or base == sibling or base.feel == sibling.feel:
 		failures.append("Independent stock required for %s" % id)
 		return
+	var shared: WeaponDef = Kiln.SPECIAL[id] if Kiln.SPECIAL.has(id) else load(Loadout.def_path(id))
+	var untouched := _values(shared)
 	var slot := WeaponState.new(base)
 	slot.mag_size_mult = 1.5
 	for level in [1, 2]:
@@ -67,8 +83,13 @@ func _check_upgrade(id: StringName, failures: Array) -> void:
 		slot.tick(10.0)
 		if slot.mag != slot.mag_cap() or slot.reserve != slot.def.reserve_max or slot.reloading:
 			failures.append("Old reload leaked across a refit on %s" % id)
-		if next.damage <= old.damage or next.mag_size <= old.mag_size or next.reserve_max <= old.reserve_max or next.recoil_pitch >= old.recoil_pitch:
+		# Two barrels round up to 3 at both tiers (KilnArsenal.CAPACITY).
+		if next.damage <= old.damage or (next.mag_size <= old.mag_size and shared.mag_size > 2) or next.reserve_max <= old.reserve_max or next.recoil_pitch >= old.recoil_pitch:
 			failures.append("Missing stat progression on %s" % id)
+		# Every tier counts from the stock damage, with a least damage per shot for light guns.
+		var want := maxf(shared.damage * [1.75, 3.0][level - 1], [54.0, 90.0][level - 1] / shared.pellets)
+		if not is_equal_approx(next.damage, want):
+			failures.append("Tiers compounded on %s: %.1f instead of %.1f at tier %d" % [id, next.damage, want, level])
 		var info := {}
 		Kiln.mark_hit(next, info)
 		if info.kiln_tier != level or info.get("kiln_effect", &"") != Kiln.effect(id):
@@ -82,8 +103,8 @@ func _check_upgrade(id: StringName, failures: Array) -> void:
 			slot.tick(10.0)
 	if not Kiln.quote(slot.def, 1).is_empty() or Kiln.upgrade(slot.def) != null:
 		failures.append("Third tier must be rejected")
-	if Kiln.tier(base) != 0 or sibling.damage != base.damage or slot.def.damage != base.damage * 2.0:
-		failures.append("Stock mutated or tiers compounded on %s" % id)
+	if Kiln.tier(base) != 0 or _values(shared) != untouched or sibling.damage != shared.damage or base.damage != shared.damage:
+		failures.append("Stock mutated on %s" % id)
 
 func _check_holder(tree: SceneTree, failures: Array) -> void:
 	var saved: Variant = tree.get_meta(&"oms_survival") if tree.has_meta(&"oms_survival") else null

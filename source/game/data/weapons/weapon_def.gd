@@ -64,6 +64,17 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export var scope_fov_scale := 0.3
 @export var scope_sens_scale := 0.35     ## look sensitivity multiplier while scoped
 
+@export_group("Hit class")
+## How a hit reads on the body and which row of the death and reaction tables applies. Roles per weapon: docs/UNLOCKS.md.
+@export_enum("light", "medium", "heavy", "precision", "shot", "blast", "nail", "arc") var damage_class: String = "medium"
+## twitch = flinches, push = half a step back, knock = staggers, launch = thrown at close range, pin = held on the spot for a moment
+@export_enum("twitch", "push", "knock", "launch", "pin") var stagger_class: String = "push"
+@export var limb_factor := 1.0           ## damage against the separate limb pool, not against health
+@export var limb_range := 0.0            ## m: limb_factor counts up to here, 1.0 beyond it; 0 = any distance
+
+func limb_factor_at(distance: float) -> float:
+	return limb_factor if limb_range <= 0.0 or distance <= limb_range else 1.0
+
 func damage_for_zone(zone: int) -> float:
 	return damage * (head_multiplier if zone == Zone.HEAD else 1.0)
 

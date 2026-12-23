@@ -126,6 +126,7 @@ func _draw() -> void:
 	_draw_round(k)
 	_draw_points(k)
 	_draw_effects(k)
+	_draw_grenades(k)
 	_draw_top(k)
 	if _zone_left > 0.0 and _radar.visible:
 		UI.hud_text(self, _zone.to_upper(), _radar.position + Vector2(2.0 * k, _radar.size.y + 22.0 * k), maxi(11, int(18 * k)), Color(UI.TEXT, minf(1.0, _zone_left)))
@@ -154,7 +155,7 @@ func _draw_round(k: float) -> void:
 	var small := maxi(12, int(21 * k))
 	var line := "NEXT IN %d" % ceili(game.rest_left) if rest else "%d LEFT" % game.remaining()
 	UI.hud_text(self, line, Vector2(x, base.y - 6.0 * k), small, UI.TEXT)
-	UI.hud_text(self, "ROUND" if not Rules.special(game.wave) else "SWARM", Vector2(x, base.y - 34.0 * k), small, UI.TEXT_DIM if not Rules.special(game.wave) else RED)
+	UI.hud_text(self, "ROUND" if not Rules.boss(game.wave) else "TYRANT", Vector2(x, base.y - 34.0 * k), small, UI.TEXT_DIM if not Rules.boss(game.wave) else RED)
 	var tile := 38.0 * k
 	for i in game.perks[seat].size():
 		var index := Rules.perk_index(game.perks[seat][i])
@@ -185,6 +186,12 @@ func _draw_points(k: float) -> void:
 			var px := maxi(12, int(24 * k))
 			UI.hud_text(self, mate, Vector2(right - UI.text_width(mate, px), y - 54.0 * k), px, Radar.MATE)
 
+func _draw_grenades(k: float) -> void:
+	var count: int = game.grenades[seat]
+	# hud.gd puts the roll icon beside this place in solo and on it in co-op.
+	var at: Vector2 = load("res://game/ui/hud.gd").grenade_center(size, k) + Vector2(86.0 * k if game.crew.seats() > 1 else 0.0, 0.0)
+	UI.ability(self, at, k, &"grenade", 0.0 if count > 0 else 1.0, 1.0, "%s x%d" % [Keybinds.prompt(&"grenade"), count])
+
 func _draw_effects(k: float) -> void:
 	var list: Array = []
 	if game.one_hit_left > 0.0:
@@ -214,8 +221,8 @@ func _draw_top(k: float) -> void:
 		UI.segments(self, Rect2(at + Vector2(16, 35) * k, Vector2(w - 32.0 * k, 7.0 * k)), 20, game.crew.health_share(boss), RED)
 	elif _round_flash > 0.0:
 		var alpha := minf(1.0, _round_flash) * minf(1.0, (2.6 - _round_flash) * 4.0)
-		var title := "ROUND %d" % game.wave if not Rules.special(game.wave) else "ROUND %d   /   SWARM" % game.wave
-		UI.hud_text(self, title, Vector2(0, size.y * 0.17), int(58 * k), Color(GOLD if not Rules.special(game.wave) else RED, alpha), HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.head_font())
+		var title := "ROUND %d" % game.wave if not Rules.boss(game.wave) else "ROUND %d   /   TYRANT" % game.wave
+		UI.hud_text(self, title, Vector2(0, size.y * 0.17), int(58 * k), Color(GOLD if not Rules.boss(game.wave) else RED, alpha), HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.head_font())
 
 func _draw_down(k: float) -> void:
 	var alone: bool = game.crew.seats() == 1

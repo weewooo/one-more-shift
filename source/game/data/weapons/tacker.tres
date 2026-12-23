@@ -1,0 +1,64 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.03
+snap_up = 0.0024
+snap_pitch = 2.6
+snap_recover = 0.085
+snap_roll = 0.6
+cam_snap_pitch = 0.12
+cam_roll = 0.2
+body_jolt = 0.0065
+snap_yaw = 0.25
+snap_rise = 0.012
+snap_wobble = 0.13
+snap_stack = 1.25
+snap_ads = 0.4
+cam_snap_freq = 7.0
+seed = 16
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"tacker"
+display_name = "Tacker N40"
+sound = &"tacker"
+optic = &"iron"
+view_style = &"smg"
+auto = true
+shot_db = -2.5
+damage = 25.0
+head_multiplier = 2.0
+fire_interval = 0.15
+mag_size = 40
+reserve_max = 160
+reload_time = 2.3
+reload_kind = &"mag"
+reload_empty_extra = 0.35
+recoil_pitch = 0.55
+recoil_yaw = 0.12
+recoil_recovery = 9.0
+recoil_climb = 0.02
+recoil_ads_mult = 0.7
+range_m = 45.0
+spread_hip = 0.7
+spread_ads = 0.12
+spread_move = 0.5
+spread_bloom = 0.03
+spread_bloom_max = 0.5
+bloom_recovery = 5.0
+falloff_start = 22.0
+falloff_end = 45.0
+falloff_min_mult = 0.6
+ads_fov_scale = 0.85
+shake_trauma = 0.04
+hit_impulse = 0.35
+view_kick = 1.5
+sprint_raise_time = 0.09
+fov_punch = 0.2
+damage_class = "nail"
+stagger_class = "pin"

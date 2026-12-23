@@ -182,6 +182,10 @@ const GUNS := {
 	&"smg": preload("res://assets/models/weapons_v2/smg_v2.glb"),
 	&"pump": preload("res://assets/models/weapons_v2/pump_v2.glb"),
 	&"sniper": preload("res://assets/models/weapons/sniper.glb"),
+	&"midge": preload("res://assets/models/oms_guns/midge.glb"),
+	&"splitter": preload("res://assets/models/oms_guns/splitter.glb"),
+	&"ridgeback": preload("res://assets/models/oms_guns/ridgeback.glb"),
+	&"tacker": preload("res://assets/models/oms_guns/tacker.glb"),
 }
 # Position the trigger between the index knuckles. The right middle knuckle
 # sits at (0, 0.04, 0). The palm wraps around the grip from the right.
@@ -194,11 +198,17 @@ const GRIP_OFFSET := {
 	&"smg": Vector3(-0.021, 0.017, 0.030),
 	&"pump": Vector3(-0.021, 0.068, -0.038),
 	&"sniper": Vector3(-0.021, 0.031, 0.029),
+	&"midge": Vector3(-0.021, 0.028, 0.008),
+	&"splitter": Vector3(-0.021, 0.030, 0.010),
+	&"ridgeback": Vector3(-0.021, 0.030, 0.004),
+	&"tacker": Vector3(-0.021, 0.028, 0.006),
 }
 # Shoulder joint to trigger hand and trigger hand to support hand, in metres.
 # The supporting palm clears the magazine and rests on the ribbed pump.
-const STOCK_REACH := {&"ar": 0.353, &"smg": 0.283, &"pump": 0.353, &"sniper": 0.425, &"dmr": 0.353, &"lmg": 0.353, &"carbine": 0.353, &"revolver": 0.455}
-const SUPPORT_REACH := {&"ar": 0.304, &"smg": 0.239, &"pump": 0.328, &"sniper": 0.250, &"dmr": 0.304, &"lmg": 0.304, &"carbine": 0.304, &"revolver": 0.045}
+const STOCK_REACH := {&"ar": 0.353, &"smg": 0.283, &"pump": 0.353, &"sniper": 0.425, &"dmr": 0.353, &"lmg": 0.353, &"carbine": 0.353, &"revolver": 0.455,
+	&"midge": 0.455, &"splitter": 0.42, &"ridgeback": 0.33, &"tacker": 0.31}
+const SUPPORT_REACH := {&"ar": 0.304, &"smg": 0.239, &"pump": 0.328, &"sniper": 0.250, &"dmr": 0.304, &"lmg": 0.304, &"carbine": 0.304, &"revolver": 0.045,
+	&"midge": 0.048, &"splitter": 0.15, &"ridgeback": 0.24, &"tacker": 0.21}
 static var _distant := {}
 static var _knife: ArrayMesh
 
@@ -271,6 +281,8 @@ static func gun(id: StringName, attachment_ids: Array = []) -> Node3D:
 		mount.get_node("RedDotSight").free()
 		for round_node in mount.get_node("Cylinder").get_children():
 			round_node.free()
+	for shell in gear.find_children("Shell?", "MeshInstance3D", true, false):
+		shell.free()   # sits inside the closed barrels
 	var offset: Vector3 = GRIP_OFFSET.get(id, GRIP_OFFSET[&"ar"])
 	var barrel_end := muzzle.position.z
 	var fitted: Node3D

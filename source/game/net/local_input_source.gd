@@ -90,15 +90,14 @@ func sample(tick: int) -> InputCmd:
 		if dash:
 			c.edges |= InputCmd.B.ROLL
 		_edge(c, InputCmd.B.GRENADE, &"grenade")
+		c.set_held(InputCmd.B.PICKUP, _down(&"weapon_pickup"))   # never tied to a mode: Zombie for two could not buy without it
 		_edge(c, InputCmd.B.PICKUP, &"weapon_pickup")
-		if _down(&"weapon_pickup") and rig != null and rig.is_inside_tree() and rig.get_tree().get_meta(&"oms_survival", false):
-			c.set_held(InputCmd.B.PICKUP, true)
 		_edge(c, InputCmd.B.RELOAD, &"reload")
 		_edge(c, InputCmd.B.FIRE, &"fire")
 		_edge(c, InputCmd.B.GRAPPLE, &"grapple")
 		_edge(c, InputCmd.B.SWAP_NEXT, &"weapon_next")
 		_edge(c, InputCmd.B.SWAP_PREV, &"weapon_prev")
-		c.slot = 1 if _just(&"weapon_1") else (2 if _just(&"weapon_2") else 0)
+		c.slot = 1 if _just(&"weapon_1") else (2 if _just(&"weapon_2") else (3 if _just(&"weapon_3") else 0))
 	if record:
 		recording.append(c.duplicate_cmd())
 	return c

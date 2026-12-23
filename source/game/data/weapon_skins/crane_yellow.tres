@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/weapon_skins/stripe.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"crane_yellow"
+title = "Crane Yellow"
+rarity = 4
+body = Color(0.7529, 0.5608, 0.1804, 1)
+furniture = Color(0.1333, 0.1569, 0.1725, 1)
+sight = Color(0.149, 0.1725, 0.1882, 1)
+accent = Color(0.7882, 0.8157, 0.7765, 1)
+metal = Color(0.4824, 0.5255, 0.5529, 1)
+pattern = ExtResource("2")
+pattern_slots = Array[StringName]([&"furniture"])
+pattern_size = 0.2
+pattern_a = Color(0.7255, 0.5412, 0.1882, 1)
+pattern_b = Color(0.2941, 0.3216, 0.3412, 1)
+wear = 0.8
+wear_color = Color(0.4196, 0.4353, 0.4392, 1)

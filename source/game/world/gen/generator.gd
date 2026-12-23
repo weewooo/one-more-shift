@@ -67,6 +67,8 @@ class Placed:
 		return {"pos": GenMath.rot(c.pos, q) + origin, "facing": GenMath.rot(c.facing, q), "type": c.type,
 			"connector": c, "prefetch_m": c.prefetch_m, "stream_boundary": c.stream_boundary}
 
+var y_low := MAX_Y_LOW
+var y_high := MAX_Y_HIGH
 var seed_ := 0
 var rng := RandomNumberGenerator.new()
 var defs: Array = []
@@ -504,7 +506,7 @@ func _place(def: ChunkDef, entry_i: int, sock: Dictionary, prevs: Array, lane: S
 		return null
 	var origin: Vector3 = sock["pos"] - GenMath.rot(c.pos, q)
 	var box := GenMath.world_aabb(def.bounds, origin, q)
-	if box.position.y < MAX_Y_LOW or box.end.y > MAX_Y_HIGH:
+	if box.position.y < y_low or box.end.y > y_high:
 		return null
 	for o in placed:
 		if GenMath.overlaps(box, (o as Placed).aabb):

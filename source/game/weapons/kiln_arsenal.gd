@@ -5,9 +5,10 @@ const SPECIAL := {
 	&"pistol": preload("res://game/data/weapons/pistol.tres"),
 	&"kiln_arc": preload("res://game/data/weapons/kiln_arc.tres"),
 	&"kiln_scatter": preload("res://game/data/weapons/kiln_scatter.tres"),
+	&"tacker": preload("res://game/data/weapons/tacker.tres"),
 }
 const COST := [0, 2500, 5000]
-const DAMAGE := [1.0, 1.45, 2.0]
+const DAMAGE := [1.0, 1.75, 3.0]
 const CAPACITY := [1.0, 1.25, 1.5]
 const HANDLING := [1.0, 0.90, 0.80]
 const TIER := &"kiln_tier"
@@ -22,7 +23,7 @@ static func effect(id: StringName) -> StringName:
 
 static func stock(id: StringName) -> WeaponDef:
 	var template := SPECIAL.get(id) as WeaponDef
-	if template == null and id in Loadout.WEAPONS:
+	if template == null and Loadout.can_carry(id):
 		template = load(Loadout.def_path(id)) as WeaponDef
 	if template == null:
 		return null
@@ -34,7 +35,7 @@ static func tier(gun: WeaponDef) -> int:
 	return clampi(int(gun.get_meta(TIER, 0)), 0, COST.size() - 1) if gun else 0
 
 static func quote(gun: WeaponDef, slot: int) -> Dictionary:
-	if gun == null or (gun.id not in SPECIAL and gun.id not in Loadout.WEAPONS):
+	if gun == null or (gun.id not in SPECIAL and not Loadout.can_carry(gun.id)):
 		return {}
 	var next := tier(gun) + 1
 	if next >= COST.size():
@@ -51,7 +52,8 @@ static func upgrade(gun: WeaponDef) -> WeaponDef:
 	if upgraded == null:
 		return null
 	upgraded.set_meta(TIER, next)
-	upgraded.damage *= DAMAGE[next]
+	var floor_: float = preload("res://game/modes/survival_rules.gd").TUNE.refit_floor[next]
+	upgraded.damage = maxf(upgraded.damage * DAMAGE[next], floor_ / upgraded.pellets)
 	upgraded.mag_size = ceili(upgraded.mag_size * CAPACITY[next])
 	upgraded.reserve_max = ceili(upgraded.reserve_max * CAPACITY[next])
 	upgraded.recoil_pitch *= HANDLING[next]

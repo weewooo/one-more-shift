@@ -7,6 +7,8 @@ extends RefCounted
 const SafeConfig := preload("res://game/core/safe_config.gd")
 const PATH := "user://loadout.cfg"
 const WEAPONS: Array[StringName] = [&"revolver", &"smg", &"ar", &"pump", &"sniper", &"carbine", &"dmr", &"lmg"]
+## Found on the way, on enemies and on zombie walls. Not in the start menu yet, so neither saves nor the workbench know them.
+const FIELD: Array[StringName] = [&"midge", &"splitter", &"ridgeback"]
 ## Optics each weapon supports (first = default). iron = the gun's own sights; scope = magnified sniper scope.
 const OPTICS := {
 	&"revolver": [&"red_dot", &"iron"],
@@ -31,6 +33,10 @@ static var _read_only := false
 static var _slots: Array[StringName] = []
 static var _optics := {}
 static var _loaded := false
+
+## Guns that can lie on the ground and be carried.
+static func can_carry(id: StringName) -> bool:
+	return id in WEAPONS or id in FIELD
 
 static func def_path(id: StringName) -> String:
 	return "res://game/data/weapons/%s.tres" % id

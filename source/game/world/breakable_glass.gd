@@ -18,7 +18,6 @@ var damageable: Damageable
 var broken := false
 var last_tags: Array = []
 var _mesh: MeshInstance3D
-var _prev := {}
 
 func _ready() -> void:
 	add_to_group(&"glass")
@@ -102,24 +101,40 @@ func shatter(info: Dictionary = {}) -> void:
 						"impulse": 0.0, "tags": ["environment:glass"]})
 	shattered.emit(info)
 
+## Thrown bodies of this tick, gathered once for all panes: id -> [node, point], and the points of the tick before.
+static var _flying := {}
+static var _flown := {}
+static var _flying_tick := -1
+
+static func _gather(tree: SceneTree) -> void:
+	var tick := Engine.get_physics_frames()
+	if tick == _flying_tick:
+		return
+	_flown = _flying if _flying_tick == tick - 1 else {}
+	_flying = {}
+	_flying_tick = tick
+	for g in [&"launchable", &"lashable"]:
+		for t in tree.get_nodes_in_group(g):
+			if t is Node3D and Launch.is_launched(t):
+				_flying[t.get_instance_id()] = [t, Launch.point_of(t)]
+
 func _physics_process(dt: float) -> void:
 	if broken:
 		return
 	var tree := get_tree()
+	_gather(tree)
+	var near := _nearby_player(tree)
+	if _flying.is_empty() and near == null:
+		return
 	var n := normal()
-	var local_axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 	var axis := _axis()
-	var seen := {}
-	for g in [&"launchable", &"lashable"]:
-		for t in tree.get_nodes_in_group(g):
-			if not t is Node3D or not Launch.is_launched(t):
+	if not _flying.is_empty():
+		for id: int in _flying:
+			var t: Variant = _flying[id][0]
+			var p: Vector3 = _flying[id][1]
+			if not _flown.has(id) or not is_instance_valid(t) or not _inside(p, 0.5 + Launch.radius_of(t), 0.9 + Launch.radius_of(t)):
 				continue
-			var p := Launch.point_of(t)
-			var id: int = t.get_instance_id()
-			seen[id] = p
-			if not _prev.has(id) or not _inside(p, 0.5 + Launch.radius_of(t), 0.9 + Launch.radius_of(t)):
-				continue
-			var v: Vector3 = (p - _prev[id]) / maxf(dt, 0.0001)
+			var v: Vector3 = (p - _flown[id][1]) / maxf(dt, 0.0001)
 			if v.length() < LAUNCH_BREAK or absf(v.normalized().dot(n)) < 0.3:
 				continue
 			var tags: Array = ["environment:glass"]
@@ -130,8 +145,7 @@ func _physics_process(dt: float) -> void:
 					break
 			shatter({"tags": tags, "dir": v.normalized()})
 			return
-	_prev = seen
-	var player := Launch.find_player(tree) as Node3D
+	var player := near
 	if player == null:
 		return
 	var pp := player.global_position + Vector3.UP
@@ -145,6 +159,14 @@ func _physics_process(dt: float) -> void:
 	var v3: Vector3 = player.get("velocity") if player.get("velocity") != null else Vector3.ZERO
 	if v3.length() >= SPRINT_BREAK and depth < 1.4 and absf(v3.normalized().dot(n)) > 0.5:
 		shatter({"tags": ["sprint"], "dir": v3.normalized()})
+
+## The player when he is close enough to matter at all (the exact test follows).
+func _nearby_player(tree: SceneTree) -> Node3D:
+	var player := Launch.find_player(tree) as Node3D
+	if player == null:
+		return null
+	var reach := (size.length() * 0.5 + KICK_REACH + 0.6) * maxf(1.0, global_basis.get_scale()[global_basis.get_scale().max_axis_index()])
+	return player if (player.global_position + Vector3.UP).distance_squared_to(global_position) <= reach * reach else null
 
 ## True when world point `p` lies within the pane's rectangle (grown by `grow`) and within `depth` of its plane.
 func _inside(p: Vector3, grow: float, depth: float) -> bool:

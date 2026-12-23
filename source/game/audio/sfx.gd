@@ -120,6 +120,39 @@ const PROFILES := {
 	&"lmg_mag_in": [&"ar_mag_in", 0.76, 0.0],
 	&"lmg_charge": [&"pump_rack", 0.86, -2.5],
 	&"lmg_tail_indoor": [&"ar_tail_indoor", 0.85, -3.0],
+	# Midge 9: thin and fast. Splitter 12: two short barrels, wide and hard. Ridgeback .45: deep crack, long wood and steel lever.
+	&"midge_shot": [&"smg_shot", 1.17, -1.5],
+	&"midge_dry": [&"smg_dry", 1.24, -1.0],
+	&"midge_equip": [&"smg_equip", 1.18, -1.0],
+	&"midge_mag_out": [&"smg_mag_out", 1.16, -1.0],
+	&"midge_mag_in": [&"smg_mag_in", 1.18, -0.5],
+	&"midge_charge": [&"smg_charge", 1.2, -1.0],
+	&"midge_tail_indoor": [&"smg_tail_indoor", 1.17, -3.0],
+	&"splitter_shot": [&"pump_shot", 1.13, 1.0],
+	&"splitter_dry": [&"pump_dry", 1.16, -1.0],
+	&"splitter_equip": [&"pump_equip", 1.15, -1.0],
+	&"splitter_reload_open": [&"sniper_bolt_open", 0.86, -3.0],
+	&"splitter_reload_insert": [&"pump_shell_insert", 0.92, -1.0],
+	&"splitter_reload_close": [&"sniper_bolt_close", 0.8, -1.0],
+	&"splitter_tail_indoor": [&"gun_tail_indoor", 0.92, -3.0],
+	&"splitter_tail_outdoor": [&"gun_tail_outdoor", 0.9, -9.0],
+	&"ridgeback_shot": [&"revolver_shot", 0.84, -0.5],
+	&"ridgeback_dry": [&"sniper_dry", 0.93, -1.0],
+	&"ridgeback_equip": [&"sniper_equip", 0.94, -1.0],
+	&"ridgeback_lever": [&"pump_rack", 1.27, -4.0],
+	&"ridgeback_reload_open": [&"gun_mech", 0.8, -9.0],
+	&"ridgeback_reload_insert": [&"sniper_round_insert", 1.1, -1.0],
+	&"ridgeback_reload_close": [&"gun_mech", 0.9, -9.0],
+	&"ridgeback_tail_indoor": [&"sniper_tail_indoor", 1.08, -3.0],
+	&"ridgeback_tail_outdoor": [&"gun_tail_outdoor", 0.95, -9.0],
+	# Tacker N40: air instead of powder, so no room tail.
+	&"tacker_dry": [&"ar_dry", 0.82, -2.0],
+	&"tacker_equip": [&"pump_equip", 1.06, -3.0],
+	&"tacker_mag_out": [&"ar_mag_out", 0.8, -1.0],
+	&"tacker_mag_in": [&"ar_mag_in", 0.82, -0.5],
+	&"tacker_charge": [&"ar_charge", 0.88, -1.5],
+	&"tacker_tail_indoor": [&"gun_mech", 0.7, -16.0],
+	&"tacker_tail_outdoor": [&"gun_mech", 0.7, -18.0],
 }
 
 static func _source(base: StringName) -> StringName:
@@ -178,7 +211,7 @@ static func _too_soon(base: StringName) -> bool:
 	match base:
 		&"kiln_arc_tail_indoor", &"kiln_arc_tail_outdoor", &"kiln_scatter_tail_indoor", &"kiln_scatter_tail_outdoor":
 			gap = 200
-		&"ar_tail_indoor", &"smg_tail_indoor", &"gun_tail_outdoor", &"carbine_tail_indoor", &"dmr_tail_indoor", &"lmg_tail_indoor", &"pistol_tail_indoor", &"pistol_tail_outdoor":
+		&"ar_tail_indoor", &"smg_tail_indoor", &"gun_tail_outdoor", &"carbine_tail_indoor", &"dmr_tail_indoor", &"lmg_tail_indoor", &"pistol_tail_indoor", &"pistol_tail_outdoor", &"midge_tail_indoor", &"splitter_tail_indoor", &"splitter_tail_outdoor", &"ridgeback_tail_indoor", &"ridgeback_tail_outdoor", &"tacker_tail_indoor", &"tacker_tail_outdoor":
 			gap = 200  # Limit long room tails, never the dry shots.
 		&"footstep_concrete", &"footstep_metal", &"wallrun_step":
 			base = &"footstep"
@@ -250,6 +283,30 @@ static func pick_index(base: StringName, rng_value: int) -> int:
 	_last[base] = i
 	return i
 
+## Reads every effect and ambience detail (6 MB together) on a worker thread at start-up. Without it the first shot, hit or
+## door of a run waited for the disk. A sound needed earlier still loads on demand.
+static var _warm_task := -1
+static var _warm_stop := false
+
+static func warm() -> void:
+	if _warm_task >= 0:
+		return
+	_warm_task = WorkerThreadPool.add_task(func() -> void:
+		var found := {}
+		for dir: String in [DIR, DIR + "ambience/"]:
+			for file in ResourceLoader.list_directory(dir):
+				if _warm_stop:
+					return
+				if file.ends_with(".ogg"):
+					found[dir + file] = load(dir + file)
+		(func() -> void: _cache.merge(found)).call_deferred(), false, "sounds")
+
+static func end_warm() -> void:
+	_warm_stop = true
+	if _warm_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_warm_task)
+		_warm_task = -1
+
 static func _load(path: String) -> AudioStream:
 	if not _cache.has(path):
 		_cache[path] = load(path) if ResourceLoader.exists(path) else null
@@ -296,7 +353,8 @@ static var tuning: FxTuning
 static var far_layers := 0           ## far-layer gunshot tails scheduled (tests)
 static var occluded_plays := 0
 const GUN_SHOTS: Array[StringName] = [&"enemy_shot", &"revolver_shot", &"explosion", &"pump_shot", &"smg_shot", &"ar_shot", &"sniper_shot",
-	&"carbine_shot", &"dmr_shot", &"lmg_shot", &"pistol_shot", &"kiln_arc_shot", &"kiln_scatter_shot"]
+	&"carbine_shot", &"dmr_shot", &"lmg_shot", &"pistol_shot", &"kiln_arc_shot", &"kiln_scatter_shot",
+	&"midge_shot", &"splitter_shot", &"ridgeback_shot", &"tacker_shot"]
 
 static func _bus(base: StringName) -> StringName:
 	var b := AudioBuses.bus_for(base)

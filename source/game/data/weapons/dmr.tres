@@ -60,3 +60,6 @@ hit_impulse = 1.4
 view_kick = 2.45
 sprint_raise_time = 0.12
 fov_punch = 1.2
+damage_class = "precision"
+stagger_class = "knock"
+limb_factor = 2.0

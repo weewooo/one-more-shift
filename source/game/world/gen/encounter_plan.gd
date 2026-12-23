@@ -29,6 +29,11 @@ static func is_hot(seed_: int, hall: int) -> bool:
 	r.seed = hash([seed_, hall, 7919])
 	return r.randf() < HOT_CHANCE
 
+## The gun behind a bonus shutter while guns are the ammunition.
+static func cache_gun(seed_: int, idx: int) -> StringName:
+	var guns: Array[StringName] = [&"ar", &"smg", &"pump", &"carbine", &"dmr", &"lmg", &"sniper"]
+	return guns[posmod(hash([seed_, idx, 6121]), guns.size())]
+
 ## The chunk (depth offset inside the hall) that carries the hall's peak encounter / the bounty target.
 static func is_key_chunk(depth: int, per_hall: int) -> bool:
 	return depth % maxi(per_hall, 1) == maxi(per_hall, 1) / 2
@@ -117,8 +122,26 @@ static func plan(seed_: int, idx: int, depth: int, per_hall: int, lane := "", de
 			kinds[guard] = &"sentinel"
 			if compact_slot == guard:
 				compact_slot = -1
+	_add_hook_targets(kinds, hall, tier, posmod(seed_ + depth, 4), key and not hot, lane == "" or lane == first)
 	return {"hall": hall, "tier": tier, "want": want, "kinds": kinds, "compact_slot": compact_slot,
 		"hot": hot, "bounty_slot": bounty_slot, "bounty_points": points}
+
+## Enemies that ask for the hook (docs/ENEMY_HOOK_TARGETS.md): from the mixed tier on one shield bearer in every fourth
+## group, a brute instead of a heavy in key rooms of the later halls. One of them per group, never with fewer than three.
+static func _add_hook_targets(kinds: Array[StringName], hall: int, tier: int, turn: int, key: bool, main: bool) -> void:
+	if tier < 1 or not main or kinds.size() < 3:
+		return
+	if key and hall >= 7 and turn % 2 == 0:
+		var big := kinds.find(&"heavy")
+		if big >= 0:
+			kinds[big] = &"brute"
+			return
+	if turn == 2:
+		for role: StringName in [&"rusher", &"flanker", &"rifleman"]:
+			var slot := kinds.rfind(role)
+			if slot > 0:
+				kinds[slot] = &"shield"
+				return
 
 ## Keep the opening pair varied across both forks and successive rooms. A short
 ## carbine is still a regular rifleman, without the flanker AI or a new spawn.

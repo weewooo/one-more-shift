@@ -11,12 +11,14 @@ extends Node
 const SCAN_INTERVAL := 0.25
 const ENEMY_RANGE := 80.0
 const WEIGHT := {&"revolver": 0.0, &"pump": 1.0, &"sniper": 2.0, &"ar": -2.0, &"carbine": -3.0, &"smg": -4.0,
-	&"dmr": 0.5, &"lmg": -1.0, &"pistol": -1.5, &"kiln_arc": 0.5, &"kiln_scatter": 1.0}
+	&"dmr": 0.5, &"lmg": -1.0, &"pistol": -1.5, &"kiln_arc": 0.5, &"kiln_scatter": 1.0,
+	&"midge": -4.5, &"splitter": 1.5, &"ridgeback": 0.5, &"tacker": -9.0}
 const RICOCHET_CHANCE := {&"metal": 0.22, &"concrete": 0.07}
 const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25], &"ar": [&"shell_brass", 0.28],
 	&"kiln_scatter": [&"shell_shotgun", 0.57], &"kiln_arc": [&"shell_brass", 0.33],
 	&"carbine": [&"shell_brass", 0.25], &"sniper": [&"shell_brass", 0.6],
-	&"dmr": [&"shell_brass", 0.36], &"lmg": [&"shell_brass", 0.32], &"pistol": [&"shell_brass", 0.23]}
+	&"dmr": [&"shell_brass", 0.36], &"lmg": [&"shell_brass", 0.32], &"pistol": [&"shell_brass", 0.23],
+	&"midge": [&"shell_brass", 0.21], &"ridgeback": [&"shell_brass", 0.42]}
 
 var intensity := CombatIntensity.new()
 var music: MusicDirector
@@ -38,10 +40,14 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quit_game()
 
+func _exit_tree() -> void:
+	Sfx.end_warm()
+
 func quit_game(code := 0) -> void:
 	if Sfx.shutting_down:
 		return
 	Sfx.shutting_down = true
+	Sfx.end_warm()
 	set_process(false)
 	ambience.stop()
 	music.enabled = false
@@ -66,6 +72,7 @@ func _ready() -> void:
 	add_to_group(&"hanging_fixtures")      ## Explosion.detonate calls blast(pos) on this group
 	AudioBuses.ensure()
 	Sfx._ensure_pool()  # Prepare voices before the first shot or UI click.
+	Sfx.warm()
 	music = MusicDirector.new()
 	music.name = "Music"
 	music.enabled = ResourceLoader.exists(MusicDirector.SCORE)
@@ -279,7 +286,8 @@ func _scan() -> void:
 			continue
 		var key := e.get_instance_id()
 		if not _connected.has(key) and e.has_signal(&"shot"):
-			e.connect(&"shot", _on_enemy_shot)
+			if not e.is_connected(&"shot", _on_enemy_shot):   # still wired when it only left the tree for a moment
+				e.connect(&"shot", _on_enemy_shot)
 			_connected[key] = true
 			e.tree_exited.connect(func() -> void: _connected.erase(key), CONNECT_ONE_SHOT)
 		if e.has_method("is_dead") and e.is_dead():

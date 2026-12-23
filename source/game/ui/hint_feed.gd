@@ -34,7 +34,7 @@ static func pick(state: Dictionary, seen: int, enabled: bool) -> int:
 		return BARREL
 	if seen & GLASS == 0 and float(state.get("glass_dist", 999.0)) < 7.0:
 		return GLASS
-	if seen & HOOK == 0 and float(state.get("run_time", 0.0)) > 12.0 and float(state.get("enemy_dist", 999.0)) < 30.0:
+	if seen & HOOK == 0 and CombatRules.current().hook and float(state.get("run_time", 0.0)) > 12.0 and float(state.get("enemy_dist", 999.0)) < 30.0:
 		return HOOK
 	if seen & GRENADE == 0 and int(state.get("nearby", 0)) >= 2 and float(state.get("enemy_dist", 0.0)) > 6.0:
 		return GRENADE
@@ -62,7 +62,8 @@ func show_hint(bit: int) -> void:
 	current = bit
 	_left = SHOW_TIME
 	var gs := _gs()
-	gs.set_value(&"hints_seen", int(gs.get_value(&"hints_seen")) | bit)
+	gs.set_value(&"hints_seen", int(gs.get_value(&"hints_seen")) | bit, false)
+	gs.save_later()
 	_ctl.queue_redraw()
 
 func _process(dt: float) -> void:

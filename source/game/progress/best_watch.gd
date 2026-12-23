@@ -14,6 +14,7 @@ var best: Dictionary = {}
 var text := ""
 var left := 0.0
 var _poll := 0.0
+var _loaded := false
 var _ctl: Control
 
 ## Pure: keys whose run value now beats the stored best and were not announced yet.
@@ -28,16 +29,23 @@ static func crossed(best_rec: Dictionary, data: Dictionary, announced: Array) ->
 func _ready() -> void:
 	layer = 1
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	var rec := RunRecords.load_records()
-	if int(rec.get("runs", 0)) > 0:
-		best = rec["best"]
 	_ctl = Control.new()
 	_ctl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ctl.draw.connect(_draw_banner)
 	add_child(_ctl)
 
+## The mode node joins the scene after the UI, so its record file is only known on the first poll.
+func _load_best() -> void:
+	_loaded = true
+	var push := get_parent().get_parent().get_node_or_null("Push") as PushRun if get_parent() != null and get_parent().get_parent() != null else null
+	var rec := RunRecords.load_records(push.records_path() if push != null else RunRecords.PATH)
+	if int(rec.get("runs", 0)) > 0:
+		best = rec["best"]
+
 func _process(dt: float) -> void:
+	if not _loaded:
+		_load_best()
 	if stats != null and not stats.data.get("ranked", true):
 		if left > 0.0:
 			left = 0.0

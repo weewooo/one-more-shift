@@ -54,7 +54,7 @@ static func detonate(src: Node3D, pos: Vector3, tags: Array, tuning: CombatTunin
 			info["blast_radius"] = radius
 		var dmg: Variant = n.get("damageable")
 		if dmg is Damageable:
-			dmg.take_damage(tuning.explosion_damage * f, info)
+			dmg.take_damage(tuning.explosion_damage * lerpf(tuning.explosion_edge if grenade else 0.0, 1.0, f), info)
 		var vel := (dir + Vector3(0, 0.7, 0)).normalized() * tuning.explosion_launch_speed * f
 		Launch.launch(n, vel, {"tags": tg})
 		Launch.slowmo(n, &"explosion", 0.4, 0.5)

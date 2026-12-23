@@ -3,7 +3,8 @@ extends RefCounted
 ## Surface and character feedback share fixed particle and decal budgets.
 
 const POWER := {&"pump": 1.0, &"sniper": 0.9, &"revolver": 0.75, &"ar": 0.55, &"smg": 0.32,
-	&"dmr": 0.82, &"lmg": 0.66, &"carbine": 0.49, &"pistol": 0.4}
+	&"dmr": 0.82, &"lmg": 0.66, &"carbine": 0.49, &"pistol": 0.4,
+	&"midge": 0.3, &"splitter": 1.0, &"ridgeback": 0.8, &"tacker": 0.38}
 const Trails := preload("res://game/fx/blood_trails.gd")
 const Profile := preload("res://game/fx/gore_profile.gd")
 const Palette := preload("res://game/fx/gore/blood_palette.gd")

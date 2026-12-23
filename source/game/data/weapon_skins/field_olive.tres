@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/weapon_skins/camo.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"field_olive"
+title = "Field Olive"
+rarity = 2
+body = Color(0.1686, 0.2, 0.1882, 1)
+furniture = Color(0.3373, 0.3647, 0.2706, 1)
+sight = Color(0.1451, 0.1686, 0.1647, 1)
+accent = Color(0.6902, 0.6392, 0.4667, 1)
+pattern = ExtResource("2")
+pattern_slots = Array[StringName]([&"furniture"])
+pattern_size = 0.32
+pattern_a = Color(0.2314, 0.2627, 0.2078, 1)
+pattern_b = Color(0.4353, 0.4196, 0.298, 1)
+pattern_c = Color(0.1373, 0.1608, 0.1647, 1)
+wear = 0.45
+wear_color = Color(0.4784, 0.498, 0.4235, 1)

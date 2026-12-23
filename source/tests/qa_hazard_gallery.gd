@@ -1,7 +1,7 @@
 extends Node3D
 ## Combined, privately rendered acceptance only. bg.ps1 supplies silent audio.
 ## Set an isolated APPDATA and --fixed-fps 60. No damage or kill callbacks are forced.
-## Open-world traps: -- --traps[=chipper,rebar] [--out=shots] shows each kind far, armed, close, triggering
+## Open-world traps: -- --traps[=chipper,rebar] [--out=DIR] shows each kind far, armed, close, triggering
 ## and after the kill instead of the three original devices.
 const U := preload("res://tests/combat_util.gd")
 var OUT := "user://hazards"   ## --out=<dir> overrides

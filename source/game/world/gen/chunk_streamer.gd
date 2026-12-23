@@ -17,6 +17,8 @@ signal player_entered_chunk(idx: int, chunk: Node3D)   ## the chunk the player s
 @export var kill_margin := 14.0
 @export var rebase_distance := 2500.0
 @export var placeholder_dummies := false
+@export var straight := false              ## Push: the straight chain of halls (push_route.gd) instead of the route with forks
+const PushRoute := preload("res://game/world/gen/push_route.gd")
 const Budget := preload("res://game/data/chunks/streaming_budget.gd")
 @export var budget: Budget = Budget.new()
 
@@ -131,7 +133,7 @@ func regenerate(seed_value: int, rooms: Array = []) -> float:
 	_first_idx = 0
 	_unload_t = 0
 	offset = Vector3.ZERO
-	gen = ChunkGenerator.new(seed_value)
+	gen = PushRoute.new(seed_value) if straight else ChunkGenerator.new(seed_value)
 	if (not rooms.is_empty() and not gen.build_route(rooms)) or not gen.ensure_depth(ahead + 3):
 		_stop_run("Cannot generate the opening route.")
 		return -1.0

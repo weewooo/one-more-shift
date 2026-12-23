@@ -5,6 +5,7 @@ extends RefCounted
 var def: WeaponDef
 var mag: int
 var reserve: int
+var endless := false     ## the fixed sidearm of the scarce ammo rules: a reload never uses up the reserve
 var cooldown := 0.0
 var burst_left := 0
 var reloading := false
@@ -89,10 +90,14 @@ const MAG_IN_FRAC := 0.6   ## fraction of reload_time at which the new magazine 
 func cancel_reload() -> int:
 	var moved := cancel_gain()
 	mag += moved
-	reserve -= moved
+	_spend(moved)
 	reloading = false
 	reload_left = 0.0
 	return moved
+
+func _spend(rounds: int) -> void:
+	if not endless:
+		reserve -= rounds
 
 ## An in-progress reload describes planned inserts. Neither counter has moved
 ## until cancellation or completion, so settling directly transfers each round once.
@@ -100,7 +105,7 @@ func roll_reload() -> int:
 	interrupt_burst()
 	var moved := mini(maxi(0, mag_cap() - mag), reserve)
 	mag += moved
-	reserve -= moved
+	_spend(moved)
 	reloading = false
 	reload_left = 0.0
 	reload_rounds = 0
@@ -116,7 +121,7 @@ func tick(dt: float) -> bool:
 	if reload_left > 0.0:
 		return false
 	mag += reload_rounds
-	reserve -= reload_rounds
+	_spend(reload_rounds)
 	reloading = false
 	reload_left = 0.0
 	return true

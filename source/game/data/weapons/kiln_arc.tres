@@ -58,3 +58,5 @@ hit_impulse = 1.5
 view_kick = 2.6
 sprint_raise_time = 0.13
 fov_punch = 1.6
+damage_class = "arc"
+stagger_class = "knock"

@@ -9,7 +9,7 @@ const MAGIC := 0x4F4D          ## "OM"
 ## V10: zombies in the co-op snapshot carry their wounds (docs/GORE.md). V9 belongs to the co-op combat branch.
 ## Signaling has a separate compatibility version in webrtc_transport.gd.
 ## V11: kick, hook and hazards in co-op (COMBAT, BODIES), hazard magnet level in the command.
-const PROTOCOL := 11
+const PROTOCOL := 12
 const TICK_RATE := 120
 const MAX_CMD_PACKET := 512    ## client -> host command packet cap (architecture section 8)
 const MAX_REQ_PACKET := 2048   ## any other client -> host packet

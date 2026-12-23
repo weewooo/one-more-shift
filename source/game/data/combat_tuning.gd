@@ -57,6 +57,7 @@ extends Resource
 @export var barrel_health := 30.0
 @export var explosion_radius := 5.5
 @export var explosion_damage := 90.0
+@export var explosion_edge := 0.0            ## share of the grenade damage left at the edge of the radius
 @export var explosion_launch_speed := 15.0
 @export var barrel_hard_impact := 9.0
 @export var explosion_player_damage := 20.0

@@ -141,12 +141,10 @@ static func _head(path: String, tyrant: bool, rig: Skeleton3D) -> Array:
 	if face == null:
 		face = scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var src := face.mesh.surface_get_arrays(0)
-	var bind := Transform3D.IDENTITY
-	var node: Node3D = rig
-	while node != null and not (node is CharacterBody3D):
-		bind = node.transform * bind
-		node = node.get_parent() as Node3D
-	bind = bind.affine_inverse()
+	var actor: Node3D = rig
+	while not actor is CharacterBody3D and actor.get_parent() is Node3D:
+		actor = actor.get_parent()
+	var bind := WoundSkin.rest_frame(actor, rig).affine_inverse()      # every size shares this head
 	var bone := rig.find_bone("mixamorig_Head")
 	var pivot := bind.affine_inverse() * rig.get_bone_global_rest(bone).origin + HEAD_OFFSET
 	var place := Transform3D(Basis.from_scale(HEAD_SCALE_TYRANT if tyrant else HEAD_SCALE), pivot) * face.transform

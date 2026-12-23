@@ -20,6 +20,7 @@ spread_start_deg = 2.5
 spread_min_deg = 0.6
 spread_tighten_time = 4.0
 fire_range = 70.0
+engage_range = 70.0
 sight_range = 70.0
 telegraph_time = 0.75
 first_warning_time = 1.1

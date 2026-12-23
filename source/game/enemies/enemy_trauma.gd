@@ -6,12 +6,10 @@ signal wounded(event: Dictionary)
 signal severed(zone: StringName, event: Dictionary)
 
 const Chunks := preload("res://game/fx/gore/gore_chunks.gd")
-const Fallback := preload("res://game/enemies/gore/wound_fallback.gd")
 const TUNE: WoundTuning = preload("res://game/data/gore/wound_tuning.tres")
 var loads := {}
 var model := WoundModel.new()
 var view: WoundView
-var fallback := true          ## simple stand-in behaviour until the AI worker takes over
 var _actor: WeakRef
 var _marks := {}              ## zone -> bone of the last hit, for wound_point
 
@@ -258,8 +256,6 @@ func present(actor: Node3D, event: Dictionary) -> void:
 	wounded.emit(event)
 	if event.severed:
 		severed.emit(event.zone, event)
-	if fallback:
-		Fallback.react(actor, self, event)
 
 func _throw_bits(actor: Node3D, event: Dictionary) -> void:
 	if int(event.stage) < 3 or event.kind in [&"burn", &"shock"]:

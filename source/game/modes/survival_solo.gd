@@ -48,12 +48,15 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	boots.kick_cooldown = Rules.TUNE.kick_pause
 	boots.kick_damage = Rules.TUNE.kick_damage
 	player.kick.tuning = boots
+	player.grenade.supply = func(take: bool) -> bool: return game.has_grenade(0, take)
+	player.grenade.prepare = Rules.arm_grenade
 	game.round_began.connect(_round_began)
 	game.round_cleared.connect(func(_n: int) -> void: game.cue(&"clear", player.global_position))
 	var ev := get_node("/root/Events")
 	ev.hit.connect(_on_hit)
 	ev.killed.connect(_on_killed)
-	ev.skillshot.connect(func(award: Dictionary) -> void: game.pay(0, int(award.get("points", 0))))   # what the feed shows is paid
+	# One purse with a fixed price list. Style awards belong to Push, here they paid for half a build on the side.
+	ev.killed.disconnect(player.skillshots._on_killed)
 	player.health.damageable.damaged.connect(_on_player_damaged)
 	Sfx.survival_cue(player, player.global_position, &"opening")
 	return true
@@ -121,7 +124,7 @@ func _drive_zombies() -> void:
 		for e: Rifleman in list:
 			if not e.has_meta(&"hurried"):
 				e.set_meta(&"hurried", true)
-				e.config.run_speed = maxf(e.config.run_speed * Rules.TUNE.straggler_pace, 4.6)
+				e.config.run_speed = maxf(e.config.run_speed * Rules.TUNE.straggler_pace, Rules.TUNE.straggler_least)
 
 func _sync_run() -> void:
 	run.wave = game.wave
@@ -136,7 +139,7 @@ func _sync_run() -> void:
 func _round_began(number: int) -> void:
 	_last_hit.clear()
 	_busy.clear()
-	Sfx.survival_cue(player, player.global_position, &"elite_wave" if Rules.special(number) else &"wave")
+	Sfx.survival_cue(player, player.global_position, &"elite_wave" if Rules.boss(number) else &"wave")
 	get_tree().set_meta(run.META, {"seed": run.seed_, "wave": number})
 	run.wave_started.emit(number, run.room_id)
 
@@ -200,7 +203,7 @@ func perks_changed(i: int) -> void:
 		t.jump_velocity = 0.0
 		t.stand_eye = 0.75
 	player.locomotion.tuning = t
-	player.grapple.tuning = t
+	player.kick.tuning.kick_cooldown = Rules.kick_pause(game.perks[i])
 	var hp: Damageable = player.health.damageable
 	hp.max_health = player.health.tuning.max_health + run.mods.max_health_bonus
 	hp.health = hp.max_health if game.has_perk(i, &"bulwark") and not game.down[i] else minf(hp.health, hp.max_health)
@@ -214,7 +217,6 @@ static func apply_perks(mods: RunModifiers, owned: Array) -> void:
 	mods.fire_rate_mult = t.fire_rate if owned.has(&"rapid") else 1.0
 	mods.kick_distance_mult = t.kick_bonus if owned.has(&"longhaul") else 1.0
 	mods.kick_force_mult = mods.kick_distance_mult
-	mods.lash_cooldown_mult = t.lash_pause * (t.lash_cooldown if owned.has(&"longhaul") else 1.0)
 	mods.update_reload(false)
 
 static func motion_for(base: MovementTuning, owned: Array) -> MovementTuning:
@@ -282,18 +284,22 @@ func probe(unit: Node3D) -> Dictionary:
 	return {"busy": e.mode != Rifleman.Mode.ALIVE, "entering": e.is_entering_window(),
 		"attacking": e._melee_t > 0.0 or e.react.staggered(), "at": e.aim_point() if e.mode == Rifleman.Mode.RAGDOLL else e.global_position}
 
-func spawn(kind: int, entry: Dictionary, share: float) -> Node3D:
+func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
 	_count += 1
 	var e := EnemyArena.RIFLEMAN.instantiate() as Rifleman
-	e.config = Rules.config(game.wave, kind)
-	e.variant = e.config.role
 	e.equipment_seed = hash([run.seed_, game.wave, _count])
+	e.config = Rules.config(game.wave, kind, pace, Rules.own_tempo(e.equipment_seed))
+	e.set_meta(Match.PACE, pace)
+	e.variant = e.config.role
 	e.set_meta(&"husk_look", posmod(_count + game.wave * 2 + run.seed_, 5))
 	e.set_meta(&"zombie_kind", kind)
 	e.position = run.arena.to_local(entry.outside)
 	run.arena.add_child(e)
 	e.damageable.health = e.damageable.max_health * share
 	e.damageable.damaged.connect(_limit.bind(e))
+	e.trauma.severed.connect(func(zone: StringName, _event: Dictionary) -> void:
+		if zone != &"head":
+			game.limb_off(0))
 	e.home = entry.inside
 	reenter(e, entry)
 	if kind == Rules.Kind.TYRANT:
@@ -304,7 +310,7 @@ func spawn(kind: int, entry: Dictionary, share: float) -> Node3D:
 		game.announce("BLOOM TYRANT", &"warn")
 	return e
 
-## Hazards, the lash and thrown bodies hurt, but only up to a limit. Runs before Damageable decides about death.
+## Hazards and thrown bodies hurt, but only up to a limit. Runs before Damageable decides about death.
 func _limit(_amount: float, info: Dictionary, e: Rifleman) -> void:
 	var most := Rules.damage_limit(info, kind_of(e), e.damageable.max_health)
 	var before := float(info.get("health_before", e.damageable.health))
@@ -334,18 +340,25 @@ func slay(unit: Node3D, _seat: int, how: StringName) -> void:
 
 func _is_player_hit(info: Dictionary) -> bool:
 	var tags: Array = info.get("tags", [])
-	return info.get("player_shot", false) or info.get("player_grenade", false) or tags.has("kick") or tags.has("slide_kick") or tags.has("lash")
+	return info.get("player_shot", false) or info.get("player_grenade", false) or tags.has("kick") or tags.has("slide_kick")
 
 func _on_hit(target: Node, info: Dictionary) -> void:
 	if not is_instance_valid(target) or not target.is_in_group(&"enemy") or not _is_player_hit(info):
 		return
 	var id := target.get_instance_id()
-	if _last_hit.get(id, -1) != Engine.get_physics_frames():
+	if not info.get("lethal", false) and _last_hit.get(id, -1) != Engine.get_physics_frames():
 		_last_hit[id] = Engine.get_physics_frames()
-		game.hit(0)
+		game.hit(0, target)
+	if info.get("player_grenade", false) and not info.get("lethal", false) and kind_of(target) != Rules.Kind.TYRANT \
+			and float(info.get("blast_distance", INF)) <= Rules.TUNE.grenade_legs:
+		_blow_leg.call_deferred(target, info.blast_origin)   # this hit is still being resolved
 	if game.one_hit_left > 0.0 and not info.get("lethal", false) and kind_of(target) != Rules.Kind.TYRANT and target.damageable.alive:
-		# Kicks and lashes count too while One Hit runs. Deferred: this hit is still being resolved.
+		# Kicks count too while One Hit runs. Deferred: this hit is still being resolved.
 		target.damageable.take_damage.call_deferred(99999.0, {"source": info.get("source", "melee"), "tags": info.get("tags", []), "point": info.get("point", target.global_position), "dir": info.get("dir", Vector3.UP)})
+
+func _blow_leg(target: Rifleman, at: Vector3) -> void:
+	if is_instance_valid(target) and not target.is_dead():
+		Rules.take_leg(target, at)
 
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if not target is Rifleman or not target.is_in_group(&"enemy"):

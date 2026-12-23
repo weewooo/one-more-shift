@@ -254,7 +254,7 @@ static func hud_shadow(c: CanvasItem, bounds: Rect2) -> void:
 	c.draw_texture_rect(_hud_shade, bounds, false)
 
 ## Matching grenade and dodge indicators. The arc tracks elapsed time; numbers show what remains.
-static func ability(c: CanvasItem, pos: Vector2, k: float, action: StringName, seconds: float, total: float) -> void:
+static func ability(c: CanvasItem, pos: Vector2, k: float, action: StringName, seconds: float, total: float, label := "") -> void:
 	var grenade := action == &"grenade"
 	var color := TEXT if grenade else ACCENT
 	var r := maxf(7.0, 11.0 * k)
@@ -276,7 +276,7 @@ static func ability(c: CanvasItem, pos: Vector2, k: float, action: StringName, s
 		for shift in [-0.52, 0.12]:
 			var a := pos + Vector2(r * shift, 0.0)
 			c.draw_polyline(PackedVector2Array([a - Vector2(0.0, m), a + Vector2(m * 0.80, 0.0), a + Vector2(0.0, m)]), glyph, line, true)
-	var text := Keybinds.prompt(action) if ready else "%.1fs" % (ceilf(seconds * 10.0) * 0.1)
+	var text := label if label != "" else Keybinds.prompt(action) if ready else "%.1fs" % (ceilf(seconds * 10.0) * 0.1)
 	var fs := maxi(11, roundi(18.0 * k))
 	var available := 53.0 * k
 	fs = maxi(8, mini(fs, floori(fs * available / maxf(text_width(text, fs), 1.0))))

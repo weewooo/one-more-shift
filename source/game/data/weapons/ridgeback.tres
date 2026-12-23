@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://game/data/weapons/weapon_def.gd" id="1"]
+[ext_resource type="Script" path="res://game/data/weapons/weapon_feel.gd" id="2"]
+
+[sub_resource type="Resource" id="Resource_feel"]
+script = ExtResource("2")
+snap_back = 0.058
+snap_up = 0.009
+snap_pitch = 9.0
+snap_recover = 0.15
+snap_roll = 2.0
+cam_snap_pitch = 0.42
+cam_roll = 0.75
+body_jolt = 0.004
+snap_yaw = 0.5
+snap_rise = 0.017
+snap_ads = 0.3
+snap_wobble = 0.09
+cam_snap_freq = 5.4
+seed = 15
+
+[resource]
+script = ExtResource("1")
+feel = SubResource("Resource_feel")
+id = &"ridgeback"
+display_name = "Ridgeback .45"
+sound = &"ridgeback"
+optic = &"iron"
+view_style = &"lever"
+damage = 82.0
+head_multiplier = 2.2
+fire_interval = 0.62
+mag_size = 8
+reserve_max = 40
+reload_time = 3.9
+recoil_pitch = 3.4
+recoil_yaw = 0.25
+recoil_recovery = 11.0
+recoil_ads_mult = 0.75
+range_m = 140.0
+spread_hip = 0.45
+spread_ads = 0.0
+spread_move = 0.35
+falloff_start = 35.0
+falloff_end = 80.0
+falloff_min_mult = 0.75
+ads_fov_scale = 0.72
+shake_trauma = 0.12
+hit_impulse = 1.35
+view_kick = 2.6
+sprint_raise_time = 0.09
+fov_punch = 1.6
+damage_class = "heavy"
+stagger_class = "knock"

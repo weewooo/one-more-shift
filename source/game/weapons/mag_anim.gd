@@ -24,6 +24,7 @@ var _t := -1.0
 var mag: MeshInstance3D = null       ## the magazine in the well / hand
 var spent: MeshInstance3D = null     ## the old magazine falling away
 var _style := &""
+var grab := Vector3(0, -0.07, -0.16)  ## model-space point the support hand takes the magazine at
 var _grab := Transform3D.IDENTITY    ## hand -> magazine at the moment of the grab
 var _have_grab := false
 var _spent_vel := Vector3.ZERO
@@ -59,6 +60,8 @@ func _init(r: Node3D, interval: float, style := &"") -> void:
 	fire_interval = interval
 	_home = root.position
 	_style = style if style != &"" else StringName(r.name)
+	if _style == &"smg":
+		grab.z = -0.2
 	handle = part("ChargingHandle")
 	_trigger = part("Trigger")
 	if handle:
@@ -144,7 +147,7 @@ func body_offset() -> Vector3:
 	return root.position - _home
 
 func grip_point() -> Vector3:
-	return Vector3(0, -0.07, -0.2 if _style == &"smg" else -0.16)
+	return grab
 
 ## Follow the reload grip independently of the hook or mantle. A loose magazine is occluded
 ## while the other pose owns the support hand. Its transform still advances to the correct handoff.

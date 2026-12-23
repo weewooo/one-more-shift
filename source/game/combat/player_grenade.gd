@@ -12,6 +12,12 @@ const SELF_DAMAGE := 32.0
 
 signal finished()
 
+## A mode may hand over its own numbers before the throw (GrenadeAbility.prepare).
+var radius := BLAST_RADIUS
+var damage := DAMAGE
+var edge := 0.0
+var push := 11.0
+var on_blast := Callable()      ## (at) replaces the blast on solo enemies: co-op resolves it on the host
 var remaining := FUSE
 var bounces := 0
 var _ended := false
@@ -44,6 +50,13 @@ func release(player: CharacterBody3D, camera: Camera3D) -> void:
 	_model = Visual.attach(self)
 	if hit != null:
 		_rebound(hit)
+
+## The same flight from a point and speed that came over the network.
+func fly(at: Vector3, speed: Vector3) -> void:
+	global_position = at
+	velocity = speed
+	reset_physics_interpolation()
+	_model = Visual.attach(self)
 
 func _physics_process(delta: float) -> void:
 	if _ended:
@@ -80,14 +93,19 @@ func _detonate() -> void:
 	set_physics_process(false)
 	var pos := global_position
 	var tuning := CombatTuning.new()
-	tuning.explosion_radius = BLAST_RADIUS
-	tuning.explosion_damage = DAMAGE
+	tuning.explosion_radius = radius
+	tuning.explosion_damage = damage
+	tuning.explosion_edge = edge
 	tuning.explosion_player_damage = SELF_DAMAGE
-	tuning.explosion_launch_speed = 11.0
+	tuning.explosion_launch_speed = push
 	# Release the ability before a self-inflicted death can interrupt this same explosion.
 	finished.emit()
 	Visual.explode(get_tree().current_scene, pos, _surface_normal)
-	Explosion.detonate(self, pos, _tags, tuning, true)
+	if on_blast.is_valid():
+		Sfx.play_at(self, pos, &"explosion", &"land", 0.08, 6.0)
+		on_blast.call(pos)
+	else:
+		Explosion.detonate(self, pos, _tags, tuning, true)
 	queue_free()
 
 func cancel() -> void:

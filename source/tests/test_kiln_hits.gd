@@ -31,6 +31,9 @@ func run() -> Array:
 func _actor(room: Node3D, at: Vector3) -> Rifleman:
 	var actor := (load("res://game/enemies/rifleman.tscn") as PackedScene).instantiate() as Rifleman
 	actor.config = Rules.config(10, Rules.Kind.WALKER)   # survives one volley, a round 1 body would not
+	# The volleys below deal 1 damage per pellet but carry the full wound load of the gun. Two of them destroy a torso at 585,
+	# long after the real damage has killed. Here only the fire's damage counts, so the body gets twice the limit.
+	actor.config.trauma_threshold *= 2.0
 	actor.variant = actor.config.role
 	actor.position = at
 	actor.ai_enabled = false
@@ -95,7 +98,7 @@ func play(tree: SceneTree) -> Array:
 			burn.call("_physics_process", Hits.tune.burn_interval + 0.001)
 		var total := 2.0 * scatter.pellets + Hits.tune.burn_ticks * Hits.tune.burn_damage[1]
 		if not burn.is_queued_for_deletion() or not is_equal_approx(spare.damageable.health, hp - total):
-			failures.append("Incendiary damage or expiry exceeded its budget")
+			failures.append("Incendiary damage or expiry exceeded its budget: %.1f of %.1f health left, expected %.1f" % [spare.damageable.health, hp, hp - total])
 	room.queue_free()
 	tree.set_meta(&"oms_survival", saved)
 	await tree.process_frame

@@ -54,3 +54,5 @@ hit_impulse = 0.65
 view_kick = 2.05
 sprint_raise_time = 0.065
 fov_punch = 0.8
+damage_class = "light"
+stagger_class = "twitch"

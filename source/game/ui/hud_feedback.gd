@@ -151,7 +151,7 @@ func tick(dt: float) -> void:
 # ---------- grenade icon ----------
 func _draw_icon() -> void:
 	var net := get_node_or_null("/root/Net")
-	if dead or (net != null and net.match_game != null):
+	if dead or (net != null and net.match_game != null) or get_tree().has_meta(&"oms_survival"):   # the zombie HUD draws its own with a count
 		return
 	var k := clampf(_icon.size.y / 1080.0, 0.6, 3.0) * float(_hud_scale())
 	var c: Vector2 = (load(HUD_PATH) as GDScript).grenade_center(_icon.size, k)

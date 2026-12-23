@@ -13,6 +13,8 @@ var player: CharacterBody3D
 var camera: Camera3D
 var damageable: Damageable
 var projectile: Projectile
+var supply := Callable()        ## (take: bool) -> bool. Set by a mode that counts grenades: no recharge there
+var prepare := Callable()       ## (projectile) sets the numbers of that mode
 var throw_phase := -1.0
 const THROW_TIME := 0.30
 const RELEASE := 0.48
@@ -21,7 +23,7 @@ var _tick_t := 0.0
 var _announced := false
 
 func is_ready() -> bool:
-	return cooldown_left <= 0.0 and not is_instance_valid(projectile)
+	return cooldown_left <= 0.0 and not is_instance_valid(projectile) and (not supply.is_valid() or supply.call(false))
 
 func try_throw() -> bool:
 	if not is_inside_tree() or not can_process() or get_tree().paused or not is_ready():
@@ -30,13 +32,18 @@ func try_throw() -> bool:
 		return false
 	projectile = Projectile.new()
 	projectile.name = "ThrownGrenade"
+	if prepare.is_valid():
+		prepare.call(projectile)
 	add_child(projectile)
 	projectile.finished.connect(_on_finished, CONNECT_ONE_SHOT)
 	# Keep the world body inert until the hand opens. The fuse begins at release.
 	projectile.set_physics_process(false)
 	projectile.global_position = camera.global_position
 	throw_phase = 0.0
-	cooldown_left = COOLDOWN
+	if supply.is_valid():
+		supply.call(true)
+	else:
+		cooldown_left = COOLDOWN
 	_announced = true
 	_tick_t = 0.0
 	thrown.emit()

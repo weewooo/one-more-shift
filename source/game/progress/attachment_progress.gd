@@ -1,6 +1,8 @@
 extends Node
 ## A sidecar save keeps old records and loadouts intact. Counters are the only unlock authority.
 ## Read on demand so replacing or clearing a profile cannot leak equipped items into the next one.
+## Only during a counted run the profile stays in memory (`_run`): a kill changes it there and the file follows on a worker
+## thread, at most every SAVE_GAP seconds and always when the run ends. Everyone reads the same live copy meanwhile.
 const Mods := preload("res://game/weapons/attachment_catalog.gd")
 const PATH := "user://attachments.cfg"
 const VERSION := 1
@@ -21,6 +23,11 @@ const TASKS := {
 	"quickgrip": [2, "Get two kills within 5 seconds"],
 }
 const CREDIT := &"workbench_kill_counted"
+const SAVE_GAP := 2.0
+static var _run: ConfigFile
+static var _run_owner := 0
+var _unsaved := false
+var _save_left := 0.0
 var _listening := false
 var _time := 0.0
 var _last_kill := -INF
@@ -34,6 +41,8 @@ static func _validate(cfg: ConfigFile) -> Error:
 	return OK if cfg.has_section("counts") or cfg.has_section("equipped") or cfg.has_section("mastery") else ERR_FILE_CORRUPT
 
 static func _read(path := PATH) -> ConfigFile:
+	if path == PATH and _run != null:
+		return _run
 	var cfg := ConfigFile.new()
 	var error := Safe.read(path, cfg, _validate)
 	return cfg if error in [OK, ERR_FILE_NOT_FOUND] else null
@@ -149,13 +158,37 @@ func start(events: Node) -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	events.killed.connect(_on_killed)
 	events.player_died.connect(_end)
+	_run = _read()
+	_run_owner = get_instance_id()
 
 func _end() -> void:
 	_listening = false
 	set_physics_process(false)
+	_close()
+
+func _exit_tree() -> void:
+	_close()
 
 func _physics_process(dt: float) -> void:
 	_time += dt
+	_save_left -= dt
+	if _unsaved and _save_left <= 0.0 and not Safe.saving(PATH):
+		_save()
+
+func _save() -> void:
+	_unsaved = false
+	_save_left = SAVE_GAP
+	if _run != null:
+		_run.set_value("meta", "version", VERSION)
+		Safe.write_later(PATH, _run, _validate)
+
+func _close() -> void:
+	if _run_owner != get_instance_id():
+		return
+	if _unsaved:
+		_save()
+	_run = null
+	_run_owner = 0
 
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if not _listening or not is_inside_tree() or get_tree().paused or not is_instance_valid(target):
@@ -204,5 +237,4 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 		if next > n:
 			cfg.set_value("counts", id, next)
 			changed = true
-	if changed and not _write(cfg):
-		push_warning("Could not save workbench progress")
+	_unsaved = _unsaved or changed

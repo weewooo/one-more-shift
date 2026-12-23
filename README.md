@@ -1,14 +1,14 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the Windows installer · v0.4.0](https://github.com/weewooo/one-more-shift/releases/download/v0.4.0/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.4.1](https://github.com/weewooo/one-more-shift/releases/download/v0.4.1/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> Choose **OneMoreShift-Setup.exe** on the [v0.4.0 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.0) to play. GitHub’s source archives omit game assets and cannot run on their own.
+> Choose **OneMoreShift-Setup.exe** on the [v0.4.1 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.1) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
 > **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
 
-Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.0 is a prototype with a first open world, a new Zombie map with new rules, visible wounds and a new look.
+Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.1 is a prototype. Push is back as an endless run, Zombie is faster and the open world is its own mode.
 
 _The screenshots below show earlier builds. The menus and levels have changed._
 
@@ -28,14 +28,14 @@ Tell us where you got stuck, what felt satisfying and what you would change. For
 
 ## Features
 
-- **Push** starts in a first open world with streets, freight yards and woodland. Chain skillshots for a higher multiplier. **Daily Push** uses a seed based on your local date.
+- **Push** is an endless run straight through halls and yards, with hunters, gun lockers and scarce ammunition. **Roaming** drops you into a first open world. Chain skillshots for a higher multiplier. **Daily Push** uses a seed based on your local date.
 - **Training** lets you practise weapons, slides, wall runs and grappling. Reach hall 5 in Push and finish the run to unlock **Arena**, where you pick upgrades between waves.
 - **Zombie** takes place at Calder Freight. Open doors, switch on the power, buy up to four perks, try the supply crate, refit weapons and lure the horde through traps. Every fifth round is a swarm and every tenth brings the Bloom Tyrant.
 - **Route editor** lets you arrange a solo run. Open **Map builder** to connect floor tiles, targets, ramps and raised decks in a local practice course.
 
 ## Play online with one friend
 
-1. Install **v0.4.0** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
+1. Install **v0.4.1** on both PCs. Both players need an internet connection for the online lobby. Earlier previews may show the same version but use an incompatible protocol. Compare both installers against the checksum below.
 2. Choose **Play → Private multiplayer**. The **Nametag** panel saves your display name, callsign, badge and accent colour on this PC. Choose a name you are comfortable sharing. The host chooses a mode. The map selector applies to Training and 1v1.
 3. The host selects **Copy code** and shares the six-character invitation privately. The guest selects **Paste**, then **Join**. If guest approval is enabled, the host must accept the request.
 
@@ -57,16 +57,16 @@ Solo modes work without an account or an internet connection. Once per session, 
 
 Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.0).
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.1).
 2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-The v0.4.0 installer is **433,571,124 bytes**. Its SHA-256 is
+The v0.4.1 installer is **436,229,908 bytes**. Its SHA-256 is
 
 ```text
-aed1382618b37be224708f802b37b0c75aea79d6743c9d3d780e6b7a9bc029b0
+931a4352c284ec0a14926c8d6a25bf9d6571be075180aa706526634a63df1913
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
@@ -88,6 +88,6 @@ The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to th
 
 ## About the source
 
-- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 11. The lobby service uses a separate compatibility version.
+- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 12. The lobby service uses a separate compatibility version.
 - The source is available for inspection. Models, textures, fonts, audio, compiled libraries, private services and internal test helpers are omitted. Some tests depend on those files or on development-only features.
 - See the [asset inventory](source/ASSET_LICENSES.md) and [distribution notices](source/tools/installer/licenses/ASSET_LICENSES.md). Third-party licenses remain in effect. No additional reuse license is granted for the project code.

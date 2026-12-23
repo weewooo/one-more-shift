@@ -109,6 +109,8 @@ static func should_spawn(player: Node, role: StringName, point: Vector3, roll: f
 			nearby = true
 			break
 	var tree := player.get_tree()
+	if preload("res://game/combat/scarce_ammo.gd").active(tree):
+		return false                      # Push and Roaming: the dropped guns are the ammunition
 	if tree.has_meta(&"oms_survival"):
 		return roll < survival_chance(holder.states, nearby)
 	if not _solo_director(tree):

@@ -1,18 +1,30 @@
 extends Node3D
 ## Endless mode: world + player + minimal environment. Seed: `--seed=N` user arg, `seed_override`, or random.
-## Endless / Push and Daily play in the open world (game/world/open, docs/OPEN_WORLD.md). The room chain stays for own
-## routes (tree meta `custom_route`) and for scenes that set `rooms_mode` (endless_rooms.tscn: room tests and QA).
+## Three scenes share it (docs/MODES.md):
+## - push.tscn: Push and Daily, the straight chain of halls (`straight`)
+## - endless.tscn: Roaming, the open world (game/world/open, docs/OPEN_WORLD.md), or an own route (tree meta `custom_route`)
+## - endless_rooms.tscn: the older chain with forks (`rooms_mode`), used by own routes and by room tests
+## Guns are the ammunition in all of them (game/combat/scarce_ammo.gd).
 ## Dying reloads this scene (PlayerHealth.auto_restart) = new random seed.
 
 @export var seed_override := -1
 @export var dummies := false
 @export var enemies := true
 @export var rooms_mode := false
+@export var straight := false
+const ScarceAmmo := preload("res://game/combat/scarce_ammo.gd")
 var streamer: ChunkStreamer            ## room chain (null in the open world)
 var encounters: Node                   ## ChunkEncounters or OpenEncounters, always named "Encounters"
 var world: SectorStreamer              ## open world (null in rooms mode)
 var player: Node3D
 var _air_t := 0.0
+
+func _enter_tree() -> void:
+	ScarceAmmo.begin(get_tree())
+	NetShare.maker(&"gun", preload("res://game/combat/weapon_drop.gd").make)
+
+func _exit_tree() -> void:
+	ScarceAmmo.end(get_tree())
 
 func _ready() -> void:
 	set_meta(&"fx_biome", &"industrial")
@@ -43,6 +55,7 @@ func _ready() -> void:
 	add_child(ui)
 	var push := PushRun.new()   # Endless Push loop: multiplier score, halls, boards, meter (game/modes/push_run.gd)
 	push.name = "Push"
+	push.mode = &"push" if straight else (&"route" if rooms_mode or get_tree().has_meta(&"custom_route") else &"roaming")
 	add_child(push)
 	player = (load("res://game/player/player.tscn") as PackedScene).instantiate() as Node3D
 	player.name = "Player"
@@ -78,14 +91,18 @@ func _start_rooms(s: int, rooms: Array) -> float:
 	streamer.name = "Streamer"
 	streamer.player = player
 	streamer.placeholder_dummies = dummies
+	streamer.straight = straight
 	add_child(streamer)
-	var enc := ChunkEncounters.new()
+	var enc: ChunkEncounters = PushEncounters.new() if straight else ChunkEncounters.new()
 	enc.name = "Encounters"
 	enc.streamer = streamer
 	enc.enabled = enemies
 	add_child(enc)
 	encounters = enc
 	var ms := streamer.regenerate(s, rooms)
+	if straight:
+		var push := get_node("Push") as PushRun
+		push.watch(enc as PushEncounters)
 	player.get_node("CameraRig").yaw = 0.0   # face -Z
 	return ms
 

@@ -12,8 +12,16 @@ static var _materials := {}   ## source material -> cuttable material
 static var _shaders := {}     ## source shader -> cuttable shader
 
 ## Rest frame: metres, feet at the origin, face towards -Z. Maps skeleton space to it.
+## Bodies of every height share one baked mesh, so the scale of the model below `host` (InfectedAnim.size) stays out.
 static func rest_frame(host: Node3D, sk: Skeleton3D) -> Transform3D:
-	return host.global_transform.affine_inverse() * sk.global_transform
+	var frame := host.global_transform.affine_inverse() * sk.global_transform
+	var model: Node = sk
+	while model != null and model.get_parent() != host:
+		model = model.get_parent()
+	if model == sk or not model is Node3D:
+		return frame
+	var root := (model as Node3D).transform
+	return Transform3D(root.basis.orthonormalized(), root.origin) * root.affine_inverse() * frame
 
 ## True once `mesh_for` returns without waiting.
 static func finished(mesh: Mesh) -> bool:

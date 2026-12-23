@@ -26,3 +26,6 @@ script = ExtResource("1")
 feel = SubResource("Resource_feel")
 sprint_raise_time = 0.082
 fov_punch = 1.7
+damage_class = "heavy"
+stagger_class = "knock"
+limb_factor = 2.0

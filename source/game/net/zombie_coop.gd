@@ -8,12 +8,14 @@ const Solo := preload("res://game/modes/survival_solo.gd")
 const PartnerTag := preload("res://game/ui/partner_tag.gd")
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const Hud := preload("res://game/ui/survival_hud.gd")
-const IDS: Array[StringName] = [&"pistol", &"smg", &"ar", &"carbine", &"dmr", &"pump", &"lmg", &"revolver", &"sniper", &"kiln_arc", &"kiln_scatter"]
+const IDS: Array[StringName] = [&"pistol", &"smg", &"ar", &"carbine", &"dmr", &"pump", &"lmg", &"revolver", &"sniper", &"kiln_arc", &"kiln_scatter",
+	&"midge", &"splitter", &"ridgeback", &"tacker"]
 const SNAP := 6
 const HURT := 7
 const UP := 8
 const SHOP := 9
 const KICK := 10
+const THROW := 11
 const INTERVAL := Wire.TICK_RATE / 10
 const REGEN_WAIT := 5 * Wire.TICK_RATE
 var reserve := [36, 36]
@@ -28,6 +30,7 @@ var _swap_at := [0, 0]
 var _hurt_at := [0, 0]
 var _heal := [0.0, 0.0]
 var _kick_at := [0, 0]
+var _throw_at := [0, 0]
 var _aims: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD]
 var _down_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _motion: Array[MovementTuning] = [null, null]
@@ -277,7 +280,6 @@ func perks_changed(i: int) -> void:
 	if is_instance_valid(players[i]) and _motion[i] != null:
 		var t := Solo.motion_for(_motion[i], game.perks[i])
 		players[i].locomotion.tuning = t
-		players[i].grapple.tuning = t
 	if mine == 0 and hp[i] > 0:
 		hp[i] = max_hp(i) if game.has_perk(i, &"bulwark") else mini(hp[i], max_hp(i))
 
@@ -316,8 +318,8 @@ func health_share(unit: Node3D) -> float:
 func probe(unit: Node3D) -> Dictionary:
 	return {"busy": false, "entering": unit.entering(), "attacking": unit.windup > 0.0 or unit.shove_left > 0.0, "at": unit.global_position}
 
-func spawn(kind: int, entry: Dictionary, share: float) -> Node3D:
-	return horde.arrive(kind, entry, share)
+func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
+	return horde.arrive(kind, entry, share, pace)
 
 func reenter(unit: Node3D, entry: Dictionary) -> void:
 	horde.enter(unit, entry)
@@ -399,9 +401,14 @@ func command(player: Node, cmd: InputCmd) -> void:
 	if held and game.focus[i] == Match.REVIVE:
 		return
 	if cmd.live and cmd.pressed(InputCmd.B.KICK) and now >= _kick_at[i]:
-		_kick_at[i] = now + roundi(Rules.TUNE.kick_pause * Wire.TICK_RATE)
+		_kick_at[i] = now + roundi(Rules.kick_pause(game.perks[i]) * Wire.TICK_RATE)
 		horde.kick(i, eye(i), _aims[i], mods[i])
 		_send(KICK, i)
+		return
+	if cmd.live and cmd.pressed(InputCmd.B.GRENADE) and now >= _throw_at[i] and game.has_grenade(i, true):
+		_throw_at[i] = now + Wire.TICK_RATE
+		match_state.throw_grenade(i, eye(i) + _aims[i] * 0.45, _aims[i] * 15.0 + Vector3.UP * 3.2)
+		_send(THROW, i)
 		return
 	var weapon := gun(i)
 	if reload_at[i] > 0 and now >= reload_at[i]:
@@ -466,7 +473,7 @@ func receive(data: PackedByteArray) -> void:
 	var actor := r.u8()
 	var ready_tick := r.u32()
 	var outcome := r.u8() - 1
-	if seq != _sequence + 1 or event > KICK or actor > 1 or ready_tick < ready_at or outcome not in [-1, 1]:
+	if seq != _sequence + 1 or event > THROW or actor > 1 or ready_tick < ready_at or outcome not in [-1, 1]:
 		return
 	if (event == Event.START) != (_sequence == 0):
 		return
@@ -595,6 +602,8 @@ func _present(event: int, actor: int) -> void:
 			Sfx.play_or(&"kick_whoosh", &"jump", 0.1, 2.0)
 		else:
 			_sound_at_partner(&"kick_whoosh", -4.0)
+	elif event == THROW and actor == mine:
+		_events.grenade_thrown.emit()
 	elif event == HURT and actor == mine:
 		_events.player_damaged.emit(float(horde.last_claw), {"source": "enemy", "point": horde.nearest_to(players[mine].global_position)})
 

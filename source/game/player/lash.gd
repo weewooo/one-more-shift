@@ -420,6 +420,8 @@ const EXACT := 1.5   ## deg of the plain aim, without any assist
 
 ## What a press would grab now: an enemy, a loose prop or a point for the rope.
 func choose() -> Dictionary:
+	if not CombatRules.current().hook:
+		return {}
 	var amount := HookAssist.strength(InputSource.cmd_of(player).assist)
 	var rope: Grapple = player.get("grapple")
 	var enemy := HookAssist.target(player, self, camera.global_position, -camera.global_basis.z, rope.trail(), amount, EXACT)
@@ -502,7 +504,7 @@ func _trigger(found: Dictionary) -> void:
 		punch.sling()
 
 func try_fire(tgt: Node3D = null) -> bool:
-	if cooldown > 0.0 or (tgt != null and not can_lash(tgt)):
+	if not CombatRules.current().hook or cooldown > 0.0 or (tgt != null and not can_lash(tgt)):
 		return false
 	var origin := camera.global_position
 	var fwd := -camera.global_basis.z

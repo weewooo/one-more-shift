@@ -67,7 +67,7 @@ func body_center(body: Node3D) -> Vector3:
 func physics_tick(body: CharacterBody3D, dt: float, allow_fire := true) -> void:
 	since_release += dt
 	_age += dt
-	var held := InputSource.cmd_of(body).held(InputCmd.B.GRAPPLE)
+	var held := InputSource.cmd_of(body).held(InputCmd.B.GRAPPLE) and CombatRules.current().hook
 	var edge := held and not _held_prev
 	_held_prev = held
 	_follow_view(body, dt)
@@ -106,7 +106,7 @@ func _follow_view(body: CharacterBody3D, dt: float) -> void:
 
 ## Where the rope would go if it was fired now. {} = nothing in reach.
 func choose() -> Dictionary:
-	if camera == null or player == null:
+	if camera == null or player == null or not CombatRules.current().hook:
 		return {}
 	return HookAssist.geometry(player, camera.global_position, camera.global_transform.basis, _trail, _t().grapple_range,
 			HookAssist.strength(InputSource.cmd_of(player).assist))

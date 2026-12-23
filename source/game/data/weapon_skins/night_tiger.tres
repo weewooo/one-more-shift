@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponSkin" format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_skin.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/weapon_skins/tiger.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"night_tiger"
+title = "Night Tiger"
+rarity = 3
+body = Color(0.1569, 0.2039, 0.2902, 1)
+furniture = Color(0.1216, 0.1608, 0.2157, 1)
+sight = Color(0.1059, 0.1333, 0.1804, 1)
+accent = Color(0.3569, 0.5608, 0.6902, 1)
+metal = Color(0.3725, 0.4471, 0.5333, 1)
+pattern = ExtResource("2")
+pattern_slots = Array[StringName]([&"body", &"furniture"])
+pattern_size = 0.24
+pattern_a = Color(0.302, 0.4353, 0.5608, 1)
+wear = 0.35
+wear_color = Color(0.498, 0.5961, 0.6784, 1)

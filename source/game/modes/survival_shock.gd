@@ -88,16 +88,15 @@ func _physics_process(dt: float) -> void:
 	_time += step
 	warning = _time < cfg.shock_windup
 	if warning:
-		var progress := _time / cfg.shock_windup
-		_pulse.scale = Vector3.ONE * lerpf(cfg.shock_radius, 0.15, progress)
-		_pose(smoothstep(0.0, 0.64, progress), smoothstep(0.76, 1.0, progress))
+		_pulse.scale = Vector3.ONE * lerpf(cfg.shock_radius, 0.15, _time / cfg.shock_windup)
+		_pose()
 		return
 	if previous < cfg.shock_windup:
 		Sfx.survival_cue(boss, global_position, &"shock_blast")
 	var travel := _time - cfg.shock_windup
 	var radius := cfg.shock_radius * clampf(travel / cfg.shock_travel, 0.0, 1.0)
 	_pulse.scale = Vector3.ONE * maxf(0.1, radius)
-	_pose(1.0 - smoothstep(0.0, cfg.shock_travel, travel), 1.0)
+	_pose()
 	var offset := player.global_position - global_position
 	if previous < cfg.shock_windup + cfg.shock_travel and not _crossed and Vector2(offset.x, offset.z).length() <= radius:
 		_crossed = true
@@ -109,12 +108,6 @@ func _physics_process(dt: float) -> void:
 	if travel >= cfg.shock_travel + cfg.shock_recovery:
 		_finish()
 
-## Solve both arms after locomotion, using the same joint constraints as the infected reach.
-func _pose(weight: float, slam: float) -> void:
-	var look := boss.look
-	var axes := look._chest_axes()
-	for arm: Vector3i in [look._trigger_arm, look._support_arm]:
-		var shoulder := boss.skeleton.get_bone_global_pose(arm.x).origin
-		var wrist := boss.skeleton.get_bone_global_pose(arm.z)
-		var offset := Vector3(0.11 if arm == look._trigger_arm else -0.11, lerpf(0.59, -0.53, slam), -0.3)
-		look._reach(arm, wrist.origin.lerp(shoulder + axes * offset, weight), wrist.basis.orthonormalized())
+## The keyed slam: both fists come down exactly when the wave starts.
+func _pose() -> void:
+	(boss.anim as InfectedAnim).slam(_time, Rules.TUNE.shock_windup)
