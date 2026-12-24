@@ -2,6 +2,8 @@ extends ChunkLvl
 ## Stamping lines alternate across a diagonal transfer gallery. The aisle
 ## stays clear for slides while the presses break long flank sightlines.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const M := preload("res://game/world/chunks/sw_foundry.gd")
 const DB := preload("res://game/world/chunks/dress_b.gd")
 const DECK := 4.8
@@ -17,7 +19,8 @@ func _layout() -> void:
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -52))
 	floor_(-16, 16, -52, 0, 0, &"concrete_dark", 1.2)
-	floor_(-16, 16, -52, 0, 12.52, &"corrugated_rust")
+	HallKit.open_roof(self, -16, 16, -52, 0, 12.52, &"corrugated_rust", 0.5,
+		[Rect2(-12.0, -14.2, 9.0, 6.4), Rect2(-7.0, -25.2, 9.0, 6.6), Rect2(-12.0, -45.2, 9.0, 6.6)])
 	for s: float in [-1, 1]:
 		_shell(s)
 		_gallery(s)
@@ -37,8 +40,11 @@ func _layout() -> void:
 		box(point, Vector3(4.3, 0.45, 0.48), &"paint_yellow")
 		anchor(point)
 		DB.strip(self, point + Vector3.DOWN * 0.1, 3.8, true, &"lamp_warm")
-		light(point + Vector3.DOWN * 0.35, 15, 3.65, Color("ffce93"))
+		if z in [-6, -26, -46]:
+			light(point + Vector3.DOWN * 0.35, 15, 2.7, Color("ffbf7c"))
 	reverb(Vector3(0, 6, -26), Vector3(32, 12, 52), &"hall")
+	HallKit.garland(self, Vector3(-15, 8.6, -17), Vector3(15, 8.8, -20), 1.4)
+	HallFill.run(self, {"tags": "works", "islands": 4, "levels": [0.0, DECK], "island_ids": [&"sandbags", &"drums", &"pipes", &"barricade"]})
 
 func _shell(s: float) -> void:
 	var z := -26 + s * 25.75
@@ -52,7 +58,7 @@ func _shell(s: float) -> void:
 	for edge: float in [-1, 1]:
 		var a := Vector3(edge * 6.95, 12.5, z)
 		var b := Vector3(edge * 15.75, 12.5, -26 + s * (21 if edge == s else 16))
-		ramp(a, b, 0.46, &"panel_green", 12.5)
+		ramp(a, b, 0.46, &"brick_dark", 12.5)
 		for y in [1.12, 5.2, 8.44]:
 			vbar(a + Vector3.DOWN * y, b + Vector3.DOWN * y, 0.59, &"steel", 0.21)
 	var x := s * 15.75
@@ -135,4 +141,5 @@ func _line(s: float) -> void:
 			vcyl(duct + Vector3.UP * y, 0.39, 0.13, &"trim", 14)
 	var bin := Vector3(-5.4 * s, 0, p.z)
 	cover_col(bin, Vector3(2.2, 1.45, 1.643))
-	prop("res://assets/models/oms_transit/slag_skip.glb", bin)
+	var tub := HallKit.new(self).at(bin, PI * 0.5) as HallKit
+	tub.ore_tub(&"rock_dark")

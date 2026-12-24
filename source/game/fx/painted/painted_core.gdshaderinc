@@ -19,6 +19,7 @@ uniform vec2 alt_step = vec2(0.37, 0.61);              // layout 0: shift of the
 uniform int layout_mode = 0;
 uniform float parts = 8.0;
 uniform float bricks = 6.0;
+uniform float slab_tone = 1.0;                         // layout 1 and 2: tone difference between slabs or boards. 0 = one surface
 uniform bool turn_floor = false;                       // boards and ribs along x instead of z on floors
 uniform bool turn_wall = false;                        // boards and ribs lying instead of standing on walls
 
@@ -88,7 +89,7 @@ vec4 pt_sample_layer(sampler2D tex, float tile, int mode, vec2 uv_m, vec2 dx_m, 
 		float pick = smoothstep(0.36, 0.60, mid_tone.b + (far_tone.b - 0.5) * 0.4);
 		p = mix(textureGrad(tex, uv, dx, dy).rgb, textureGrad(tex, uv + alt_step, dx, dy).rgb, pick);
 	}
-	float m = (far_tone.r - 0.5) * 0.55 + (mid_tone.r - 0.5) * 0.25 + slab * 0.07;
+	float m = (far_tone.r - 0.5) * 0.55 + (mid_tone.r - 0.5) * 0.25 + slab * slab_tone * 0.07;
 	return vec4(p.r * 2.0 - 1.0, p.g * 2.0 - 1.0 + (far_tone.g - 0.5) * 0.5 * macro, p.b, m);
 }
 

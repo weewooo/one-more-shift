@@ -86,6 +86,46 @@ static func masthead(text: String, size := 38, tint := ACCENT) -> HBoxContainer:
 	row.add_child(heading(text, size, TEXT))
 	return row
 
+## The leaning bar of the brand sign: marks, switches and the edge of full pages use the same slant.
+static func leaning(c: CanvasItem, at: Rect2, tint: Color) -> void:
+	var lean := minf(at.size.y * 0.36, at.size.x * 0.7)
+	c.draw_colored_polygon(PackedVector2Array([at.position + Vector2(lean, 0), at.position + Vector2(at.size.x, 0),
+		at.end - Vector2(lean, 0), at.position + Vector2(0, at.size.y)]), tint)
+
+const BACKDROP := """
+shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+uniform vec4 ink : source_color;
+uniform float edge = 448.0;        // where the dark plane starts at half height, in pixels of a 1280 x 720 page
+void fragment() {
+	vec3 c = vec3(0.0);
+	for (int i = 0; i < 12; i++) {
+		float a = float(i) * 2.4;
+		c += textureLod(screen, SCREEN_UV + vec2(cos(a), sin(a) * 1.78) * 0.0035 * sqrt(float(i) + 0.5), 3.0).rgb;
+	}
+	vec2 size = 1.0 / SCREEN_PIXEL_SIZE;
+	float k = min(size.x / 1280.0, size.y / 720.0);
+	vec2 at = (SCREEN_UV - vec2(0.0, 0.5)) * size / k;
+	float line = edge - 0.24 * at.y;
+	float shade = mix(0.45, 0.94, smoothstep(line - 0.6, line + 0.6, at.x));
+	COLOR = vec4(mix(c / 12.0 * 0.8, ink.rgb, shade), 1.0);
+}
+"""
+
+## Ground of a full page: whatever is behind it, blurred and dark, with a darker plane right of a leaning edge.
+## Costs one full-screen pass. Give the page's text at least 24 px distance from the edge.
+static func backdrop(edge := 448.0) -> ColorRect:
+	var ground := ColorRect.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = BACKDROP
+	mat.set_shader_parameter(&"ink", INK)
+	mat.set_shader_parameter(&"edge", edge)
+	ground.material = mat
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return ground
+
 static func menu_shade(parent: Control) -> void:
 	var shade := TextureRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)

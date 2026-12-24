@@ -35,6 +35,15 @@
 			"source": "https://sketchfab.com/3d-models/remington-870-pbrgr-26e37df4c38c4e8a9da8adeb4b66bff6",
 			"license": "CC-BY-4.0",
 			"attribution": "This work is based on \"Remington 870 (PBR|GR)\" (https://sketchfab.com/3d-models/remington-870-pbrgr-26e37df4c38c4e8a9da8adeb4b66bff6) by tris.blend (https://sketchfab.com/tris09) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: Reoriented, scaled to 1.0 m, parts merged to Body/Pump(forend)/Trigger, textures 4K -> 2K, origin at grip, Muzzle/SightPoint empties added. The embedded base colour was re-encoded as pump_remington_baseColor.png without changing the pixels."
+		},
+		{
+			"asset": "assets/animations/infected/moves.tres and blender/oms_zombie_anim/taken.npz, shamble_*, limp, boss_walk, trunk and arms of walk_* and of some jog_* and sprint_*",
+			"name": "animations/infected/moves.tres and blender/oms_zombie_anim/taken.npz, shamble_*, limp, boss_walk, trunk and arms of walk_* and of some jog_* and sprint_*",
+			"title": "The 100STYLE Dataset - Ian Mason",
+			"author": "Ian Mason",
+			"source": "[The 100STYLE Dataset](https://zenodo.org/records/8127870)",
+			"license": "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)",
+			"attribution": "This work is based on \"The 100STYLE Dataset - Ian Mason\" (https://zenodo.org/records/8127870), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Takes Zombie_FR, Drunk_FR, Drunk_TR1, LimpRight_FR, DragRightLeg_TR1, Angry_FW, Rushed_FW, BentForward_FR, Heavyset_FR. Changes: retargeted to the game skeleton, cut, looped, steps lengthened by up to 28 percent, feet locked, partly mixed with other takes. The raw BVH files are not in the repository."
 		}
 	],
 	"cc0": [
@@ -770,6 +779,15 @@
 			"attribution": ""
 		},
 		{
+			"asset": "assets/audio/{gun_pistol,gun_revolver,gun_pump,gun_smg,gun_ar,gun_carbine,gun_dmr,gun_sniper,gun_lmg,gun_kiln_arc,gun_kiln_scatter,gun_midge,gun_splitter,gun_ridgeback}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg (FEEL)",
+			"name": "audio/{gun_pistol,gun_revolver,gun_pump,gun_smg,gun_ar,gun_carbine,gun_dmr,gun_sniper,gun_lmg,gun_kiln_arc,gun_kiln_scatter,gun_midge,gun_splitter,gun_ridgeback}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg",
+			"title": "",
+			"author": "as the source rows",
+			"source": "derived from this repo's assets/audio (revolver, pump, smg, ar and sniper shots, impacts, hit and hazard sounds, see their rows) plus synthesized punches (tools/build_gun_sounds.py)",
+			"license": "as the source rows: Pixabay Content License / CC0 / own synthesis (transformed derivative only)",
+			"attribution": ""
+		},
+		{
 			"asset": "assets/audio/footstep_metal_1..4.ogg (AU4)",
 			"name": "audio/footstep_metal_1..4.ogg",
 			"title": "",
@@ -831,6 +849,15 @@
 			"source": "https://imslp.org/wiki/Special:ReverseLookup/2206",
 			"license": "Public domain, 1866",
 			"attribution": ""
+		},
+		{
+			"asset": "assets/animations/infected/moves.tres and blender/oms_zombie_anim/taken.npz, legs and hips of walk_*, jog_*, sprint_*, boss_run",
+			"name": "animations/infected/moves.tres and blender/oms_zombie_anim/taken.npz, legs and hips of walk_*, jog_*, sprint_*, boss_run",
+			"title": "CMU Graphics Lab Motion Capture Database",
+			"author": "CMU Graphics Lab Motion Capture Database",
+			"source": "mocap.cs.cmu.edu through https://github.com/una-dinosauria/cmu-mocap (BVH conversion by B. Hahne)",
+			"license": "Free for use in research and commercial projects worldwide (READMEFIRST.txt of the conversion)",
+			"attribution": "This work is based on \"CMU Graphics Lab Motion Capture Database\". The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The original page was unreachable on 2026-12-23. Takes 09_01, 09_02, 09_08, 09_09, 16_35, 16_36, 16_45, 16_46, 35_17 to 35_21, 35_24. Changes: retargeted, cut, looped, steps lengthened, posture and arms changed. The raw BVH files are not in the repository."
 		}
 	]
 }

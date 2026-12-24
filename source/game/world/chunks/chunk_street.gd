@@ -1,4 +1,7 @@
 extends ChunkBase
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const DC := preload("res://game/world/chunks/dress_c.gd")
 ## Street segment 32 x 52 m: recessed gutters, flanking workshops, car cover, west hall and gallery,
@@ -168,6 +171,9 @@ func _layout() -> void:
 	fixture(Vector3(-12, 11, -20), 1, 2.0)
 	light(Vector3(-12, 3.4, -12), 9.0, 1.6)
 	light(Vector3(-12, 3.4, -30), 9.0, 1.6)
+	HallKit.garland(self, Vector3(-7.9, 7.4, -36.5), Vector3(7.9, 7.6, -38.5), 1.0, &"cable", 1.6)
+	HallFill.run(self, {"tags": "street", "walls": false, "islands": 3, "way": 1.5, "gap": Vector2(1.5, 5.0),
+		"skip": [&"skip", &"stall"], "island_ids": [&"sandbags", &"barricade", &"crates"]})
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(32, 12, L), &"outdoor")
 	_vegetate()
 
@@ -258,7 +264,16 @@ func _gate() -> void:
 	DC.plant(self, Vector3(-12, 11, -14), Vector3(2.5, 1.4, 2.5), &"paint_blue")
 	_gate_dress()
 	_car(-2.6, -8, &"paint_red")
-	_car(2.8, -15, &"paint_green")
+	# Checkpoint at the edge of town, given up in a hurry: the bus was turned across the road, the beds are still made.
+	var town := Town.new(self)
+	town.bus(Vector3(-1.9, 0, -16.6), 1.02, &"paint_ochre")
+	town.booth(Vector3(4.0, 0.0, -5.2), PI, 6.0)
+	town.shelter(Vector3(-5.4, 0, -25.4), 0.0, 3.6, 5.0)
+	town.flood(Vector3(5.4, 0, -21.6), 2.5)
+	town.flood(Vector3(-7.2, 0, -21.4), -2.4)
+	for item: Array in [[&"sandbags", 3.4, -9.4, 0.0], [&"sandbags", -3.2, -22.2, 0.3], [&"barricade", 3.62, -13.4, 0.1]]:
+		HallKit.new(self).put(item[0], Vector3(item[1], 0, item[2]), item[3])
+	HallKit.banner(self, Vector3(0, 10.6, -GL + 0.62), 1.8, 4.6, &"paint_red")
 	# containers on the plaza (stack = climbable)
 	# Stack the two west units corner-to-corner and leave the central dispatch lane open.
 	var container_size := Vector3(2.6, 2.6, 6.0)
@@ -280,12 +295,14 @@ func _gate() -> void:
 		pillar(Vector3(pole_x(s), 0, -12), 9.0, 0.3)
 		anchor(Vector3(pole_x(s), 8.8, -12))
 	alt("rooftop")
-	for p in [Vector3(-3, 0, -5), Vector3(3, 0, -11), Vector3(-3.85, 0, -20), Vector3(5, 0, -27)]:
+	for p in [Vector3(-3, 0, -5), Vector3(3.2, 0, -11.4), Vector3(2.6, 0, -20.6), Vector3(4.6, 0, -26.8)]:
 		slot(p, &"ground")
 	slot(Vector3(-10, 5.2, -25), &"elevated")
 	slot(Vector3(12, 11, -12), &"elevated")
-	barrel(Vector3(-3.1, 0, -17.8))
-	barrel(Vector3(-4, 0, -28))
+	barrel(Vector3(3.9, 0, -18.4))
+	barrel(Vector3(-8.0, 0, -29.0))
+	HallFill.run(self, {"tags": "street", "walls": false, "islands": 0, "way": 1.5, "gap": Vector2(1.5, 5.0),
+		"skip": [&"skip", &"stall", &"cafe"], "island_ids": [&"sandbags", &"barricade"]})
 	reverb(Vector3(0, 6, -15), Vector3(32, 12, GL), &"outdoor")
 	_vegetate_gate()
 

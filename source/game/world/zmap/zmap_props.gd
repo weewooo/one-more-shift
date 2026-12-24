@@ -21,13 +21,56 @@ static func boxcar(m: ZombieMap, c: Vector3) -> void:
 	for s: float in [-1.0, 1.0]:
 		m.sign_text("CF 1187", c + Vector3(-3.52, 2.36, s * 1.352), 0.0 if s > 0 else PI, 0.27, INK)
 
-## Passenger railcar of the workers' line.
+## Burnt-out railcar of the workers' line, the fire came from its +X end.
 static func railcar(m: ZombieMap, c: Vector3) -> void:
 	m.tall(c, Vector3(13.0, 3.6, 2.8))
-	Fill.vehicle(m, &"railcar", c)
+	ChunkDress.contact(m, c, Vector3(12.6, 1.0, 2.6))
+	var roll := Basis(Vector3.RIGHT, PI * 0.5)
+	for bogie: float in [-4.2, 4.2]:
+		m.vboxc(c + Vector3(bogie, 0.62, 0), Vector3(3.0, 0.34, 2.0), &"trim")
+		for x: float in [-0.95, 0.95]:
+			for s: float in [-1.0, 1.0]:
+				m.vcyl(c + Vector3(bogie + x, 0.48, s * 0.75 - 0.07), 0.46, 0.14, &"steel", 20, roll)
+				m.vcyl(c + Vector3(bogie + x, 0.48, s * 0.83 - 0.07), 0.2, 0.14, &"trim", 12, roll)
+	m.vboxc(c + Vector3(0, 0.92, 0), Vector3(12.8, 0.28, 2.7), &"trim")
+	for e: float in [-1.0, 1.0]:
+		for s: float in [-0.8, 0.8]:
+			m.vcyl(c + Vector3(e * 6.4, 0.95, s), 0.2, 0.24, &"steel", 14, Basis(Vector3.BACK, -PI * 0.5 * e))
+	m.vboxc(c + Vector3(0, 1.1, 0), Vector3(12.4, 0.08, 2.5), &"wood")
+	# Side walls: painted sheet below the windows, burnt black towards the fire, some panels gone.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
 	for s: float in [-1.0, 1.0]:
-		m.sign_text("CALDER 12", c + Vector3(-4.3, 1.3, s * 1.362), 0.0 if s > 0 else PI, 0.2, INK)
-		m.sign_text("DEPOT", c + Vector3(s * 6.468, 2.965, 0), s * PI * 0.5, 0.15)
+		for k in 10:
+			var x := -5.58 + k * 1.24
+			var burnt := x > -1.6 + s * 0.8
+			var gone := (k == 6 and s > 0) or (k == 3 and s < 0)
+			if not gone:
+				m.vboxc(c + Vector3(x, 1.62, s * 1.31), Vector3(1.22, 1.0, 0.07), &"burnt" if burnt else &"car_b")
+				if not burnt:
+					m.vboxc(c + Vector3(x, 1.98, s * 1.35), Vector3(1.22, 0.12, 0.03), &"paint_white")
+			var top := 3.25 if x < 2.6 else rng.randf_range(2.3, 2.9)
+			m.vbar(c + Vector3(x - 0.6, 1.1, s * 1.3), c + Vector3(x - 0.6, top, s * 1.3), 0.11, &"burnt" if burnt else &"trim")
+			if top > 3.0 and not burnt and k % 3 != 1:
+				m.vboxc(c + Vector3(x, 2.66, s * 1.3), Vector3(1.1, 0.92, 0.03), &"glass_dark")
+		m.vboxc(c + Vector3(-1.9, 3.27, s * 1.3), Vector3(8.6, 0.16, 0.14), &"burnt")
+	# Soot over the last red panels, one large torn shape per side.
+	for s: float in [-1.0, 1.0]:
+		Paint.patch(m, c + Vector3(-2.3, 1.66, s * 1.352), Vector3(-s * 1.5, 0, 0), Vector3(0.1, 0.42, 0), &"burnt")
+	for e: float in [-1.0, 1.0]:
+		m.vboxc(c + Vector3(e * 6.2, 1.6, 0), Vector3(0.08, 1.0, 2.6), &"burnt" if e > 0 else &"car_b")
+		for z: float in [-1.25, -0.45, 0.45, 1.25]:
+			m.vbar(c + Vector3(e * 6.2, 1.1, z), c + Vector3(e * 6.2, 3.25 if e < 0 else 2.6, z), 0.1, &"burnt")
+	# Roof: whole over the first half, then bent down into the car, ribs left standing.
+	m.vboxc(c + Vector3(-3.6, 3.42, 0), Vector3(5.2, 0.14, 2.86), &"corrugated_rust")
+	m.vboxc(c + Vector3(0.7, 3.0, 0), Vector3(3.6, 0.1, 2.5), &"burnt", Basis(Vector3.BACK, -0.24))
+	for x: float in [0.6, 1.9, 3.2]:
+		m.vbar(c + Vector3(x, 3.2, -1.3), c + Vector3(x, 3.42, 0), 0.09, &"burnt")
+		m.vbar(c + Vector3(x, 3.42, 0), c + Vector3(x, 3.2 - 0.3 * float(x > 3.0), 1.3), 0.09, &"burnt")
+	for k in 6:
+		m.vboxc(c + Vector3(rng.randf_range(2.6, 5.4), 1.3, rng.randf_range(-0.8, 0.8)), Vector3(rng.randf_range(0.5, 1.3), 0.12, 0.4), &"burnt", Basis(Vector3(0.3, 1, 0.2).normalized(), rng.randf() * 3.0))
+	m.sign_text("CALDER 12", c + Vector3(-4.3, 1.62, 1.36), 0.0, 0.3, Color("e6dfcc"))
+	m.sign_text("CALDER 12", c + Vector3(-4.3, 1.62, -1.36), PI, 0.3, Color("e6dfcc"))
 
 ## Low bed with a load of timber down the middle.
 static func flatcar(m: ZombieMap, c: Vector3) -> void:
@@ -85,8 +128,6 @@ static func gantry(m: ZombieMap, x0: float, x1: float, z: float, h: float, load_
 		m.no_perch(Vector3((x0 + x1) * 0.5, h + 0.725, z + s * 1.1), x1 - x0 + 3.0, 0.4)
 		m.sign_text("CALDER FREIGHT", Vector3((x0 + x1) * 0.5 - s * 4.0, h + 0.36, z + s * 1.315), 0.0 if s > 0 else PI, 0.6, Color("263238"))
 	_crane_wear(m, x0, x1, z, h)
-	m.anchor(Vector3(x0 + 5.0, h, z))
-	m.anchor(Vector3(x1 - 5.0, h, z))
 	m.vbox(Vector3(load_x, h + 0.7, z), Vector3(2.2, 0.8, 2.8), &"trim")
 	m.colbox(Vector3(load_x, h + 0.7, z), Vector3(2.2, 0.8, 2.8))
 	m.no_perch(Vector3(load_x, h + 1.5, z), 2.2, 2.8)

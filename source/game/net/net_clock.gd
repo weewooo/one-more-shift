@@ -1,63 +1,55 @@
 class_name NetClock
 extends RefCounted
-## Client-side timing against the host: round trip time (EWMA over ping / pong), jitter, and the offset between the
-## host's simulation time and the local clock. The offset keeps the smallest delay seen in a window (the packet that
-## was least delayed), so a remote entity can be shown a fixed interpolation delay behind the host without depending
-## on the RTT estimate. All inputs take `now` in seconds so tests can drive it with a fake clock.
+## The clock of the other PC, learned from the time stamps of its packets. Every packet says "sent at T"; the one that
+## travelled fastest within the last seconds tells the difference best. Also round trip time and jitter from ping and pong.
 
-const PING_INTERVAL := 0.5
-const OFFSET_WINDOW := 3.0   ## seconds the minimum filter looks back
-const RTT_GAIN := 0.125
+const WINDOW := 4.0          ## s a fast packet is believed
+const GAIN := 0.125
+const SLEW := 0.08           ## s the difference may drift per second, so that nothing jumps on the screen
+const SNAP := 0.4            ## s of error that is corrected at once
 
-var rtt := 0.0               ## smoothed round trip, seconds
-var jitter := 0.0            ## smoothed |sample - rtt|
+var rtt := 0.0
+var jitter := 0.0
 var has_rtt := false
-var _next_ping := 0.0
-var _offsets: Array = []     ## [local_time, host_time - local_time]
-var host_time_at_last_snap := 0.0
-var local_time_at_last_snap := 0.0
+var _seen: Array[Vector2] = []      ## (local time, difference), differences falling
+var _shown := 0.0
+var _shown_at := -1.0
 
-func should_ping(now: float) -> bool:
-	if now >= _next_ping:
-		_next_ping = now + PING_INTERVAL
-		return true
-	return false
+## Answers that waited while a PC was loading say nothing about the line.
+func forget_rtt() -> void:
+	has_rtt = false
+	rtt = 0.0
+	jitter = 0.0
 
 func on_pong(sent: float, now: float) -> void:
 	var sample := maxf(now - sent, 0.0)
 	if not has_rtt:
 		rtt = sample
 		has_rtt = true
-	else:
-		jitter += (absf(sample - rtt) - jitter) * RTT_GAIN
-		rtt += (sample - rtt) * RTT_GAIN
+		return
+	jitter += (absf(sample - rtt) - jitter) * GAIN
+	rtt += (sample - rtt) * GAIN
 
-## A snapshot stamped `host_time` (seconds of host simulation) arrived at local time `now`.
-func on_snapshot(host_time: float, now: float) -> void:
-	host_time_at_last_snap = host_time
-	local_time_at_last_snap = now
-	_offsets.append([now, host_time - now])
-	while _offsets.size() > 1 and now - float((_offsets[0] as Array)[0]) > OFFSET_WINDOW:
-		_offsets.pop_front()
+func on_packet(sent_there: float, now: float) -> void:
+	var diff := sent_there - now
+	while not _seen.is_empty() and _seen[-1].y <= diff:
+		_seen.pop_back()
+	_seen.append(Vector2(now, diff))
+	while now - _seen[0].x > WINDOW:
+		_seen.pop_front()
 
-## host time - local time for the least delayed packet of the window (a negative number: the host is "behind" by the
-## one-way delay). 0 before the first snapshot.
+func ready() -> bool:
+	return not _seen.is_empty()
+
+## Time there minus time here, minus the shortest way.
 func offset() -> float:
-	if _offsets.is_empty():
-		return 0.0
-	var m := INF
-	for o: Array in _offsets:
-		m = minf(m, float(o[1]))
-	return m
+	return _seen[0].y if not _seen.is_empty() else 0.0
 
-## The host time to render remote entities at: `delay` behind the freshest data, as seen by the least delayed packet.
 func render_time(now: float, delay: float) -> float:
-	return now + offset() - delay
-
-## Estimated host simulation time right now (adds half the RTT to the least delayed packet's time).
-func host_time_now(now: float) -> float:
-	return now + offset() + rtt * 0.5
-
-## Ticks a command should lead the host by to arrive in time: half RTT + jitter + one tick. Informational for now.
-func lead_ticks() -> int:
-	return int(ceil((rtt * 0.5 + jitter) * Wire.TICK_RATE)) + 1
+	var want := offset()
+	if _shown_at < 0.0 or absf(want - _shown) > SNAP:
+		_shown = want
+	else:
+		_shown = move_toward(_shown, want, SLEW * maxf(0.0, now - _shown_at))
+	_shown_at = now
+	return now + _shown - delay

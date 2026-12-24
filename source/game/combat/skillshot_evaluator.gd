@@ -5,6 +5,7 @@ extends Node
 ## Props (barrels, crates) and the player itself never score.
 
 var scorer: SkillshotScorer
+var mixed := MixedChain.new()
 var holder: WeaponHolder
 var total := 0           ## all points this session (pause menu only)
 var awards := 0
@@ -35,6 +36,9 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 ## Scores a kill and pays out. Returns the award dictionaries (id, name, points, ammo).
 func handle_kill(info: Dictionary, now: float, target: Node = null) -> Array[Dictionary]:
 	var res := scorer.score(info, now)
+	var milestone := mixed.add(info, now, scorer.set)
+	if not milestone.is_empty():
+		res.append(milestone)
 	for a in res:
 		var ammo := holder.reward_points(float(a["points"])) if holder != null else 0
 		a["ammo"] = ammo

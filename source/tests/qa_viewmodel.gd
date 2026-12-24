@@ -1,6 +1,6 @@
 extends Node
 ## QA GUI capture of the weapon viewmodels (not headless): tools\run.ps1 res://tests/qa_viewmodel.tscn
-## Writes captures/qa-shots/vm_revolver_hip.png, vm_revolver_ads.png, vm_pump_hip.png, vm_pump_ads.png and reload frames to user://.
+## Writes docs/reports/qa-shots/vm_revolver_hip.png, vm_revolver_ads.png, vm_pump_hip.png, vm_pump_ads.png and reload frames to user://.
 
 var player: Player
 var rig: CameraRig
@@ -12,7 +12,7 @@ func _wait(n: int) -> void:
 func _shot(n: String, to_docs := true) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	var path := ProjectSettings.globalize_path("res://captures/qa-shots/%s.png" % n) if to_docs else "user://%s.png" % n
+	var path := ProjectSettings.globalize_path("res://docs/reports/qa-shots/%s.png" % n) if to_docs else "user://%s.png" % n
 	img.save_png(path)
 	print("VM SHOT ", n, " ", img.get_size())
 

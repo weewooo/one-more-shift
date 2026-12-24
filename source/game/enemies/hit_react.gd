@@ -1,0 +1,336 @@
+extends RefCounted
+## Plays the authored poses of hit_poses.gd for a body that is shot, on top of whatever pose the gait has just written. The root is never
+## touched, so nobody is moved by a shot. Two uses:
+##  - near the player struggle.gd takes the result as the goal of a physical body with weak muscles (the normal case);
+##  - far away, on stairs of the budget, for shield bearers, crawlers and missing limbs apply() lays it on the skeleton itself.
+## Every new hit starts from the pose he is in and keeps a part of it, so hits add up. Trunk first, head and arms a little later.
+## Angles are rotation vectors in body space (x right, y up, z back; rad), lengths in metres, all time is the owner's own.
+
+const Poses := preload("res://game/enemies/hit_poses.gd")
+enum { HIPS, SPINE, CHEST, NECK, HEAD, PELVIS, L_FOOT, R_FOOT, KNEES, L_HAND, L_ARM, R_HAND, R_ARM, COUNT }
+const TRUNK := 5
+const NAMES: Array[String] = ["Hips", "Spine", "Spine2", "Neck", "Head"]
+const LEGS := [["LeftUpLeg", "LeftLeg", "LeftFoot"], ["RightUpLeg", "RightLeg", "RightFoot"]]
+const ARMS := [["LeftArm", "LeftForeArm", "LeftHand"], ["RightArm", "RightForeArm", "RightHand"]]
+const LAG: Array[float] = [0.0, 0.0, 0.012, 0.03, 0.045, 0.0, 0.0, 0.03, 0.0, 0.05, 0.05, 0.065, 0.065]
+const LIMIT: Array[float] = [0.85, 0.72, 0.72, 0.6, 0.72]
+const KEEP: Array[float] = [0.6, 0.4, 0.2, 0.1, 0.0]      ## share of the old pose that is still in each key of the new clip
+
+static var _luck := RandomNumberGenerator.new()
+
+var infected := false
+var heavy := 1.0                ## > 1: bosses and armoured men give way less
+var low := false                ## crawling: only the upper body moves, the rest lies on the floor
+var armed := false              ## the right hand keeps the gun
+var walking := false
+var hits := 0
+var angle: Array[Vector3] = []  ## what is on the trunk joints right now
+var pose: Array[Vector3] = []   ## all channels right now
+var stretch := 1.0              ## > 1: the way back up takes longer
+var wound := -1                 ## bone the hand goes to
+var wound_at := Vector3.ZERO    ## in that bone's space
+var side := 1.0                 ## struck side: 1 right, -1 left
+var driven := false             ## struggle.gd writes the channels, no clip runs
+var strain := 0.0               ## 0..1 how much he has taken in the last moments
+var _from: Array[Vector3] = []
+var _keys: Array = []           ## [[time, channels], ...]
+var _t := 9.0
+var _end := 0.0
+var _since := 9.0
+var _lift := [0.0, 0.0]
+var _bone: Array[int] = []
+var _leg := [[], []]
+var _arm := [[], []]
+var _body: Node3D
+
+func setup(sk: Skeleton3D, body: Node3D = null) -> void:
+	_body = body
+	for i in TRUNK:
+		_bone.append(sk.find_bone(EnemyRig.P + NAMES[i]))
+		angle.append(Vector3.ZERO)
+	pose = _none()
+	_from = _none()
+	for s in 2:
+		for nm: String in LEGS[s]:
+			_leg[s].append(sk.find_bone(EnemyRig.P + nm))
+		for nm: String in ARMS[s]:
+			_arm[s].append(sk.find_bone(EnemyRig.P + nm))
+
+static func _none() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	out.resize(COUNT)
+	return out
+
+func reset() -> void:
+	pose = _none()
+	_from = _none()
+	for i in TRUNK:
+		angle[i] = Vector3.ZERO
+	_keys = []
+	_t = 9.0
+	_since = 9.0
+	strain = 0.0
+	stretch = 1.0
+	driven = false
+	wound = -1
+	_lift = [0.0, 0.0]
+
+func active() -> bool:
+	return driven or not _keys.is_empty()
+
+## Share of its own walking speed the body keeps right now: he stumbles on, folded.
+func pace() -> float:
+	return 1.0 - (0.4 if infected else 0.6) * upset() / heavy
+
+func weaken() -> void:
+	strain = minf(1.0, strain + 0.25)
+
+## 0..1 how much the body belongs to the pain instead of the aim.
+func upset() -> float:
+	return clampf((angle[HIPS].length() + angle[SPINE].length() + angle[CHEST].length()) * 1.1, 0.0, 1.0)
+
+## Push the body can feel: a revolver must not look ten times as hard as a submachine gun.
+static func felt(push: float) -> float:
+	return 14.0 * pow(maxf(push, 0.1) / 14.0, 0.45)
+
+func _frame(sk: Skeleton3D) -> Basis:
+	return sk.global_basis.orthonormalized().inverse() * (_body.global_basis.orthonormalized() if _body != null else Basis(Vector3.UP, PI))
+
+## One bullet, or all pellets of one shot. `bone` without prefix, `point` and `dir` in the world, `push` see bullet_push.gd.
+func strike(sk: Skeleton3D, bone: String, point: Vector3, dir: Vector3, push: float) -> void:
+	if dir.is_zero_approx() or not point.is_finite():
+		return
+	hits += 1
+	var quick := _since < 0.13 and _t < 0.6      # automatic fire: he does not start again with every round, he goes deeper and is shaken
+	_since = 0.0
+	strain = minf(1.0, strain + clampf(push / 60.0, 0.12, 0.6))
+	var to_sk := sk.global_transform.affine_inverse()
+	var frame := _frame(sk)
+	var at := frame.inverse() * (to_sk * point)
+	var middle := frame.inverse() * sk.get_bone_global_pose(_bone[CHEST]).origin
+	var out := at.x - middle.x
+	if bone.begins_with("Left") or bone.begins_with("Right"):
+		side = -1.0 if bone.begins_with("Left") else 1.0
+	elif absf(out) > 0.05:
+		side = signf(out)
+	elif not quick:
+		side = -side if _luck.randf() < 0.65 else side
+	var way := (_body.global_basis.orthonormalized().inverse() * dir.normalized()) if _body != null else dir.normalized()
+	wound = sk.find_bone(EnemyRig.P + bone)
+	if wound >= 0:
+		wound_at = sk.get_bone_global_pose(wound).affine_inverse() * (to_sk * point)
+	var amount := 0.6 * clampf(felt(push) / 14.0, 0.75, 1.2) * (0.8 + 0.3 * strain) / heavy * _luck.randf_range(0.92, 1.08) * (0.9 if infected else 1.0)
+	if quick:
+		var shake := Vector3(0, side * 0.1, 0) + Vector3(_luck.randf_range(-0.06, 0.06), _luck.randf_range(-0.05, 0.05), _luck.randf_range(-0.06, 0.06))
+		for i in COUNT:
+			_from[i] = pose[i] + (shake if i in [SPINE, CHEST, NECK] else (shake * -1.6 if i == HEAD else Vector3.ZERO))
+		_t = 0.02
+		return
+	play(Poses.of(EnemyLook.region_of(bone), bone, way.z < -0.45), amount)
+
+## Starts a clip from the pose he is in.
+func play(clip: Array, amount: float) -> void:
+	_from = pose.duplicate()
+	_keys = []
+	var luck := _luck.randf_range(0.92, 1.1)
+	for k in clip.size():
+		var goal := _place(clip[k].slice(1), side, amount)
+		var keep: float = KEEP[mini(k, KEEP.size() - 1)] if k < clip.size() - 1 else 0.0
+		for i in L_FOOT:
+			goal[i] += _from[i] * keep
+			if i < TRUNK:
+				goal[i] = goal[i].limit_length(LIMIT[i])
+		var t: float = clip[k][0]
+		if k > 1:
+			t = float(clip[1][0]) + (t - float(clip[1][0])) * stretch * luck
+		_keys.append([t, goal])
+	_t = 0.0
+
+## For struggle.gd: remembers the wound of a physical body.
+func mark(sk: Skeleton3D, bone: String, point: Vector3) -> void:
+	hits += 1
+	wound = sk.find_bone(EnemyRig.P + bone)
+	var real := (_body.get("physical") as EnemyPhysical) if _body != null else null
+	if real == null or not real.by_name.has(bone):
+		return
+	wound_at = (real.by_name[bone] as PhysicalBone3D).global_transform.affine_inverse() * point
+	var out := (real.torso_basis().inverse() * (point - (real.by_name["Spine2"] as PhysicalBone3D).global_position)).x
+	side = signf(out) if absf(out) > 0.03 else side
+
+## 0 left, 1 right, -1 none: the hand that can reach the wound and is free.
+func hand_for() -> int:
+	var nm := Poses.name_of(wound, _bone, _arm, _leg)
+	if nm < 0:
+		return 0 if armed or side < 0.0 else 1
+	return -1 if armed and nm == 0 else 1 - nm
+
+static func _place(key: Array, s: float, amount: float) -> Array[Vector3]:
+	var out := _none()
+	for i in TRUNK:
+		var v: Vector3 = key[i] * amount
+		out[i] = Vector3(-deg_to_rad(v.x), -deg_to_rad(v.y) * s, -deg_to_rad(v.z) * s)
+	var p: Vector3 = key[5] * 0.01 * amount
+	out[PELVIS] = Vector3(p.x * s, -p.y, p.z)
+	var struck := 1 if s > 0.0 else 0
+	for k in 2:
+		var which := struck if k == 0 else 1 - struck
+		var o := 1.0 if which == 1 else -1.0
+		var f: Vector3 = key[6 + k] * 0.01
+		out[L_FOOT + which] = Vector3(f.x * o, f.y, -f.z)
+		var h: Vector3 = key[9 + k * 2]
+		out[L_HAND + which * 2] = Vector3(h.x * o, h.y, -h.z)
+		out[L_ARM + which * 2] = key[10 + k * 2]
+	var knees: Vector3 = key[8]
+	out[KNEES] = Vector3(knees.y if struck == 1 else knees.x, knees.x if struck == 1 else knees.y, 0.0) * (PI / 180.0)
+	return out
+
+func step(dt: float) -> void:
+	if _keys.is_empty() or dt <= 0.0:
+		strain = maxf(0.0, strain - dt * 0.7)
+		return
+	_t += dt
+	_since += dt
+	if _since > 0.3:
+		strain = maxf(0.0, strain - dt * 0.7)
+	var last: float = _keys[-1][0]
+	if _t > last + 0.08:
+		reset()
+		return
+	for i in COUNT:
+		var was := pose[i]
+		pose[i] = _at(i, _t - LAG[i])
+		if i in [L_FOOT, R_FOOT]:
+			_lift[i - L_FOOT] = minf(0.06, (pose[i] - was).length() / dt * 0.05)
+	for i in TRUNK:
+		angle[i] = pose[i]
+
+func _at(i: int, t: float) -> Vector3:
+	if t <= 0.0:
+		return _from[i]
+	var before: Vector3 = _from[i]
+	var t0 := 0.0
+	for k in _keys.size():
+		var t1: float = _keys[k][0]
+		var goal: Vector3 = _keys[k][1][i]
+		if t < t1:
+			var u := (t - t0) / maxf(t1 - t0, 0.001)
+			return before.lerp(goal, 1.0 - (1.0 - u) * (1.0 - u) if k == 0 else smoothstep(0.0, 1.0, u))
+		before = goal
+		t0 = t1
+	return before
+
+## Trunk, pelvis and legs. Call after the pose of this frame is written. `feet`: ankles in skeleton space when somebody else places them.
+func apply(sk: Skeleton3D, feet := []) -> void:
+	if _keys.is_empty() and feet.is_empty():
+		return
+	var frame := _frame(sk)
+	var own := not feet.is_empty()
+	var legs := not low
+	if legs and not own:
+		for s in 2:
+			var foot := sk.get_bone_global_pose(_leg[s][2])
+			foot.origin += frame * (pose[L_FOOT + s] * (0.5 if walking else 1.0) + Vector3.UP * float(_lift[s]))
+			feet.append(foot)
+	if legs:
+		var p := sk.get_bone_parent(_bone[HIPS])
+		var shift := frame * pose[PELVIS]
+		if p >= 0:
+			shift = sk.get_bone_global_pose(p).basis.inverse() * shift
+		sk.set_bone_pose_position(_bone[HIPS], sk.get_bone_pose_position(_bone[HIPS]) + shift)
+		_turn(sk, HIPS, frame)
+		_turn(sk, SPINE, frame)
+	_turn(sk, CHEST, frame)
+	if legs:
+		for s in 2:
+			var out := frame * Vector3(1.0 if s == 1 else -1.0, 0, 0)
+			_plant(sk, _leg[s], feet[s], out * sin(pose[KNEES].y if s == 1 else pose[KNEES].x), frame * Vector3.FORWARD)
+
+## Neck and head on their own: soldiers level the head after everything else.
+func apply_head(sk: Skeleton3D) -> void:
+	if not active():
+		return
+	var frame := _frame(sk)
+	_turn(sk, NECK, frame)
+	_turn(sk, HEAD, frame)
+
+## Arms last. `gun` = the right hand keeps holding a gun that the caller places itself.
+func apply_arms(sk: Skeleton3D, gun := false) -> void:
+	if not active():
+		return
+	var frame := _frame(sk)
+	for s in 2:
+		if s == 1 and gun:
+			continue
+		var share := pose[L_ARM + s * 2]
+		var w := clampf(share.x + share.y, 0.0, 1.0)
+		if w < 0.01 or _arm[s][2] < 0:
+			continue
+		var shoulder := sk.get_bone_global_pose(_arm[s][0]).origin
+		var elbow := sk.get_bone_global_pose(_arm[s][1]).origin
+		var hand := sk.get_bone_global_pose(_arm[s][2])
+		var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand.origin)
+		var o := 1.0 if s == 1 else -1.0
+		var away := pose[L_HAND + s * 2]
+		if s == 1 and armed:
+			away.y = minf(away.y, -0.1)      # the barrel never swings up
+			share = Vector3(share.x, 0, 0)
+			w = share.x
+			if w < 0.01:
+				continue
+		var goal := shoulder + frame * away * reach
+		var wrist := hand.basis.orthonormalized()
+		if share.y > 0.01 and wound >= 0:
+			var at := sk.get_bone_global_pose(wound) * wound_at
+			# The palm lies on the wound, fingers across the body, the wrist beside it.
+			var across := frame * Vector3(-o, 0.25, 0)
+			goal = goal.lerp(at + frame * Vector3(o * 0.075, -0.01, -0.03) , share.y / w)
+			wrist = wrist.slerp(Basis(Quaternion(wrist.y, across.normalized())) * wrist, share.y / w)
+		goal = hand.origin.lerp(goal, w)
+		var pole := shoulder + frame * Vector3(o * 0.22, -0.2, 0.12)
+		var from := shoulder.distance_to(elbow)
+		var joint := EnemyFootIK.solve_knee(shoulder, elbow.lerp(pole, w), goal, from, elbow.distance_to(hand.origin))
+		_aim(sk, _arm[s][0], elbow - shoulder, joint - shoulder)
+		elbow = sk.get_bone_global_pose(_arm[s][1]).origin
+		_aim(sk, _arm[s][1], sk.get_bone_global_pose(_arm[s][2]).origin - elbow, goal - elbow)
+		if share.y > 0.01:
+			var fore := sk.get_bone_global_pose(_arm[s][1]).basis.orthonormalized()
+			sk.set_bone_pose_rotation(_arm[s][2], (fore.transposed() * wrist).get_rotation_quaternion())
+
+static func _aim(sk: Skeleton3D, bone: int, from: Vector3, to: Vector3) -> void:
+	if from.length_squared() > 1e-8 and to.length_squared() > 1e-8:
+		_rotate(sk, bone, Quaternion(from.normalized(), to.normalized()))
+
+func _turn(sk: Skeleton3D, i: int, frame: Basis) -> void:
+	var size := pose[i].length()
+	if size < 0.002 or _bone[i] < 0:
+		return
+	_rotate(sk, _bone[i], Quaternion((frame * pose[i] / size).normalized(), size))
+
+static func _rotate(sk: Skeleton3D, bone: int, turn: Quaternion) -> void:
+	var p := sk.get_bone_parent(bone)
+	if p >= 0:
+		var base := sk.get_bone_global_pose(p).basis.get_rotation_quaternion()
+		turn = base.inverse() * turn * base
+	sk.set_bone_pose_rotation(bone, turn * sk.get_bone_pose_rotation(bone))
+
+## Thigh and shin bend so that the ankle is at `foot`, knee ahead and `out`.
+static func _plant(sk: Skeleton3D, leg: Array, foot: Transform3D, out: Vector3, ahead: Vector3) -> void:
+	var a := sk.get_bone_global_pose(leg[0]).origin
+	var b := sk.get_bone_global_pose(leg[1]).origin
+	var c := sk.get_bone_global_pose(leg[2]).origin
+	var upper := a.distance_to(b)
+	var lower := b.distance_to(c)
+	var line := foot.origin - a
+	var reach := clampf(line.length(), absf(upper - lower) + 0.01, (upper + lower) * 0.998)
+	line = line.normalized()
+	# The knee keeps pointing where it points now, a straight leg bends ahead.
+	var bow := (b - a).slide(line)
+	bow = (bow.normalized() * clampf(bow.length() / 0.05, 0.0, 1.0) + ahead * 0.6 + out).slide(line).normalized()
+	var along := (upper * upper - lower * lower + reach * reach) / (2.0 * reach)
+	var knee := a + line * along + bow * sqrt(maxf(0.0, upper * upper - along * along))
+	_aim(sk, leg[0], b - a, knee - a)
+	b = sk.get_bone_global_pose(leg[1]).origin
+	c = sk.get_bone_global_pose(leg[2]).origin
+	_aim(sk, leg[1], c - b, a + line * reach - b)
+	var p := sk.get_bone_global_pose(leg[1]).basis.get_rotation_quaternion()
+	sk.set_bone_pose_rotation(leg[2], p.inverse() * foot.basis.get_rotation_quaternion())

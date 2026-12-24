@@ -2,6 +2,10 @@ extends ChunkLvl
 ## Tram servicing island. The maintenance gangway meets the car roof at the
 ## articulation. Either stair can be approached without entering the track bed.
 
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 48.0
 const DECK := 3.6
 const CAR := -4.5
@@ -100,6 +104,21 @@ func _layout() -> void:
 	alt("tram roof")
 	alt("service gallery")
 	alt("west loading lane")
+	HallKit.garland(self, Vector3(-15.4, 6.8, -10.0), Vector3(12.0, 6.6, -12.0), 1.2, &"cable", 1.7)
+	# The museum tram was pulled out for the anniversary: flags, a red carpet, and nobody came.
+	var town := Town.new(self)
+	town.old_tram(Vector3(3.4, 0, -30.0), 0.12)
+	Ground.flush_rails(self, Vector3(4.9, 0, -44.0), Vector3(2.72, 0, -25.6), 1.56)
+	Ground.old_street(self, [[1.2, -6.4, 5.0, 2.6, 0.2], [-9.6, -9.0, 3.6, 2.2, 1.4], [8.4, -39.6, 4.4, 2.4, 0.5], [-0.6, -38.4, 4.0, 2.8, 1.2], [-10.4, -36.6, 4.6, 2.0, 0.1]])
+	vbox(Vector3(1.0, 0.004, -21.0), Vector3(1.6, 0.012, 5.4), &"paint_red")
+	for z: float in [-19.0, -23.0]:
+		for x: float in [-0.1, 2.1]:
+			vcyl(Vector3(x, 0, z), 0.16, 0.05, &"pipe_brass", 10)
+			vcyl(Vector3(x, 0.05, z), 0.035, 0.95, &"pipe_brass", 8)
+	for i in 4:
+		HallKit.banner(self, Vector3(-15.2 if i % 2 else 15.2, 7.4, -14.0 - i * 6.0), 1.2, 3.2, &"paint_red" if i % 2 else &"paint_ochre", false)
+	HallFill.run(self, {"walls": false, "tags": "street works", "islands": 4, "way": 1.6, "skip": [&"stall", &"cafe", &"lathe", &"planter"],
+		"island_ids": [&"sandbags", &"crates", &"reel", &"barricade"]})
 
 func _carriage(side: float) -> void:
 	var z := -24 + side * 5.3

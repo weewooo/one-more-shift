@@ -25,12 +25,13 @@ const DROPS: Array[Dictionary] = [
 	{"id": &"clear", "name": "CLEAR OUT", "note": "ALL ZOMBIES DOWN", "kind": "lash"},
 	{"id": &"boards", "name": "BOARD UP", "note": "ALL WINDOWS REPAIRED", "kind": "survive"},
 ]
-## Wall slots per map tier in map order (zmap_data.gd). No gun hangs twice: two of the ten slots hold grenades until the
-## arsenal has more guns, then a new gun simply takes such a place here and gets a price below.
+## Wall slots per map tier in map order (zmap_data.gd). No gun hangs twice. The last entry of the middle tiers are grenades.
+## Midge and Splitter come from the crate.
 const GRENADE := &"grenade"
-const WALL_TIERS := [[&"revolver", &"smg"], [&"pump", GRENADE, &"carbine"], [&"dmr", &"ar", GRENADE], [&"lmg", &"sniper"]]
-const GUN_COST := {&"revolver": 500, &"smg": 750, &"pump": 900, &"carbine": 1100, &"ar": 1300, &"dmr": 1300, &"lmg": 1750, &"sniper": 1750, &"pistol": 250}
-const BOX_POOL := {&"revolver": 1.0, &"smg": 1.0, &"pump": 1.0, &"carbine": 1.1, &"ar": 1.1, &"dmr": 1.1, &"lmg": 1.1, &"sniper": 1.0, &"kiln_arc": 0.6, &"kiln_scatter": 0.6}
+const WALL_TIERS := [[&"revolver", &"smg"], [&"pump", &"tacker", &"carbine", GRENADE], [&"dmr", &"ar", &"ridgeback", GRENADE], [&"lmg", &"sniper"]]
+const GUN_COST := {&"revolver": 500, &"smg": 750, &"pump": 900, &"tacker": 1000, &"carbine": 1100, &"ar": 1300, &"dmr": 1300, &"ridgeback": 1400, &"lmg": 1750, &"sniper": 1750, &"pistol": 250}
+const BOX_POOL := {&"revolver": 1.0, &"smg": 1.0, &"pump": 1.0, &"carbine": 1.1, &"ar": 1.1, &"dmr": 1.1, &"lmg": 1.1, &"sniper": 1.0, &"kiln_arc": 0.6, &"kiln_scatter": 0.6,
+	&"midge": 1.0, &"splitter": 1.0, &"ridgeback": 1.0, &"tacker": 1.0}
 
 static func perk_index(id: StringName) -> int:
 	for i in PERKS.size():
@@ -205,7 +206,7 @@ static func take_leg(unit: Node3D, at: Vector3) -> void:
 
 static func ammo_cost(id: StringName, tier: int) -> int:
 	var share := roundi(float(GUN_COST.get(id, 1000)) * TUNE.ammo_share)
-	return maxi(TUNE.tier_ammo_cost, share) if tier > 0 else share      # a refitted gun is never cheaper to feed than a plain one
+	return maxi(TUNE.tier_ammo_cost[tier], share)      # a refitted gun is never cheaper to feed than a plain one
 
 static func wall_gun(tier: int, nth: int) -> StringName:
 	var list: Array = WALL_TIERS[clampi(tier, 0, WALL_TIERS.size() - 1)]

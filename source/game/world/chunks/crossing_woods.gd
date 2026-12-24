@@ -6,6 +6,8 @@ extends RefCounted
 const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const Y := -3.0
 const HUT := 20.75
+const TUNNEL := Vector3(20.75, Y, -64)      ## the way out of the hall
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const CHIPPER := Vector3(12.55, Y, -21.2)
 const EXHAUST := Vector3(0, 2.04, -0.74)
 
@@ -14,11 +16,10 @@ static func build(c: ChunkLvl) -> void:
 	c.floor_(10, 32, -64, 0, Y, &"earth_dark", 1.3)
 	# Boundary backing lies wholly inside the rock face. The exposed faces have exact collision.
 	c.colbox(Vector3(31.75, Y, -32), Vector3(0.5, 14.0, 64))
-	for z: float in [-0.25, -63.75]:
-		c.colbox(Vector3(20.75, Y, z), Vector3(21.5, 14.0, 0.5))
+	c.colbox(Vector3(20.75, Y, -0.25), Vector3(21.5, 14.0, 0.5))
 	land.cliff(Vector3(32, Y, 0), Vector3(32, Y, -64), Vector3.LEFT, 21)
 	land.cliff(Vector3(10, Y, 0), Vector3(32, Y, 0), Vector3.FORWARD, 8)
-	land.cliff(Vector3(10, Y, -64), Vector3(32, Y, -64), Vector3.BACK, 8)
+	_tunnel(c, land)
 	for z: float in [-10, -32, -54]:
 		_cut(c, land, z)
 	_ridge(c, land, 26.5, -14, -30, 1.6, 1.3)
@@ -41,6 +42,31 @@ static func build(c: ChunkLvl) -> void:
 	c.slot(Vector3(24.8, Y, -50.3), &"ground")
 	c.slot(Vector3(14, Y, -27.6), &"flank")
 	_chipper(c)
+
+## Timbered tunnel mouth in the rock at the end of the trail.
+static func _tunnel(c: ChunkLvl, land: Forest) -> void:
+	var x := TUNNEL.x
+	c.wall_z(-63.75, x - 2.9, x + 2.9, Y, Y + 4.6, [x], &"concrete_dark")
+	HallKit.mine_gate(c, x, -63.5, 1.0, Y)
+	c.colbox(Vector3(x, Y + 4.6, -63.75), Vector3(5.8, 9.4, 0.5))
+	for span: Vector2 in [Vector2(10, x - 2.9), Vector2(x + 2.9, 31.5)]:
+		c.colbox(Vector3((span.x + span.y) * 0.5, Y, -63.75), Vector3(span.y - span.x, 14.0, 0.5))
+		land.cliff(Vector3(span.x, Y, -64), Vector3(span.y, Y, -64), Vector3.BACK, 3, 0.9, 1.0, 2 if span.x < x else 1)
+	land.cliff(Vector3(x - 2.9, Y + 4.7, -64), Vector3(x + 2.9, Y + 4.7, -64), Vector3.BACK, 3, 0.5, 0.65)
+	for dz: float in [0.9, 2.2]:
+		for s: float in [-1.0, 1.0]:
+			c.box(Vector3(x + s * 2.3, Y, -64 + dz), Vector3(0.36, 3.9, 0.36), &"wood_old")
+		c.box(Vector3(x, Y + 3.9, -64 + dz), Vector3(5.4, 0.36, 0.38), &"wood_old")
+	for i in 6:
+		HallKit._beam(c, Vector3(x - 2.2 + i * 0.88, Y + 4.31, -62.45), Vector3(0.8, 0.09, 2.2), &"wood_old")
+	c.colbox(Vector3(x, Y + 4.26, -62.45), Vector3(5.4, 0.1, 2.2))
+	_lantern(c, Vector3(x, Y + 3.86, -61.75), 2.6)
+	# Lanterns on posts from the causeway ramp to the mouth.
+	for p: Vector3 in [Vector3(16.8, Y, -51.2), Vector3(18.4, Y, -56.6), Vector3(23.2, Y, -60.2)]:
+		c.vbar(p, p + Vector3(0, 2.7, 0), 0.13, &"wood_old")
+		c._col_only(Transform3D(Basis.IDENTITY, p + Vector3.UP * 1.35), Vector3(0.14, 2.7, 0.14))
+		c.vbar(p + Vector3.UP * 2.62, p + Vector3(0.5, 2.62, 0), 0.07, &"trim")
+		_lantern(c, p + Vector3(0.45, 2.62, 0), 1.5)
 
 # Beside the cabin window, clear of the gallery landing at z=-24. The factory
 # roller owns the launch sensor, cooldown and kill. Only its timber guides are static.
@@ -279,7 +305,7 @@ static func _grove(c: ChunkLvl, land: Forest) -> void:
 		Vector4(28.8, -39.12, 9.2, 1.88), Vector4(27.36, -44.67, 14.45, 2.52),
 		Vector4(14.03, -46.71, 16.31, 2.68), Vector4(17.67, -48.82, 10.2, 1.69),
 		Vector4(28.55, -49.87, 11.6, 2.28), Vector4(28.04, -56.52, 16.22, 2.82),
-		Vector4(24.67, -59.61, 13.91, 2.54), Vector4(21.33, -58.06, 9.4, 2.12),
+		Vector4(24.67, -59.61, 13.91, 2.54), Vector4(25.9, -52.9, 9.4, 2.12),
 		Vector4(17.92, -60.19, 16.8, 2.74), Vector4(13.53, -58.92, 12.7, 2.41)]:
 		var p := Vector3(tree.x, Y, tree.y)
 		var knot := land.pine(p, tree.z, tree.w, 2.5 + tree.w * 0.26)
@@ -294,7 +320,7 @@ static func _grove(c: ChunkLvl, land: Forest) -> void:
 		Vector4(11.9, -3.04, 1.52, 4.9), Vector4(18.9, -2.54, 2.19, 3.45),
 		Vector4(30.08, -8.97, 1.54, 4.85), Vector4(30.35, -20.1, 1.34, 3.2),
 		Vector4(29.84, -30.4, 1.21, 4.37), Vector4(29.14, -38.48, 1.48, 2.81),
-		Vector4(29.6, -55.72, 1.98, 3.79), Vector4(20.13, -61.7, 2.32, 4.28),
+		Vector4(29.6, -55.72, 1.98, 3.79), Vector4(14.6, -61.9, 2.32, 4.28),
 		Vector4(11.74, -60.4, 1.52, 3.78),
 		Vector4(14.3, -5.3, 1.42, 1.13), Vector4(25.46, -5.45, 1.67, 1.28),
 		Vector4(23.8, -12.98, 1.05, 0.92), Vector4(13.06, -15.76, 1.31, 1.34),
@@ -318,7 +344,7 @@ static func _grove(c: ChunkLvl, land: Forest) -> void:
 		c._covers.append(p)
 	# Ground cover still marks the landing clearings without projecting into either jump.
 	for edge: Vector2 in [Vector2(12.1, -22.7), Vector2(16.1, -25.7), Vector2(12.7, -39.4),
-			Vector2(16.13, -43), Vector2(18.9, -53.1), Vector2(18.2, -8.67)]:
+			Vector2(16.13, -43), Vector2(17.4, -52.4), Vector2(18.2, -8.67)]:
 		var p := Vector3(edge.x, Y, edge.y)
 		land.patch(p + Vector3.UP * 0.006, 1.8, 2.45, &"moss_dark")
 		for j in 6:
@@ -327,7 +353,7 @@ static func _grove(c: ChunkLvl, land: Forest) -> void:
 	# Dry worn strips on the valley floor lead to the two traversals and rejoin at the cuts.
 	for z: float in [-10, -32, -54]:
 		_trail(land, Vector3(16.91, Y, z), Vector3(28.49, Y, z), 1.31)
-	for seg: Vector2 in [Vector2(-7.3, -17.9), Vector2(-26.1, -35.15), Vector2(-48.9, -56.11)]:
+	for seg: Vector2 in [Vector2(-7.3, -17.9), Vector2(-26.1, -35.15), Vector2(-48.9, -61.6)]:
 		_trail(land, Vector3(HUT, Y + 0.006, seg.x), Vector3(HUT, Y + 0.006, seg.y), 1.12)
 	_trail(land, Vector3(26.5, Y + 0.006, -9.83), Vector3(26.5, Y + 0.006, -14.15), 1.14)
 	_trail(land, Vector3(26.5, Y + 0.006, -29.86), Vector3(26.5, Y + 0.006, -32.4), 1.1)

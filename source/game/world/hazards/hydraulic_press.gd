@@ -27,6 +27,14 @@ var phase := Phase.UP
 var ram: AnimatableBody3D
 var _ram_mesh: Node3D
 var _t := 0.0
+
+## Strokes so far. The host's count leads, so the ram comes down at the same moment on both PCs.
+var strokes := 0:
+	set(v):
+		var fresh := v != strokes
+		strokes = v
+		if fresh and NetShare.guest() and is_node_ready():
+			_enter(Phase.WARN)
 var _lamps: Array = []
 var _light: OmniLight3D
 var _bed: Area3D
@@ -81,6 +89,7 @@ func _build() -> void:
 	_bed.add_child(bc)
 	add_child(_bed)
 	_t = -phase_offset
+	NetProp.bind(self, [&"strokes"])
 
 ## The frame is solid but harmless; the ram is the hazard body while it comes down.
 func _active_changed(_v: bool) -> void:
@@ -109,7 +118,8 @@ func _physics_process(dt: float) -> void:
 	_track_arrivals()
 	match phase:
 		Phase.UP:
-			if (auto_sense and _launched_on_bed()) or (not auto_sense and _t >= interval):
+			if not NetShare.guest() and ((auto_sense and _launched_on_bed()) or (not auto_sense and _t >= interval)):
+				strokes += 1
 				_enter(Phase.WARN)
 		Phase.WARN:
 			if _t >= (warn_time * 0.3 if auto_sense else warn_time):

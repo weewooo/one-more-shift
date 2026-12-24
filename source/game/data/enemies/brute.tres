@@ -29,7 +29,6 @@ preferred_max = 3.0
 cover_health_frac = 0.0
 suppression_resist = 1.0
 stagger_threshold = 170.0
-knockdown_damage = 0.0
 impact_damage_per_mps = 15.0
 sturdiness = 1.0
 trauma_threshold = 190.0

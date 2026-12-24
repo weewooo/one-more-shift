@@ -1,7 +1,7 @@
 extends Node
 ## Animation QA capture (GUI, silent, background): frame sequences as contact sheets for review.
 ##   .\tools\bg.ps1 res://tests/qa_anim_shots.tscn --audio-driver Dummy --resolution 1280x720 -- <tag> [fp|enemy|all]
-## Writes captures/anim/<tag>_<sheet>.jpg (4 columns of 480x270 tiles, frame label in the corner).
+## Writes docs/reports/anim/<tag>_<sheet>.jpg (4 columns of 480x270 tiles, frame label in the corner).
 
 const TILE := Vector2i(480, 270)
 const COLS := 4
@@ -36,8 +36,8 @@ func _sheet(nm: String) -> void:
 		# frame index marker: i+1 small white blocks in the top-left corner
 		for k in i + 1:
 			out.fill_rect(Rect2i(i % COLS * TILE.x + 4 + k * 7, i / COLS * TILE.y + 4, 5, 5), Color.WHITE)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/anim"))
-	out.save_jpg(ProjectSettings.globalize_path("res://captures/anim/%s_%s.jpg" % [tag, nm]), 0.82)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/reports/anim"))
+	out.save_jpg(ProjectSettings.globalize_path("res://docs/reports/anim/%s_%s.jpg" % [tag, nm]), 0.82)
 	print("ANIM SHEET ", nm, " frames=", _frames.size())
 	_frames.clear()
 

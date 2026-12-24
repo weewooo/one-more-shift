@@ -93,7 +93,7 @@ func _ready() -> void:
 		if alive:
 			record_award(data, award))
 	ev.killed.connect(func(_t: Node, info: Dictionary) -> void:
-		if alive and info.get("source") != "enemy" and _t is Node and not _t.is_in_group(&"player"):
+		if alive and info.get("source") != "enemy" and _t is Node and NetShare.mine(info) and not _t.is_in_group(&"player"):
 			data["kills"] = int(data["kills"]) + 1)
 	ev.player_died.connect(func() -> void: alive = false)
 

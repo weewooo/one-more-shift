@@ -5,6 +5,10 @@ extends Node
 ## Headless runs skip all rendering side (tests build the pieces directly).
 
 const CombatWarm := preload("res://game/fx/combat_warm.gd")
+const PipelineWarm := preload("res://game/fx/pipeline_warm.gd")
+const ItemWarm := preload("res://game/fx/item_warm.gd")
+const WARM_SLICE_US := 4000            ## main thread time of the warm-up per frame
+const WARM_BATCH := 6                  ## surfaces drawn for the first time per frame
 const BLEND_DISTANCE := 6.0
 const BIOMES := {
 	&"hall": preload("res://game/fx/data/profile_hall.tres"),
@@ -17,6 +21,16 @@ const BIOMES := {
 	&"harbor": preload("res://game/fx/data/profile_harbor.tres"),
 	&"forest": preload("res://game/fx/data/profile_forest.tres"),
 	&"quarry": preload("res://game/fx/data/profile_quarry.tres"),
+	# Themes of the Push halls: one main hue and one counter-colour each.
+	&"push_freight": preload("res://game/fx/data/profile_push_freight.tres"),
+	&"push_works": preload("res://game/fx/data/profile_push_works.tres"),
+	&"push_water": preload("res://game/fx/data/profile_push_water.tres"),
+	&"push_city": preload("res://game/fx/data/profile_push_city.tres"),
+	&"push_oldtown": preload("res://game/fx/data/profile_push_oldtown.tres"),
+	&"push_heights": preload("res://game/fx/data/profile_push_heights.tres"),
+	&"push_rails": preload("res://game/fx/data/profile_push_rails.tres"),
+	&"push_dust": preload("res://game/fx/data/profile_push_dust.tres"),
+	&"push_dry": preload("res://game/fx/data/profile_push_dry.tres"),
 }
 const SKY_STEP := 0.02                 ## colour step of the blended sky gradient
 const SCAN_INTERVAL := 0.3
@@ -40,8 +54,20 @@ var _shot_pending := false
 var _pending_shift := Vector3.ZERO
 var biome := &"hall"
 var flash_scale := 1.0              ## flash_reduction: scales muzzle and blast light bursts
-var _warm_key := ""                 ## settings the current pipelines were prepared for
+## Parts of the preparation, in the order the menu works through them. A mode waits only for its own.
+const PARTS: Array[StringName] = [&"base", &"rooms", &"zombie"]
+const PARTS_ROOMS: Array[StringName] = [&"base", &"rooms"]
+const PARTS_ZOMBIE: Array[StringName] = [&"base", &"zombie"]
+var _warm_have := {}                ## part -> settings (_pipeline_key) it was prepared for
+var warm_mode := ""                 ## what the loading screen is about to open, "" in the menu
 var _warming := false
+var _veiled := false
+const VEIL_FRAMES := 90                ## at most, for the first rooms to take their places
+var _warm_share := 0.0
+var _part := &""                    ## being prepared now
+var _drawn := false                 ## all of it is drawn, only the engine still works on it
+var _slice_at := 0
+var warm_seconds := 0.0             ## length of the last warm-up (tests, log)
 var _settings_pending := false
 var _lighting_dirty := false
 var _districts := {}                ## chunk id -> district profile key
@@ -166,7 +192,7 @@ func rebase_world(d: Vector3) -> void:
 			if particles and not particles.local_coords:
 				# Existing world-space particles expire at the old origin. Never replay a hit.
 				particles.emitting = false
-			particles.visible = false
+				particles.visible = false
 			effect.global_position -= d
 			effect.reset_physics_interpolation()
 	if is_instance_valid(_scene):
@@ -435,7 +461,7 @@ func _process(dt: float) -> void:
 		muzzle.retire()
 		_scene = scene
 		_on_scene(scene)
-	elif is_instance_valid(_streamer):
+	elif is_instance_valid(_streamer) and _streamer.is_inside_tree() and is_instance_valid(_streamer.player) and _streamer.player.is_inside_tree():
 		_blend_rooms()
 	_scan_t -= dt
 	if _scan_t <= 0.0:
@@ -481,22 +507,109 @@ func stats() -> Dictionary:
 		"blasts": explosions.blasts if explosions else 0,
 	}
 
-## Shader / pipeline warm-up in a hidden SubViewport with its own World3D: one copy of every pooled effect (same materials
-## and meshes as the real pools), an omni light and a decal are drawn for a few frames, then everything is freed. Nothing
-## enters the player's world, so no residue is possible.
+## Pipeline warm-up in a hidden SubViewport with its own World3D: the shared materials of all rooms (PipelineWarm), one copy of
+## every pooled effect, wounds, blood and enemy fire. Nothing enters the player's world, so no residue is possible.
+## It starts by itself, on the title screen or behind the loading picture, and works while the tree is paused. The loading
+## screen stays up until warm_done(); warm_progress() only ever grows within one run.
+func warm_done() -> bool:
+	if not visuals or pools == null or _warm_off():
+		return true
+	if _settings_pending or _veiled:
+		return false
+	if _next_part(_pipeline_key()) == &"":
+		return true
+	if not _warming:
+		warm_up.call_deferred()
+	return false
+
+## Time to build a map on the side: the main thread has nothing to draw for the first time any more until warm_done().
+func warm_drawn() -> bool:
+	return warm_done() or (_drawn and _part == _parts().back() and not _veiled)
+
+func warm_progress() -> float:
+	return 1.0 if warm_done() else _warm_share
+
+func _warm_off() -> bool:
+	return false
+
+## The bar: every part of the mode gets the same length, `share` says how far the current one is.
+func _advance(share: float) -> void:
+	var parts := _parts()
+	_warm_share = maxf(_warm_share, (maxi(parts.find(_part), 0) + share) / parts.size())
+
+## Ends the frame when this slice has used up its time, so that the menu keeps moving and the network is answered.
+func _slice(share: float) -> void:
+	_advance(share)
+	if Time.get_ticks_usec() - _slice_at < WARM_SLICE_US:
+		return
+	await get_tree().process_frame
+	_slice_at = Time.get_ticks_usec()
+
+## The engine builds pipelines as ordinary tasks of low priority, first come first served, once it has drawn a frame with the new
+## surfaces in it. Whoever draws them before that is finished stands still until it is. So: one frame, then queue behind them.
+func compiled(from := 0.0, to := 0.0) -> void:
+	var tree := get_tree()
+	var began := Time.get_ticks_msec()
+	for round_ in 2:
+		await tree.process_frame
+		await RenderingServer.frame_post_draw
+		var last := WorkerThreadPool.add_task(func() -> void: pass, false, "behind the pipelines")
+		while not WorkerThreadPool.is_task_completed(last):
+			if to > 0.0:
+				_advance(lerpf(from, to, 1.0 - exp((began - Time.get_ticks_msec()) / 5000.0)))
+			await tree.process_frame
+		WorkerThreadPool.wait_for_task_completion(last)
+
+## A new world behind the loading picture: its cameras see nothing until the engine has built what the world needs. Without this the
+## first look at it stops the picture for seconds on a PC that has never drawn it. warm_done() waits for it, alone and for two.
+## The title gives itself: its menu works while the hall behind it is still dark.
+func veil(scene: Node = null) -> void:
+	if not visuals or pools == null or _warm_off() or _veiled:
+		return
+	_veiled = true
+	var tree := get_tree()
+	if scene == null:
+		await tree.scene_changed
+		scene = tree.current_scene
+	var masks := {}
+	for i in VEIL_FRAMES:
+		for cam: Camera3D in tree.root.find_children("*", "Camera3D", true, false) if i % 10 == 0 else []:
+			if not masks.has(cam) and not is_ancestor_of(cam):
+				masks[cam] = cam.cull_mask
+				cam.cull_mask = 0
+		await tree.process_frame
+		var chain: Node = scene.get("streamer") if is_instance_valid(scene) else null
+		if i > 4 and (chain == null or chain.settled()):
+			break
+	await compiled()
+	for cam: Variant in masks:
+		if is_instance_valid(cam):
+			cam.cull_mask = masks[cam]
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	_veiled = false
+
+func veiled() -> bool:
+	return _veiled and _next_part(_pipeline_key()) == &""
+
 func warm_up() -> void:
-	if pools == null or _warming:
+	if pools == null or _warming or _warm_off():
 		return
 	var key := _pipeline_key()
-	if key == _warm_key:
+	if _next_part(key) == &"":
 		return
-	_warm_key = key
 	_warming = true
+	_warm_share = 0.0
+	while _veiled:                  # what the player waits for comes first
+		await get_tree().process_frame
+	_slice_at = Time.get_ticks_usec()
+	var began := Time.get_ticks_msec()
 	var vp := SubViewport.new()
 	vp.size = Vector2i(96, 96)
 	vp.own_world_3d = true
-	# The offscreen warm-up must support the same reflections as the main viewport.
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.process_mode = Node.PROCESS_MODE_ALWAYS
+	# Nothing is drawn until everything is on stage: the engine compiles on its worker threads meanwhile, the menu goes on.
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	# Pipelines depend on these. A different anti-aliasing would warm the wrong ones.
 	var main := get_viewport()
 	vp.use_taa = main.use_taa
@@ -513,15 +626,51 @@ func warm_up() -> void:
 	PostFx.apply_environment(env, profile, quality, true)
 	env_node.environment = env
 	vp.add_child(env_node)
-	var light := OmniLight3D.new()
-	light.shadow_enabled = quality.shadow_filter > 0
-	light.position = Vector3(0, 2, 0)
-	vp.add_child(light)
+	# Every kind of light first: a kind that appears later would make the engine compile all materials once more.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, -30, 0)
 	sun.shadow_enabled = quality.sun_shadows()
 	PostFx.shape_sun_shadow(sun, quality)
 	vp.add_child(sun)
+	PipelineWarm.lights(vp, quality)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE      # tells the engine early which picture effects the materials need
+	var known := {}
+	var drawn := 0
+	while _pipeline_key() == key:
+		_part = _next_part(key)
+		if _part == &"":
+			break
+		var part := _part
+		await _stage(part, vp)
+		drawn += await _draw(vp, known)
+		_warm_have[part] = key
+	var used := PipelineWarm.shaders(vp, {}, true)
+	if has_meta(&"warm_anyway"):
+		set_meta(&"warm_shaders", used)
+	vp.queue_free()
+	_warming = false
+	warm_seconds = (Time.get_ticks_msec() - began) / 1000.0
+	print("FX warm-up %.1f s, %d combinations" % [warm_seconds, drawn])
+	if _next_part(_pipeline_key()) != &"":
+		warm_up.call_deferred()         # a setting changed meanwhile
+
+## Puts everything of one part into the hidden viewport, not drawn yet.
+func _stage(part: StringName, vp: SubViewport) -> void:
+	if part != &"base" and "warm_rooms" not in FxPools.skip:
+		for n: GeometryInstance3D in PipelineWarm.nodes() if part == &"rooms" else PipelineWarm.zombie_map_nodes():
+			n.set_meta(&"warm_layers", n.layers)
+			n.layers = 0
+			vp.add_child(n)
+			await _slice(0.4)
+	if part == &"rooms":
+		return
+	var stage := Node3D.new()
+	vp.add_child(stage)
+	if part == &"zombie":
+		await PipelineWarm.zombie(stage)
+		if "warm_items" not in FxPools.skip:
+			await ItemWarm.fill_zombie(stage, _slice.bind(0.4))
+		return
 	# Warm both kit materials even when the first scene is the title screen.
 	for skin in EnemySkin.MESH:
 		var kit := MeshInstance3D.new()
@@ -530,12 +679,14 @@ func warm_up() -> void:
 		kit.position = Vector3(-0.4 if skin == "mercenary.glb" else 0.4, 0, 0)
 		vp.add_child(kit)
 	GenProf.note("warm.fx")
+	await _slice(0.05)
 	# Read and build every stamp now. The first shot of a fight must not wait for the disk.
 	for i in 3:
 		for shape: String in ["splat", "cast", "wall"]:
 			FxTextures.blood(shape, i)
 		for kind: String in ["hole", "scorch"]:
 			FxTextures.decal(kind, i)
+		await _slice(0.05 + i * 0.03)
 	FxTextures.star()
 	for kind in pools.pools:
 		var src: GPUParticles3D = pools.pools[kind][0]
@@ -554,17 +705,56 @@ func warm_up() -> void:
 	d.texture_albedo = FxTextures.decal("hole", 0)
 	d.size = Vector3(2, 2, 2)
 	vp.add_child(d)
-	var stage := Node3D.new()
-	vp.add_child(stage)
-	await CombatWarm.fill(stage)
-	for i in 4:
-		await get_tree().process_frame
-	vp.queue_free()
-	_warming = false
-	if _pipeline_key() != _warm_key:
-		warm_up.call_deferred()         # a setting changed meanwhile
+	await _slice(0.15)
+	ChunkMats.warm()
+	await _slice(0.2)
+	if "warm_combat" not in FxPools.skip:
+		await CombatWarm.fill(stage)
+	if "warm_items" not in FxPools.skip:
+		await ItemWarm.fill(stage, _slice.bind(0.4))
+
+## Draws what was staged, a few surfaces per frame, once the engine has built what they need. Twins of something drawn already stay out.
+func _draw(vp: SubViewport, known: Dictionary) -> int:
+	var all: Array = []
+	for n: GeometryInstance3D in vp.find_children("*", "GeometryInstance3D", true, false):
+		if n.has_meta(&"warm_seen"):
+			continue
+		n.set_meta(&"warm_seen", true)
+		if n.material_overlay != null or PipelineWarm.is_new(n, known):
+			if not n.has_meta(&"warm_layers"):
+				n.set_meta(&"warm_layers", n.layers)
+			all.append(n)
+		n.layers = 0
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.process_mode = Node.PROCESS_MODE_DISABLED      # short effects would be over before they are drawn
+	await compiled(0.4, 0.8)
+	vp.process_mode = Node.PROCESS_MODE_ALWAYS
+	for i in all.size():
+		if is_instance_valid(all[i]):
+			(all[i] as GeometryInstance3D).layers = int(all[i].get_meta(&"warm_layers"))
+		if i % WARM_BATCH == WARM_BATCH - 1:
+			await get_tree().process_frame
+			_advance(lerpf(0.8, 0.9, float(i) / all.size()))
+	# The faster versions of everything just drawn are still being built. A new world, or freeing this one, would wait for them.
+	_drawn = true
+	await compiled(0.9, 1.0)
+	_drawn = false
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	return all.size()
 
 ## Everything that selects other shader pipelines. Particle counts and distances do not.
+## Zombie does without the materials of the halls and the city: its map shows everything it has behind the loading picture.
+func _next_part(key: String) -> StringName:
+	for part in _parts():
+		if _warm_have.get(part, "") != key:
+			return part
+	return &""
+
+func _parts() -> Array[StringName]:
+	if get_tree().has_meta(&"oms_survival"):
+		return PARTS_ZOMBIE
+	return PARTS if warm_mode.is_empty() else PARTS_ROOMS
+
 func _pipeline_key() -> String:
 	var vp := get_viewport()
 	return str([vp.use_taa, vp.msaa_3d, vp.screen_space_aa, vp.scaling_3d_mode, quality.shadow_filter, quality.figure_shadows, quality.ssr, quality.ssao, quality.ssil,

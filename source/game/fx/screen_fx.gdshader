@@ -61,7 +61,7 @@ void fragment() {
 	float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
 	if (vignette > 0.0) {
 		col = mix(col, vec3(lum), desat);
-		float v = smoothstep(0.35, 0.95, length(to_center * vec2(aspect * 0.85, 1.0)));
+		float v = smoothstep(0.48, 1.0, length(to_center * vec2(aspect * 0.85, 1.0)));
 		col = mix(col, col * vignette_color * 2.0 + vignette_color * 0.4, v * vignette);
 		col *= 1.0 - v * vignette * 0.35;
 	}

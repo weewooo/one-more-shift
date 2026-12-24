@@ -7,7 +7,7 @@ const CORE := Color(0.75, 0.96, 1)
 const HALO := Color(0.065, 0.37, 1)
 const AMBER := Color(1, 0.51, 0.09)
 var _mesh := ImmediateMesh.new()
-var _mat := StandardMaterial3D.new()
+static var _mat: StandardMaterial3D    ## kept: with its last user the engine would forget the shader and build it again
 var _contact: Node3D
 var _chest: Node3D
 var _socket_owner: Node3D
@@ -31,6 +31,27 @@ var _spark_origin := Vector3.ZERO
 var _spark_time := -1.0
 var _spark_index := -1
 
+static func skin_material() -> StandardMaterial3D:
+	if _mat == null:
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat.vertex_color_use_as_albedo = true
+		_mat.vertex_color_is_srgb = true
+	return _mat
+
+## One triangle built like the real thing, for the warm-up (ItemWarm).
+static func sample() -> Mesh:
+	var m := ImmediateMesh.new()
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES, skin_material())
+	m.surface_set_color(CORE)
+	for point in [Vector3.ZERO, Vector3.RIGHT * 0.2, Vector3.UP * 0.2]:
+		m.surface_add_vertex(point)
+	m.surface_end()
+	return m
+
 func setup(contact: Node3D, chest: Node3D, body: Array, source: Node3D, socket: Vector3,
 		director: Node, low: bool, reduced: bool) -> void:
 	name = "Conduction"
@@ -42,13 +63,8 @@ func setup(contact: Node3D, chest: Node3D, body: Array, source: Node3D, socket: 
 	_low = low
 	_reduced = reduced
 	mesh = _mesh
+	skin_material()
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mat.vertex_color_use_as_albedo = true
-	_mat.vertex_color_is_srgb = true
 	var bones := {}
 	for part in body:
 		if part is PhysicalBone3D:

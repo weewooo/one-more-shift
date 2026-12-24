@@ -71,6 +71,9 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export_enum("twitch", "push", "knock", "launch", "pin") var stagger_class: String = "push"
 @export var limb_factor := 1.0           ## damage against the separate limb pool, not against health
 @export var limb_range := 0.0            ## m: limb_factor counts up to here, 1.0 beyond it; 0 = any distance
+## What one bullet or one pellet does to a DEAD body: impulse in kg m/s along the shot. A trigger pull adds it once per pellet that hits.
+## Bullets never move the living. Read by game/data/enemies/bullet_push.gd.
+@export var corpse_push := 15.0
 
 func limb_factor_at(distance: float) -> float:
 	return limb_factor if limb_range <= 0.0 or distance <= limb_range else 1.0
@@ -110,7 +113,7 @@ func base_spread(ads: bool) -> float:
 func recoil_for(n: int, ads: bool) -> Vector2:
 	var k := mini(n, recoil_pattern_max_shots)
 	var m := recoil_ads_mult if ads else 1.0
-	return Vector2((recoil_pitch + recoil_climb * k) * m, recoil_yaw_drift * k * m)
+	return Vector2((recoil_pitch * feel.rhythm_at(n) + recoil_climb * k) * m, (recoil_yaw_drift * k + feel.side_at(n)) * m)
 
 ## Total spread in degrees for the next shot.
 func spread_for(ads: bool, speed: float, bloom_deg: float, burst_index := 0) -> float:

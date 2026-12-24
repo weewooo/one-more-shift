@@ -6,6 +6,7 @@ signal hotspots_changed
 
 const Catalog := preload("res://game/weapons/attachment_catalog.gd")
 const Fittings := preload("res://game/weapons/attachment_visuals.gd")
+const Pictures := preload("res://game/ui/loadout_preview.gd")
 const HOME := Vector2(98.0, 8.0)
 const LIMIT := Vector2(54.0, 20.0)
 
@@ -13,9 +14,9 @@ var _stage: SubViewport
 var _camera: Camera3D
 var _pivot: Node3D
 var _model: Node3D
-var _muzzle: Node3D
 var _weapon: StringName
 var _optic: StringName
+var _skin: WeaponSkin
 var _ids: Array[String] = []
 var _parts: Array[AABB] = []
 var _home_box := AABB()
@@ -85,28 +86,34 @@ func _light(angles: Vector3, color: Color, energy: float, key := false) -> void:
 		lamp.shadow_bias = 0.018
 	_stage.add_child(lamp)
 
-func show_weapon(weapon_id: StringName, ids: Array) -> void:
+## Without an optic the saved one is shown. No skin = stock look.
+func show_weapon(weapon_id: StringName, ids: Array, optic := &"", skin: WeaponSkin = null) -> void:
 	if not RevolverView.MODELS.has(weapon_id):
 		return
 	var clean := Catalog.sanitize(weapon_id, ids)
-	var optic := Loadout.optic_of(weapon_id)
-	var changed := weapon_id != _weapon
+	if optic == &"":
+		optic = Loadout.optic_of(weapon_id)
+	var changed := weapon_id != _weapon or skin != _skin
 	if not changed and _ids == clean and _optic == optic:
 		return
+	var turned := weapon_id == _weapon
 	_weapon = weapon_id
 	_ids = clean
 	_optic = optic
+	_skin = skin
 	if is_node_ready():
-		_mount(changed)
+		_mount(changed, turned)
 
-func _mount(changed: bool) -> void:
+## `keep_turn` = the same gun again (new skin): the view the player has turned to stays.
+func _mount(changed: bool, keep_turn := false) -> void:
 	if changed:
-		_reset_turn()
+		if not keep_turn:
+			_reset_turn()
 		if _model != null:
+			Pictures.release(_model)
 			_model.free()
 		_model = RevolverView.weapon_model(_weapon)
 		_pivot.add_child(_model)
-		_muzzle = _model.find_child("Muzzle", true, false) as Node3D
 		var reticle := _model.find_child("RedDotReticle", true, false) as Node3D
 		if reticle != null:
 			reticle.hide()
@@ -127,16 +134,9 @@ func _mount(changed: bool) -> void:
 		_pose()
 
 func _finish(root: Node3D) -> void:
-	# The dummy renderer has no instance shader data. Geometry and sockets remain live.
 	if DisplayServer.get_name() == "headless":
 		return
-	var materials: Array[ShaderMaterial] = []
-	ViewMaterials.convert_tree(root, materials, RevolverView.MODELS[_weapon]["tints"], _weapon == &"revolver", false)
-	for material in materials:
-		material.set_shader_parameter(&"preview", true)
-		if material.shader == ViewMaterials.SHADER:
-			material.set_shader_parameter(&"vm_ambient", Vector3(0.40, 0.44, 0.49))
-			material.set_shader_parameter(&"vm_fill", 0.07)
+	Pictures.paint(root, _weapon, _skin)
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if not mesh.has_meta(&"reflex_surface"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -173,12 +173,11 @@ func _pose() -> void:
 	_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 	hotspots_changed.emit()
 
+## Place on screen of "sight", "muzzle", "fore" or "grip".
 func hotspot(slot_id: StringName) -> Vector2:
-	if _model == null or not is_inside_tree() or String(slot_id) not in Catalog.SLOTS:
+	if _model == null or not is_inside_tree():
 		return size * 0.5
-	var mount := _model.to_global(Fittings.anchor(_weapon, slot_id))
-	if slot_id == &"muzzle" and _muzzle != null:
-		mount = _muzzle.global_position
+	var mount := Pictures.spot(_model, _weapon, slot_id, _optic)
 	return _camera.unproject_position(mount) * size / Vector2(_stage.size)
 
 func _on_visibility() -> void:

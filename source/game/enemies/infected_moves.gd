@@ -52,6 +52,11 @@ func length_of(move: StringName) -> float:
 		return 0.0
 	return (info[i * 5 + 1] - (0.0 if info[i * 5 + 4] > 0.0 else 1.0)) / FPS
 
+## m/s a gait was recorded at, for a body of normal height.
+func speed_of(move: StringName) -> float:
+	var i := names.find(move)
+	return maxf(info[i * 5 + 2], 0.1) if i >= 0 else 1.0
+
 static func rig_of(sk: Skeleton3D) -> Rig:
 	var key := []
 	for nm in BONES:
@@ -81,7 +86,7 @@ func clip(rig: Rig, move: StringName, mirrored := false) -> Clip:
 		# Never the bind pose: an unknown move becomes the plainest walk or idle.
 		push_warning("unknown zombie move " + move)
 		var text := String(move)
-		var spare := &"walk_hunch" if text.contains("walk") or text.contains("trot") or text.contains("sprint") or text.contains("run") else &"idle_sway"
+		var spare := &"shamble_drunk" if text.contains("shamble") or text.contains("walk") or text.contains("jog") or text.contains("sprint") or text.contains("run") else &"idle_sway"
 		var stand_in := clip(rig, spare, mirrored) if names.has(spare) else _hanging(rig)
 		rig.clips[id] = stand_in
 		return stand_in

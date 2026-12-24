@@ -56,7 +56,7 @@ func _check_slide(failures: Array) -> void:
 	anim.update(0.2, 1.0, false, 0.0)
 	if slide.position.z <= rest.z:
 		failures.append("Last shot must hold the slide open")
-	anim.begin_reload(12, 0, 1.51, [0.1875, 0.75, 1.26])
+	anim.moves = ReloadMoves.make(&"pistol", &"pistol", [0.1875, 0.75, 1.26], 1.51, 12, 0)
 	anim.update(0.01, 1.0, true, 1.35)
 	if not slide.position.is_equal_approx(rest):
 		failures.append("Release cue failed to close the slide")

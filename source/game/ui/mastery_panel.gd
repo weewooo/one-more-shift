@@ -35,7 +35,7 @@ func open() -> void:
 	sheet.add_child(body)
 	var header := U.masthead("SOLO MASTERY", 42)
 	body.add_child(header)
-	var hint := U.label("Push, Daily Push and Arena   /   Weapon kills unlock workbench parts.", true, 19)
+	var hint := U.label("Push, Daily Push and Arena   /   Weapon kills unlock parts for your loadout.", true, 19)
 	if not cfg:
 		hint.text = "Progress unavailable. Your save was left untouched."
 	hint.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -64,7 +64,7 @@ func open() -> void:
 		col.size_flags_horizontal = SIZE_EXPAND_FILL
 		col.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(col)
-	for weapon in Loadout.available():
+	for weapon in Mods.WEAPONS:
 		row = HBoxContainer.new()
 		row.size_flags_vertical = SIZE_EXPAND_FILL
 		weapons.add_child(row)

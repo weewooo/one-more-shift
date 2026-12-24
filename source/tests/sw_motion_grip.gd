@@ -47,7 +47,7 @@ func _ready() -> void:
 			var img := get_viewport().get_texture().get_image()
 			var tag := OS.get_cmdline_user_args()[0]
 			assert(tag in ["before", "after"])
-			var path := "res://captures/SWARM/motion/" + tag + "_hit.jpg"
+			var path := "res://docs/reports/SWARM/motion/" + tag + "_hit.jpg"
 			ok = img.get_size() == Vector2i(2560, 1440) and img.save_jpg(path, 0.94) == OK and ok
 			print(path, " ", img.get_size())
 	print("Peak grip lag (m): ", peak)
@@ -144,7 +144,7 @@ func _weapon_poses(arena: EnemyArena, cam: Camera3D) -> bool:
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
 			var tag := OS.get_cmdline_user_args()[0]
-			var path := "res://captures/SWARM/motion/%s_%s.jpg" % [tag, label]
+			var path := "res://docs/reports/SWARM/motion/%s_%s.jpg" % [tag, label]
 			ok = img.get_size() == Vector2i(2560, 1440) and img.save_jpg(path, 0.94) == OK and ok
 			print(path, " ", img.get_size())
 	return ok

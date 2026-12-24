@@ -149,6 +149,19 @@ func build(model: Node3D, skeleton: Skeleton3D, library: AnimationLibrary, getup
 	tree.set("parameters/GetupFrontScale/scale", getup_speed)
 	tree.set("parameters/Aim/blend_amount", 0.0)
 
+## Same start as after build(), for a body that is used again. The tree's own parameters are restored by EnemyKit.
+func reset() -> void:
+	hit_anim.animation = &"hit_front"
+	death_anim.animation = &"death_back"
+	state_node.xfade_time = 0.15
+	_pos = Vector2.ZERO
+	_rate = 1.0
+	_aim = 0.0
+	# The state node picks its first input only once in its life. Back at "none" it would give no pose at all, and the reused
+	# body stands in the bind pose. Works only while the tree is outside the scene, inside these values are read only.
+	tree.set("parameters/State/current_index", 0)
+	tree.set("parameters/State/current_state", "combat")
+
 static func _anim(nm: StringName) -> AnimationNodeAnimation:
 	var a := AnimationNodeAnimation.new()
 	a.animation = nm
@@ -208,7 +221,7 @@ func end_hit() -> void:
 
 func to_state(s: StringName) -> void:
 	if state_node != null:   # death blends in slower: the pose melts from the fight stance into the fall, no pop
-		state_node.xfade_time = 0.3 if s == &"death" else 0.15
+		state_node.xfade_time = 0.3 if s == &"death" else (0.45 if current_state().begins_with("getup") else 0.15)
 	tree.set("parameters/State/transition_request", String(s))
 
 func current_state() -> String:

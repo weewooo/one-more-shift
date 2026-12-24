@@ -12,6 +12,7 @@ const VARIANTS := {
 const BASE_DB := {
 	&"revolver_shot": 0.0, &"revolver_dry_fire": -6.0, &"revolver_cock": -6.0, &"revolver_reload_open": -8.0,
 	&"revolver_reload_insert": -8.0, &"revolver_reload_close": -8.0, &"hit_body": -6.0, &"hit_head": -6.0,
+	&"hit_flesh": -5.0, &"hit_limb": -3.0, &"hit_skull": -2.0,
 	&"footstep_concrete": -12.0, &"jump": -10.0, &"land": -8.0, &"ui_click": -10.0, &"ui_hover": -16.0,
 	&"slide_loop": -8.0, &"wall_scrape_loop": -10.0, &"wallrun_step": -9.0, &"mantle": -6.0, &"double_jump": -8.0, &"walljump": -7.0,
 	&"grapple_fire": -6.0, &"grapple_attach": -5.0, &"grapple_reel_loop": -9.0, &"grapple_release": -8.0,
@@ -31,6 +32,8 @@ const PROFILES := {
 	&"kick_thud": [&"shot_sub", 0.68, 0.0],
 	&"kick_body": [&"land_heavy", 0.82, -5.0],
 	&"kick_crack": [&"hit_body", 0.71, -1.0],
+	&"slide_drop": [&"land_heavy", 1.18, -9.0],
+	&"slide_cloth": [&"kick_whoosh", 0.74, -9.0],
 	&"shield_rip": [&"hazards/hazard_door_rip", 1.24, 0.0],
 	&"sling_whip": [&"enemy_fly_whoosh", 1.28, -2.0],
 	&"trap_kill_slam": [&"hazards/hazard_press_slam", 0.79, -3.0],
@@ -66,7 +69,6 @@ const PROFILES := {
 	&"forge_ready": [&"sniper_bolt_close", 0.77, -6.0],
 	&"forge_denied": [&"sniper_dry", 0.69, -8.0],
 	# Rivet Arc. The contact snap and distant electrode hit are independent.
-	&"kiln_arc_shot": [&"sniper_shot", 0.88, -2.0],
 	&"kiln_arc_snap": [&"hazards/hazard_zap", 1.46, -10.0],
 	&"kiln_arc_impact": [&"hazards/hazard_zap", 0.84, -8.0],
 	&"kiln_arc_equip": [&"sniper_equip", 0.89, -2.0],
@@ -77,7 +79,6 @@ const PROFILES := {
 	&"kiln_arc_tail_indoor": [&"sniper_tail_indoor", 0.91, -3.0],
 	&"kiln_arc_tail_outdoor": [&"gun_tail_outdoor", 1.12, -10.0],
 	# Furnace 8. A venting chamber and a separate heavy gate on reload.
-	&"kiln_scatter_shot": [&"pump_shot", 0.79, -1.5],
 	&"kiln_scatter_vent": [&"hazards/hazard_press_hiss", 1.64, -13.0],
 	&"kiln_scatter_impact": [&"impact_metal", 1.39, -12.0],
 	&"kiln_scatter_equip": [&"pump_equip", 0.82, -2.0],
@@ -88,9 +89,65 @@ const PROFILES := {
 	&"kiln_scatter_tail_indoor": [&"gun_tail_indoor", 0.79, -5.0],
 	&"kiln_scatter_tail_outdoor": [&"gun_tail_outdoor", 0.78, -11.0],
 	&"explosion": [&"explosion", 1.0, -9.0], # detonation adds 6 dB
+	# Handling pass: every gun has its own shot (tools/build_gun_sounds.py), its own low punch, the click of the last round and the click of "ready".
+	&"pistol_shot": [&"gun_pistol", 1.0, 3.0],
+	&"pistol_sub": [&"shot_sub", 1.5, -15.0],
+	&"pistol_last": [&"ar_charge", 1.52, -7.0],
+	&"pistol_ready": [&"gun_mech", 1.55, -10.0],
+	&"revolver_shot": [&"gun_revolver", 1.0, 1.0],
+	&"revolver_sub": [&"shot_sub", 0.92, -7.0],
+	&"revolver_last": [&"revolver_dry_fire", 0.78, -6.0],
+	&"revolver_ready": [&"revolver_cock", 0.9, -7.0],
+	&"pump_shot": [&"gun_pump", 1.0, 0.5],
+	&"pump_sub": [&"shot_sub", 0.8, -5.0],
+	&"pump_last": [&"pump_dry", 0.8, -5.0],
+	&"pump_ready": [&"gun_mech", 0.7, -10.0],
+	&"smg_shot": [&"gun_smg", 1.0, 1.5],
+	&"smg_last": [&"smg_charge", 1.3, -7.0],
+	&"smg_ready": [&"smg_dry", 1.32, -8.0],
+	&"ar_shot": [&"gun_ar", 1.0, 1.5],
+	&"ar_sub": [&"shot_sub", 1.3, -13.0],
+	&"ar_last": [&"ar_charge", 1.12, -6.0],
+	&"ar_ready": [&"ar_dry", 0.86, -7.0],
+	&"carbine_shot": [&"gun_carbine", 1.0, 2.5],
+	&"carbine_sub": [&"shot_sub", 1.75, -18.0],
+	&"carbine_last": [&"smg_charge", 0.94, -6.0],
+	&"carbine_ready": [&"smg_dry", 0.98, -7.0],
+	&"dmr_shot": [&"gun_dmr", 1.0, 3.0],
+	&"dmr_sub": [&"shot_sub", 1.1, -11.0],
+	&"dmr_last": [&"sniper_bolt_open", 1.24, -5.0],
+	&"dmr_ready": [&"sniper_dry", 1.12, -7.0],
+	&"sniper_shot": [&"gun_sniper", 1.0, 1.0],
+	&"sniper_sub": [&"shot_sub", 0.66, -4.0],
+	&"sniper_last": [&"sniper_bolt_open", 0.74, -8.0],
+	&"sniper_ready": [&"sniper_dry", 0.8, -6.0],
+	&"lmg_shot": [&"gun_lmg", 1.0, 0.5],
+	&"lmg_sub": [&"shot_sub", 0.86, -9.0],
+	&"lmg_last": [&"pump_rack", 0.68, -6.0],
+	&"lmg_ready": [&"ar_mag_in", 0.6, -6.0],
+	&"kiln_arc_shot": [&"gun_kiln_arc", 1.0, 0.0],
+	&"kiln_arc_sub": [&"shot_sub", 0.76, -9.0],
+	&"kiln_arc_last": [&"ar_charge", 0.74, -5.0],
+	&"kiln_arc_ready": [&"ar_dry", 0.66, -6.0],
+	&"kiln_scatter_shot": [&"gun_kiln_scatter", 1.0, 0.0],
+	&"kiln_scatter_sub": [&"shot_sub", 0.7, -6.0],
+	&"kiln_scatter_last": [&"sniper_bolt_open", 0.62, -5.0],
+	&"kiln_scatter_ready": [&"pump_dry", 0.6, -6.0],
+	&"midge_last": [&"smg_charge", 1.5, -8.0],
+	&"midge_ready": [&"smg_dry", 1.5, -9.0],
+	&"splitter_sub": [&"shot_sub", 0.88, -5.0],
+	&"splitter_last": [&"gun_mech", 0.6, -8.0],
+	&"splitter_ready": [&"sniper_bolt_close", 1.05, -6.0],
+	&"ridgeback_sub": [&"shot_sub", 1.0, -8.0],
+	&"ridgeback_last": [&"sniper_dry", 0.7, -5.0],
+	&"ridgeback_ready": [&"gun_mech", 0.62, -8.0],
+	&"tacker_sub": [&"shot_sub", 1.9, -19.0],
+	&"tacker_last": [&"ar_dry", 0.62, -5.0],
+	&"tacker_ready": [&"ar_dry", 1.0, -7.0],
+	# Kills: the head answers with a crack, everything else with the low thump alone.
+	&"kill_crack": [&"hit_skull", 0.72, 0.0],
 	# Gale P9. A lower report under a short, bright slide return. The manual
 	# rack is a separate cue scheduled by the empty-magazine reload animation.
-	&"pistol_shot": [&"smg_shot", 0.885, -0.5],
 	&"pistol_slide": [&"gun_mech", 1.28, -11.0],
 	&"pistol_dry": [&"ar_dry", 1.24, -2.0],
 	&"pistol_equip": [&"smg_equip", 1.24, -2.0],
@@ -99,21 +156,18 @@ const PROFILES := {
 	&"pistol_charge": [&"ar_charge", 1.31, -1.5],
 	&"pistol_tail_indoor": [&"gun_tail_indoor", 1.21, -4.0],
 	&"pistol_tail_outdoor": [&"gun_tail_outdoor", 1.17, -10.0],
-	&"carbine_shot": [&"ar_shot", 1.16, -1.5],
 	&"carbine_dry": [&"smg_dry", 1.12, -1.0],
 	&"carbine_equip": [&"smg_equip", 1.08, -1.0],
 	&"carbine_mag_out": [&"smg_mag_out", 1.12, -1.0],
 	&"carbine_mag_in": [&"ar_mag_in", 1.15, -1.0],
 	&"carbine_charge": [&"smg_charge", 1.09, -1.0],
 	&"carbine_tail_indoor": [&"smg_tail_indoor", 1.08, -2.0],
-	&"dmr_shot": [&"sniper_shot", 1.19, -1.0],
 	&"dmr_dry": [&"sniper_dry", 1.09, -1.0],
 	&"dmr_equip": [&"sniper_equip", 1.11, -1.0],
 	&"dmr_mag_out": [&"ar_mag_out", 0.96, -1.0],
 	&"dmr_mag_in": [&"ar_mag_in", 0.94, -0.5],
 	&"dmr_charge": [&"sniper_bolt_close", 1.13, -1.0],
 	&"dmr_tail_indoor": [&"sniper_tail_indoor", 1.16, -1.0],
-	&"lmg_shot": [&"ar_shot", 0.82, -2.0],
 	&"lmg_dry": [&"pump_dry", 0.84, -1.0],
 	&"lmg_equip": [&"pump_equip", 0.87, -1.0],
 	&"lmg_mag_out": [&"ar_mag_out", 0.77, -1.0],
@@ -121,14 +175,14 @@ const PROFILES := {
 	&"lmg_charge": [&"pump_rack", 0.86, -2.5],
 	&"lmg_tail_indoor": [&"ar_tail_indoor", 0.85, -3.0],
 	# Midge 9: thin and fast. Splitter 12: two short barrels, wide and hard. Ridgeback .45: deep crack, long wood and steel lever.
-	&"midge_shot": [&"smg_shot", 1.17, -1.5],
+	&"midge_shot": [&"gun_midge", 1.0, 6.0],
 	&"midge_dry": [&"smg_dry", 1.24, -1.0],
 	&"midge_equip": [&"smg_equip", 1.18, -1.0],
 	&"midge_mag_out": [&"smg_mag_out", 1.16, -1.0],
 	&"midge_mag_in": [&"smg_mag_in", 1.18, -0.5],
 	&"midge_charge": [&"smg_charge", 1.2, -1.0],
 	&"midge_tail_indoor": [&"smg_tail_indoor", 1.17, -3.0],
-	&"splitter_shot": [&"pump_shot", 1.13, 1.0],
+	&"splitter_shot": [&"gun_splitter", 1.0, 0.5],
 	&"splitter_dry": [&"pump_dry", 1.16, -1.0],
 	&"splitter_equip": [&"pump_equip", 1.15, -1.0],
 	&"splitter_reload_open": [&"sniper_bolt_open", 0.86, -3.0],
@@ -136,7 +190,7 @@ const PROFILES := {
 	&"splitter_reload_close": [&"sniper_bolt_close", 0.8, -1.0],
 	&"splitter_tail_indoor": [&"gun_tail_indoor", 0.92, -3.0],
 	&"splitter_tail_outdoor": [&"gun_tail_outdoor", 0.9, -9.0],
-	&"ridgeback_shot": [&"revolver_shot", 0.84, -0.5],
+	&"ridgeback_shot": [&"gun_ridgeback", 1.0, 1.0],
 	&"ridgeback_dry": [&"sniper_dry", 0.93, -1.0],
 	&"ridgeback_equip": [&"sniper_equip", 0.94, -1.0],
 	&"ridgeback_lever": [&"pump_rack", 1.27, -4.0],
@@ -283,7 +337,7 @@ static func pick_index(base: StringName, rng_value: int) -> int:
 	_last[base] = i
 	return i
 
-## Reads every effect and ambience detail (6 MB together) on a worker thread at start-up. Without it the first shot, hit or
+## Reads and unpacks every effect and ambience detail (6 MB together) on a worker thread at start-up. Without it the first shot, hit or
 ## door of a run waited for the disk. A sound needed earlier still loads on demand.
 static var _warm_task := -1
 static var _warm_stop := false
@@ -298,8 +352,44 @@ static func warm() -> void:
 				if _warm_stop:
 					return
 				if file.ends_with(".ogg"):
-					found[dir + file] = load(dir + file)
-		(func() -> void: _cache.merge(found)).call_deferred(), false, "sounds")
+					found[dir + file] = load(dir + file) if "_loop" in file else _unpacked(load(dir + file))
+		(func() -> void: _cache.merge(found, true)).call_deferred(), false, "sounds")
+
+## A packed sound opens its decoder anew every time it plays, about 0.5 ms each and four of them per shot. Short ones are therefore
+## unpacked once, on the worker. Loops, music and long beds stay packed.
+const UNPACK_S := 4.0
+
+static func _unpacked(packed: AudioStream) -> AudioStream:
+	var ogg := packed as AudioStreamOggVorbis
+	if ogg == null or ogg.loop or ogg.get_length() <= 0.0 or ogg.get_length() > UNPACK_S:
+		return packed
+	var rate := int(AudioServer.get_mix_rate())
+	var playback := ogg.instantiate_playback()
+	playback.start(0.0)
+	var frames := playback.mix_audio(1.0, ceili(ogg.get_length() * rate))
+	playback.stop()
+	if frames.is_empty():
+		return packed
+	# A plain WAV file in memory, 32 bit float in two channels. The engine turns it into its own 16 bit sample.
+	var sound := frames.to_byte_array()
+	var one_channel := true
+	for i in range(0, frames.size(), 97):
+		one_channel = one_channel and is_equal_approx(frames[i].x, frames[i].y)
+	var head := StreamPeerBuffer.new()
+	head.put_data("RIFF".to_ascii_buffer())
+	head.put_u32(36 + sound.size())
+	head.put_data("WAVEfmt ".to_ascii_buffer())
+	head.put_u32(16)
+	head.put_u16(3)                        # float
+	head.put_u16(2)
+	head.put_u32(rate)
+	head.put_u32(rate * 8)
+	head.put_u16(8)
+	head.put_u16(32)
+	head.put_data("data".to_ascii_buffer())
+	head.put_u32(sound.size())
+	var wav := AudioStreamWAV.load_from_buffer(head.data_array + sound, {"force/mono": one_channel})
+	return wav if wav != null and wav.get_length() > 0.0 else packed
 
 static func end_warm() -> void:
 	_warm_stop = true

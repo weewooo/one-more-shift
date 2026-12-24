@@ -14,14 +14,22 @@ static var _active: Array[EnemyPhysical] = []
 const WATCH := ["Hips", "Spine2", "Head"]
 const IMPACT_GAP_TICKS := 12
 const CORPSE_LAYER := 1 << 5  ## Weapon rays only. Players and living enemies ignore these bones.
+const Corpse := preload("res://game/enemies/corpse_body.gd")
+const Joints := preload("res://game/enemies/rag_joints.gd")
+const Struggle := preload("res://game/enemies/struggle.gd")
+const Strength := preload("res://game/enemies/last_strength.gd")
+const LIVING_FRICTION := 2.0      ## Nm in the joints of a thrown or stumbling body
 const SUSPEND_GRAVITY := 0.12     ## gravity factor while held by the lash (floats, still arcs)
 const SUSPEND_LIN_DAMP := 0.0     ## no braking while held: the lash carry velocity (momentum) is kept through the slow motion
 
-static var _active_corpses: Array[EnemyPhysical] = []
-var corpse_sleeping := false
-var _corpse_age := 0.0
-var _supported_time := 0.0
-
+var corpse: Corpse                ## set from death to stop()
+var joints := Joints.new()
+var _strength: Strength           ## a living fall that is still being caught, see tumble()
+var _side := ""
+var fight: Struggle                ## a living body with weak muscles after a hit, see sway()
+var _steady: Struggle              ## has just caught himself, see Struggle.settle()
+var gait_pose := []                ## what the gait alone wrote last, see gait_motion()
+var swayed := false                ## this ragdoll began with sway(): his own feet, not a launch
 var sim: PhysicalBoneSimulator3D
 var bones: Array[PhysicalBone3D] = []
 var by_name := {}
@@ -59,16 +67,15 @@ var hurt_zone := &""
 var gone := {}                ## bones of torn-off limbs, left out when muscles drive the body
 var _weak := {}               ## bone -> muscle share while the hit limb is numb
 var _balance_len := 1.0
-var _fade := 0.0              ## > 0: dying body, muscles let go within this time
 var _struggle := 0.0
-var _pulse_t := 0.0               ## > 0 while a limb is partially simulated (active-ragdoll hit)
-var pulse_bones: Array[StringName] = []
 
 func setup(sk: Skeleton3D, config: EnemyConfig, local_time: LocalTime, exclude: Array = []) -> void:
 	skeleton = sk
 	cfg = config
 	lt = local_time
-	sim = EnemyRig.build_ragdoll(sk, self)
+	sim = sk.get_node_or_null("Ragdoll") as PhysicalBoneSimulator3D      # comes with a pooled body (EnemyKit)
+	if sim == null:
+		sim = EnemyRig.build_ragdoll(sk, self)
 	var actor := get_parent() as Rifleman
 	if actor != null and actor.damageable != null:
 		actor.damageable.died.connect(_begin_finish)
@@ -92,7 +99,6 @@ func lost(names: Array[String]) -> void:
 func start(vel: Vector3, spin := 5.0) -> void:
 	if simulating:
 		return
-	end_pulse()
 	simulating = true
 	age = 0.0
 	grounded = 0.0
@@ -100,12 +106,67 @@ func start(vel: Vector3, spin := 5.0) -> void:
 	_lt_prev = lt.scale
 	sim.influence = 1.0
 	sim.physical_bones_start_simulation()
+	joints.build(skeleton, by_name)
+	joints.hold(LIVING_FRICTION, LIVING_FRICTION, LIVING_FRICTION)
 	for pb in bones:
 		pb.collision_layer = EnemyRig.LAYER_RAG
 		pb.collision_mask = EnemyRig.MASK_RAG
 		pb.gravity_scale = cfg.ragdoll_gravity * lt.scale * lt.scale
 		pb.linear_velocity = vel * lt.scale
 		pb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spin * lt.scale
+		pb.reset_physics_interpolation()
+
+## Speed and turn of every limb within the gait, body standing still: two poses of the animation 1/60 s apart. The drawn pose is put
+## back untouched. Runs once, in the tick of a death.
+func gait_motion(anim: EnemyAnim) -> Dictionary:
+	const STEP := 1.0 / 60.0
+	var out := {}
+	if anim == null or anim.tree == null or not anim.tree.active:
+		return out
+	var kept := []
+	for b in skeleton.get_bone_count():
+		kept.append([skeleton.get_bone_pose_position(b), skeleton.get_bone_pose_rotation(b)])
+	var frame := skeleton.global_transform
+	anim.advance(0.0)
+	gait_pose = []
+	for b in skeleton.get_bone_count():
+		gait_pose.append([skeleton.get_bone_pose_position(b), skeleton.get_bone_pose_rotation(b)])
+	for nm: String in by_name:
+		out[nm] = frame * skeleton.get_bone_global_pose((by_name[nm] as PhysicalBone3D).get_bone_id())
+	anim.advance(STEP)
+	for nm: String in by_name:
+		var was: Transform3D = out[nm]
+		var now := frame * skeleton.get_bone_global_pose((by_name[nm] as PhysicalBone3D).get_bone_id())
+		var turn := (now.basis.orthonormalized() * was.basis.orthonormalized().inverse()).get_rotation_quaternion()
+		turn = -turn if turn.w < 0.0 else turn
+		var spin := turn.get_axis() * turn.get_angle() / STEP if turn.get_angle() > 0.0005 else Vector3.ZERO
+		out[nm] = [((now.origin - was.origin) / STEP).limit_length(9.0), spin.limit_length(14.0)]
+	for b in kept.size():
+		skeleton.set_bone_pose_position(b, kept[b][0])
+		skeleton.set_bone_pose_rotation(b, kept[b][1])
+	return out
+
+func carry_on(motion: Dictionary) -> void:
+	for nm: String in motion:
+		var pb := by_name[nm] as PhysicalBone3D
+		pb.linear_velocity += motion[nm][0] * lt.scale
+		pb.angular_velocity += motion[nm][1] * lt.scale
+
+## Dead in this tick. Call after start(): pose and speed are those of the living body, or of the flight it was in.
+func die(info: Dictionary) -> void:
+	allow_settle = false
+	soft = false
+	var standing := fight if fight != null and not fight.done and fight._giving < 0.0 else null
+	if standing == null:
+		_drop_balance()
+	fight = null
+	_strength = null
+	tone = 0.0         # muscles that go on working after death are what made bodies dance
+	balance = 0.0
+	_active.erase(self)
+	end_reel()
+	corpse = Corpse.new()
+	corpse.begin(self, info, standing)
 
 ## Free places in the muscle budget. Dead or finished bodies give theirs back.
 static func muscle_slot(who: EnemyPhysical) -> bool:
@@ -125,10 +186,10 @@ static func keeps_balance(force: float, leg: bool, speed: float, sturdiness: flo
 ## A hit takes over the body: momentum is kept, the shove goes in at the struck bone, muscles keep fighting.
 func stumble(vel: Vector3, dir: Vector3, force: float, bone: String, fall: bool) -> void:
 	start(vel, 0.0)
+	joints.hold(14.0, 30.0, 30.0)      # he fights for his balance
 	soft = true
 	falls = fall
 	tone = 0.9
-	_fade = 0.0
 	_balance_len = cfg.balance_time * (lerpf(0.3, 0.6, 1.0 - force) if fall else 1.0)
 	balance = _balance_len
 	down = cfg.writhe_time * (0.4 + force)
@@ -153,22 +214,12 @@ func stumble(vel: Vector3, dir: Vector3, force: float, bone: String, fall: bool)
 	# A chest hit folds the body around the point of impact, a leg hit takes the leg away.
 	(by_name["Spine2" if hurt_zone != &"legs" else "Hips"] as PhysicalBone3D).angular_velocity += Vector3.UP.cross(flat) * lerpf(1.0, 5.0, force) * s
 
-## Death without a canned clip: the muscles let go over `seconds` while the momentum carries on.
-func crumple(seconds: float) -> void:
-	tone = 0.7
-	_fade = seconds
-
 func _muscles(delta: float, s: float) -> void:
 	var dt := delta * s
-	if _fade > 0.0:
-		tone = maxf(0.0, tone - dt * 0.7 / _fade)
-		if tone <= 0.0:
-			_fade = 0.0
-			return
 	var hips := by_name["Hips"] as PhysicalBone3D
 	var floor_hit := _ray(hips.global_position, Vector3.DOWN, 1.35)
 	var stand := 0.0
-	if soft and _fade <= 0.0:
+	if soft:
 		balance = maxf(0.0, balance - dt)
 		stand = smoothstep(0.0, 0.25, balance / maxf(_balance_len, 0.01)) if falls else 1.0
 		if falls and balance <= 0.0:
@@ -178,6 +229,7 @@ func _muscles(delta: float, s: float) -> void:
 			falls = true
 			balance = 0.0
 			stand = 0.0
+			joints.hold(LIVING_FRICTION, LIVING_FRICTION, LIVING_FRICTION)
 		elif not falls and hips.global_position.y - floor_hit["position"].y < 0.5:
 			falls = true         # sat down hard: that is a fall, not a catch
 			balance = 0.0
@@ -196,7 +248,7 @@ func _muscles(delta: float, s: float) -> void:
 		var w := 0.0 if gone.has(nm) else tone * float(_weak.get(nm, 1.0))
 		if w < 0.02:
 			continue
-		if stand > 0.02 and _fade <= 0.0 and (nm.ends_with("Leg") or nm.ends_with("Foot")):
+		if stand > 0.02 and (nm.ends_with("Leg") or nm.ends_with("Foot")):
 			# Steps: the feet keep getting back under the pelvis instead of dragging the body over like a plank.
 			var goal := hips.global_position + skeleton.global_basis * (skeleton.get_bone_global_pose(pb.get_bone_id()).origin - root)
 			var step := hips.linear_velocity + (goal - pb.global_position) * 14.0 * s
@@ -227,7 +279,7 @@ func _muscles(delta: float, s: float) -> void:
 			# Turn about the joint, not about the middle of the limb, or the ground and the joint cancel the motion.
 			pb.linear_velocity += (spin - pb.angular_velocity).cross(pb.global_basis.y.normalized() * 0.2)
 		pb.angular_velocity = spin
-	if stand > 0.02 and not floor_hit.is_empty() and _fade <= 0.0:
+	if stand > 0.02 and not floor_hit.is_empty():
 		# The legs carry the pelvis: a spring to walking height, and steps that take the speed out.
 		var rest := skeleton.to_global(skeleton.get_bone_global_pose(hips.get_bone_id()).origin).y - skeleton.global_position.y
 		var sag := 0.09 if hurt_zone == &"legs" else 0.04
@@ -371,23 +423,36 @@ func _release_pin() -> void:
 	_pin_age = 0.0
 
 func _exit_tree() -> void:
-	_active_corpses.erase(self)
+	if corpse != null:
+		corpse.end()
+	joints.free_all()
 	_release_pin()
+
+func _drop_balance() -> void:
+	if fight != null:
+		fight.finish(false)
+		fight = null
+	_strength = null
 
 func stop() -> void:
 	end_reel()
+	_drop_balance()
+	swayed = false
+	_steady = null
 	soft = false
 	tone = 0.0
 	balance = 0.0
 	_active.erase(self)
-	_active_corpses.erase(self)
-	corpse_sleeping = false
-	_corpse_age = 0.0
-	_supported_time = 0.0
+	if corpse != null:
+		corpse.end()
+		corpse = null
+	finish_left = 0.0
+	finish_kind = ""
 	_release_pin()
 	if not simulating:
 		return
 	simulating = false
+	joints.free_all()
 	sim.physical_bones_stop_simulation()
 	sim.influence = 1.0
 	for pb in bones:
@@ -404,97 +469,122 @@ func set_floor_collision(on: bool) -> void:
 	for pb in bones:
 		pb.collision_mask = EnemyRig.MASK_RAG if on else 0
 
-## One response per victim per shot, including pellet volleys. Bypass
-## Damageable and Events.hit to avoid score, hit markers and repeat drops.
+## Dead but still on his feet. Bullets go on through him, so he shields nobody behind him.
+static func staggers(bone: PhysicalBone3D) -> bool:
+	var target := bone.get_meta(&"hazard_target", null) as Rifleman
+	return is_instance_valid(target) and target.physical.corpse != null and target.physical.corpse.balance != null
+
+## Bullets into a dead body: every pellet pushes, sound and wound come once per trigger pull. Bypasses Damageable and
+## Events.hit, so there is no score, hit marker or second drop.
 static func hit_corpse(bone: PhysicalBone3D, hit: Dictionary, dir: Vector3, gun: WeaponDef, struck: Dictionary) -> void:
 	var target := bone.get_meta(&"hazard_target", null) as Rifleman
-	if not is_instance_valid(target) or not target.is_dead() or struck.has(target):
+	if not is_instance_valid(target) or not target.is_dead() or target.physical.corpse == null:
+		return
+	var part := String(bone.bone_name).trim_prefix(EnemyRig.P)
+	var point: Vector3 = hit.position
+	target.physical.corpse.strike(part, point, dir, Corpse.Push.dead(gun))
+	if struck.has(target):
 		return
 	struck[target] = 1
-	target.physical.wake_corpse()
-	var point: Vector3 = hit.position
-	target.physical.strike_bone(bone, point, dir, gun.hit_impulse * target.config.corpse_impulse)
 	Sfx.play_at(target, point, &"hit_body")
 	var fx := target.get_node_or_null("/root/FxDirector")
 	if fx != null and fx.visuals and fx.impacts != null:
 		var gore := FxQuality.gore()
 		if gore <= 0.01:
 			return
-		var part := String(bone.bone_name).trim_prefix(EnemyRig.P)
 		var info := {"point": point, "normal": hit.normal, "dir": dir, "weapon": gun,
 				"hit_bone": bone.bone_name, "corpse": true,
 				"zone": WeaponDef.Zone.HEAD if part == "Head" else WeaponDef.Zone.BODY}
 		target.trauma.record(info, target, bone)
 		fx.impacts.character_hit(target, info, gore)
 
-## Preserve momentum and add only one bounded impulse budget per trigger pull.
-## A forearm crossing the chest must receive the hit instead of the nearer spine.
-func strike_bone(bone: PhysicalBone3D, point: Vector3, direction: Vector3, power: float) -> void:
-	if power <= 0.0 or direction.is_zero_approx() or not direction.is_finite() or not point.is_finite():
+## A LIVING body loses the leg on `side` ("Left" or "Right") and goes down: that leg gives way, the other one holds a moment, he turns over
+## the hurt side, one hand catches the fall, the trunk keeps its strength. `velocity` = his own speed in m/s. Then it settles and gets up or
+## crawls like after every fall. For everybody who needs a living fall, see Rifleman.tumble().
+func tumble(side: String, velocity: Vector3) -> void:
+	start(velocity, 0.0)
+	var hip := by_name[side + "UpLeg"] as PhysicalBone3D
+	var out := (hip.global_position - (by_name["Hips"] as PhysicalBone3D).global_position).slide(Vector3.UP).normalized()
+	_side = side
+	_strength = Strength.new()
+	_strength.start(1.5, out + velocity.slide(Vector3.UP) * 0.5)
+	var turn := Vector3.UP.cross(out) * 1.6 * lt.scale
+	for nm: String in ["Hips", "Spine", "Spine2", "Neck", "Head"]:
+		(by_name[nm] as PhysicalBone3D).angular_velocity += turn
+
+## A LIVING body that was hit: from now on it is a physical body with weak muscles (struggle.gd) until its strength is back (signal caught)
+## or its footing is used up (`falls`). It keeps its own speed, the bullet only bends it.
+func sway(own: Vector3, dir: Vector3, push: float, bone: String, point: Vector3, react: RefCounted, left: float, chance: int) -> void:
+	start(own, 0.0)
+	swayed = true
+	down = randf_range(-0.5, -0.1)
+	fight = Struggle.new()
+	if not fight.begin(self, react, gait_pose, own, true, chance):
+		_give_up()
 		return
-	var region := EnemyLook.region_of(String(bone.bone_name).trim_prefix(EnemyRig.P))
-	var support := by_name.get("Hips" if region in [&"legs", &"hips"] else "Spine2") as PhysicalBone3D
-	var share := 0.78 if region in [&"head", &"torso", &"hips"] else 0.62
-	var force := direction.normalized() * lt.scale
-	var budget := minf(power, cfg.fatal_impulse * 2.2)
-	var local := minf(budget * share, bone.mass * cfg.impact_speed_limit)
-	var offset := (point - bone.global_position).limit_length(0.2)
-	bone.apply_impulse(force * local, offset)
-	if support != null and not is_pinned():
-		support.apply_central_impulse(force * (budget - local))
+	fight.m.s = 0.45 + 0.55 * left      # what earlier hits have left of him
+	fight.hit(bone, point, dir, push)
 
-func scale_all_velocities(f: float) -> void:
+## The footing is gone: down over the leg he stood on, hands first.
+func _give_up() -> void:
+	_side = ""
+	var on := fight.fall
+	fight = null
+	_strength = Strength.new()
+	_strength.start(1.2, on)
+	if not on.is_zero_approx():
+		# He goes over the way he was tipping, and the legs come after.
+		var turn := Vector3.UP.cross(on) * (2.6 if on.dot(torso_basis().z) > 0.4 else 0.8) * lt.scale      # ahead his own way tips him enough
+		var base := hips_pos().y
+		if on.dot(torso_basis().z) > 0.4:
+			# On his back one arm reaches behind him. Both would turn him over in the air.
+			_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.LIMP} if randf() < 0.5 else {"Left": Strength.Do.LIMP, "Right": Strength.Do.FLOOR}
+		for nm: String in ["Hips", "Spine", "Spine2", "Neck", "Head"]:
+			var pb := by_name[nm] as PhysicalBone3D
+			pb.angular_velocity = pb.angular_velocity.slide(Vector3.UP) + Vector3.UP * pb.angular_velocity.y * 0.2 + turn
+			pb.linear_velocity += turn.cross(Vector3.UP * (pb.global_position.y - base))
+		if on.dot(torso_basis().z) > 0.4:      # and swing up
+			for side: String in ["Left", "Right"]:
+				for nm: String in ["UpLeg", "Leg"]:
+					(by_name[side + nm] as PhysicalBone3D).angular_velocity += turn * randf_range(0.75, 1.1)
+
+func _fight_on(delta: float) -> void:
+	fight.tick(delta)
+	if not fight.done:
+		return
+	if fight.caught:
+		_steady = fight
+		fight = null
+		caught.emit()
+	else:
+		_give_up()
+
+func _tumble_on(delta: float) -> void:
+	_strength.tick(self, delta)
+	var t := _strength.age
+	var trunk := lerpf(6.0, 60.0, 1.0 - smoothstep(0.5, 1.4, t))
+	var held := lerpf(4.0, 150.0, 1.0 - smoothstep(0.12, 0.5, t))
+	if _side == "":      # both legs go, a stiff one would swing him round like a door
+		held = lerpf(3.0, 22.0, 1.0 - smoothstep(0.0, 0.5, t))
+	joints.hold(trunk, 2.0 if _side == "Left" else held, 2.0 if _side == "Right" else held, 3.0)
+	if _strength.left <= 0.0:
+		_strength = null
+		joints.hold(LIVING_FRICTION, LIVING_FRICTION, LIVING_FRICTION)
+
+## A bullet in a living body that is flying or lying: the struck part jerks, the flight as a whole stays as it was.
+func twitch(bone: String, dir: Vector3, push: float, point: Vector3) -> void:
+	var struck := by_name.get(bone) as PhysicalBone3D
+	if struck == null or dir.is_zero_approx():
+		return
+	if fight != null:
+		fight.hit(bone, point, dir, push)
+		push *= 0.5
+	var jerk := dir.normalized() * minf(push / struck.mass, 5.0) * lt.scale
+	var mass := 0.0
 	for pb in bones:
-		pb.linear_velocity *= f
-
-## Impulse at the bone nearest to `point` (shots and kicks on a body that is already physical).
-func nudge(point: Vector3, dir: Vector3, impulse: float) -> void:
-	var best: PhysicalBone3D = bones[0]
+		mass += pb.mass
 	for pb in bones:
-		if pb.global_position.distance_to(point) < best.global_position.distance_to(point):
-			best = pb
-	best.apply_impulse(dir * impulse * lt.scale, point - best.global_position)
-	# Only the first lethal contact transfers extra momentum. Keep all existing spin.
-	if not allow_settle and age < 0.05 and impulse > 10.0 and not is_pinned():
-		var extra := minf(impulse * 0.19, 3.5) * lt.scale
-		if best == by_name["Head"] or best == by_name["Neck"]:
-			(by_name["Head"] as PhysicalBone3D).apply_central_impulse(dir * extra)
-		elif best == by_name["Spine2"] and absf((point - best.global_position).dot(torso_basis().x)) < 0.11:
-			best.apply_central_impulse(dir * extra)
-
-## Keep the physical bones and weapon layer intact. A hit makes this the newest active body.
-func wake_corpse() -> void:
-	_active_corpses.erase(self)
-	_active_corpses.append(self)
-	_corpse_age = 0.0
-	_supported_time = 0.0
-	if corpse_sleeping:
-		corpse_sleeping = false
-		for bone in bones:
-			PhysicsServer3D.body_set_state(bone.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, false)
-
-## Soft limit: never freeze bodies mid-flight, during a death blend or during a live get-up.
-func _budget_corpse(delta: float, hips: PhysicalBone3D) -> bool:
-	if corpse_sleeping:
-		if PhysicsServer3D.body_get_state(hips.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING):
-			return true
-		wake_corpse()
-	if not _active_corpses.has(self):
-		_active_corpses.append(self)
-	_corpse_age += delta
-	if _corpse_age < maxf(cfg.corpse_sleep_delay, cfg.death_blend):
-		return false
-	if not floor_near and not is_pinned():
-		return false
-	if hips.linear_velocity.length_squared() > cfg.corpse_sleep_speed * cfg.corpse_sleep_speed:
-		return false
-	if _active_corpses.find(self) >= _active_corpses.size() - cfg.max_active_corpses:
-		return false
-	_active_corpses.erase(self)
-	for bone in bones:
-		PhysicsServer3D.body_set_state(bone.get_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, true)
-	corpse_sleeping = true
-	return true
+		pb.linear_velocity += (jerk if pb == struck else Vector3.ZERO) - jerk * struck.mass / mass
 
 ## Blend a short physical response after the owning trap has applied its impulse.
 ## No skeleton reset, position override, extra translation or per-bone timers.
@@ -559,9 +649,10 @@ func end_reel() -> void:
 func tick(delta: float, alive: bool, suspended: bool) -> void:
 	if not simulating:
 		return
-	var hips := by_name["Hips"] as PhysicalBone3D
-	if not alive and not allow_settle and _budget_corpse(delta * lt.scale, hips):
+	if corpse != null:
+		corpse.tick(delta)
 		return
+	var hips := by_name["Hips"] as PhysicalBone3D
 	var s := lt.scale
 	if _reeling and (not alive or suspended or not lt.has_effect(&"lash_reel")):
 		end_reel()
@@ -571,14 +662,6 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 	_lt_prev = s
 	var g := cfg.ragdoll_gravity * (SUSPEND_GRAVITY if suspended else 1.0) if alive else 1.0
 	var settling := not alive and floor_near
-	# Newest bodies stay physical even after the sleep budget is met.
-	# Dissipate residual rocking only after sustained support. A drop off
-	# an edge, fresh impact or active hazard response restores free motion.
-	if settling and not allow_settle and not is_pinned() and finish_left <= 0.0:
-		_supported_time += delta * s
-	else:
-		_supported_time = 0.0
-	var drag := 1.0 + smoothstep(0.0, cfg.corpse_sleep_delay, _supported_time - cfg.death_blend)
 	var catch_damp := 0.0
 	if is_pinned():
 		_pin_age += delta * s
@@ -589,13 +672,11 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 				pb.linear_velocity *= r
 			pb.angular_velocity *= r
 		pb.gravity_scale = g * linear_scale * linear_scale
-		pb.linear_damp = maxf(catch_damp, 3.0 * drag if settling else (SUSPEND_LIN_DAMP if suspended else 0.05)) * linear_scale
-		pb.angular_damp = maxf(catch_damp, 3.5 * drag if settling else (1.0 if suspended else 0.3)) * s
+		pb.linear_damp = maxf(catch_damp, 3.0 if settling else (SUSPEND_LIN_DAMP if suspended else 0.05)) * linear_scale
+		pb.angular_damp = maxf(catch_damp, 3.5 if settling else (1.0 if suspended else 0.3)) * s
 	age += delta * s
 	if alive:
 		_check_impacts(linear_scale)
-	if not alive and finish_left > 0.0:
-		_finish_motion(delta * s, s, hips)
 	if alive and not suspended and get_parent() is Rifleman and allow_settle:
 		Launch.try_domino(get_parent(), hips, linear_scale, delta)
 	floor_near = _ray(hips.global_position, Vector3.DOWN, 0.55).size() > 0
@@ -604,14 +685,20 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 		if not simulating:
 			return
 	if alive and allow_settle:  # impact callbacks may already have killed the actor
-		if not soft:
+		if fight != null:
+			_fight_on(delta)
+			if not simulating or fight != null:
+				return            # he stands, no settling yet
+		elif _strength != null:
+			_tumble_on(delta)
+		elif not soft:
 			_flail_drive(delta, s, suspended)
 		var slow := hips.linear_velocity.length() < 3.0 * maxf(s, 0.2)
 		if allow_settle and floor_near and slow and not suspended:
 			grounded += delta * maxf(s, 0.2)
 		elif not floor_near:
 			grounded = maxf(0.0, grounded - delta)
-		if allow_settle and not suspended and age > 0.4 and (grounded >= cfg.recover_delay + (down if soft else 0.0) or age >= cfg.launch_timeout):
+		if allow_settle and not suspended and age > 0.4 and (grounded >= cfg.recover_delay + (down if soft or swayed else 0.0) or age >= cfg.launch_timeout):
 			settled.emit()
 
 ## Relative angular velocity (rad/s, torso frame: x right, y up, z back) a limb is driven toward while an alive enemy
@@ -722,50 +809,3 @@ func getup_pose() -> Dictionary:
 	var hit := _ray(p + Vector3(0, 0.5, 0), Vector3.DOWN, 4.0)
 	var gy: float = hit["position"].y if not hit.is_empty() else p.y - 0.12
 	return {"pos": Vector3(p.x, gy, p.z), "yaw": yaw, "clip": clip}
-
-# ---------------------------------------------------------------- partial ragdoll (hit limb goes physical for a moment)
-
-## Let `bone_names` (without prefix, e.g. ["LeftArm", "LeftForeArm"]) simulate for `duration` real seconds with a shove along
-## `dir`. The rest of the body keeps following the animation. Ignored while the whole body is already physical.
-func pulse(bone_names: Array, dir: Vector3, impulse: float, duration: float) -> bool:
-	if simulating or bone_names.is_empty() or _pulse_t > 0.0:
-		return false
-	var names: Array[StringName] = []
-	for n in bone_names:
-		names.append(StringName(EnemyRig.P + String(n)))
-	sim.influence = 1.0
-	sim.physical_bones_start_simulation(names)
-	pulse_bones = names
-	_pulse_t = duration
-	for n in bone_names:
-		var pb := by_name.get(String(n)) as PhysicalBone3D
-		if pb == null:
-			continue
-		pb.collision_layer = EnemyRig.LAYER_RAG
-		pb.collision_mask = EnemyRig.MASK_RAG
-		pb.gravity_scale = lt.scale * lt.scale
-		pb.linear_damp = 4.0
-		pb.angular_damp = 4.0
-		pb.apply_central_impulse(dir * impulse * lt.scale)
-	return true
-
-func pulsing() -> bool:
-	return _pulse_t > 0.0
-
-func tick_pulse(delta: float) -> void:
-	if _pulse_t <= 0.0:
-		return
-	_pulse_t -= delta * lt.scale
-	if _pulse_t <= 0.0:
-		end_pulse()
-
-func end_pulse() -> void:
-	if _pulse_t <= 0.0 and pulse_bones.is_empty():
-		return
-	_pulse_t = 0.0
-	if not simulating:
-		sim.physical_bones_stop_simulation()
-		for pb in bones:
-			pb.collision_layer = 0
-			pb.collision_mask = 0
-	pulse_bones = []

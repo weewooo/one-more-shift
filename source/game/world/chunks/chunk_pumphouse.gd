@@ -1,8 +1,11 @@
 extends ChunkBase
 ## The straight haul road separates a sunken pump line from the dry switchgear gallery.
-## Both service routes return to the same floor before the far door.
+## Both service routes return to the same floor before the far door. A footbridge over the pit joins them: up beside the
+## entry, across the road at 4 m, into the gallery. The bridge crane holds a spare impeller over the middle, as a swing point.
 
 const DressB := preload("res://game/world/chunks/dress_b.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 52.0
 const H := 13.0
 const PIT := -1.4
@@ -27,6 +30,9 @@ func _layout() -> void:
 	# Across the exposed deck, clear of the enclosed switchgear room.
 	_dyn_specs.append({"kind": &"steam_jet", "pos": Vector3(13.45, DECK + 1.1, -16), "yaw": -PI * 0.5})
 	_haul_road()
+	_footbridge()
+	_crane()
+	_posts()
 	alt("gallery")
 	alt("pump_trench")
 	for p in [Vector3(-2, 0, -9), Vector3(3.8, 0, -19), Vector3(-1, 0, -25),
@@ -36,7 +42,7 @@ func _layout() -> void:
 		slot(Vector3(-5.6, PIT, z), &"flank")
 	for z in [-16, -26, -36]:
 		slot(Vector3(7.7, DECK, z), &"elevated")
-	barrel(Vector3(-2.7, 0, -14.5))
+	barrel(Vector3(-2.7, 0, -12.6))
 	barrel(Vector3(-6.9, PIT, -23.6))
 	barrel(Vector3(4.5, 0, -37))
 	hazard(Vector3(-4.75, 0, -50.95), &"spikes")
@@ -54,11 +60,13 @@ func _shell() -> void:
 	floor_(-14, 14, -L, -42, 0, &"concrete_dark", 1.2)
 	floor_(-14, -11.8, -42, -10, 0, &"concrete_dark", 1.2)
 	floor_(-3.6, 14, -42, -10, 0, &"concrete_dark", 1.2)
-	floor_(-14, 14, -L, 0, H + 0.5, &"corrugated")
+	# Sun through three roof lights: it crosses the pit, the road and the guard posts as hard bars.
+	HallKit.open_roof(self, -14, 14, -L, 0, H + 0.5, &"corrugated", 0.5,
+		[Rect2(-11.5, -12.5, 9.0, 6.0), Rect2(-9.5, -25.5, 9.0, 6.5), Rect2(-11.5, -39.0, 9.0, 6.5)])
 	# Four splayed end walls widen the narrow vestibules into the pump hall.
 	for inward in [-1.0, 1.0]:
 		var z := -0.25 if inward < 0 else -L + 0.25
-		wall_z(z, -8, 8, 0, H, [0.0], &"brick_dark")
+		wall_z(z, -8, 8, 0, H, [0.0], &"concrete_dark")
 		DressB.wall(self, true, z + inward * 0.25, inward, -8, 8, 0, H,
 			&"panel_green", 1.35, 4, [Vector2(0, DOOR_W)])
 		ChunkDress.door_surround(self, 0, z + inward * 0.25, inward, 0, DOOR_W, DOOR_H, inward > 0)
@@ -68,7 +76,7 @@ func _shell() -> void:
 			var b := Vector3(s * 13.75, 0, z + inward * 5.75)
 			var basis_ := Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z))
 			var mid := (a + b) * 0.5
-			boxx(Transform3D(basis_, mid + Vector3.UP * H * 0.5), Vector3(0.5, H, a.distance_to(b)), &"concrete", true)
+			boxx(Transform3D(basis_, mid + Vector3.UP * H * 0.5), Vector3(0.5, H, a.distance_to(b)), &"concrete_dark", true)
 			var band := mid + Vector3(-s, 0, inward).normalized() * 0.2825
 			for y in [0.18, 5.2, 10.2]:
 				vboxc(band + Vector3.UP * y, Vector3(0.085, 0.22, a.distance_to(b)), &"trim", basis_)
@@ -82,11 +90,11 @@ func _shell() -> void:
 		for x in [-4.6, 4.6]:
 			anchor(Vector3(x, 11.55, z))
 		if z in [-7, -26, -45]:
-			for x in [-2.4, 2.4]:
+			for x in [-2.4 if z == -26 else 2.4]:
 				var mount := Vector3(x, 8.9, z)
 				vbar(Vector3(x, 11.55, z), mount, 0.035, &"steel")
 				ChunkDress.kit(self, &"lamp_hanging_industrial", mount, Vector3(0.82, 1.8, 0.82))
-				light(mount + Vector3.DOWN * 2.05, 14.5, 3.0, WARM if x < 0 else COOL)
+				light(mount + Vector3.DOWN * 2.05, 14.5, 2.6, WARM)
 
 func _pump_line() -> void:
 	floor_(-11.8, -3.6, -35, -17, PIT, &"concrete_wet")
@@ -147,7 +155,7 @@ func _gallery() -> void:
 		var z: float = ends[1] + signf(ends[1] - ends[0]) * 0.12
 		DressD.guard(self, Vector3(9.3, DECK, z), Vector3(13.4, DECK, z))
 		ChunkDress.hazard_edge(self, 6.3, 9.1, z, DECK)
-	for span in [[-12, -22], [-30, -40]]:
+	for span in [[-12, -15.9], [-18.1, -22], [-30, -40]]:
 		DressD.guard(self, Vector3(5.34, DECK, span[0]), Vector3(5.34, DECK, span[1]))
 	for z in [-12.5, -22, -30, -39.5]:
 		pillar(Vector3(5.68, 0, z), 3.6, 0.5, &"paint_blue")
@@ -227,3 +235,68 @@ func _haul_road() -> void:
 func _kit(base: Vector3, id: StringName, size: Vector3, sideways := false) -> void:
 	cover_col(base, size)
 	ChunkDress.kit(self, id, base, size, sideways)
+
+func _footbridge() -> void:
+	const Z := -17.0
+	floor_(-6.1, 5.3, Z - 1.0, Z + 1.0, DECK, &"steel_light", 0.24)
+	stairs(Vector3(-5.1, 0, -7.6), Vector3(-5.1, DECK, Z + 1.0), 1.9, &"steel")
+	DressD.guard(self, Vector3(-6.0, DECK, Z - 0.92), Vector3(5.2, DECK, Z - 0.92))
+	DressD.guard(self, Vector3(-4.0, DECK, Z + 0.92), Vector3(5.2, DECK, Z + 0.92))
+	DressD.guard(self, Vector3(-6.02, DECK, Z - 0.9), Vector3(-6.02, DECK, Z + 0.9))
+	for z in [Z - 0.86, Z + 0.86]:
+		DressB.beam_z(self, 5.0, Z - 0.9, Z + 0.9, DECK - 0.24, 0.24)
+		vboxc(Vector3(-0.4, DECK - 0.4, z), Vector3(11.0, 0.32, 0.14), &"paint_ochre")
+		for i in 7:
+			vboxc(Vector3(-5.2 + i * 1.6, DECK - 0.4, z + signf(z - Z) * 0.075), Vector3(0.09, 0.3, 0.02), &"trim")
+	box(Vector3(-3.3, 0, Z), Vector3(0.36, DECK - 0.56, 0.36), &"trim")
+	vbox(Vector3(-3.3, 0, Z), Vector3(0.62, 0.5, 0.62), &"concrete_dark")
+	for s in [-1.0, 1.0]:
+		vbar(Vector3(-3.3, 2.3, Z), Vector3(-3.3 + s * 1.3, DECK - 0.5, Z), 0.12, &"trim")
+	slot(Vector3(0.8, DECK, Z), &"elevated")
+
+## Travelling crane across the hall. The impeller on its hook is the landmark you see from both doors.
+func _crane() -> void:
+	const Z := -30.5
+	for s in [-1.0, 1.0]:
+		vboxc(Vector3(s * 13.1, 10.1, -26), Vector3(0.36, 0.5, 38), &"trim")
+		for z in [-9.0, -21.0, -31.0, -43.0]:
+			vboxc(Vector3(s * 13.3, 9.6, z), Vector3(0.5, 0.6, 0.4), &"trim")
+	for z in [Z - 0.8, Z + 0.8]:
+		boxc(Vector3(0, 10.55, z), Vector3(26.0, 0.62, 0.34), &"paint_ochre")
+		vboxc(Vector3(0, 10.89, z), Vector3(26.0, 0.07, 0.52), &"trim")
+	vboxc(Vector3(-1.0, 11.0, Z), Vector3(1.7, 0.6, 2.1), &"trim")
+	vcyl(Vector3(-1.0, 10.1, Z), 0.34, 0.55, &"paint_ochre", 14)
+	var hook := Vector3(-1.0, 6.15, Z)
+	for x in [-0.12, 0.12]:
+		vbar(Vector3(-1.0 + x, 10.1, Z), hook + Vector3(x, 0.5, 0), 0.03, &"cable")
+	vboxc(hook + Vector3.UP * 0.3, Vector3(0.4, 0.46, 0.3), &"paint_red")
+	for k in 3:
+		var a := TAU * k / 3.0
+		vbar(hook, hook + Vector3(cos(a) * 0.95, -1.0, sin(a) * 0.95), 0.045, &"cable")
+	var hub := hook + Vector3.DOWN * 1.75
+	vcyl(hub, 1.25, 0.16, &"steel_light", 20)
+	vcyl(hub + Vector3.UP * 0.62, 1.25, 0.12, &"steel_light", 20)
+	vcyl(hub - Vector3.UP * 0.12, 0.42, 1.0, &"paint_blue", 14)
+	for k in 9:
+		var turn := Basis(Vector3.UP, TAU * k / 9.0)
+		vboxc(hub + turn * Vector3(0.82, 0.39, 0) , Vector3(0.86, 0.48, 0.07), &"steel", turn * Basis(Vector3.UP, 0.5))
+	_col_only(Transform3D(Basis.IDENTITY, hub + Vector3.UP * 0.35), Vector3(2.1, 0.85, 2.1))
+	anchor(hook + Vector3.UP * 0.55)
+
+func _posts() -> void:
+	var kit := HallKit.new(self)
+	kit.put(&"post", Vector3(1.3, 0, -31.6))
+	kit.put(&"sandbags", Vector3(-1.5, 0, -21.6))
+	kit.put(&"generator", Vector3(3.6, 0, -13.2), PI * 0.5)
+	kit.put(&"barricade", Vector3(-1.9, 0, -38.6))
+	kit.put(&"reel", Vector3(4.1, 0, -23.0), PI * 0.5)
+	kit.put(&"post", Vector3(10.6, DECK, -37.6))
+	# The way into the spikes is a painted lane: kick somebody down it.
+	for i in 5:
+		vbox(Vector3(-4.75, 0.004, -43.4 - i * 1.25), Vector3(1.9, 0.008, 0.36), &"paint_ochre", 0.35)
+	for x in [-5.9, -3.6]:
+		ChunkDress.lane(self, x, -49.4, -43, 0.1, 0, &"paint_red")
+	HallKit.garland(self, Vector3(-13.3, 8.2, -14), Vector3(5.6, 7.7, -22.2), 1.2)
+	HallKit.garland(self, Vector3(5.6, 7.7, -29.8), Vector3(-13.3, 8.4, -41), 1.5)
+	HallFill.run(self, {"tags": "water works", "levels": [0.0, PIT, DECK], "islands": 2, "way": 1.7,
+		"island_ids": [&"drums", &"pipes"]})

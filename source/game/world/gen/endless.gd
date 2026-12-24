@@ -65,15 +65,15 @@ func _ready() -> void:
 	if not daily.is_empty():
 		s = int(daily["seed"])   # a ranked Daily always takes precedence over debug seed overrides
 	var net := get_node_or_null("/root/Net")   # by path: autoload identifiers do not exist in `-s` test runs
-	if net != null and net.active and net.session != null and net.session.seed >= 0:
-		s = net.session.seed   # a joined client builds the host world from the host seed
+	if net != null and net.active:
+		s = net.seed_value   # both PCs build the same world
 	if s < 0:
-		s = randi()
+		s = preload("res://game/world/gen/room_prep.gd").take_seed() if straight else randi()
 	var rooms: Array = []
 	if get_tree().has_meta(&"custom_route"):
 		var route: Variant = get_tree().get_meta(&"custom_route")
 		get_tree().remove_meta(&"custom_route")
-		if daily.is_empty() and (net == null or not net.active) and ChunkGenerator.valid_route(route):
+		if daily.is_empty() and ChunkGenerator.valid_route(route):
 			s = int(route.seed)
 			rooms = route.rooms
 	var ms := -1.0

@@ -50,7 +50,7 @@ var max_build_ms := 0.0                ## worst static build on a worker
 var _steps := 0
 var _frame := -1
 var _cache_order: Array = []
-var _ops: Array = []                   ## [Callable] small main-thread steps, in order
+var _ops: Array = []                   ## [name, Callable] small main-thread steps, in order
 var _dyn_cur := NONE
 var _dyn_queue: Array = []
 var _safe := Vector3.INF               ## last supported position, generation space
@@ -231,13 +231,18 @@ func _update_anchor() -> void:
 		far.moved()
 
 func _stream_step() -> void:
+	var t3 := GenProf.t()
 	_request()
 	_collect()
 	_plan_releases()
+	GenProf.mark("sector.plan", t3, 2.0)
 	var t0 := Time.get_ticks_usec()
 	var ran := false
 	while not _ops.is_empty() and (not ran or Time.get_ticks_usec() - t0 < STEP_BUDGET_US):
-		(_ops.pop_front() as Callable).call()
+		var op: Array = _ops.pop_front()
+		var t1 := GenProf.t()
+		(op[1] as Callable).call()
+		GenProf.mark("sector." + op[0], t1, 2.0)
 		ran = true
 	if not ran:
 		_dynamic_step()
@@ -245,7 +250,9 @@ func _stream_step() -> void:
 	var p := player_gen()
 	var here := WorldPlan.sector_of(p.x, p.z)
 	if not live.has(here):
+		var t2 := GenProf.t()
 		_force(here)
+		GenProf.mark("sector.force", t2, 0.0)
 
 ## Starts worker builds for missing sectors of the window: nearest to where the player is heading first.
 func _request() -> void:
@@ -308,18 +315,18 @@ func _begin_attach(key: Vector2i, n: SectorCanvas) -> void:
 		parts.append(part)
 	attaching[key] = {"node": n, "parts": parts}
 	n.position = sector_origin(key)
-	_ops.append(func() -> void:
+	_ops.append(["attach", func() -> void:
 		if attaching.has(key) and n.get_parent() == null:
-			add_child(n))
-	_ops.append(func() -> void:
+			add_child(n)])
+	_ops.append(["collision", func() -> void:
 		if attaching.has(key) and (parts[0] as Node).get_parent() == null:
-			n.add_child(parts[0]))
-	_ops.append(func() -> void:
+			n.add_child(parts[0])])
+	_ops.append(["walls and paths", func() -> void:
 		if attaching.has(key):
 			for i in [1, 2]:
 				if parts[i] != null and (parts[i] as Node).get_parent() == null:
 					n.add_child(parts[i])
-			_attached(key, n))
+			_attached(key, n)])
 
 func _attached(key: Vector2i, n: SectorCanvas) -> void:
 	attaching.erase(key)
@@ -375,10 +382,10 @@ func _plan_releases() -> void:
 				far.set_near(key, false)
 			sector_released.emit(key, n)
 			stats["released"] += 1
-			_ops.append(func() -> void:
+			_ops.append(["release", func() -> void:
 				if is_instance_valid(n) and n.get_parent() == self:
 					remove_child(n)
-					_to_cache(key, n))
+					_to_cache(key, n)])
 		elif d <= active_radius and not active.has(key):
 			active[key] = 1
 			_dyn_queue.append(key)
@@ -420,9 +427,11 @@ func _dynamic_step() -> void:
 
 func _activated(key: Vector2i, n: SectorCanvas) -> void:
 	active[key] = 2
+	var t1 := GenProf.t()
 	n.set_markers(true)
 	_release_hazards(key, n)
 	sector_activated.emit(key, n)
+	GenProf.mark("sector.activated", t1, 2.0)
 
 func _activate_now(key: Vector2i) -> void:
 	var n := live.get(key) as SectorCanvas
@@ -444,9 +453,9 @@ func _deactivate(key: Vector2i) -> void:
 		sector_deactivated.emit(key, n)
 	record(key).gone = n.take_gone()
 	n.set_markers(false)
-	_ops.append(func() -> void:
+	_ops.append(["clear props", func() -> void:
 		if is_instance_valid(n) and not active.has(key):
-			n.clear_dynamic())
+			n.clear_dynamic()])
 
 ## New hazard kinds stay locked until the world says their state is authoritative. Solo and host: at once.
 ## A co-op client leaves them locked and announces them (hazards_need_sync) for the net layer to apply the host state.

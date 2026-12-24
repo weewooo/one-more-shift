@@ -39,6 +39,12 @@ func _ready() -> void:
 	fx.character_hit(enemy, shot, 1.0)
 	var puff := fx.pools.pools.blood[0] as GPUParticles3D
 	_check(puff.position.is_equal_approx(here) and puff.basis.y.dot(Vector3.FORWARD) > 0.999, "wrong entry direction")
+	_check(fx.decals.count() == 0, "a stamp covers the hole in the skin")
+	var view := enemy.trauma.view
+	await get_tree().physics_frame          # one shot of pellets counts once per tick
+	enemy.trauma.view = null                # a body that cannot be cut keeps the stamp
+	fx.character_hit(enemy, shot, 1.0)
+	enemy.trauma.view = view
 	_check(fx.decals.count() == 1, "missing wound")
 	if fx.decals.count():
 		var d := fx.decals._decals[0]
@@ -47,8 +53,9 @@ func _ready() -> void:
 		enemy.position += Vector3(3, 0, 1)
 		track.custom_step(0.1)
 		_check(d.global_position.is_equal_approx(socket.to_global(offset)), "wound left its leg")
-		fx.blood(Vector3.UP, Vector3.RIGHT, 0.1, Vector3.ZERO, Vector3.UP)
-		_check(not track.is_valid() and d.modulate.a <= 0.11, "recycled mark retained wound")
+		fx.decals.add("hole", Vector3.ZERO, Vector3.UP, 0.1)
+		track.custom_step(0.1)
+		_check(d.global_position.is_equal_approx(Vector3.ZERO), "recycled mark followed the old wound")
 	var blast := {"source": "explosion", "player_grenade": true, "blast_distance": 1.7,
 			"blast_origin": Vector3.ZERO, "blast_falloff": 0.8, "point": enemy.aim_point(), "dir": Vector3.UP}
 	_check(Gore.cuts(blast, 0.8, sk) == [1, 2, 3, 4, 5], "near grenade")

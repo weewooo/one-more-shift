@@ -33,12 +33,14 @@ func _ready() -> void:
 	seed(350503)
 	for e in enemies:
 		var hips := e.physical.by_name["Hips"] as PhysicalBone3D
+		var flying := e.physical.simulating
 		var before := hips.linear_velocity if e.physical.simulating else e.velocity
 		var start := hips.global_position
 		e.damageable.take_damage(500, {"dir": Vector3.FORWARD, "impulse": 1.0, "point": e.aim_point()})
 		if not e.physical.simulating or e.local_time.has_effect(&"suspend") or hips.global_position.distance_to(start) > 0.05:
 			failures.append("%s pose discontinuity" % e.variant)
-		if hips.linear_velocity.distance_to(before) > 0.1:
+		# In the air nothing changes. On his feet the hips add their own swing of the gait and the push at the struck part.
+		if hips.linear_velocity.distance_to(before) > (0.1 if flying else 1.2) or (not flying and hips.linear_velocity.dot(before) < before.length_squared() * 0.5):
 			failures.append("%s lost momentum" % e.variant)
 	# Keep the original 300-tick deadline. A short trace distinguishes
 	# late landings, sustained slides and one-frame contact impulses.
@@ -46,7 +48,7 @@ func _ready() -> void:
 	for i in 3:
 		await U.wait(self, 10)
 		var pelvis := enemies[1].physical.by_name["Hips"] as PhysicalBone3D
-		print("heavy tick ", 280+i*10, " supported ", enemies[1].physical._supported_time,
+		print("heavy tick ", 280+i*10, " lying ", enemies[1].physical.corpse.lying,
 			" position ", pelvis.global_position, " velocity ", pelvis.linear_velocity)
 	for e in enemies:
 		var hips := e.physical.by_name["Hips"] as PhysicalBone3D

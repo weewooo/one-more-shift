@@ -1,506 +1,965 @@
 class_name LoadoutPanel
-extends PanelContainer
-## Pre-run loadout: a weapon list on the left (picture, name, slot), one large side view of the inspected gun on the right
-## with its attachment selector (previous / next) and stats. Exactly two weapons are equipped; equipping a third replaces
-## the oldest pick. Persists through Loadout.save(). Esc = back. Mouse, keyboard and gamepad all work (Left/Right on a
-## weapon row also cycles the optic).
+extends Control
+## LOADOUT, the one screen for guns. The chosen gun is large in the middle with small points for sight and parts, on top
+## the five profiles, on the left the two guns of the active one. The lower part shows one thing at a time: the skins of
+## this gun, or what was just opened (guns, sights or one kind of part).
+## Every click counts at once and is saved into the active profile. Mouse, keyboard and controller.
+## Positions are virtual pixels of a 1280 x 720 page, drawn in real pixels, so text stays sharp at every size.
 
-signal start_pressed
 signal closed
 
-const Preview := preload("res://game/ui/loadout_preview.gd")
-const Progress := preload("res://game/progress/attachment_progress.gd")
 const Mods := preload("res://game/weapons/attachment_catalog.gd")
-const BENCH := "res://game/ui/weapon_bench.gd"
+const Progress := preload("res://game/progress/attachment_progress.gd")
+const Pictures := preload("res://game/ui/loadout_preview.gd")
+const Stage := preload("res://game/ui/bench_preview.gd")
+const U := preload("res://game/ui/ui_style.gd")
+const Unlocks := preload("res://game/progress/unlocks.gd")
+const HOLD_SECONDS := 0.7      ## a purchase needs a held button, never a stray click
+const HOLD_NAMES: Array[String] = ["PRIMARY", "SECONDARY"]
+const HOME: StringName = &"skin"                                             ## what the lower part shows by itself
+const POINTS: Array[StringName] = [&"sight", &"muzzle", &"fore", &"grip"]   ## places on the gun
+const PLACE_NAMES := {&"gun": "GUN", &"sight": "SIGHT", &"skin": "SKIN", &"muzzle": "MUZZLE", &"fore": "FOREND", &"grip": "GRIP"}
+const TILES := 16
+const ROW := 8                 ## profiles on screen. There are five, an older save may bring more
+## Label, WeaponDef field, more is better, format. The first four are always shown, the rest on request.
+const STATS := [
+	["DAMAGE", "damage", true, "%.0f"],
+	["SHOTS / MIN", "rpm", true, "%.0f"],
+	["MAGAZINE", "mag_size", true, "%.0f"],
+	["RECOIL", "recoil_pitch", false, "%.1f°"],
+	["RANGE", "range_m", true, "%.0f m"],
+	["RECOVERY", "recoil_recovery", true, "%.1f"],
+	["RELOAD", "reload_time", false, "%.1f s"],
+]
+const MAIN_STATS := 4
 ## Fictional model names per weapon id (the def's display_name stays the weapon class).
 const MODEL_NAMES := {
-	&"dmr": "Sable D6", &"lmg": "Forge H60",
-	&"revolver": "Marshal .44", &"pump": "Bulwark 12", &"ar": "Harrow AR-7", &"carbine": "Kestrel C3", &"smg": "Wasp S9", &"sniper": "Longwatch LR",
+	&"dmr": "Sable D6", &"lmg": "Forge H60", &"revolver": "Marshal .44", &"pump": "Bulwark 12", &"ar": "Harrow AR-7",
+	&"carbine": "Kestrel C3", &"smg": "Wasp S9", &"sniper": "Longwatch LR", &"midge": "Midge 9", &"splitter": "Splitter 12",
+	&"ridgeback": "Ridgeback .45", &"pistol": "Gale P9", &"tacker": "Tacker N40", &"kiln_arc": "Rivet Arc", &"kiln_scatter": "Furnace 8",
 }
+const KINDS := {&"midge": "Machine pistol", &"splitter": "Sawn-off shotgun", &"ridgeback": "Lever rifle"}
 const OPTIC_INFO := {
 	&"iron": "Open sights. Fast, no zoom.", &"red_dot": "Bright dot. Clear view, quick target pickup.",
 	&"holo": "Green circle and dot. Wide window for moving targets.",
 	&"scope": "Magnified view. Slower to raise.",
 }
 
-var cards := {}            ## StringName -> Button (weapon rows)
-var optic_buttons := {}    ## StringName -> Button (kept for tests/tools; rows no longer carry one)
-var picks: Array[StringName] = []
-var start_button: Button
-var bench_button := Button.new()
-var bench: Control
-var _return_focus: Control
-var back_button: Button
-var prev_button: Button
-var next_button: Button
-var _list: VBoxContainer
-var _hint: Label
-var _preview := Preview.new()
-var _thumbs := {}          ## StringName -> SubViewport
-var _thumb_rects := {}     ## StringName -> TextureRect
-var _slot_chips := {}      ## StringName -> Label
-var _name_big := UiStyle.heading("", 48, UiStyle.TEXT)
-var _class_label := UiStyle.label("", true, 20)
-var _slot_label := UiStyle.heading("", 22)
-var _burst := UiStyle.label("", true, 18)
-var _stat_box := HBoxContainer.new()
-var _optic_name := UiStyle.heading("", 30, UiStyle.TEXT)
-var _optic_info := UiStyle.label("", true, 17)
-var _optic_count := UiStyle.label("", true, 17)
-var _inspected: StringName
-var _original_slots: Array[StringName]
-var _original_optics := {}
-var _original_parts := {}
-var _profiles := preload("res://game/ui/loadout_profiles.gd").new()
+var in_run := false            ## opened from the pause menu: changes count from the next start
+var hold := 0                  ## 0 primary, 1 secondary
+var place: StringName = HOME   ## what the tiles below offer
+var unlocks: Unlocks = UnlockShop.new()   ## wages, prices and ownership. The base class = everything is free
+var look: StringName = &""     ## locked gun or skin in the middle that is not carried
+var unlock_button: Button
+var preview := Stage.new()
+var tiles: Array[Button] = []
+var profiles: Array[Button] = []
+var holds: Array[Button] = []
+var change: Array[Button] = [] ## opens the gun list for the primary or secondary
+var pins := {}                 ## place on the gun -> Button
+var done_button: Button        ## closes what is open below
+var more_button: Button        ## all values or the four main ones
+var all_values := false
+var back: Button
+var rename_button: Button
+var name_edit := LineEdit.new()
+
+var _pictures := Pictures.new()
+var _overlay := Control.new()
+var _options: Array = []       ## ids behind the tiles
+var _names: Array = []
+var _snaps := {}               ## profile name -> data for its pictures
+var _try := -1                 ## tile under the mouse or the focus, shown on the gun before it is chosen
+var _held := 0.0
+var _keys := false             ## last input came from keyboard or controller
+var _pad := false
+var _message := ""
+var _bad := false
+var _defs := {}
+var _k := 1.0
+var _w := 1280.0
+var _h := 720.0
+var _margin := 36.0
+var _first := 0                ## first profile shown, only above 0 with more than ROW profiles
+var _fitted := {}              ## weapon -> parts, read once per refresh
+var _status := {}              ## weapon -> {part: progress}
 
 func _init() -> void:
+	name = "Loadout"
 	visible = false
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	grow_horizontal = GROW_DIRECTION_BOTH
-	grow_vertical = GROW_DIRECTION_BOTH
-	add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PANEL, UiStyle.EDGE, 1, 3, 20))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	add_child(v)
-	var header := UiStyle.masthead("LOADOUT", 40)
-	v.add_child(header)
-	var drag := UiStyle.label("Drag to rotate     ·     Double-click to reset", true, 18)
-	drag.size_flags_horizontal = SIZE_EXPAND_FILL
-	drag.size_flags_vertical = SIZE_SHRINK_END
-	drag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	header.add_child(drag)
-	bench_button.name = "Workbench"
-	bench_button.text = "WORKBENCH"
-	bench_button.tooltip_text = "Inspect attachments and unlock challenges. Press T or controller X."
-	bench_button.custom_minimum_size = Vector2(188, 46)
-	bench_button.pressed.connect(open_bench)
-	header.add_child(bench_button)
-	v.add_child(_profiles)
-	_profiles.committed.connect(_profile_changed)
-	_profiles.feedback.connect(func(message: String) -> void: _hint.text = message)
-	var main := HBoxContainer.new()
-	main.add_theme_constant_override("separation", 16)
-	main.size_flags_vertical = SIZE_EXPAND_FILL
-	v.add_child(main)
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 6)
-	_list.custom_minimum_size.x = 370
-	main.add_child(_list)
-	main.add_child(_build_stage())
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	v.add_child(h)
-	back_button = Button.new()
-	back_button.text = "Back"
-	back_button.custom_minimum_size = Vector2(160, 52)
-	back_button.pressed.connect(close)
-	h.add_child(back_button)
-	_hint = UiStyle.label("", true, 18)
-	_hint.size_flags_horizontal = SIZE_EXPAND_FILL
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Keep this short footer on one line. Wrapping before the HBox has a width inflates the panel height.
-	h.add_child(_hint)
-	start_button = Button.new()
-	start_button.text = "START PUSH"
-	start_button.custom_minimum_size = Vector2(240, 52)
-	UiStyle.primary(start_button)
-	start_button.pressed.connect(_on_start)
-	h.add_child(start_button)
-
-## Large right side: dark ground, name, the gun, stats and the attachment selector.
-func _build_stage() -> Control:
-	var stage := PanelContainer.new()
-	stage.size_flags_horizontal = SIZE_EXPAND_FILL
-	stage.size_flags_vertical = SIZE_EXPAND_FILL
-	stage.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.INK, UiStyle.EDGE, 1, 2, 0))
-	var ground := TextureRect.new()
-	var grad := Gradient.new()
-	grad.colors = PackedColorArray([UiStyle.EDGE, UiStyle.PREVIEW, UiStyle.INK])
-	grad.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.48, 0.34)
-	gt.fill_to = Vector2(1.08, 0.34)
-	gt.width = 256
-	gt.height = 256
-	ground.texture = gt
-	ground.stretch_mode = TextureRect.STRETCH_SCALE
-	ground.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mouse_filter = MOUSE_FILTER_STOP
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var ground := ColorRect.new()
+	ground.color = U.INK
 	ground.mouse_filter = MOUSE_FILTER_IGNORE
-	stage.add_child(ground)
-	var m := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 18)
-	stage.add_child(m)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	m.add_child(col)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 14)
-	col.add_child(top)
-	_name_big.size_flags_vertical = SIZE_SHRINK_END
-	top.add_child(_name_big)
-	_class_label.size_flags_vertical = SIZE_SHRINK_END
-	_class_label.size_flags_horizontal = SIZE_EXPAND_FILL
-	top.add_child(_class_label)
-	_slot_label.size_flags_vertical = SIZE_SHRINK_END
-	top.add_child(_slot_label)
-	col.add_child(_preview)
-	_stat_box.add_theme_constant_override("separation", 24)
-	col.add_child(_burst)
-	col.add_child(_stat_box)
-	col.add_child(HSeparator.new())
-	_optic_count.add_theme_color_override("font_color", UiStyle.ACCENT)
-	var sel := HBoxContainer.new()
-	sel.add_theme_constant_override("separation", 12)
-	col.add_child(sel)
-	prev_button = _arrow("<", -1, "Previous optic (Left)")
-	sel.add_child(prev_button)
-	var mid := VBoxContainer.new()
-	mid.size_flags_horizontal = SIZE_EXPAND_FILL
-	mid.add_theme_constant_override("separation", 0)
-	_optic_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_optic_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_optic_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mid.add_child(_optic_name)
-	mid.add_child(_optic_info)
-	mid.add_child(_optic_count)
-	sel.add_child(mid)
-	next_button = _arrow(">", 1, "Next optic (Right)")
-	sel.add_child(next_button)
-	return stage
+	ground.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(ground)
+	var glow := GradientTexture2D.new()
+	glow.width = 384
+	glow.height = 192
+	glow.gradient = Gradient.new()
+	glow.gradient.offsets = PackedFloat32Array([0.0, 0.44, 0.79, 1.0])
+	glow.gradient.colors = PackedColorArray([U.EDGE, U.PREVIEW, U.PANEL, U.INK])
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(1.08, 0.5)
+	var light := TextureRect.new()
+	light.name = "Glow"
+	light.texture = glow
+	light.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	light.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(light)
+	add_child(preview)
+	add_child(_pictures)
+	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_overlay.draw.connect(_paint)
+	add_child(_overlay)
+	back = _button("Back", "Back", close, _paint_back)
+	for i in ROW:
+		profiles.append(_button("Profile_%d" % i, "", _press_profile.bind(i), _paint_profile.bind(i)))
+	rename_button = _button("Rename", "Rename profile", start_rename, _paint_rename)
+	for i in 2:
+		holds.append(_button("Hold_%d" % i, HOLD_NAMES[i], show_hold.bind(i), _paint_hold.bind(i)))
+		change.append(_button("Change_%d" % i, "Change " + HOLD_NAMES[i].to_lower(), open_guns.bind(i), _paint_text.bind("CHANGE")))
+	for id in POINTS:
+		pins[id] = _button("Point_" + String(id), PLACE_NAMES[id], show_place.bind(id), _paint_point.bind(id))
+	more_button = _button("More", "All values", func() -> void:
+		all_values = not all_values
+		refresh(), func(b: Button) -> void: _paint_text(b, "LESS" if all_values else "MORE"))
+	done_button = _button("Done", "Done", go_home, _paint_text.bind("DONE"))
+	unlock_button = _button("Unlock", "Unlock", _press_unlock, _paint_unlock)
+	unlock_button.hide()
+	for i in TILES:
+		var tile := _button("Tile_%d" % i, "", press_tile.bind(i), _paint_tile.bind(i))
+		tile.mouse_entered.connect(func() -> void: _hover(i))
+		tile.mouse_exited.connect(func() -> void: _leave(i))
+		tile.focus_entered.connect(func() -> void:
+			if _keys:
+				_hover(i))
+		tile.focus_exited.connect(func() -> void: _leave(i))
+		tiles.append(tile)
+	name_edit.max_length = Loadout.NAME_LIMIT
+	name_edit.hide()
+	name_edit.text_submitted.connect(func(_text: String) -> void: _finish_rename(true))
+	name_edit.focus_exited.connect(func() -> void: _finish_rename(true))
+	add_child(name_edit)
+	if unlocks is UnlockShop:
+		unlocks.changed.connect(refresh)
+	resized.connect(_layout)
 
-func _arrow(text: String, dir: int, tip: String) -> Button:
+func _button(key: String, title: String, press: Callable, paint: Callable) -> Button:
 	var b := Button.new()
-	b.text = text
-	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(72, 60)
-	b.add_theme_font_override("font", UiStyle.head_font())
-	b.add_theme_font_size_override("font_size", 34)
-	b.pressed.connect(func() -> void:
-		if _inspected != &"":
-			cycle_optic(_inspected, dir))
+	b.name = key
+	b.accessibility_name = title
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.pressed.connect(press)
+	b.draw.connect(func() -> void: paint.call(b))
+	for sig in [b.mouse_entered, b.mouse_exited, b.focus_entered, b.focus_exited]:
+		sig.connect(b.queue_redraw)
+		sig.connect(_overlay.queue_redraw)      # the name of a point appears beside it
+	add_child(b)
 	return b
 
-func _profile_changed() -> void:
-	_remember()
-	for id in cards:
-		_bake_thumb(id)
-	_inspect(picks[0])
-	_fit()
-
-func _remember() -> void:
-	_original_parts = Loadout.snapshot().parts
-	picks = Loadout.slots()
-	_original_slots = picks.duplicate()
-	for id in Loadout.available():
-		_original_optics[id] = Loadout.optic_of(id)
-
-func open() -> void:
-	_profiles.refresh()
-	_remember()
-	refresh()
-	visible = true
-	if not picks.is_empty():
-		_inspect(picks[0])
-	_fit()
-	_fit.call_deferred()
-	if is_inside_tree() and not picks.is_empty():
-		(cards[picks[0]] as Button).grab_focus.call_deferred()
-
-## A sibling fills the viewport independently of the scaled loadout panel.
-func open_bench() -> void:
-	if not is_visible_in_tree() or is_instance_valid(bench) or _inspected == &"":
-		return
-	var screen := load(BENCH) as GDScript
-	if screen == null or not screen.can_instantiate():
-		return
-	_return_focus = get_viewport().gui_get_focus_owner()
-	bench = screen.new() as Control
-	bench.set("initial_weapon", _inspected)
-	bench.connect(&"closed", _close_bench, CONNECT_ONE_SHOT)
-	bench.theme = theme
-	hide()
-	get_parent().add_child(bench)
-	bench.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-func _close_bench() -> void:
-	bench.hide()
-	bench.queue_free()
-	bench = null
-	show()
-	for id in cards:
-		_bake_thumb(id)
-	_inspect(_inspected)
-	_fit()
-	var target := _return_focus if is_instance_valid(_return_focus) and is_ancestor_of(_return_focus) else bench_button
-	target.grab_focus.call_deferred()
-
-func _fit() -> void:
-	if not is_inside_tree():
-		return
-	var vs := get_viewport_rect().size
-	custom_minimum_size = Vector2(clampf(vs.x * 0.93, 920.0, 1920.0), clampf(vs.y * 0.92, 580.0, 1000.0))
-	_list.custom_minimum_size.x = clampf(vs.x * 0.30, 380.0, 488.0)
-	for thumb in _thumb_rects.values():
-		thumb.custom_minimum_size.x = _list.custom_minimum_size.x - 260.0
-	# Shrinking the viewport must also clear the old panel size before calculating its pivot.
-	reset_size()
-	pivot_offset = size * 0.5
-	position = (vs - size) * 0.5
-	var ratio := (vs - Vector2(16, 16)) / size.max(Vector2.ONE)
-	scale = Vector2.ONE * clampf(minf(ratio.x, ratio.y), 0.01, 1.0)
-	if not get_viewport().size_changed.is_connected(_fit):
-		get_viewport().size_changed.connect(_fit)
-
-func close() -> void:
-	if _original_slots.size() == 2:
-		if not Loadout.restore_parts(_original_parts) and _original_parts != Loadout.snapshot().parts:
-			_hint.text = "Could not restore attachments."
-			return
-		Loadout.set_slots(_original_slots[0], _original_slots[1])
-		for id in _original_optics:
-			Loadout.set_optic(id, _original_optics[id])
-	visible = false
-	closed.emit()
+# ---------------------------------------------------------------- texts other screens use too
 
 ## Display name of the model (fictional), e.g. "Harrow AR-7".
 static func model_name(id: StringName) -> String:
 	return MODEL_NAMES.get(id, String(id).capitalize())
 
 static func fire_mode(d: WeaponDef) -> String:
-	return "%d-round burst" % d.burst_size if d.burst_size > 1 else d.display_name
+	return "%d-round burst" % d.burst_size if d.burst_size > 1 else String(KINDS.get(d.id, d.display_name))
 
 static func burst_rates(d: WeaponDef) -> String:
 	var interval := maxf(d.fire_interval, 0.01)
 	var cycle := interval * (d.burst_size - 1) + d.burst_recovery
 	return "%d RPM within burst   /   %d RPM sustained" % [roundi(60.0 / interval), roundi(60.0 * d.burst_size / cycle)]
 
-## Rebuild the rows from whatever weapon defs exist right now.
-func refresh() -> void:
-	for c in _list.get_children():
-		_list.remove_child(c)
-		c.queue_free()
-	cards.clear()
-	_thumb_rects.clear()
-	_slot_chips.clear()
-	var avail := Loadout.available()
-	picks = picks.filter(func(i: StringName) -> bool: return i in avail)
-	for id in avail:
-		_list.add_child(_build_card(id))
-	_update_state()
+# ---------------------------------------------------------------- open, close, save
 
-func _build_card(id: StringName) -> Control:
-	var d := load(Loadout.def_path(id)) as WeaponDef
-	var b := Button.new()
-	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(0, 60)
-	b.size_flags_vertical = SIZE_EXPAND_FILL
-	b.size_flags_horizontal = SIZE_EXPAND_FILL
-	b.accessibility_name = "%s, %s" % [model_name(id), fire_mode(d)]
-	b.tooltip_text = "Equip %s. Left and right change sights." % model_name(id)
-	var h := HBoxContainer.new()
-	h.mouse_filter = MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 10)
-	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 8
-	h.offset_right = -10
-	h.offset_top = 4
-	h.offset_bottom = -4
-	b.add_child(h)
-	var pic := TextureRect.new()
-	pic.custom_minimum_size = Vector2(110, 0)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.mouse_filter = MOUSE_FILTER_IGNORE
-	h.add_child(pic)
-	_thumb_rects[id] = pic
-	var t := VBoxContainer.new()
-	t.mouse_filter = MOUSE_FILTER_IGNORE
-	t.alignment = BoxContainer.ALIGNMENT_CENTER
-	t.add_theme_constant_override("separation", -2)
-	t.size_flags_horizontal = SIZE_EXPAND_FILL
-	var nm := UiStyle.heading(model_name(id), 25, UiStyle.TEXT)
-	nm.mouse_filter = MOUSE_FILTER_IGNORE
-	t.add_child(nm)
-	var cl := UiStyle.label(fire_mode(d), true, 17)
-	cl.mouse_filter = MOUSE_FILTER_IGNORE
-	t.add_child(cl)
-	h.add_child(t)
-	var chip := UiStyle.heading("", 19)
-	chip.mouse_filter = MOUSE_FILTER_IGNORE
-	chip.size_flags_vertical = SIZE_SHRINK_CENTER
-	h.add_child(chip)
-	_slot_chips[id] = chip
-	b.pressed.connect(func() -> void: toggle(id))
-	b.focus_entered.connect(func() -> void: _inspect(id))
-	b.mouse_entered.connect(func() -> void:
-		if b.is_inside_tree() and not b.has_focus():
-			b.grab_focus())
-	b.gui_input.connect(func(e: InputEvent) -> void:
-		if e.is_action_pressed("ui_left"):
-			b.accept_event()
-			cycle_optic(id, -1)
-		elif e.is_action_pressed("ui_right"):
-			b.accept_event()
-			cycle_optic(id, 1))
-	cards[id] = b
-	_bake_thumb(id)
-	return b
+func open() -> void:
+	hold = 0
+	place = HOME
+	all_values = false
+	look = &""
+	_try = -1
+	_message = ""
+	_bad = not Loadout.fill_places()
+	if unlocks is UnlockShop:
+		unlocks.refresh()
+		_message = unlocks.notice()          # a damaged account says so once
+		unlocks.clear_notice()
+	_read_profiles()
+	show()
+	_layout()
+	refresh()
+	holds[0].grab_focus.call_deferred()
 
-func _bake_thumb(id: StringName) -> void:
-	if not is_inside_tree():
-		return
-	_thumbs[id] = Preview.bake_thumb(self, id, Vector2i(280, 120), _thumbs.get(id))
-	(_thumb_rects[id] as TextureRect).texture = (_thumbs[id] as SubViewport).get_texture()
-
-func _stat(label: String, value: String, frac: float) -> Control:
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = SIZE_EXPAND_FILL
-	var row := HBoxContainer.new()
-	col.add_child(row)
-	var title := UiStyle.heading(label, 18, UiStyle.TEXT_DIM)
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	title.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(title)
-	row.add_child(UiStyle.heading(value, 24, UiStyle.TEXT))
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.max_value = 1.0
-	bar.value = frac
-	bar.custom_minimum_size.y = 5
-	bar.mouse_filter = MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("background", UiStyle.box(UiStyle.EDGE, UiStyle.EDGE, 0, 0, 0))
-	bar.add_theme_stylebox_override("fill", UiStyle.box(UiStyle.ACCENT, UiStyle.ACCENT, 0, 0, 0))
-	col.add_child(bar)
-	return col
-
-## Pick/unpick a weapon. A third pick drops the oldest one; unpicking below two is refused (exactly two are required).
-func toggle(id: StringName) -> void:
-	if not id in Loadout.available():
-		return
-	_inspect(id)
-	if id in picks:
-		_update_state()   # keep exactly two: pick another weapon to swap instead
-		return
-	picks.append(id)
-	if picks.size() > 2:
-		picks.pop_front()
-	if picks.size() == 2:
-		Loadout.set_slots(picks[0], picks[1])
-	_update_state()
-
-## Next (dir = 1) or previous (dir = -1) optic of a weapon, wrapping around.
-func cycle_optic(id: StringName, dir := 1) -> void:
-	var opts := Loadout.optics_for(id)
-	if opts.is_empty():
-		return
-	var i := opts.find(Loadout.optic_of(id))
-	_select_optic(id, opts[posmod(i + dir, opts.size())])
-
-func _inspect(id: StringName) -> void:
-	if not id in Loadout.available():
-		return
-	_inspected = id
-	var parts := Progress.equipped(id)
-	var d := Mods.apply(Loadout.def_for(id), parts)
-	bench_button.text = "WORKBENCH   %d/%d" % [parts.size(), Mods.MAX_EQUIPPED]
-	if is_inside_tree() and cards.has(id):
-		bench_button.focus_neighbor_bottom = bench_button.get_path_to(cards[id])
-		var first := _list.get_child(0) as Button
-		first.focus_neighbor_top = first.get_path_to(bench_button)
-	_name_big.text = model_name(id)
-	_class_label.text = fire_mode(d)
-	_burst.visible = d.burst_size > 1 or d.brace_shots > 0 or id == &"dmr"
-	if d.burst_size > 1:
-		_burst.text = burst_rates(d)
-	elif d.brace_shots > 0:
-		_burst.text = "Full auto   /   Stand still and aim to tighten sustained fire."
-	elif id == &"dmr":
-		_burst.text = "Semi-auto   /   Pause between shots for precise follow-ups."
-	if is_inside_tree():
-		_preview.inspect(id)
-	for c in _stat_box.get_children():
-		_stat_box.remove_child(c)
-		c.queue_free()
-	var damage := "%d × %d" % [d.pellets, d.damage] if d.pellets > 1 else "%d" % d.damage
-	var rpm := 60.0 / maxf(d.fire_interval, 0.01)
-	_stat_box.add_child(_stat("DAMAGE", damage, d.damage * d.pellets / 160.0))
-	_stat_box.add_child(_stat("BURST RPM" if d.burst_size > 1 else "RPM", "%d" % roundi(rpm), rpm / 900.0))
-	_stat_box.add_child(_stat("RANGE", "%d m" % d.range_m, d.range_m / 400.0))
-	_stat_box.add_child(_stat("MAG", str(d.mag_size), d.mag_size / 60.0))
-	_update_optic_row()
-	_update_state()
-
-func _select_optic(id: StringName, optic: StringName) -> void:
-	Loadout.set_optic(id, optic)
-	if id != _inspected:
-		_inspect(id)
-	else:
-		if is_inside_tree():
-			_preview.inspect(id)
-		_update_optic_row()
-	_bake_thumb(id)
-	_update_state()
-
-func _update_optic_row() -> void:
-	if _inspected == &"":
-		return
-	var opts := Loadout.optics_for(_inspected)
-	var cur := Loadout.optic_of(_inspected)
-	_optic_name.text = Loadout.OPTIC_NAMES.get(cur, "?")
-	_optic_info.text = OPTIC_INFO.get(cur, "")
-	_optic_count.text = "%d / %d" % [opts.find(cur) + 1, opts.size()] if opts.size() > 1 else "Only sight for this weapon"
-	prev_button.disabled = opts.size() < 2
-	next_button.disabled = opts.size() < 2
-
-func optic_text(id: StringName) -> String:
-	var opts := Loadout.optics_for(id)
-	var n: String = Loadout.OPTIC_NAMES.get(Loadout.optic_of(id), "?")
-	return "%s%s" % [n, "  >" if opts.size() > 1 else ""]
-
-func _update_state() -> void:
-	var ok := picks.size() == 2
-	for id in cards:
-		var b := cards[id] as Button
-		var equipped: bool = id in picks
-		var inspected: bool = id == _inspected
-		b.set_pressed_no_signal(equipped)
-		var bg := UiStyle.PREVIEW if inspected else UiStyle.PANEL_LIGHT
-		var frame := UiStyle.box(bg, UiStyle.ACCENT if inspected else UiStyle.EDGE, 1, 2, 6)
-		frame.border_width_left = 5 if inspected else 1
-		for state in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(state, frame)
-		b.add_theme_stylebox_override("focus", UiStyle.box(Color(UiStyle.INK, 0), UiStyle.ACCENT, 2, 2, 6))
-		(_slot_chips[id] as Label).text = "SLOT %d" % (picks.find(id) + 1) if equipped else ""
-	if _inspected != &"":
-		var s := picks.find(_inspected)
-		_slot_label.text = "EQUIPPED  SLOT %d" % (s + 1) if s >= 0 else "NOT EQUIPPED"
-		_slot_label.add_theme_color_override("font_color", UiStyle.ACCENT if s >= 0 else UiStyle.TEXT_DIM)
-	start_button.disabled = not ok
-	_hint.text = "Choose two weapons" if not ok else "Slot 1 swaps first.    ← / →  Sights     ·     T / Pad X  Workbench"
-
-func _on_start() -> void:
-	if picks.size() != 2 or not Loadout.set_slots(picks[0], picks[1]):
-		return
-	if not Loadout.save():
-		_hint.text = "Could not save this profile."
-		return
-	_original_slots.clear()
-	start_pressed.emit()
-
-func _unhandled_input(e: InputEvent) -> void:
-	if is_instance_valid(bench):
-		if e.is_action_pressed("ui_cancel"):
-			get_viewport().set_input_as_handled()
-			bench.call("request_back")
-		return
+func close() -> void:
 	if not visible:
 		return
-	if e.is_action_pressed("ui_cancel"):
+	_finish_rename(true)
+	hide()
+	closed.emit()
+
+func weapon() -> StringName:
+	return Loadout.slots()[hold]
+
+func _read_profiles() -> void:
+	_names = Loadout.profile_names()
+	_snaps = Loadout._profiles.duplicate()
+	_snaps[Loadout.active_profile()] = Loadout.snapshot()
+	var at := _names.find(Loadout.active_profile())
+	_first = clampi(_first, maxi(0, at - profiles.size() + 1), at)
+
+## After every change. The profile keeps what is on screen, there is nothing to confirm.
+func _save(message := "Saved") -> void:
+	_bad = not Loadout.save()
+	_message = message
+	_read_profiles()
+	refresh()
+
+# ---------------------------------------------------------------- choosing
+
+func _press_profile(index: int) -> void:
+	load_profile(_first + index)
+
+func load_profile(index: int) -> void:
+	if index < 0 or index >= _names.size() or _names[index] == Loadout.active_profile():
+		return
+	_finish_rename(true)
+	_bad = not Loadout.select_profile(_names[index])
+	_message = ""
+	place = HOME
+	look = &""
+	_read_profiles()
+	refresh()
+
+func show_hold(index: int) -> void:
+	hold = index
+	go_home()
+
+## The gun list for one hand. A second click closes it.
+func open_guns(index: int) -> void:
+	var again := place == &"gun" and hold == index
+	hold = index
+	if again:
+		go_home()
+	else:
+		_open(&"gun")
+
+func show_place(id: StringName) -> void:
+	if place == id:
+		go_home()
+	else:
+		_open(id)
+
+func _open(id: StringName) -> void:
+	place = id
+	look = &""
+	_message = ""
+	refresh()
+	if _keys:
+		tiles[maxi(0, _options.find(_worn(id)))].grab_focus()
+
+## Back to the calm view: the gun and its skins.
+func go_home() -> void:
+	var from: Button = change[hold] if place == &"gun" else pins.get(place, holds[hold])
+	place = HOME
+	look = &""
+	_message = ""
+	refresh()
+	if _keys and is_inside_tree():
+		from.grab_focus()
+
+## What is on the gun at one of its places.
+func _worn(at: StringName) -> StringName:
+	match at:
+		&"gun":
+			return weapon()
+		&"sight":
+			return Loadout.optic_of(weapon())
+		&"skin":
+			var skin := Loadout.skin_of(weapon())
+			return skin.id if skin != null else &""
+	for part in _parts_on(weapon()):
+		if Mods.slot_of(part) == String(at):
+			return StringName(part)
+	return &""
+
+func _choices(at: StringName) -> Array:
+	match at:
+		&"gun":
+			return Array(Loadout.available())     # guns that are only found in a run would be dead tiles here
+		&"sight":
+			return Loadout.optics_for(weapon())
+		&"skin":
+			return [&""] + Loadout.skins().map(func(skin: WeaponSkin) -> StringName: return skin.id)
+	var out: Array = [&""]
+	for part: String in Mods.IDS + Mods.MASTERY.keys():
+		if Mods.slot_of(part) == String(at) and Mods.compatible(weapon(), part):
+			out.append(StringName(part))
+	return out if out.size() > 1 else []
+
+func _parts_on(id: StringName) -> Array[String]:
+	if not _fitted.has(id):
+		_fitted[id] = Progress.equipped(id)
+	return _fitted[id]
+
+func _part_status(part: StringName) -> Dictionary:
+	var key := "%s/%s" % [weapon(), part]
+	if not _status.has(key):
+		_status[key] = Progress.status(part, weapon())
+	return _status[key]
+
+static func item_id(at: StringName, id: StringName) -> String:
+	if id == &"" or not at in [&"gun", &"skin"]:
+		return ""
+	return ("weapon/" if at == &"gun" else "skin/") + String(id)
+
+func for_sale(at: StringName, id: StringName) -> bool:
+	var item := item_id(at, id)
+	return item != "" and not unlocks.owned(item)
+
+func is_new(at: StringName, id: StringName) -> bool:
+	var item := item_id(at, id)
+	return item != "" and unlocks.fresh(item)
+
+## Why a tile cannot be chosen: [short, long], empty when it can.
+func locked(at: StringName, id: StringName) -> Array:
+	if at in [&"gun", &"sight", &"skin"] or id == &"":
+		return []
+	var status := _part_status(id)
+	if not status.unlocked:
+		return ["%d / %d" % [status.current, status.goal], "Locked. %s: %d of %d." % [status.task, status.current, status.goal]]
+	if _worn(at) == &"" and _parts_on(weapon()).size() >= Mods.MAX_EQUIPPED:
+		return ["2 PARTS MAX", "A gun carries two parts. Take one off first, then this one fits."]
+	return []
+
+func press_tile(index: int) -> void:
+	if index >= _options.size():
+		return
+	var id: StringName = _options[index]
+	var why := locked(place, id)
+	if not why.is_empty():
+		_message = why[1]
+		_bad = false
+		look = &""
+		refresh()
+		return
+	if for_sale(place, id):
+		look = id                # shown in the middle with its price, the loadout stays as it is
+		_message = ""
+		refresh()
+		return
+	choose(id)
+
+func choose(id: StringName) -> void:
+	if is_new(place, id):
+		unlocks.mark_seen(item_id(place, id))
+	look = &""
+	var done := true
+	match place:
+		&"gun":
+			var pair := Loadout.slots()
+			if id == pair[1 - hold]:
+				pair.reverse()       # the gun in the other hand: they trade places
+			pair[hold] = id
+			done = Loadout.set_slots(pair[0], pair[1])
+			go_home()
+		&"sight":
+			done = Loadout.set_optic(weapon(), id)
+		&"skin":
+			done = Loadout.set_skin(weapon(), id)
+		_:
+			var parts := _parts_on(weapon()).filter(func(part: String) -> bool: return Mods.slot_of(part) != String(place))
+			if id != &"":
+				parts.append(String(id))
+			done = Progress.equip(weapon(), parts)
+	if done:
+		_save()
+	else:
+		_bad = true
+		refresh()
+
+## Click = carry or wear what was just unlocked. Unlocking itself happens in _process while the button is held.
+func _press_unlock() -> void:
+	if _held < 0.0:              # the release that ends a purchase
+		_held = 0.0
+		return
+	if look != &"" and not for_sale(place, look):
+		choose(look)
+	elif look != &"" and for_sale(place, look) and unlocks.offer(item_id(place, look)).why == "":
+		_message = "Hold the button to unlock."
+		_overlay.queue_redraw()
+	_held = 0.0
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_place_points()
+	if not unlock_button.visible:
+		return
+	if not unlock_button.is_pressed() or unlock_button.disabled:
+		if _held != 0.0:
+			_held = 0.0
+			unlock_button.queue_redraw()
+		return
+	if _held < 0.0 or not for_sale(place, look):
+		return
+	_held += delta
+	unlock_button.queue_redraw()
+	if _held >= HOLD_SECONDS:
+		_held = -1.0             # nothing more happens until the button is released
+		var why: String = unlocks.buy(item_id(place, look))
+		_message = "%s unlocked" % title_of(place, look) if why == "" else why
+		refresh()
+
+func _hover(index: int) -> void:
+	_try = index
+	_show_gun()
+
+func _leave(index: int) -> void:
+	if _try == index:
+		_try = -1
+		_show_gun()
+
+# ---------------------------------------------------------------- renaming
+
+func start_rename() -> void:
+	name_edit.text = Loadout.active_profile()
+	name_edit.show()
+	name_edit.grab_focus()
+	name_edit.edit()             # the first key already types
+	name_edit.select_all()
+	_layout()
+
+func _finish_rename(keep: bool) -> void:
+	if not name_edit.visible:
+		return
+	name_edit.hide()
+	var title := name_edit.text.strip_edges()
+	if keep and title != Loadout.active_profile() and not title.is_empty():
+		if Loadout.valid_name(title, Loadout.active_profile()):
+			_bad = not Loadout.rename_profile(title)
+			_message = "Renamed"
+			_read_profiles()
+		else:
+			_message = "Another profile already has this name."
+	refresh()
+	if is_visible_in_tree():
+		rename_button.grab_focus.call_deferred()
+
+# ---------------------------------------------------------------- input
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventMouseMotion:
+		var pad := event is InputEventJoypadButton
+		_keys = pad or event is InputEventKey
+		if pad != _pad and not event is InputEventMouseMotion:
+			_pad = pad
+			_overlay.queue_redraw()
+	if name_edit.visible:
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_finish_rename(false)
+		return
+	var step := 0
+	if event is InputEventJoypadButton and event.pressed:
+		step = int(event.button_index == JOY_BUTTON_RIGHT_SHOULDER) - int(event.button_index == JOY_BUTTON_LEFT_SHOULDER)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		step = int(event.physical_keycode == KEY_E) - int(event.physical_keycode == KEY_Q)
+	if step != 0:
 		get_viewport().set_input_as_handled()
-		close()
-	elif (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_T) or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_X):
+		load_profile(posmod(_names.find(Loadout.active_profile()) + step, _names.size()))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
-		open_bench()
+		if place != HOME or look != &"":
+			go_home()
+		else:
+			close()
+
+# ---------------------------------------------------------------- showing
+
+func refresh() -> void:
+	if not visible:
+		return
+	_fitted.clear()
+	_status.clear()
+	var id := weapon()
+	_options = _choices(place)
+	if _options.is_empty():          # the new gun has no such place
+		place = HOME
+		_options = _choices(place)
+	for i in profiles.size():
+		profiles[i].visible = _first + i < _names.size()
+		if profiles[i].visible:
+			var title: String = _names[_first + i]
+			profiles[i].accessibility_name = "Profile %d, %s%s" % [_first + i + 1, title, ", active" if title == Loadout.active_profile() else ""]
+	for i in 2:
+		holds[i].accessibility_name = "%s, %s" % [HOLD_NAMES[i].capitalize(), model_name(Loadout.slots()[i])]
+	done_button.visible = place != HOME
+	more_button.visible = look == &"" or place == HOME
+	for at: StringName in pins:
+		pins[at].visible = _choices(at).size() > 1 and not (place == &"gun" and look != &"")
+		pins[at].accessibility_name = "%s, %s" % [PLACE_NAMES[at].capitalize(), title_of(at, _worn(at))]
+	_link_points()
+	for i in tiles.size():
+		tiles[i].visible = i < _options.size()
+		if tiles[i].visible:
+			tiles[i].accessibility_name = "%s%s" % [title_of(place, _options[i]), ", locked" if for_sale(place, _options[i]) or not locked(place, _options[i]).is_empty() else ""]
+	if _try >= _options.size():
+		_try = -1
+	unlock_button.visible = look != &""
+	if look != &"":
+		unlock_button.disabled = for_sale(place, look) and unlocks.offer(item_id(place, look)).why != ""
+		unlock_button.accessibility_name = _unlock_text()
+	_layout()
+	_show_gun()
+	_pictures.trim()
+	if _keys and is_inside_tree():
+		var at := get_viewport().gui_get_focus_owner()
+		if at == null or not at.is_visible_in_tree():
+			holds[hold].grab_focus()
+	for b: Button in [back, rename_button, unlock_button, done_button, more_button] + profiles + holds + change + pins.values() + tiles:
+		b.queue_redraw()
+
+func title_of(at: StringName, id: StringName) -> String:
+	match at:
+		&"gun":
+			return model_name(id)
+		&"sight":
+			return "Own sights" if Loadout.optics_for(weapon()).size() == 1 else String(Loadout.OPTIC_NAMES[id])
+		&"skin":
+			return "Stock" if id == &"" else Loadout.skin_named(id).title
+	return "No part" if id == &"" else String(Mods.PARTS[String(id)].name)
+
+## The gun with everything on it, plus the choice under the mouse.
+func _setup(with_try := true) -> Dictionary:
+	var id := weapon()
+	var out := {"id": id, "optic": Loadout.optic_of(id), "parts": _parts_on(id), "skin": Loadout.skin_of(id)}
+	if look != &"" and place == &"gun":
+		return {"id": look, "optic": Loadout.optic_of(look), "parts": _parts_on(look), "skin": Loadout.skin_of(look)}
+	if look != &"":
+		out.skin = Loadout.skin_named(look)
+	if with_try and _try >= 0 and place != &"gun":
+		var choice: StringName = _options[_try]
+		match place:
+			&"sight":
+				out.optic = choice
+			&"skin":
+				out.skin = Loadout.skin_named(choice)
+			_:
+				out.parts = out.parts.filter(func(part: String) -> bool: return Mods.slot_of(part) != String(place))
+				if choice != &"":
+					out.parts.append(String(choice))
+	return out
+
+func _show_gun() -> void:
+	if not visible:
+		return
+	more_button.modulate.a = 0.0 if _try >= 0 and place in [&"muzzle", &"fore", &"grip"] else 1.0      # only changes are shown
+	var now := _setup()
+	preview.show_weapon(now.id, now.parts, now.optic, now.skin)
+	_overlay.queue_redraw()
+
+func _def(id: StringName) -> WeaponDef:
+	if not _defs.has(id):
+		_defs[id] = load(Loadout.def_path(id)) as WeaponDef
+	return _defs[id]
+
+static func _value(d: WeaponDef, field: String) -> float:
+	match field:
+		"damage":
+			return d.damage * d.pellets
+		"rpm":
+			return 60.0 * d.burst_size / maxf(0.01, d.fire_interval * (d.burst_size - 1) + d.burst_recovery) if d.burst_size > 1 else 60.0 / maxf(0.01, d.fire_interval)
+	return float(d.get(field))
+
+# ---------------------------------------------------------------- layout, all in virtual pixels
+
+func _place(c: Control, x: float, y: float, w: float, h: float) -> void:
+	c.position = (Vector2(x, y) * _k).round()
+	c.size = (Vector2(w, h) * _k).round()
+	c.queue_redraw()
+
+func _layout() -> void:
+	if size.x < 2 or size.y < 2 or not visible:
+		return
+	_k = minf(size.x / 1280.0, size.y / 720.0)
+	_w = size.x / _k
+	_h = size.y / _k
+	_margin = maxf(44.0, (_w - 1500.0) * 0.5)
+	var right := _w - _margin
+	var width := right - _margin
+	var low := _h - 200.0                       # top of the lower part
+	var left := _margin + 244.0                 # the gun has everything right of the two slots
+	_place(back, _margin - 8, 14, 96, 38)
+	var shown := mini(profiles.size(), _names.size())
+	var active := _names.find(Loadout.active_profile()) - _first
+	var wide := 330.0
+	var narrow := (width - wide - 10.0 * (shown - 1)) / maxf(1.0, shown - 1)
+	var x := _margin
+	for i in profiles.size():
+		var w := wide if i == active else narrow
+		_place(profiles[i], x, 66, w, 44)
+		if i == active:
+			_place(rename_button, x + w - 38.0, 74, 32, 28)
+			_place(name_edit, x + 6.0, 70, w - 12.0, 36)
+		x += w + 10.0
+	for i in profiles.size():
+		profiles[i].focus_neighbor_right = profiles[i].get_path_to(rename_button) if i == active and is_inside_tree() else NodePath()
+	if is_inside_tree() and active >= 0:
+		rename_button.focus_neighbor_left = rename_button.get_path_to(profiles[active])
+		rename_button.focus_neighbor_right = rename_button.get_path_to(profiles[mini(active + 1, shown - 1)])
+	for i in 2 if is_inside_tree() else 0:
+		holds[i].focus_neighbor_right = holds[i].get_path_to(change[i])
+		change[i].focus_neighbor_left = change[i].get_path_to(holds[i])
+	name_edit.add_theme_font_size_override("font_size", roundi(20 * _k))
+	name_edit.add_theme_stylebox_override("normal", U.box(U.INK, U.ACCENT, maxi(1, roundi(_k)), 1, roundi(4 * _k)))
+	var tall := (low - 134.0 - 12.0 - 18.0) * 0.5
+	for i in 2:
+		_place(holds[i], _margin, 134 + (tall + 12.0) * i, 210, tall)
+		_place(change[i], _margin + 126.0, 138 + (tall + 12.0) * i, 80, 32)
+	_place(get_node("Glow") as Control, 0, 116, _w, low - 116)
+	var top := 246.0 if all_values and look == &"" else 200.0
+	_place(preview, left, top, right - left, low - top - (76.0 if look != &"" else 12.0))
+	_place(more_button, right - 60.0, 184.0 if not all_values else 236.0, 64, 30)
+	_place(unlock_button, right - 236.0, low - 68.0, 220, 52)
+	_place(done_button, right - 70.0, low + 2.0, 74, 32)
+	var columns := maxi(6, ceili(_options.size() * 0.5)) if place == &"gun" else maxi(4, _options.size())
+	var across := (width + 10.0) / columns
+	for i in tiles.size():
+		if place == &"gun":
+			_place(tiles[i], _margin + across * (i % columns), low + 38.0 + 78.0 * floorf(float(i) / columns), across - 10.0, 70)
+		else:
+			_place(tiles[i], _margin + across * i, low + 38.0, across - 10.0, 120 if place == HOME else 142)
+	_place_points()
+	_overlay.queue_redraw()
+
+## Left and right walk from the two slots along the gun, the points are too scattered to find each other by direction.
+func _link_points() -> void:
+	if not is_inside_tree():
+		return
+	var way: Array = [&"muzzle", &"fore", &"sight", &"grip"].map(func(at: StringName) -> Button: return pins[at]).filter(func(b: Button) -> bool: return b.visible)
+	for i in 2:
+		change[i].focus_neighbor_right = change[i].get_path_to(way[0]) if not way.is_empty() else NodePath()
+	for i in way.size():
+		var b: Button = way[i]
+		b.focus_neighbor_left = b.get_path_to(way[i - 1] if i > 0 else change[hold])
+		b.focus_neighbor_right = b.get_path_to(way[i + 1] if i + 1 < way.size() else more_button)
+
+## The points follow the gun while it turns.
+func _place_points() -> void:
+	for at: StringName in pins:
+		var b: Button = pins[at]
+		var point: Vector2 = (preview.position + preview.hotspot(at) - Vector2.ONE * 17.0 * _k).round()
+		if b.visible and point.is_finite() and point != b.position:
+			b.position = point
+			b.size = Vector2.ONE * roundf(34.0 * _k)
+			_overlay.queue_redraw()
+
+# ---------------------------------------------------------------- drawing
+
+func _rect(c: CanvasItem, x: float, y: float, w: float, h: float, col: Color) -> void:
+	c.draw_rect(Rect2(Vector2(x, y) * _k, Vector2(w, h) * _k), col)
+
+func _line(c: CanvasItem, a: Vector2, b: Vector2, col: Color, width := 1.0) -> void:
+	c.draw_line(a * _k, b * _k, col, maxf(1, width * _k), true)
+
+## One line of text, centred on y. It shrinks before it would be cut off.
+func _type(c: CanvasItem, value: String, x: float, y: float, pts: int, tint: Color,
+		width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT, bold := false) -> void:
+	var font := U.head_font() if bold else U.hud_font()
+	var px := maxi(1, roundi(pts * _k))
+	var limit := width * _k
+	if width > 0:
+		var measured := U.text_width(value, px, font)
+		if measured > limit:
+			px = maxi(1, floori(px * limit / measured))
+	var baseline := y * _k + (font.get_ascent(px) - font.get_descent(px)) * 0.5
+	var left := x * _k
+	if width > 0 and align != HORIZONTAL_ALIGNMENT_LEFT:
+		left += (limit - U.text_width(value, px, font)) * (1.0 if align == HORIZONTAL_ALIGNMENT_RIGHT else 0.5)
+	c.draw_string(font, Vector2(left, baseline).round(), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tint)
+
+func _picture(c: CanvasItem, box: Rect2, id: StringName, optic: StringName, parts: Array, skin: WeaponSkin, focus := &"", tint := Color.WHITE) -> void:
+	var px := Vector2i((box.size * _k).round()).max(Vector2i(8, 8))
+	c.draw_texture_rect(_pictures.picture(id, optic, parts, skin, px, focus), Rect2((box.position * _k).round(), px), false, tint)
+
+func _focus(b: Button) -> void:
+	if b.has_focus() and _keys:
+		b.draw_rect(Rect2(Vector2.ZERO, b.size).grow(2.0 * _k), U.TEXT, false, 2.0 * _k)
+
+## Tiles are lighter than the page, the stock guns are nearly black.
+func _ground(marked: bool, b: Button) -> Color:
+	return U.EDGE.darkened(0.1) if marked else (U.PREVIEW.lightened(0.08) if b.is_hovered() else U.PREVIEW.darkened(0.2))
+
+func _paint() -> void:
+	var c := _overlay
+	var right := _w - _margin
+	var left := _margin + 244.0
+	var low := _h - 200.0
+	for i in 3:
+		U.leaning(c, Rect2(Vector2(_margin + 104.0 + i * 7.5, 24) * _k, Vector2(9.5, 18) * _k), U.ACCENT)
+	_type(c, "LOADOUT", _margin + 138, 33, 30, U.TEXT, 200, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var end := right
+	if unlocks.active():
+		var words := "%s  %s" % [UnlockShop.amount(unlocks.balance()), UnlockShop.NAME]
+		_type(c, words, right - 260, 33, 24, U.ACCENT, 260, HORIZONTAL_ALIGNMENT_RIGHT, true)
+		_wage(c, right - U.text_width(words, roundi(24 * _k), U.head_font()) / _k - 26.0, 33, 22, U.ACCENT)
+		end -= 280.0
+	var note := _message if _message != "" else ("Counts from your next start or restart." if in_run else "")
+	if _bad:
+		note = "Could not save. Your choice counts until you quit the game."
+	_type(c, note, end - 620, 33, 20, U.DANGER if _bad else (U.VITAL if _message in ["Saved", "Renamed"] else U.TEXT_DIM), 620, HORIZONTAL_ALIGNMENT_RIGHT)
+	_type(c, "LB" if _pad else "Q", _margin - 32, 88, 16, U.TEXT_DIM, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	_type(c, "RB" if _pad else "E", right + 8, 88, 16, U.TEXT_DIM, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	var id: StringName = _setup(false).id
+	_type(c, model_name(id).to_upper(), left, 152, 44, U.TEXT, 420, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_type(c, fire_mode(_def(id)), left + 1, 186, 20, U.TEXT_DIM, 420)
+	_values(right)
+	for at: StringName in pins:
+		var b: Button = pins[at]
+		if b.visible and (place == at or b.is_hovered() or (b.has_focus() and _keys)):
+			_name_point(at, b)
+	if look != &"":
+		_offer(left, low - 68.0, right - 252.0 - left)
+	_rect(c, 0, low - 6.0, _w, _h - low + 6.0, U.INK)
+	var head: String = {&"gun": HOLD_NAMES[hold] + " GUN", HOME: "SKINS"}.get(place, PLACE_NAMES[place])
+	_type(c, head, _margin, low + 18, 20, U.ACCENT, 240, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_type(c, _explain(), right - 860.0 - (90.0 if place != HOME else 0.0), low + 18, 20, U.TEXT_DIM, 860, HORIZONTAL_ALIGNMENT_RIGHT)
+
+## Name of a point beside it, only for the one under the mouse and the open one.
+func _name_point(at: StringName, b: Button) -> void:
+	var worn: StringName = _worn(at) if place != at or _try < 0 else _options[_try]
+	var words := "%s   %s" % [PLACE_NAMES[at], title_of(at, worn) if worn != &"" else "Add a part"]
+	var w := U.text_width(words, roundi(20 * _k)) / _k + 24.0
+	var center := (b.position + b.size * 0.5) / _k
+	var x := clampf(center.x - w * 0.5, _margin + 244.0, _w - _margin - w)
+	var y := center.y - 52.0 if at == &"sight" else center.y + 22.0
+	_rect(_overlay, x, y, w, 30, U.INK)
+	_type(_overlay, words, x + 12, y + 15, 20, U.ACCENT if place == at else U.TEXT, w)
+
+## The four values that matter. While a part is looked at, only what it changes.
+func _values(right: float) -> void:
+	var c := _overlay
+	var now := _setup()
+	var before := Mods.apply(_def(now.id), _setup(false).parts)
+	var after := Mods.apply(_def(now.id), now.parts)
+	var trying := _try >= 0 and place in [&"muzzle", &"fore", &"grip"]
+	var shown: Array = STATS.filter(func(row: Array) -> bool: return not is_equal_approx(_value(before, row[1]), _value(after, row[1]))) if trying else STATS.slice(0, STATS.size() if all_values else MAIN_STATS)
+	var pitch := 190.0 if trying else 112.0
+	var first := mini(MAIN_STATS, shown.size())
+	for i in shown.size():
+		var row: Array = shown[i]
+		var x := right - pitch * (first - i % MAIN_STATS)
+		var y := 142.0 + 52.0 * floorf(float(i) / MAIN_STATS)
+		var a := _value(before, row[1])
+		var b := _value(after, row[1])
+		_type(c, row[0], x, y, 16, U.TEXT_DIM, pitch - 8.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var better := (b > a) == bool(row[2])
+		var text: String = row[3] % b if not trying else "%s  >  %s" % [row[3] % a, row[3] % b]
+		_type(c, text, x, y + 23, 24, U.TEXT if not trying else (U.VITAL if better else U.DANGER), pitch - 8.0, HORIZONTAL_ALIGNMENT_RIGHT, true)
+
+## The sign of the wages, centred on y.
+func _wage(c: CanvasItem, x: float, y: float, h: float, col: Color) -> void:
+	UnlockShop.draw_icon(c, Rect2(Vector2(x, y - h * 0.5) * _k, Vector2(h * 0.74, h) * _k), col)
+
+## Price on the left, the challenge as the other way in the middle, the button is drawn beside it.
+func _offer(x: float, y: float, w: float) -> void:
+	var c := _overlay
+	if not for_sale(place, look):
+		_type(c, "UNLOCKED", x, y + 26, 26, U.VITAL, 200, HORIZONTAL_ALIGNMENT_LEFT, true)
+		return
+	var deal: Dictionary = unlocks.offer(item_id(place, look))
+	_lock(c, Vector2(x + 7, y + 27), U.ACCENT)
+	_wage(c, x + 24, y + 26, 22, U.ACCENT)
+	_type(c, "%s  %s" % [UnlockShop.amount(deal.price), UnlockShop.NAME], x + 46, y + 26, 24, U.ACCENT, 146, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if deal.task != "":
+		var from := x + 206.0
+		var across := w - 222.0
+		var task := "or free:  " + String(deal.task)
+		if U.text_width(task, 20) <= across:
+			_type(c, task, from, y + 18, 20, U.TEXT, across)
+		else:                     # two lines instead of tiny letters
+			var cut := task.rfind(" ", int(task.length() * 0.58))
+			_type(c, task.left(cut), from, y + 11, 16, U.TEXT, across)
+			_type(c, task.substr(cut + 1), from, y + 27, 16, U.TEXT, across)
+		_type(c, "%d / %d" % [deal.current, deal.goal], from + across - 70, y + 41, 16, U.TEXT_DIM, 70, HORIZONTAL_ALIGNMENT_RIGHT)
+		_rect(c, from, y + 39, across - 78, 5, U.EDGE)
+		_rect(c, from, y + 39, (across - 78) * clampf(float(deal.current) / maxf(1.0, deal.goal), 0.0, 1.0), 5, U.VITAL)
+
+func _unlock_text() -> String:
+	if not for_sale(place, look):
+		return "CARRY THIS GUN" if place == &"gun" else "WEAR THIS SKIN"
+	var why: String = unlocks.offer(item_id(place, look)).why
+	return "HOLD TO UNLOCK" if why == "" else why.to_upper()
+
+func _paint_unlock(b: Button) -> void:
+	var w := b.size.x / _k
+	var h := b.size.y / _k
+	if b.disabled:
+		_type(b, _unlock_text(), 8, h * 0.5, 19, U.TEXT_DIM, w - 16, HORIZONTAL_ALIGNMENT_CENTER, true)
+		return
+	_rect(b, 6, 6, w - 6, h - 12, U.ACCENT.lightened(0.12) if b.is_hovered() else U.ACCENT)
+	if _held > 0.0:
+		_rect(b, 6, 6, (w - 6) * minf(_held / HOLD_SECONDS, 1.0), h - 12, U.VITAL)
+	_type(b, _unlock_text(), 10, h * 0.5, 22, U.INK, w - 14, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if b.has_focus() and _keys:
+		b.draw_rect(Rect2(Vector2(3, 3) * _k, b.size - Vector2(3, 6) * _k), U.TEXT, false, 2.0 * _k)
+
+## What the points drawn on the gun are for. The sentence and the points come from the same place, so they agree.
+func _about_points() -> String:
+	var parts := [&"muzzle", &"fore", &"grip"].any(func(at: StringName) -> bool: return pins[at].visible)
+	if pins[&"sight"].visible:
+		return "Click a point on the gun to change its sight and parts." if parts else "Click the point on the gun to change its sight."
+	return "Click a point on the gun to change its parts. Its sights are fixed." if parts else "This gun has fixed sights and takes no parts."
+
+## One sentence about the tile under the mouse.
+func _explain() -> String:
+	if _try < 0 or _try >= _options.size():
+		if place == HOME:
+			return "" if look != &"" else _about_points()
+		return "" if place in [&"gun", &"sight"] else "%d of %d parts on this gun. Daily Push is played without parts." % [_parts_on(weapon()).size(), Mods.MAX_EQUIPPED]
+	var id: StringName = _options[_try]
+	var why := locked(place, id)
+	if not why.is_empty():
+		return why[1]
+	if for_sale(place, id):
+		return "" if id == look else "%s is locked. Click to look at it." % title_of(place, id)
+	match place:
+		&"gun":
+			var d := _def(id)
+			return "%s   /   %s" % [model_name(id), burst_rates(d) if d.burst_size > 1 else fire_mode(d)]
+		&"sight":
+			return OPTIC_INFO.get(id, "")
+		&"skin":
+			return "The dark finish every gun comes with." if id == &"" else "Only the look changes."
+	return "Leaves this place empty." if id == &"" else "%s, %s" % [Mods.PARTS[String(id)].benefit, Mods.PARTS[String(id)].cost]
+
+func _paint_back(b: Button) -> void:
+	var tint := U.ACCENT if b.is_hovered() or b.has_focus() else U.TEXT
+	_line(b, Vector2(17, 13), Vector2(11, 19), tint, 2)
+	_line(b, Vector2(11, 19), Vector2(17, 25), tint, 2)
+	_type(b, "BACK", 29, 19, 20, tint, 60, HORIZONTAL_ALIGNMENT_LEFT, true)
+
+func _paint_profile(b: Button, i: int) -> void:
+	if _first + i >= _names.size():
+		return
+	var title: String = _names[_first + i]
+	var active := title == Loadout.active_profile()
+	var w := b.size.x / _k
+	if active or b.is_hovered():
+		_rect(b, 0, 0, w, 44, _ground(active, b))
+	_rect(b, 0, 42, w, 2, U.ACCENT if active else U.EDGE)
+	if not active:
+		_type(b, title, 8, 22, 20, U.TEXT if b.is_hovered() else U.TEXT_DIM, w - 16, HORIZONTAL_ALIGNMENT_CENTER, true)
+	else:
+		_type(b, title, 14, 22, 20, U.TEXT, 104, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var data: Dictionary = _snaps[title]
+		for n in 2:
+			var id := StringName(str(data.slots[n]))
+			_picture(b, Rect2(122.0 + 86.0 * n, 4, 80, 34), id, data.optics.get(id, &"iron"), data.parts.get(id, []), Loadout.skin_named(data.skins.get(id, &"")))
+	_focus(b)
+
+func _paint_rename(b: Button) -> void:
+	var tint := U.ACCENT if b.is_hovered() or b.has_focus() else U.TEXT_DIM
+	_line(b, Vector2(11, 19), Vector2(20, 10), tint, 3.4)       # a small pencil
+	_line(b, Vector2(8.5, 21.5), Vector2(10, 20), tint, 1.6)
+	_focus(b)
+
+func _paint_hold(b: Button, i: int) -> void:
+	var id: StringName = Loadout.slots()[i]
+	var active := i == hold
+	var w := b.size.x / _k
+	var h := b.size.y / _k
+	if active or b.is_hovered():
+		_rect(b, 0, 0, w, h, _ground(active, b))
+	if active:
+		_rect(b, 0, 0, 4, h, U.ACCENT)
+	_type(b, HOLD_NAMES[i], 16, 20, 16, U.ACCENT if active else U.TEXT_DIM, 100, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_picture(b, Rect2(16, 40, w - 32, h - 84), id, Loadout.optic_of(id), _parts_on(id), Loadout.skin_of(id))
+	_type(b, model_name(id), 16, h - 22, 24, U.TEXT if active else U.TEXT_DIM, w - 32, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_focus(b)
+
+## A quiet button: only a word.
+func _paint_text(b: Button, words: String) -> void:
+	var lit := b.is_hovered() or b.has_focus()
+	_type(b, words, 4, b.size.y / _k * 0.5, 16, U.ACCENT if lit else U.TEXT, b.size.x / _k - 12, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	_focus(b)
+
+## Plus = empty, full = something is on it.
+func _paint_point(b: Button, at: StringName) -> void:
+	var center := b.size * 0.5
+	var lit := place == at or b.is_hovered() or (b.has_focus() and _keys)
+	var col := U.ACCENT if lit else U.TEXT
+	b.draw_circle(center, 11.0 * _k, Color(U.INK, 0.85), true, -1, true)
+	b.draw_circle(center, 10.0 * _k, col, false, 2.0 * _k, true)
+	if _worn(at) == &"":
+		b.draw_line(center - Vector2(4.5 * _k, 0), center + Vector2(4.5 * _k, 0), col, 2.0 * _k)
+		b.draw_line(center - Vector2(0, 4.5 * _k), center + Vector2(0, 4.5 * _k), col, 2.0 * _k)
+	else:
+		b.draw_circle(center, 5.0 * _k, col, true, -1, true)
+
+func _paint_tile(b: Button, i: int) -> void:
+	if i >= _options.size():
+		return
+	var id: StringName = _options[i]
+	var worn := id == _worn(place) if look == &"" else id == look
+	var sale := for_sale(place, id)
+	var why := locked(place, id)
+	var w := b.size.x / _k
+	var h := b.size.y / _k
+	_rect(b, 0, 0, w, h, _ground(worn, b))
+	var faded := Color(1, 1, 1, 0.38) if not why.is_empty() else (Color(1, 1, 1, 0.62) if sale else Color.WHITE)
+	var picture := Rect2(8, 6, w - 16, h - 38) if place != &"gun" else Rect2(8, 4, w - 16, h - 28)
+	var setup := _setup(false)
+	match place:
+		&"gun":
+			_picture(b, picture, id, Loadout.optic_of(id), _parts_on(id), Loadout.skin_of(id), &"", faded)
+		&"sight":
+			_picture(b, picture, setup.id, id, setup.parts, setup.skin, &"sight", faded)
+		&"skin":
+			_picture(b, picture, setup.id, setup.optic, setup.parts, Loadout.skin_named(id), &"", faded)
+		_:
+			_picture(b, picture, setup.id, setup.optic, [] if id == &"" else [String(id)], setup.skin, place, faded)
+	var side := ""
+	var tint := U.TEXT_DIM
+	if sale:
+		side = UnlockShop.amount(unlocks.offer(item_id(place, id)).price)
+		tint = U.ACCENT
+	elif worn and look == &"":
+		side = HOLD_NAMES[hold] if place == &"gun" else "ON"
+		tint = U.ACCENT
+	elif place == &"gun" and id == Loadout.slots()[1 - hold]:
+		side = HOLD_NAMES[1 - hold]
+	elif not why.is_empty():
+		side = why[0]
+	var foot := h - (13.0 if place == &"gun" else 17.0)
+	var share := 0.0 if side == "" else minf(U.text_width(side, 16) + (22.0 if sale else 6.0), w * 0.46)
+	_type(b, title_of(place, id), 9, foot, 18 if place == &"gun" else 20, U.TEXT if why.is_empty() else U.TEXT_DIM, w - 18 - share, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if sale:
+		_wage(b, w - 25.0 - U.text_width(side, 14 if place == &"gun" else 16), foot, 13, tint)
+	if side != "":
+		_type(b, side, w - 9 - share, foot, 16 if place != &"gun" else 14, tint, share, HORIZONTAL_ALIGNMENT_RIGHT)
+	if sale or not why.is_empty():
+		_lock(b, Vector2(w - 16, 16), U.ACCENT if sale else U.TEXT_DIM)
+	elif is_new(place, id):
+		_rect(b, 0, 0, 40, 18, U.VITAL)
+		_type(b, "NEW", 0, 9, 15, U.INK, 40, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if worn:
+		_rect(b, 0, h - 3.0, w, 3, U.ACCENT)
+	_focus(b)
+
+func _lock(c: Control, center: Vector2, tint: Color) -> void:
+	c.draw_arc((center + Vector2(0, -2)) * _k, 3.45 * _k, PI, TAU, 12, tint, 1.65 * _k, true)
+	_rect(c, center.x - 5, center.y - 2, 10, 8, tint)
+	_rect(c, center.x - 0.8, center.y, 1.6, 3, U.INK)

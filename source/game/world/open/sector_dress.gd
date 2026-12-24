@@ -253,6 +253,9 @@ static func _wild(c: SectorCanvas) -> void:
 				c.shrub(p, 0.8 + size * 0.7)
 				c.forest().ferns(p + Vector3(0.9, 0, -0.6), 0.6)
 			elif roll < wf * (grove * 0.85 + 0.1) + wq * 0.08:
+				# Each sector bakes its own navigation: a rock across the border would stand unseen in the neighbour's ways.
+				if minf(x, z) < 2.6 or maxf(x, z) > WorldPlan.SECTOR - 2.6:
+					continue
 				c.forest().boulder(p - Vector3(0, 0.1, 0), Vector3(lerpf(0.7, 1.9, size), lerpf(0.5, 1.5, size), lerpf(0.7, 1.7, 1.0 - size)), wf > wq)
 			elif roll < wf * (grove * 0.85 + 0.1) + wq * 0.14:
 				c.forest().boulder(p, Vector3(0.3, 0.1, 0.3) * (0.6 + size), false)

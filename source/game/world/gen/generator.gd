@@ -124,6 +124,11 @@ func build_route(rooms: Array) -> bool:
 				merge_id = room_id
 		elif room_id in ["loading_dock", "street_gate"] or room_id in TRIP_NEXT[&"loading_dock"]:
 			sequence = ["loading_dock", room_id if room_id not in ["loading_dock", "street_gate"] else "street_segment", "street_gate"]
+		elif room_id in ["sand_yard", "dry_road", "canyon_mouth", "canyon_gorge"]:
+			# Open country: out through the yard, back in through the street gate. The quarry ends in a door of its own.
+			sequence = ["sand_yard", "street_gate"] if room_id == "sand_yard" else ["sand_yard", room_id, "street_gate"]
+		elif room_id == "quarry_edge":
+			sequence = ["sand_yard", "quarry_edge"]
 		elif room_id in ["roof_access", "roof_descent"] or room_id in TRIP_NEXT[&"roof_access"]:
 			sequence = ["roof_access", room_id if room_id in TRIP_NEXT[&"roof_access"] else "rooftop_run_a", "roof_descent"]
 		elif room_id in ["corridor_elbow_r", "corridor_elbow_l"]:

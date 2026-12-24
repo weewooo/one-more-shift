@@ -271,7 +271,7 @@ static func _apply_engine_quality(q: FxQuality) -> void:
 	var ssil := [RenderingServer.ENV_SSIL_QUALITY_VERY_LOW, RenderingServer.ENV_SSIL_QUALITY_LOW, RenderingServer.ENV_SSIL_QUALITY_MEDIUM, RenderingServer.ENV_SSIL_QUALITY_HIGH]
 	var level := clampi(q.ssao_quality, 0, 3)
 	RenderingServer.environment_set_ssao_quality(ssao[level], level < 3, 0.5, 2, 50.0, 300.0)
-	RenderingServer.environment_set_ssil_quality(ssil[level], level < 3, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(ssil[level], true, 0.5, 4, 50.0, 300.0)   # bounce light has no fine detail: half size on every level
 	RenderingServer.environment_set_volumetric_fog_volume_size(q.volfog_size, q.volfog_depth)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	var shadow := clampi(q.shadow_filter, 0, 5) as RenderingServer.ShadowQuality

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 biome = &"forest"
 base_biome = &"street"
-rooms = Array[StringName]([&"pine_trail", &"ranger_outpost"])
+rooms = Array[StringName]([&"pine_trail", &"ranger_outpost", &"timber_camp", &"forest_trail", &"ranger_lodge"])
 ambient_tint = Color(0.76, 1, 1.28, 1)
 fog_density = 0.012
 fog_color = Color(0.3843, 0.6275, 0.6078, 1)

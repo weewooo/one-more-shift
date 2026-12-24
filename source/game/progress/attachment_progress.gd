@@ -162,6 +162,9 @@ func start(events: Node) -> void:
 	_run_owner = get_instance_id()
 
 func _end() -> void:
+	var net := get_node_or_null("/root/Net")
+	if net != null and net.get("active") == true:
+		return               # for two he may be helped up again
 	_listening = false
 	set_physics_process(false)
 	_close()
@@ -196,8 +199,8 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	if not target.is_inside_tree() or not target.is_in_group(&"enemy") or target is TargetDummy or target.has_meta(CREDIT):
 		return
 	var net := get_node_or_null("/root/Net")
-	if net != null and net.get("active") == true:
-		return
+	if net != null and net.get("active") == true and not NetShare.mine(info):
+		return               # a kill of the partner counts on his PC
 	var source := str(info.get("source", ""))
 	if source == "enemy" or info.get("kiln_secondary", false):
 		return

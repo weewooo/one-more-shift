@@ -17,7 +17,7 @@ func _wait(n: int) -> void:
 
 func _shot(nm: String) -> void:
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://captures/qa-shots/")
+	var dir := ProjectSettings.globalize_path("res://docs/reports/qa-shots/")
 	DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_png("%sm4b_%s.png" % [dir, nm])
 	print("QA SHOT ", nm)

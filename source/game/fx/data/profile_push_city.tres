@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_city"
+base_biome = &"hall"
+rooms = Array[StringName]([&"atrium_hall", &"atrium_rise", &"atrium_sink", &"garage_deck", &"garage_climb"])
+ambient_tint = Color(0.93, 0.88, 1.3, 1)
+fog_density = 0.001
+fog_color = Color(0.5412, 0.5255, 0.7059, 1)
+fog_energy = 1.0
+ambient_gain = 1.75
+vol_density = 0.0022

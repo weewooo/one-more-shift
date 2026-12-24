@@ -26,7 +26,7 @@ func run() -> Array:
 	if P.strength(P.ARENA, true) <= P.strength(P.ARENA, false) or P.reach(P.PUSH) <= P.reach(P.DAILY):
 		f.append("Expected contrasting ballistic and finisher profiles")
 	for mode: StringName in modes:
-		if P.part_lifetime(mode, false) > 5.5 or P.part_cap(mode, true) > 6 or P.part_cap(mode, false) > 14:
+		if P.part_cap(mode, true) > 6 or P.part_cap(mode, false) > 14:
 			f.append("Part lifetime or rigid-body budget exceeded")
 	var hit := {"lethal": true, "health_before": 1.0, "distance": 1.0}
 	var original := hit.duplicate(true)
@@ -53,6 +53,7 @@ func run() -> Array:
 	var fx := ImpactFx.new()
 	fx.pools = FxPools.new()
 	fx.decals = DecalPool.new()
+	fx.decals.configure(0, 40.0)
 	fx.tuning = preload("res://game/fx/data/fx_tuning.tres")
 	var quality := FxQuality.load_preset("high")
 	fx.pools.setup(quality, fx.tuning)

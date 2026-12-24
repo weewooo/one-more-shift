@@ -8,9 +8,12 @@ extends CanvasLayer
 const LOW_HP := 0.3
 const HUD_PATH := "res://game/ui/hud.gd"   # loaded lazily: hud.gd uses the Events autoload, which does not compile in `-s` test runs
 const DEATH_FADE := 0.9
+const RED_MOST := 0.38     ## all red edges together, at the very border. The middle of the picture always stays clear
+const CLEAR := 0.68        ## share of the way from the middle to the border without any red
 
 var flash := 0.0            ## damage edge flash 0..1 (decays)
 var ready_flash := 0.0      ## ring pulse when the grenade cooldown ends
+var worn := 0.0             ## 0..1, many hits in a row: each new flash is weaker, a crowd must not paint the screen
 var low := 0.0              ## 0 healthy .. 1 nearly dead (pulse driver)
 var dead := false
 var death_t := 0.0
@@ -80,8 +83,8 @@ func _edge_rect(tex: Texture2D, col: Color) -> TextureRect:
 ## White radial gradient: transparent centre, opaque edge. Tinted per rect with self_modulate.
 static func _vignette_texture() -> GradientTexture2D:
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.12), Color(1, 1, 1, 1)])
+	g.offsets = PackedFloat32Array([0.0, CLEAR, 0.86, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.20), Color(1, 1, 1, 1)])
 	var t := GradientTexture2D.new()
 	t.gradient = g
 	t.fill = GradientTexture2D.FILL_RADIAL
@@ -101,7 +104,8 @@ func on_damaged(amount: float, _info: Dictionary = {}) -> void:
 	if dead:
 		return
 	var strength := clampf(0.35 + amount / 45.0, 0.35, 1.0)
-	flash = maxf(flash, strength * (0.45 if reduced() else 1.0))
+	flash = maxf(flash, strength * lerpf(1.0, 0.4, worn) * (0.45 if reduced() else 1.0))
+	worn = minf(1.0, worn + 0.3)
 
 func on_health(cur: float, maximum: float) -> void:
 	hp = cur
@@ -131,6 +135,7 @@ func _process(dt: float) -> void:
 func tick(dt: float) -> void:
 	_t += dt
 	flash = maxf(0.0, flash - dt * 2.4)
+	worn = maxf(0.0, worn - dt * 0.45)
 	ready_flash = maxf(0.0, ready_flash - dt * 1.6)
 	if dead:
 		death_t += dt
@@ -139,10 +144,10 @@ func tick(dt: float) -> void:
 	var pulse := 0.0
 	if low > 0.0 and not dead:
 		pulse = 0.5 + 0.5 * sin(_t * lerpf(4.5, 8.0, low)) if not reduced() else 0.35
-	var low_a := low * (0.28 + 0.34 * pulse)
+	var low_a := low * (0.20 + 0.18 * pulse)
 	_low_edge.self_modulate.a = low_a
-	_edge.self_modulate = Color(1.0, 0.05, 0.03, flash * 0.68)
-	_wash.color.a = low * (0.14 if reduced() else 0.22) + (0.25 if dead else 0.0) * clampf(death_t / DEATH_FADE, 0.0, 1.0)
+	_edge.self_modulate = Color(1.0, 0.05, 0.03, minf(flash * 0.38, maxf(0.0, RED_MOST - low_a)))
+	_wash.color.a = low * (0.10 if reduced() else 0.13) + (0.25 if dead else 0.0) * clampf(death_t / DEATH_FADE, 0.0, 1.0)
 	var f := clampf(death_t / DEATH_FADE, 0.0, 1.0) if dead else 0.0
 	_fade.color.a = f * 0.88
 	_text.modulate.a = clampf((f - 0.35) / 0.65, 0.0, 1.0)
@@ -150,8 +155,7 @@ func tick(dt: float) -> void:
 
 # ---------- grenade icon ----------
 func _draw_icon() -> void:
-	var net := get_node_or_null("/root/Net")
-	if dead or (net != null and net.match_game != null) or get_tree().has_meta(&"oms_survival"):   # the zombie HUD draws its own with a count
+	if dead or get_tree().has_meta(&"oms_survival"):   # the zombie HUD draws its own with a count
 		return
 	var k := clampf(_icon.size.y / 1080.0, 0.6, 3.0) * float(_hud_scale())
 	var c: Vector2 = (load(HUD_PATH) as GDScript).grenade_center(_icon.size, k)

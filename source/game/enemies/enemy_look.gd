@@ -162,7 +162,7 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 	# The trigger hand and barrel keep the solved aim through a short one-handed burst.
 	if aimed >= 0.55 and _guard_age < 1.08 and body is Rifleman:
 		var actor := body as Rifleman
-		if actor._throw_t <= 0.0 and not actor.physical.pulsing():
+		if actor._throw_t <= 0.0:
 			guard_wound(aimed)
 	if aimed <= 0.0:
 		return frame_world
@@ -256,13 +256,6 @@ func react(region: StringName, local_dir: Vector3, strength: float) -> void:
 			_kick(&"head", Vector3((0.3 + 0.16 * centre) * back, -0.13 * centre * side, 0.0))
 			_kick(&"hips", Vector3(-0.12 * back, 0.0, 0.1 * side))
 
-## Counter-rotate the pelvis through the same bounded springs as the wound.
-## This does not modify the stun, stagger or locomotion timers.
-func check_stride(shift: Vector3) -> void:
-	if not shift.is_zero_approx():
-		_kick(&"hips", -shift)
-		_kick(&"torso", shift * 0.6)
-
 ## Remember the impact in chest space so the hand follows a moving, rotating torso.
 ## Pellets in one burst share the same recovery instead of restarting the reach.
 func wound(region: StringName, bone: String, point: Vector3) -> void:
@@ -333,36 +326,20 @@ func _hang_arm() -> void:
 	var down := (_skel_axis(Vector3.DOWN) - _skel_axis(Vector3.RIGHT) * 0.16 + _skel_axis(Vector3.FORWARD) * 0.06).normalized()
 	_reach(_support_arm, shoulder + down * length, Basis(Quaternion(wrist.y, down)) * wrist)
 
-## Prone on the elbows: one arm pulls while the other reaches, the legs drag behind. `phase` advances with the distance
-## covered, `push` tells which legs still help.
-func crawl_pose(foot: EnemyFootIK, phase: float, push: Array) -> void:
-	var right := _skel_axis(Vector3.RIGHT)
-	var hip := skeleton.to_global(skeleton.get_bone_global_pose(foot.hips).origin)
-	var drop := Vector3(0, 0.2 - (hip.y - body.global_position.y), 0)
-	skeleton.set_bone_pose_position(foot.hips, skeleton.get_bone_pose_position(foot.hips) + skeleton.global_basis.inverse() * drop)
-	rotate_bone(skeleton, foot.hips, right, -1.45)
-	rotate_bone(skeleton, foot.hips, _skel_axis(Vector3.UP), 0.10 * sin(phase))
-	_rot("Spine", right, 0.22)
-	_rot("Spine2", right, 0.20)
-	_rot("Spine2", _skel_axis(Vector3.UP), -0.22 * sin(phase))
-	_rot("Neck", right, 0.42)
-	_rot("Head", right, 0.38)
-	for i in foot.legs.size():
-		var side := -1.0 if i == 0 else 1.0
-		var helps: bool = push[i]
-		var bend := maxf(0.0, sin(phase + (PI if i == 0 else 0.0))) * 0.34 if helps else 0.0
-		foot._solve_leg(foot.legs[i], body.to_global(Vector3(side * (0.15 + bend * 0.5), 0.10, 0.84 - bend)))
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var joints := _support_arm if i == 0 else _trigger_arm
-		if i == 0 and dangling:
-			continue
-		var swing := sin(phase + (0.0 if i == 0 else PI))
-		var lift := maxf(0.0, cos(phase + (0.0 if i == 0 else PI))) * 0.13
-		var palm := body.to_global(Vector3(side * 0.27, 0.07 + lift, -0.66 - 0.20 * swing))
-		var wrist := skeleton.get_bone_global_pose(joints.z).basis.orthonormalized()
-		var ahead := (_skel_axis(Vector3.FORWARD) - _skel_axis(Vector3.UP) * 0.15).normalized()
-		_reach(joints, skeleton.to_local(palm), Basis(Quaternion(wrist.y, ahead)) * wrist)
+## Stretch one arm and its gun towards `target` (world). Returns the direction the gun points in.
+func point_gun(left: bool, target: Vector3, weight: float) -> Vector3:
+	var joints := _support_arm if left else _trigger_arm
+	var shoulder := skeleton.get_bone_global_pose(joints.x).origin
+	var elbow := skeleton.get_bone_global_pose(joints.y).origin
+	var hand := skeleton.get_bone_global_pose(joints.z)
+	var along := (hand.origin - elbow).normalized()
+	var to := (skeleton.to_local(target) - shoulder).normalized()
+	var arm := shoulder.distance_to(elbow) + elbow.distance_to(hand.origin)
+	var w := smoothstep(0.0, 1.0, weight)
+	var dir := along.slerp(to, w) if along.dot(to) > -0.98 else to
+	var wrist := hand.basis.orthonormalized()
+	_reach(joints, hand.origin.lerp(shoulder + to * arm * 0.93, w), Basis(Quaternion(wrist.y, dir)) * wrist)
+	return (skeleton.global_basis * dir).normalized()
 
 ## Hold contact through the damage frame, then let the leading hand drop.
 ## Work in actor space so a bent spine does not point the reach at the floor.

@@ -15,6 +15,7 @@ var _beep := 0.0
 var _boom := false
 
 func _ready() -> void:
+	set_meta(&"net_local", true)        # NetUnits sends the throw, both sides fly their own copy
 	size = Vector3(0.16, 0.2, 0.16)
 	color = Color("3c4638")
 	super._ready()
@@ -42,6 +43,7 @@ func _ready() -> void:
 
 func _physics_process(dt: float) -> void:
 	super._physics_process(dt)
+	can_sleep = false                   # props at rest go to sleep and stop counting: a grenade on the floor became a dud
 	if _boom:
 		return
 	var s := local_time.scale

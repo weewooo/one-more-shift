@@ -66,7 +66,15 @@ func set_up() -> void:
 	_progress = 0.0
 	_key = ""
 
+## 0..1, or -1 while nobody has reported it yet.
+func health_share() -> float:
+	return clampf(_hp / _hp_max, 0.0, 1.0) if _hp >= 0.0 else -1.0
+
+func down_left() -> int:
+	return ceili(_left) if down else -1
+
 func _ready() -> void:
+	add_to_group(&"partner_tag")   # online_partner.gd reads it
 	layer = 0   # below the HUD
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE

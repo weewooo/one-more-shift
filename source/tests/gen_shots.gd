@@ -8,7 +8,7 @@ func _wait(n: int) -> void:
 		await get_tree().physics_frame
 
 func _ready() -> void:
-	var out := "res://captures/qa-shots"
+	var out := "res://docs/reports/qa-shots"
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
@@ -21,7 +21,7 @@ func _ready() -> void:
 		if wanted.all(func(w: StringName) -> bool: return ids.has(w)):
 			chosen = s
 			break
-	world = (load("res://game/world/gen/endless.tscn") as PackedScene).instantiate() as Node3D
+	world = (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate() as Node3D
 	world.enemies = true
 	world.seed_override = chosen
 	add_child(world)

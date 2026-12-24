@@ -160,7 +160,7 @@ func _build_stars() -> void:
 ## The player's own shot: a streak from the barrel to the real end of the ray. Aimed shots start under the sight line, so
 ## the streak never covers the target.
 func trace(cam: Camera3D, to: Vector3, aimed := false) -> void:
-	if cam == null or _streaks.is_empty() or tuning == null:
+	if "tracer" in FxPools.skip or cam == null or _streaks.is_empty() or tuning == null:
 		return
 	var from := muzzle_position(cam)
 	if aimed and not barrel.is_finite():
@@ -195,7 +195,7 @@ func _draw_streak(i: int) -> bool:
 
 ## Short light where the bullet strikes.
 func strike(at: Vector3, power: float) -> void:
-	if _hits.is_empty() or tuning == null or flash_scale < 1.0:
+	if "hit_light" in FxPools.skip or _hits.is_empty() or tuning == null or flash_scale < 1.0:
 		return
 	var l := _hits[_next_hit]
 	_hit_age[_next_hit] = 0.0
@@ -262,7 +262,7 @@ func fire(cam: Camera3D, weapon_id: StringName) -> void:
 	_next_light = (_next_light + 1) % _lights.size()
 	l.global_position = pos
 	l.light_energy = tuning.muzzle_light_energy * flash_scale * power
-	l.visible = true
+	l.visible = "muzzle_light" not in FxPools.skip
 	# Keep the sight clear during sustained fire. Each reused slot gets its own fresh tint.
 	var b := cam.global_basis
 	var puff := pools.emit("muzzle_smoke", pos + b.y * 0.05 - b.z * 0.12, -b.z + b.x * 0.19 + Vector3.UP * 0.26)
@@ -271,7 +271,7 @@ func fire(cam: Camera3D, weapon_id: StringName) -> void:
 		var m := puff.process_material as ParticleProcessMaterial
 		m.color = Color.WHITE
 		m.scale_max = 0.07 + 0.06 * power
-	if weapon_id not in NO_EJECT and not _shells.is_empty():
+	if weapon_id not in NO_EJECT and not _shells.is_empty() and "shell" not in FxPools.skip:
 		_eject(cam, pos)
 	set_process(true)
 

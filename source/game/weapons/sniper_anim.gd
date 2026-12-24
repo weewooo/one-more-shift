@@ -79,7 +79,7 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 		var t_open: float = _plan[0]
 		var t_close: float = _plan[_plan.size() - 1]
 		# Reach the handle before lifting. Seat the bolt at the close cue and release it afterwards.
-		var opening := smooth(t_open + 0.1, _plan[1] - 0.04, elapsed)
+		var opening := smooth(t_open + 0.07, minf(t_open + 0.22, _plan[1] - 0.04), elapsed)
 		var closing := smooth(t_close - 0.32, t_close, elapsed)
 		s = lerpf(_start_open, 1.0, opening) * (1.0 - closing)
 		_hand = lerpf(_start_hand, 1.0, smooth(t_open, t_open + 0.1, elapsed)) * (1.0 - smooth(t_close, t_close + 0.22, elapsed))

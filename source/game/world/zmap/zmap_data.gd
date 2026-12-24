@@ -70,6 +70,7 @@ const WALLBUYS := [
 	[&"canteen", "E", 51.0, 0.0, 1], [&"street", "E", 30.5, 0.0, 1], [&"dock", "W", 27.3, 0.0, 1],
 	[&"hall", "S", -3.0, 0.0, 2], [&"cold", "S", 46.0, 0.0, 2], [&"shed", "E", -20.0, 0.0, 2],
 	[&"rail", "N", -1.0, 0.0, 3], [&"power", "E", -31.0, 0.0, 3],
+	[&"canteen", "W", 34.0, 0.0, 1], [&"hall", "E", 16.5, 0.0, 2],     # grenades, last of their tier (survival_rules.gd, WALL_TIERS)
 ]
 ## [zone, wall, coordinate, floor height]
 const PERKS := [
@@ -82,14 +83,22 @@ const BOXES := [
 ]
 const POWER := [&"power", "N", 42.5, 1.25]
 const UPGRADE := [&"boiler", "N", -43.0, 1.0]
-## id: [zone, kind, area centre (floor), area size, switch wall, coordinate, floor height]
+## The only traps of the map: bought at a switch with a price, at most one per zone, the switch within a few steps of its trap.
+## id: [zone, kind, area centre (floor), area size, switch wall, coordinate, floor height] or [.., foot of a switch post, yaw of its front]
 const TRAPS := {
 	&"dock_fire": [&"dock", &"fire", Vector3(22, 0, 34), Vector3(6, 3, 4), "W", 37.5, 0.0],
-	&"hall_arc": [&"hall", &"arc", Vector3(-9.75, 0, 8), Vector3(2.5, 3, 5.5), "S", -15.5, 0.0],
+	&"hall_arc": [&"hall", &"arc", Vector3(-9.75, 0, 8), Vector3(2.5, 3, 5.5), Vector3(-7.9, 0, 10.8), 0.0],
 	&"shed_press": [&"shed", &"press", Vector3(-39, 0, -19), Vector3(5, 3, 5), "S", -36.0, 0.0],
 	&"power_arc": [&"power", &"arc", Vector3(35, 0, -27), Vector3(6, 3, 3), "W", -27.5, 0.0],
-	&"rail_fire": [&"rail", &"fire", Vector3(-9.5, 0, -40), Vector3(5, 3, 5), "W", -42.5, 0.0],
+	&"rail_fire": [&"rail", &"fire", Vector3(-9.5, 0, -40), Vector3(5, 3, 5), Vector3(-12.7, 0, -43.3), PI],
 }
+
+## Where the switch of a trap hangs and the yaw of its front.
+static func trap_switch(id: StringName) -> Dictionary:
+	var t: Array = TRAPS[id]
+	if t[4] is Vector3:
+		return {"pos": (t[4] as Vector3) + Basis(Vector3.UP, t[5]) * Vector3(0, 0, 0.14), "yaw": t[5]}
+	return {"pos": on_wall(t[0], t[4], t[5], t[6], 0.04), "yaw": wall_yaw(t[4])}
 
 static func rect(zone: StringName) -> Rect2:
 	return ZONES[zone][1]

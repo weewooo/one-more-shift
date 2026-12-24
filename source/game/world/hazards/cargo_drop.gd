@@ -2,11 +2,13 @@ extends StaticBody3D
 ## Single-use suspended stamping dies. Only the striped release pin receives shots.
 ## The load is never a moving collider. It cannot pin a player or strand an enemy.
 const HEIGHT := 4.65
+const NET_CALLS: Array[StringName] = [&"net_hit"]
 const RADIUS := 1.56
 const WARN := 0.46
 const FALL := 0.67
 const END := WARN + FALL
 var triggered := false
+var _who: Variant              ## whose shot took the pin out
 var spent := false
 var age := 0.0
 var _load: Node3D
@@ -18,27 +20,16 @@ var _airborne := {}
 var _ceiling := 9.0
 
 static func mount(parent: Node3D, floor_point: Vector3, ceiling: float) -> void:
-	# Dynamic is already parented to the chunk during an offline room build.
-	var chunk := parent.get_parent()
-	if chunk != null and chunk.get_meta(&"coop_room", false):
-		return
-	var net := parent.get_node_or_null("/root/Net") if parent.is_inside_tree() else null
-	if net != null and net.active:
-		return
 	var drop := new()
 	drop.name = "CargoDrop"
 	drop.position = floor_point
 	drop._ceiling = ceiling
 	parent.add_child(drop)
 
-func _online() -> bool:
-	var net := get_node_or_null("/root/Net") if is_inside_tree() else null
-	return net != null and net.active
-
 func _ready() -> void:
-	if _online():
-		queue_free()
-		return
+	NetProp.bind(self, [&"triggered"], func() -> void:
+		if triggered and age == 0.0:
+			_release())
 	set_physics_process(false)
 	collision_layer = 1
 	collision_mask = 0
@@ -119,9 +110,20 @@ func _mesh(parent: Node3D, center: Vector3, mesh: Mesh, material: StringName) ->
 	parent.add_child(part)
 
 func apply_hit(amount: float, info: Dictionary = {}) -> bool:
-	if amount <= 0 or triggered or not info.get("player_shot", false) or _online():
+	if amount <= 0 or triggered or not info.get("player_shot", false):
 		return false
+	if NetShare.guest():
+		return NetProp.forward(self, amount, info)
 	triggered = true
+	_who = info.get("attacker")
+	_release()
+	return true
+
+func net_hit(amount: float, packed: Dictionary, who: Node) -> void:
+	apply_hit(amount, NetProp.unpack(packed, who))
+
+## Host and solo by the shot, on the PC of the guest when the host says so.
+func _release() -> void:
 	collision_layer = 0
 	if is_inside_tree():
 		for target in get_tree().get_nodes_in_group(&"launchable"):
@@ -132,7 +134,6 @@ func apply_hit(amount: float, info: Dictionary = {}) -> bool:
 		HazardKit.sfx(self, _pin.global_position, "hazard_press_alarm", -4)
 		HazardKit.fx(get_tree(), "spark", _pin.global_position, Vector3.DOWN, 0.68)
 		set_physics_process(true)
-	return true
 
 static func bottom(t: float) -> float:
 	var f := clampf((t - WARN) / FALL, 0.0, 1.0)
@@ -143,20 +144,18 @@ static func crossed(local: Vector3, previous: float, now: float) -> bool:
 	return now > WARN and previous < END and local.y >= bottom(now) and local.y <= bottom(previous) and Vector2(local.x, local.z).length_squared() <= RADIUS * RADIUS
 
 func crush(target: Node, local_point: Vector3, previous: float) -> bool:
-	if not triggered or spent or not is_instance_valid(target) or target.is_in_group(&"player") or _online():
+	if not triggered or spent or not is_instance_valid(target) or target.is_in_group(&"player") or NetShare.guest():
 		return false
 	if not crossed(local_point, previous, age):
 		return false
 	var tags := ["cargo_drop", "plate_shot"]
 	if Launch.is_launched(target) and not _airborne.has(target.get_instance_id()):
 		tags.append("plate_first")
+	NetProp.credit(target, _who)
 	var point := to_global(local_point) if is_inside_tree() else local_point
 	return HazardKit.kill(target, "press", point, Vector3.DOWN, tags, get_instance_id())
 
 func _physics_process(dt: float) -> void:
-	if _online():
-		queue_free()
-		return
 	var previous := age
 	age += dt
 	if age <= WARN:

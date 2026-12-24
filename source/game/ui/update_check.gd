@@ -7,6 +7,8 @@ const LIMIT := 2 * 1024 * 1024
 const DOWNLOAD := "https://github.com/weewooo/one-more-shift/releases/download/v"
 const CLEANUP := "user://pending_update.txt"
 const COOLDOWN_MS := 60000
+const QUIET_TRIES := 2
+const QUIET_WAIT := 4.0
 
 var installed := ""
 var _session: Session
@@ -26,6 +28,8 @@ class Session extends HTTPRequest:
 	var busy := false
 	var attempted := false
 	var retry_at := 0
+	var asked := false            ## somebody pressed the button and wants to know
+	var quiet := 0                ## failed checks at the start that nobody was told about
 	var feedback := "Not checked"
 
 	func remaining(now: int) -> int:
@@ -38,6 +42,7 @@ class Session extends HTTPRequest:
 		attempted = true
 		feedback = "Checking GitHub…"
 		if manual:
+			asked = true
 			retry_at = now + COOLDOWN_MS
 		return true
 
@@ -69,7 +74,12 @@ static func _receive(result: int, code: int, _headers: PackedStringArray, body: 
 	session.package = {}
 	if not session.version.is_empty():
 		session.package = package_for(JSON.parse_string(body.get_string_from_utf8()), session.version)
-	if result != HTTPRequest.RESULT_SUCCESS:
+	if result != HTTPRequest.RESULT_SUCCESS and not session.asked and session.quiet < QUIET_TRIES:
+		# The window stands still right after the start and the first request often breaks. Ask again before saying so.
+		session.quiet += 1
+		session.attempted = false
+		session.feedback = "Checking GitHub…"
+	elif result != HTTPRequest.RESULT_SUCCESS:
 		session.feedback = "Offline or GitHub unavailable"
 	elif code in [403, 429]:
 		session.feedback = "GitHub access limited"
@@ -193,10 +203,18 @@ func _subscribe() -> void:
 		_session = create_session()
 		root.add_child(_session)
 	_session.resolved.connect(refresh_visibility)
-	if fresh and automatic():
+	_session.resolved.connect(_again)
+	if not _session.attempted and automatic():
 		_request(false)
 	else:
 		refresh_visibility()
+
+func _again() -> void:
+	if _session.attempted or not automatic():
+		return
+	await get_tree().create_timer(QUIET_WAIT).timeout
+	if is_inside_tree():
+		_request(false)
 
 func _request(manual: bool) -> void:
 	if _transfer != null or _session == null or not _session.begin(manual, Time.get_ticks_msec()):

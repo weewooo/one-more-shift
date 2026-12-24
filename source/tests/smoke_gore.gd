@@ -7,7 +7,7 @@ func shot(tag: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	await RenderingServer.frame_post_draw
-	var dir := ProjectSettings.globalize_path("res://captures/GORE")
+	var dir := ProjectSettings.globalize_path("res://docs/reports/GORE")
 	DirAccess.make_dir_recursive_absolute(dir)
 	get_viewport().get_texture().get_image().save_jpg(dir.path_join(tag+".jpg"),0.92)
 
@@ -62,12 +62,12 @@ func _ready() -> void:
 	await shot("impact")
 	var n := get_tree().get_node_count_in_group(&"gore_parts")
 	if FxQuality.gore() >= 0.95:
-		ok = ok and n == 6 and targets[0]._mesh.mesh == Gore.KITS[0][0]
+		ok = ok and n == 6 and targets[0].trauma.is_severed(&"arm_l") and targets[0].trauma.view.limbs.x < 1.0
 	for i in 40:
 		await get_tree().physics_frame
 	await shot("fall")
 	for i in 720:
 		await get_tree().physics_frame
-	ok = ok and get_tree().get_node_count_in_group(&"gore_parts") == 0
+	ok = ok and get_tree().get_node_count_in_group(&"gore_parts") in range(1, 15)     # lost limbs stay lying
 	print("SMOKE GORE ", "PASSED" if ok else "FAILED", " parts=", n)
 	get_node("/root/AudioDirector").quit_game(int(not ok))

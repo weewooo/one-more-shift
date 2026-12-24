@@ -54,6 +54,8 @@ foreach ($scene in $scenes) {
 	} else {
 		$argsForScene += @('--quit-after', '40000')
 	}
+	# Paced by fixed frames: four walks of 1.5 km, every gun in real time.
+	if ($scene.Name -match '^smoke_(open_walk|feel_input|zombie_buy)') { $argsForScene = $argsForScene[0..5] + @('--fixed-fps', '120', '--quit-after', '200000') }
 	$c = Invoke-Godot $argsForScene -RequirePassed
 	if ($c -eq 0 -and $scene.Name -eq 'smoke_weapon.tscn') {
 		$m = $script:LastLines | Where-Object { $_ -match 'sfx plays (\d+)' } | Select-Object -First 1

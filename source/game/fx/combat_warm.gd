@@ -18,6 +18,7 @@ static func fill(stage: Node3D) -> void:
 	if not is_instance_valid(stage):
 		return
 	_case(stage)
+	_blood(stage)
 	await tree.process_frame
 	var gore := FxQuality.gore() > 0.01
 	for k in RIGS.size():
@@ -36,6 +37,12 @@ static func fill(stage: Node3D) -> void:
 		var file: String = RIGS[k].get_file()
 		EnemySkin.apply(body, RIGS[k], ROLES[file], false)
 		await tree.process_frame
+		# Clothes and gear of every role are sewn onto the body once, 6 to 8 ms each.
+		for style: int in EnemySkin.Garments.Cut.values():
+			if not is_instance_valid(stage):
+				return
+			EnemySkin.Garments.dress(EnemySkin.MESH[file], body, rig, style)
+			await tree.process_frame
 		if not gore or not is_instance_valid(stage):
 			continue
 		var frame := WoundSkin.rest_frame(host, rig)
@@ -105,6 +112,17 @@ static func _skinned(rig: Skeleton3D, mesh: Mesh, skin: Skin, material: Material
 	node.transparency = fade
 	rig.add_child(node)
 	node.skeleton = NodePath("..")
+
+## One stain, one puddle, one string and one mist, so the first hit finds its pipelines and shapes ready.
+static func _blood(stage: Node3D) -> void:
+	var liquid := preload("res://game/fx/gore/blood_liquid.gd").new()
+	stage.add_child(liquid)
+	liquid.configure(12)
+	liquid.splash(Vector3(0, 0, 1), Vector3.UP, 0.8)
+	liquid.pool(Vector3(0.5, 0, 1), Vector3.UP, 0.3)
+	liquid.mist(Vector3(-0.5, 1.2, 1), Vector3.UP, 1.0)
+	liquid._drop(Vector3(0, 1.6, 1), Vector3.UP, {"at": Vector3.ZERO, "normal": Vector3.UP}, 0.05, 0.4, 0.5)
+	_plain(stage, BoxMesh.new(), null, 0.0)
 
 static func _plain(stage: Node3D, mesh: Mesh, material: Material, fade: float) -> void:
 	var node := MeshInstance3D.new()

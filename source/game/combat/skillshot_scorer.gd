@@ -160,6 +160,11 @@ func score(info: Dictionary, now: float) -> Array[Dictionary]:
 			if a.has("environment"):
 				a.variety = true
 		out.back()["chain"] = _chain
+	var bonus := flow(tags, finish)
+	if not bonus.is_empty():
+		for a in out:
+			a.points = roundi(a.points * bonus.factor)
+			a.flow = bonus
 	if _chain > 0 and not out.is_empty():
 		out.back()["combo"] = _chain          # combo window HUD: level + seconds left to extend it
 		out.back()["window"] = set.style_window
@@ -168,6 +173,15 @@ func score(info: Dictionary, now: float) -> Array[Dictionary]:
 		_blasts.append(now)
 	_prune(now)
 	return out
+
+## Kills on the rope or off the ground count more (S7). {} when the player stood on the floor.
+## Trap finishes such as Sky Hook or Free Fall are named and priced for the flight already.
+func flow(tags: Array, finish: SkillshotDef = null) -> Dictionary:
+	if finish != null and ["grapple", "airborne", "apex"].any(func(t: String) -> bool: return finish.tags_all.has(t) or finish.tags_any.has(t)):
+		return {}
+	if tags.has("grapple"):
+		return {"name": "SWING", "factor": set.swing_bonus}
+	return {"name": "AIR", "factor": set.air_bonus} if tags.has("airborne") else {}
 
 ## The HUD receives the actual factors. One award feeds ammo and Push, even during a multi-kill.
 static func _finish_points(award: Dictionary, d: SkillshotDef, tags: Array, repeats: int) -> void:
@@ -251,6 +265,8 @@ func _prune(now: float) -> void:
 	_blasts = _blasts.filter(func(t: float) -> bool: return now - t <= set.blast_window)
 
 static func cause(award: Dictionary) -> String:
+	if award.has("kinds"):
+		return " > ".join(award.kinds)
 	var kind := str(award.get("environment", award.get("impact_kind", "")))
 	if kind.is_empty():
 		return ""

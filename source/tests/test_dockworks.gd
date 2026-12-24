@@ -17,9 +17,7 @@ func run() -> Array:
 		for p in d.anchors:
 			if not room._solid_at(p + Vector3.UP * 0.05):
 				failures.append("%s anchor unsupported at %s" % [id, p])
-		for i in range(1, 52):
-			var p := Vector3(0, 0, -i)
-			if not room._solid_at(p + Vector3.DOWN * 0.1) or not room._column_free(p, 0.2, 1.8):
-				failures.append("%s blocked through lane at %s" % [id, p])
+		for z: int in preload("res://tests/test_level_routes.gd").lane_breaks(room, -4.0, 4.0, -1, -51):
+			failures.append("%s: no way through the middle at z=%d" % [id, z])
 		room.free()
 	return failures

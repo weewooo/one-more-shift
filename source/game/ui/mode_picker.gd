@@ -1,84 +1,67 @@
-extends Control
-## Keyboard, controller and pointer focus all select the same preview.
+extends "res://game/ui/menu_page.gd"
+## Which mode, and with whom: the modes as big words on the left, for the open one ALONE, WITH A FRIEND or 1 V 1 on the right.
 signal closed
+## Opens a room for two. mode is a name of Net.modes().
+signal together(mode: StringName, options: Dictionary)
 
-var choices: Dictionary = {}
+const Text := preload("res://game/ui/online_text.gd")
+const ACTIONS: Array[StringName] = [&"alone", &"friend", &"duel"]
+
+var choices: Dictionary = {}   ## id -> the word on the left
+var info: Dictionary = {}      ## id -> [title, category, text], also read by the two-player room
 var selected := ""
-var _list: VBoxContainer
-var _art: Control
-var _kind: Label
-var _name: Label
-var _detail: Label
+var rows := {}                 ## &"alone", &"friend", &"duel" -> Row
+var offered: Array[StringName] = []    ## modes Net can open for two, empty = no network code in this build
+var _modes := {}               ## id -> what ALONE does
+var _hint := ""
+var _about: Label
 var _back: Button
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(UiStyle.INK, 0.48)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
-	var surface := UiStyle.menu_surface(self, Vector2(1360, 900))
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	surface.add_child(center)
-	var layout := VBoxContainer.new()
-	layout.custom_minimum_size.x = 1150
-	layout.add_theme_constant_override("separation", 20)
-	center.add_child(layout)
-	layout.add_child(UiStyle.masthead(UiStyle.PRODUCT_NAME, 24))
-	layout.add_child(UiStyle.heading("PICK A GAME MODE", 72, UiStyle.TEXT))
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 76)
-	layout.add_child(columns)
-	_list = VBoxContainer.new()
-	_list.custom_minimum_size.x = 440
-	_list.add_theme_constant_override("separation", 5)
-	columns.add_child(_list)
-	var preview := PanelContainer.new()
-	preview.custom_minimum_size = Vector2(634, 476)
-	columns.add_child(preview)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	preview.add_child(content)
-	_art = Control.new()
-	_art.custom_minimum_size.y = 222
-	_art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_art.draw.connect(_illustrate)
-	content.add_child(_art)
-	_kind = UiStyle.heading("", 21)
-	content.add_child(_kind)
-	_name = UiStyle.heading("", 48, UiStyle.TEXT)
-	content.add_child(_name)
-	_detail = UiStyle.label("", true, 24)
-	_detail.custom_minimum_size.y = 90
-	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(_detail)
-	_back = UiStyle.big_button("BACK", close, 48)
-	_back.custom_minimum_size.x = 216
-	_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	layout.add_child(_back)
-
 func add_mode(id: String, title: String, category: String, description: String, action: Callable) -> void:
-	var button := UiStyle.big_button(title.to_upper(), action, 62)
-	button.name = id
-	button.accessibility_description = description
-	button.focus_entered.connect(func() -> void:
-		selected = id
-		_kind.text = category.to_upper()
-		_name.text = title.to_upper()
-		_detail.text = description
-		_art.queue_redraw())
-	_list.add_child(button)
-	choices[id] = button
+	info[id] = [title, category, description]
+	_modes[id] = action
 
 func finish_list(arena_locked: bool) -> void:
-	if arena_locked:
-		var hint := UiStyle.label("Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED, true, 22)
+	_hint = "Reach hall %d in Push to unlock Arena." % ArenaUnlock.ROOMS_NEEDED if arena_locked else ""
+	if selected.is_empty():
+		selected = info.keys()[0]
+	rebuild()
+
+func _fill() -> void:
+	choices.clear()
+	rows.clear()
+	if info.is_empty():
+		return
+	masthead("PLAY")
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", px(4))
+	put(list, side - 4, 122, col - side - 60, 480)
+	for id: String in info:
+		var b := Button.new()
+		b.name = "Mode_" + id
+		b.text = str(info[id][0]).to_upper()
+		b.accessibility_description = info[id][2]
+		b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_override("font", UiStyle.head_font())
+		b.focus_entered.connect(_show_mode.bind(id))
+		b.pressed.connect(func() -> void: rows[&"alone"].grab_focus())
+		list.add_child(b)
+		choices[id] = b
+	if not _hint.is_empty():
+		var hint := UiStyle.label(_hint, true, px(18))
 		hint.name = "ArenaHint"
-		hint.custom_minimum_size.y = 56
-		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_list.add_child(hint)
+		hint.mouse_filter = MOUSE_FILTER_IGNORE
+		list.add_child(hint)
+	_about = sentence("", 144, 96)
+	rows[&"alone"] = row("Alone", "ALONE", "", func() -> void: play_alone(selected), 262, "", true)
+	rows[&"friend"] = row("Friend", "WITH A FRIEND", "", _play_together, 330, "", true)
+	rows[&"duel"] = row("Duel", "1 V 1", "", func() -> void: together.emit(&"duel", {"map": 0}), 398, "", true)
+	for i in ACTIONS.size():
+		var r: Button = rows[ACTIONS[i]]
+		r.focus_neighbor_top = r.get_path_to(rows[ACTIONS[i - 1]])
+		r.focus_neighbor_bottom = r.get_path_to(rows[ACTIONS[(i + 1) % ACTIONS.size()]])
+	_back = word("Back", "BACK", close, side - 4)
 	var order := choices.values()
 	order.append(_back)
 	for i in order.size():
@@ -89,11 +72,69 @@ func finish_list(arena_locked: bool) -> void:
 		current.focus_previous = above
 		current.focus_neighbor_bottom = below
 		current.focus_next = below
+		current.focus_neighbor_right = current.get_path_to(rows[&"alone"])
+	_show_mode(selected)
+
+func _show_mode(id: String) -> void:
+	selected = id
+	for other: String in choices:
+		var b: Button = choices[other]
+		b.add_theme_color_override("font_color", UiStyle.TEXT if other == id else Color(UiStyle.TEXT_DIM, 0.62))
+		b.add_theme_font_size_override("font_size", px(64 if other == id else 38))
+	_about.text = info[id][2]
+	for r: Button in rows.values():
+		r.focus_neighbor_left = r.get_path_to(choices[id])
+	var editor := id == "route"
+	rows[&"alone"].say("OPEN THE EDITOR" if editor else "ALONE")
+	rows[&"alone"].set_meta(&"tell", "Build a map or a route, then test it." if editor else "Start right away.")
+	var why := _no_friend(id)
+	rows[&"friend"].disabled = not why.is_empty()
+	rows[&"friend"].focus_mode = FOCUS_ALL if why.is_empty() else FOCUS_NONE
+	rows[&"friend"].say("WITH A FRIEND", why)
+	rows[&"friend"].set_meta(&"tell", "The same game for two. You get a code, your friend types it in.")
+	rows[&"duel"].disabled = not offered.has(&"duel")
+	rows[&"duel"].focus_mode = FOCUS_ALL if offered.has(&"duel") else FOCUS_NONE
+	rows[&"duel"].set_meta(&"tell", "You against your friend on a small map of its own. The first to five kills wins.")
+	help.text = ""
+
+## Why this mode does not work for two, "" when it does.
+func _no_friend(id: String) -> String:
+	if offered.is_empty():
+		return "NOT IN THIS BUILD"
+	if id == "route":
+		return "" if not _own_map().is_empty() else "SAVE A MAP FIRST"
+	return "" if offered.has(net_mode(id)) else "ONLY ALONE"
+
+static func net_mode(id: String) -> StringName:
+	var found: Variant = {"push": &"push", "daily": &"daily", "survival": &"zombie", "arena": &"arena", "roaming": &"roam"}.get(id, &"")
+	return found
+
+## What the route editor saved last: a map of its own, or three halls.
+func _own_map() -> Array:
+	var saved: GDScript = load("res://game/net/shared_mode.gd")
+	var map: Dictionary = saved.host_data("course")
+	if not map.is_empty():
+		return [&"course", {"map": map}]
+	var route: Dictionary = saved.host_data("custom")
+	return [] if route.is_empty() else [&"custom", {"route": route}]
+
+func _play_together() -> void:
+	if selected == "route":
+		var own := _own_map()
+		together.emit(own[0], own[1])
+	else:
+		together.emit(net_mode(selected), {})
+
+func play_alone(id: String) -> void:
+	(_modes[id] as Callable).call()
 
 func open() -> void:
 	show()
-	var target: Button = choices.get(selected, choices["push"])
-	target.grab_focus()
+	_fit()
+	if not choices.has(selected):
+		selected = choices.keys()[0]
+	_show_mode(selected)
+	(choices[selected] as Button).grab_focus()
 
 func close() -> void:
 	hide()
@@ -102,59 +143,7 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
 		get_viewport().set_input_as_handled()
-		close()
-
-func _illustrate() -> void:
-	var ink := UiStyle.INK
-	var amber := UiStyle.ACCENT
-	var pale := UiStyle.TEXT
-	var center := _art.size * 0.5
-	_art.draw_rect(Rect2(Vector2.ZERO, _art.size), ink)
-	for x in range(0, int(_art.size.x), 28):
-		_art.draw_line(Vector2(x, 0), Vector2(x, _art.size.y), Color(UiStyle.EDGE, 0.25))
-	for y in range(0, int(_art.size.y), 28):
-		_art.draw_line(Vector2(0, y), Vector2(_art.size.x, y), Color(UiStyle.EDGE, 0.25))
-	_art.draw_set_transform(center)
-	var x := Vector2.RIGHT
-	var y := Vector2.DOWN
-	match selected:
-		"push":
-			for i in [-1, 0, 1]:
-				var p: Vector2 = x * (i * 60 - 24)
-				_art.draw_polyline([p - y * 62, p + x * 48, p + y * 62], amber if i == 1 else pale, 18, true)
-		"roaming":
-			# a district map: two roads, the way so far and a goal
-			_art.draw_polyline([x * -150 - y * 30, x * -40 - y * 12, x * 50 - y * 52, x * 150 - y * 40], pale, 7, true)
-			_art.draw_polyline([x * -110 + y * 78, x * -40 - y * 12, x * 24 + y * 40, x * 120 + y * 66], pale, 7, true)
-			_art.draw_circle(x * -40 - y * 12, 13, pale)
-			_art.draw_colored_polygon([x * 120 + y * 62, x * 98 + y * 20, x * 120 + y * 4, x * 142 + y * 20], amber)
-			_art.draw_circle(x * 120 + y * 24, 7, ink)
-		"daily":
-			_art.draw_arc(Vector2.ZERO, 69, -PI * 0.5, PI * 1.24, 80, pale, 10, true)
-			_art.draw_polyline([y * -48, Vector2.ZERO, x * 39 + y * 19], amber, 10, true)
-			_art.draw_line(y * -88 - x * 20, y * -88 + x * 20, amber, 9)
-		"training":
-			_art.draw_circle(Vector2.ZERO, 62, pale, false, 7, true)
-			_art.draw_circle(Vector2.ZERO, 13, amber)
-			for axis: Vector2 in [x, -x, y, -y]:
-				_art.draw_line(axis * 39, axis * 86, amber, 8)
-		"route", "private":
-			var nodes := [Vector2(-126, 40), Vector2(-42, -40), Vector2(42, 40), Vector2(126, -40)]
-			if selected == "private":
-				nodes = [Vector2(-106, 0), Vector2(106, 0)]
-			_art.draw_polyline(nodes, pale, 7, true)
-			for pos: Vector2 in nodes:
-				_art.draw_circle(pos, 21, ink)
-				_art.draw_circle(pos, 21, amber, false, 8, true)
-			if selected == "private":
-				_art.draw_circle(Vector2.ZERO, 31, ink)
-				_art.draw_circle(Vector2.ZERO, 31, pale, false, 8, true)
-		"survival", "arena":
-			var shield := PackedVector2Array([Vector2(-66, -56), Vector2(0, -76), Vector2(66, -56), Vector2(56, 23), Vector2(0, 78), Vector2(-56, 23), Vector2(-66, -56)])
-			_art.draw_polyline(shield, pale, 9, true)
-			if selected == "survival":
-				_art.draw_line(-x * 31, x * 31, amber, 16)
-				_art.draw_line(-y * 31, y * 31, amber, 16)
-			else:
-				for i in [-1, 0, 1]:
-					_art.draw_line(x * i * 19 - y * 26, x * i * 19 + y * 23, amber, 10)
+		if get_viewport().gui_get_focus_owner() in rows.values():
+			(choices[selected] as Button).grab_focus()
+		else:
+			close()

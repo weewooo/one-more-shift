@@ -31,7 +31,7 @@ static func bridge(c: ChunkBase, far_z: float, ramp_x: float, ramp_y: float) -> 
 		var edge := s * 0.73
 		c.vbar(Vector3(edge, 0.008, -5), Vector3(edge, 0.008, far_z), 0.095, &"paint_yellow", 0.016)
 		var x := ramp_x + s * 0.9
-		c.vbar(Vector3(x, ramp_y + 0.01, -5.5), Vector3(x, 0.01, far_z), 0.11, &"paint_yellow", 0.02)
+		c.vbar(Vector3(x, ramp_y + 0.01, -5.5 if ramp_y > -4.9 else -4.2), Vector3(x, 0.01, far_z), 0.11, &"paint_yellow", 0.02)
 		for z: float in [-5.0, far_z]:
 			c.vboxc(Vector3(s * 0.86, 0.019, z), Vector3(0.44, 0.04, 0.5), &"steel")
 			for dz in [-0.15, 0.15]:

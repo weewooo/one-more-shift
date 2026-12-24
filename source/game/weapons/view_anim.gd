@@ -5,6 +5,9 @@ extends RefCounted
 
 var root: Node3D          ## the model root (parent of the named parts)
 var fire_interval := 0.55
+var moves: ReloadMoves    ## hands, gun and carried part of the running reload, set by the view
+var unit := 1.0           ## size of the model in the view
+var hand_free := true     ## false while hook or ledge own the support hand: nothing hangs in it
 var action_rate := 1.0    ## snapshot of the fire-rate modifier for this mechanical cycle only
 
 func part(node_name: String) -> Node3D:

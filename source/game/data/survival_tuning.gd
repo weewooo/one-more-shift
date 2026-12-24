@@ -51,7 +51,7 @@ extends Resource
 @export var health_limit := 300.0
 @export var tyrant_health := 14.0                            ## times a normal zombie, in his first round
 @export var tyrant_health_step := 0.6                        ## and more per round
-@export var pace_speed: Array[Vector2] = [Vector2(1.4, 2.0), Vector2(2.4, 3.2), Vector2(3.8, 4.4), Vector2(5.6, 6.2)]   ## shamble, walk, jog, sprint
+@export var pace_speed: Array[Vector2] = [Vector2(1.4, 2.0), Vector2(2.4, 3.2), Vector2(3.8, 4.4), Vector2(4.6, 5.0)]   ## shamble, walk, jog, sprint
 @export var share_rounds: Array[float] = [1, 5, 10, 15, 20, 30]
 @export var share_shamble: Array[float] = [80, 50, 25, 15, 10, 5]   ## percent, the rest sprints
 @export var share_walk: Array[float] = [20, 35, 35, 30, 25, 15]
@@ -62,23 +62,29 @@ extends Resource
 @export var tear_seconds := 0.95                             ## per board, zombie at the window
 
 @export_group("Match points")
-@export var hit_points := 5
+@export var hit_points := 10
 @export var paid_hits := 2                                   ## most hits one zombie pays for
-@export var kill_points := 40
-@export var head_points := 60
-@export var melee_points := 70                               ## kick and slide kick
-@export var limb_points := 10                                ## arm or leg off
-@export var grenade_points := 30
-@export var environment_points := 30                         ## map hazards and thrown bodies
-@export var trap_points := 15
-@export var boss_points := 500
-@export var round_points := 100                              ## for a finished round, to every player ...
-@export var round_points_step := 25                          ## ... and per round number
+@export var kill_points := 50
+@export var head_points := 75
+@export var melee_points := 90                               ## kick and slide kick
+@export var limb_points := 15                                ## arm or leg off
+@export var grenade_points := 40
+@export var environment_points := 40                         ## map hazards and thrown bodies
+@export var trap_points := 20
+@export var boss_points := 750
+@export var round_points := 125                              ## for a finished round, to every player ...
+@export var round_points_step := 30                          ## ... and per round number
 @export var clear_points := 200
 @export var revive_points := 50
-@export var board_points := 5
-@export var board_cap := 50                                  ## per player and round
+@export var board_points := 10
+@export var board_cap := 60                                  ## per player and round
 @export var board_up_points := 100
+
+@export_group("Match ammunition")
+## Reserve of a full gun in this mode, a refit multiplies it (kiln_arsenal.gd, CAPACITY). Counted in damage, not in magazines:
+## a plain gun lasts two rounds up to round 5 and about one up to round 10, a refitted one longer (tests/sim_zombie_rounds.gd).
+@export var reserves := {&"pistol": 96, &"midge": 660, &"smg": 540, &"ar": 420, &"carbine": 336, &"lmg": 420, &"dmr": 132, &"sniper": 110,
+	&"revolver": 180, &"ridgeback": 128, &"pump": 96, &"splitter": 72, &"tacker": 440, &"kiln_arc": 120, &"kiln_scatter": 104}
 
 @export_group("Match purchases")
 @export var use_reach := 3.0
@@ -86,8 +92,8 @@ extends Resource
 @export var forge_hold := 1.1
 @export var power_hold := 0.6
 @export var refit_floor: Array[float] = [0, 54, 90]          ## least body damage per tier, so a fast light gun keeps up too
-@export var ammo_share := 0.3                                ## of the gun price
-@export var tier_ammo_cost := 700                            ## refill of an upgraded gun
+@export var ammo_share := 0.5                                ## of the gun price
+@export var tier_ammo_cost: Array[int] = [0, 850, 1450]      ## refill of a refitted gun, per tier
 @export var perk_limit := 4
 @export var health_bonus := 100.0
 @export var reload_speed := 1.6

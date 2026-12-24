@@ -61,8 +61,33 @@ static func plan(seed_: int, hall: int, density := 1.0, recovery := false) -> Di
 		kinds[want - 1] = &"shotgunner" if first == &"rifleman" else &"rifleman"
 	kinds.reverse()                                    # commons first, specials arrive last and stand deeper
 	var compact := kinds.find(&"rifleman") if kinds.count(&"rifleman") > 1 or r.randf() < 0.4 else -1
-	return {"hall": hall, "tier": mini(sector - 1, 2), "want": want, "kinds": kinds, "compact_slot": compact,
+	var arms: Array[StringName] = []
+	for i in kinds.size():
+		arms.append(&"" if i == compact else _arm(r, hall, kinds[i]))
+	return {"hall": hall, "tier": mini(sector - 1, 2), "want": want, "kinds": kinds, "compact_slot": compact, "arms": arms,
 		"hot": elite, "bounty_slot": want - 1 if elite else -1, "bounty_points": BOUNTY * mini(sector, 5) if elite else 0}
+
+## Guns that only the field gives out: [gun, first hall, share of these enemies, enemy data that fights the way the gun does].
+const FIELD_ARMS := {
+	&"flanker": [&"midge", 6, 0.45, "res://game/data/enemies/flanker.tres"],
+	&"shotgunner": [&"splitter", 3, 0.3, "res://game/data/enemies/shotgunner.tres"],
+	&"grenadier": [&"ridgeback", 6, 0.6, "res://game/data/enemies/rifleman_b.tres"],
+	&"rifleman": [&"ridgeback", 4, 0.12, "res://game/data/enemies/rifleman_b.tres"],
+}
+
+## Gun of one enemy when it is not the usual one of his kind, else &"".
+static func _arm(r: RandomNumberGenerator, hall: int, kind: StringName) -> StringName:
+	var row: Array = FIELD_ARMS.get(kind, [])
+	return row[0] if not row.is_empty() and r.randf() < row[2] and hall >= row[1] else &""
+
+## Data for an enemy with such a gun, before he enters the tree.
+static func armed(kind: StringName, gun: StringName) -> EnemyConfig:
+	var cfg := (load(FIELD_ARMS[kind][3]) as EnemyConfig).duplicate() as EnemyConfig
+	cfg.weapon = gun
+	if kind == &"rifleman":
+		cfg.role = kind                                # shoots like the revolver man, but throws nothing
+		cfg.grenade_cooldown = 0.0
+	return cfg
 
 static func _common(r: RandomNumberGenerator, hall: int, sector: int) -> StringName:
 	var w: Array = [[&"rifleman", 46], [&"shotgunner", 26]]
@@ -96,7 +121,7 @@ const MACHINE_DAMAGE := 14.0
 const MACHINE_GAP := 0.7      ## s between two hits by the same kind of danger
 
 # --- locker ---------------------------------------------------------------------------------------------------------
-const OFFERS: Array[StringName] = [&"ar", &"smg", &"pump", &"carbine", &"dmr", &"lmg", &"sniper", &"revolver"]
+const OFFERS: Array[StringName] = [&"ar", &"smg", &"pump", &"carbine", &"dmr", &"lmg", &"sniper", &"revolver", &"midge", &"splitter", &"ridgeback"]
 
 ## Two different guns the player does not carry. The seed decides, so a Daily offers the same to the same loadout.
 static func offers(seed_: int, sector: int, carried: Array) -> Array[StringName]:

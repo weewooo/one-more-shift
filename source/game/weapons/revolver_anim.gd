@@ -10,6 +10,7 @@ const SWING_Y := -0.014
 const SWING_YAW := 14.0
 
 var cylinder: Node3D
+var yoke := Node3D.new()      ## swings like the cylinder but does not spin with it: the hand holds on to this
 var hammer: Node3D
 var trigger: Node3D
 var latch: Node3D
@@ -45,6 +46,9 @@ func _init(r: Node3D, interval: float) -> void:
 		rounds.append(rd)
 		_round_home.append(rd.position if rd != null else Vector3.ZERO)
 	_cyl_home = cylinder.position
+	yoke.name = "Yoke"
+	yoke.position = _cyl_home
+	root.add_child(yoke)
 	_latch_home = latch.position
 	_ej_home = ejector.position
 
@@ -87,7 +91,8 @@ func update(dt: float, cock: float, reloading: bool, elapsed: float) -> void:
 	_was_reloading = reloading
 	_catch = 0.0 if reloading else smooth(0.54, 0.64, phase) * (1.0 - smooth(0.64, 0.75, phase))
 	_idx = float(_idx_target) - 1.0 + smooth(0.11, 0.45, phase)
-	cylinder.rotation.z = _idx * TAU / 6.0
+	if not reloading:
+		cylinder.rotation.z = _idx * TAU / 6.0
 
 func catch_amount() -> float:
 	return _catch
@@ -97,13 +102,13 @@ func _reload_pose(t: float) -> void:
 	var t_open: float = _plan[0] if _plan.size() > 0 else 0.0
 	var t_close: float = _plan[_plan.size() - 1] if _plan.size() > 1 else 1.8
 	var first_in: float = _plan[1] if _plan.size() > 2 else t_close
-	var swing_out := smooth(t_open, t_open + 0.22, t)
+	var swing_out := smooth(t_open + 0.05, t_open + 0.20, t)
 	var swing_in := smooth(t_close - 0.12, t_close + 0.12, t)
 	_swing = swing_out * (1.0 - swing_in)
 	_set_swing(_swing)
 	hammer.rotation_degrees.x = HAMMER_COCKED
 	# eject: ejector plate pushes rearward, spent rounds fall away before the first insert
-	var eject := smooth(t_open + 0.2, first_in - 0.06, t)
+	var eject := smooth(t_open + 0.18, minf(t_open + 0.36, first_in - 0.06), t)
 	ejector.position = _ej_home + Vector3(0, 0, 0.018 * sin(eject * PI))
 	for i in 6:
 		var rd := rounds[i]
@@ -113,18 +118,29 @@ func _reload_pose(t: float) -> void:
 			rd.position = _round_home[i] + Vector3(0, -0.07 * eject, 0.03 * eject)
 		else:
 			rd.visible = true
+	# the thumb turns the next empty chamber to the top, where the round goes in
+	var chamber := float(_mag_before)
+	for k in range(1, _n):
+		if k + 1 < _plan.size() - 1:
+			chamber += smooth(_plan[k] + 0.02, _plan[k + 1] - 0.05, t)
+	cylinder.rotation.z = chamber * TAU / 6.0
 	# inserts: each plan slot shows the next empty chamber, sliding in from behind
 	for k in _n:
 		var idx := _mag_before + k
 		if idx >= 6 or 1 + k >= _plan.size() - 1:
 			break
 		var tk: float = _plan[1 + k]
-		var a := smooth(tk - 0.1, tk + 0.04, t)
 		var rd := rounds[idx]
-		rd.visible = t >= tk - 0.1
-		rd.position = _round_home[idx] + Vector3(0, 0.02, 0.05) * (1.0 - a)
+		if t < tk and (t < _plan[k] or moves == null or not moves.mag_shown(t)):
+			rd.visible = rd.visible and t < first_in - 0.1
+			continue
+		rd.visible = hand_free or t >= tk
+		# It sits in the finger tips until it is home.
+		rd.position = _round_home[idx] + (Basis(Vector3.BACK, -cylinder.rotation.z) * moves.mag_at(t).origin / unit if t < tk and moves != null else Vector3.ZERO)
 
 func _set_swing(s: float) -> void:
 	cylinder.position = _cyl_home + Vector3(SWING_X * s, SWING_Y * s, 0.0)
 	cylinder.rotation.y = deg_to_rad(SWING_YAW) * s
+	yoke.position = cylinder.position
+	yoke.rotation.y = cylinder.rotation.y
 	latch.position = _latch_home + Vector3(0, 0, 0.008 * (1.0 if s > 0.05 and s < 0.95 else 0.0))

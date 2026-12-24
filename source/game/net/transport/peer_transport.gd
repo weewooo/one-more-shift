@@ -13,7 +13,7 @@ func _adopt(peer: MultiplayerPeer) -> void:
 	mp.peer_disconnected.connect(func(id: int) -> void: peer_disconnected.emit(id))
 
 func poll() -> void:
-	if mp == null:
+	if not _alive():
 		return
 	mp.poll()
 	if mp == null:
@@ -26,8 +26,12 @@ func poll() -> void:
 		rx_packets += 1
 		_in.append([from, ch, d])
 
+## A peer whose other side has gone answers every call with an engine error.
+func _alive() -> bool:
+	return mp != null and mp.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED
+
 func send(peer: int, channel: int, reliable: bool, data: PackedByteArray) -> void:
-	if mp == null or mp.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+	if not _alive():
 		return
 	mp.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
 	mp.transfer_channel = channel

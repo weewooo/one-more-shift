@@ -2,6 +2,8 @@ extends ChunkLvl
 ## A tug rests in a drained repair basin. The open yard, basin floor and crane
 ## runway form continuous routes with separate approaches at both ends.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const PIT := -3.6
 const DECK := 4.2
 const DB := preload("res://game/world/chunks/dress_b.gd")
@@ -33,6 +35,8 @@ func _layout() -> void:
 	barrel(Vector3(-11.5, 0, -28))
 	barrel(Vector3(6.6, 0, -18))
 	hazard_scene(&"electric", Vector3(14.9, 0, -22), -PI * 0.5)
+	HallFill.run(self, {"tags": "works freight", "islands": 3, "way": 1.6, "skip": [&"lathe", &"desk", &"drill"],
+		"island_ids": [&"sandbags", &"reel", &"pipes"]})
 	reverb(Vector3(0, 3, -26), Vector3(32, 16, 52), &"outdoor")
 
 func _quays() -> void:
@@ -48,7 +52,7 @@ func _quays() -> void:
 		var end := -26 + s * 25.75
 		var lip := -26 + s * 20
 		floor_(-10, -1.5, minf(lip, end + s * 0.25), maxf(lip, end + s * 0.25), 0, &"concrete", 4.8)
-		wall_z(end, -10, 10, 0, 9.5, [0.0], &"corrugated")
+		wall_z(end, -10, 10, 0, 9.5, [0.0], &"brick_dark")
 		ChunkDress.door_surround(self, 0, end - s * 0.25, -s, 0, DOOR_W, DOOR_H, s < 0)
 		for x in [-5.4, 5.4]:
 			ChunkDress.bay_window_cool(self, Vector3(x, 6.7, end - s * 0.25), 6.45, 2.45, Vector3.FORWARD * s)
@@ -58,7 +62,7 @@ func _quays() -> void:
 		for edge: float in [-1, 1]:
 			var a := Vector3(9.9 * edge, 9.5, end)
 			var b := Vector3(15.75 * edge, 9.5, -26 + s * 17)
-			ramp(a, b, 0.48, &"corrugated_rust", 9.5)
+			ramp(a, b, 0.48, &"brick_dark", 9.5)
 			vbar(a, b, 0.62, &"trim", 0.24)
 		stairs(Vector3(-7.8, PIT, lip - s * 7.5), Vector3(-7.8, 0, lip), 3.2, &"steel")
 		ChunkDress.hazard_edge(self, -9.4, -6.2, lip + s * 0.15, 0)

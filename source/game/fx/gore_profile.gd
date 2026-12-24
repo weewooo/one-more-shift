@@ -103,17 +103,10 @@ static func part_cap(mode_id: StringName, low: bool) -> int:
 		return 6
 	return 8 if mode_id == ZOMBIE else 14
 
-static func part_lifetime(mode_id: StringName, low: bool) -> float:
-	if mode_id == OFF:
-		return 5.5
-	if low:
-		return 2.5
-	return 3.2 if mode_id == ZOMBIE else 5.5
-
 ## The net layer has already confirmed a hit. It supplies a world-space surface
 ## normal toward the attacker. No ray cast, decal attachment or simulated victim.
 static func remote_hit(context: Node, point: Vector3, direction: Vector3, lethal: bool, headshot: bool = false,
-		region: StringName = &"body", actor_kind: StringName = &"player") -> void:
+		region: StringName = &"body", actor_kind: StringName = &"player", weapon := &"bullet") -> void:
 	if not is_instance_valid(context) or not context.is_inside_tree() or actor_kind not in [&"player", &"guard"]:
 		return
 	if not point.is_finite() or not direction.is_finite() or region not in [&"head", &"body", &"arm", &"leg"]:
@@ -127,4 +120,4 @@ static func remote_hit(context: Node, point: Vector3, direction: Vector3, lethal
 	var normal := direction.normalized() if not direction.is_zero_approx() else Vector3.UP
 	var head := headshot or region == &"head"
 	var amount := gore * (1.0 if head else 0.52 if region in [&"arm", &"leg"] else 0.72)
-	fx.impacts.confirmed_hit(point, normal, amount, lethal, head, mode(context, false, true))
+	fx.impacts.confirmed_hit(point, normal, amount, lethal, head, mode(context, false, true), weapon)

@@ -1,5 +1,5 @@
 extends RefCounted
-## Hand-painted floor markings: a band of muted ochre with torn edges, bare spots and brush tails. No chevrons, no
+## Hand-painted floor markings: a clearly drawn band of muted ochre, chipped here and there, torn at its ends. No chevrons, no
 ## perfect stripes. Two hands to choose from: &"brush" is one long worn band, &"dabs" is a row of short strokes.
 
 static var hand: StringName = &"brush"
@@ -14,7 +14,7 @@ static func band(m: ZombieMap, a: Vector3, b: Vector3, width := 0.17, y := 0.014
 		run = minf(run, length - at)
 		if run > 0.3:
 			_stroke(m, a, b, at, run, width * (1.0 if hand == &"brush" else 1.15), y, rng, mat)
-		at += run + (rng.randf_range(0.10, 0.75) if hand == &"brush" else rng.randf_range(0.8, 1.3))
+		at += run + (rng.randf_range(0.05, 0.28) if hand == &"brush" else rng.randf_range(0.8, 1.3))
 
 static func _stroke(m: ZombieMap, a: Vector3, b: Vector3, at: float, run: float, width: float, y: float, rng: RandomNumberGenerator, mat: StringName) -> void:
 	var dir := (b - a).normalized()
@@ -26,11 +26,11 @@ static func _stroke(m: ZombieMap, a: Vector3, b: Vector3, at: float, run: float,
 	var drift := rng.randf_range(-0.02, 0.02)
 	while true:
 		# Ends taper to a slanted tail, the sides chip off in hard steps.
-		var fade := clampf(minf(t, run - t) / 0.22, 0.35, 1.0)
-		drift = clampf(drift + rng.randf_range(-0.012, 0.012), -0.03, 0.03)
-		var bite := 0.45 if rng.randf() < 0.14 else 1.0
-		left.append(Vector2(t + rng.randf_range(-0.05, 0.05), drift + width * 0.5 * fade * bite * rng.randf_range(0.86, 1.08)))
-		right.append(Vector2(t + rng.randf_range(-0.05, 0.05), drift - width * 0.5 * fade * (0.5 if rng.randf() < 0.14 else 1.0) * rng.randf_range(0.86, 1.08)))
+		var fade := clampf(minf(t, run - t) / 0.12, 0.72, 1.0)
+		drift = clampf(drift + rng.randf_range(-0.005, 0.005), -0.02, 0.02)
+		var bite := 0.5 if rng.randf() < 0.07 else 1.0
+		left.append(Vector2(t + rng.randf_range(-0.05, 0.05), drift + width * 0.5 * fade * bite * rng.randf_range(0.95, 1.02)))
+		right.append(Vector2(t + rng.randf_range(-0.05, 0.05), drift - width * 0.5 * fade * (0.55 if rng.randf() < 0.07 else 1.0) * rng.randf_range(0.95, 1.02)))
 		if t >= run:
 			break
 		t = minf(run, t + rng.randf_range(0.16, 0.42))

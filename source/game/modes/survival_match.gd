@@ -1,7 +1,7 @@
 extends Node3D
 ## One zombie match for one or two seats: rounds, points, zones, purchases, box, perks, power, traps, power-ups,
 ## spawn choice and the watchdog that keeps every round finishable. The host runs tick() and use(); a guest only
-## mirrors the state through game/net/zombie_match.gd.
+## mirrors the state through game/net/modes/zombie_mirror.gd.
 ##
 ## `crew` owns players, guns and zombies and answers: seats(), body(i), active(i), current(i), tier_of(i, id), needs_ammo(i, id),
 ## give(i, id), refill(i, id), refill_all(), upgrade(i, tier), perks_changed(i), raise(i, health, bled_out), move_back(i, at), hurt(i, amount, at),
@@ -62,11 +62,16 @@ var stations: Array[Dictionary] = []
 var power := false
 var box := {"spot": 0, "state": Box.IDLE, "t": 0.0, "gun": -1, "seat": -1, "uses": 0, "limit": 5}
 var one_hit_left := 0.0
+const CLEAR_TIME := 0.3          ## s over which the clear bonus kills
+var _clearing: Array = []        ## zombies the clear bonus still has to kill, nearest first
+var _clear_step := 0.0
+var _clear_wait := 0.0
 var double_left := 0.0
 var drops: Array[Dictionary] = []    ## {kind, node, age}
 
 var grenades: Array[int] = []        ## per seat
 var _armed: Array[bool] = []
+var _was_held: Array[bool] = []      ## the press edge can get lost (key goes down in the pause menu), the hold cannot
 var _spawn_left := 0.0
 var _pending: Array[Dictionary] = [] ## risers under warning: {entry, kind, share, due}
 var _returns: Array[Dictionary] = [] ## recalled zombies: {kind, share}
@@ -102,8 +107,10 @@ func setup(crew_: Node, map_: Node3D, seed_value: int, start_wave := 1) -> void:
 		progress.append(0.0)
 		boards_paid.append(0)
 		_armed.append(false)
+		_was_held.append(false)
 		_out_of_reach.append(0.0)
 	var plan: Dictionary = map.layout()
+	HordeWays.gates.clear()
 	for z: Dictionary in plan.zones:
 		zones[z.id] = {"name": z.name, "boxes": z.boxes, "open": bool(z.start), "near": []}
 	for d: Dictionary in plan.doors:
@@ -172,6 +179,7 @@ func open_door(index: int) -> bool:
 		map.set_zone_open(id, true)
 	zones[d.zones[0]].near.append(d.zones[1])
 	zones[d.zones[1]].near.append(d.zones[0])
+	HordeWays.gates.append(map.to_global(d.pos))
 	site.refresh()
 	return true
 
@@ -185,6 +193,7 @@ func tick(dt: float) -> void:
 	double_left = maxf(0.0, double_left - dt)
 	_tick_box(dt)
 	_tick_traps(dt)
+	_tick_clear(dt)
 	_tick_down(dt)
 	_tick_drops(dt)
 	if phase == Phase.REST:
@@ -415,6 +424,9 @@ func _recall(unit: Node3D, why: String, at: Vector3) -> void:
 	recalled += 1
 	recall_log.append("round %d: %s at %s" % [wave, why, at.snapped(Vector3.ONE * 0.1)])
 	_watch.erase(unit.get_instance_id())
+	if unit.has_meta(MAIMED):
+		unit.injury.left = 0.0      # a crawler that gets nowhere bleeds out here, it never comes back with all its limbs
+		return
 	_returns.append({"kind": crew.kind_of(unit), "share": crew.health_share(unit), "pace": int(unit.get_meta(PACE, Rules.Pace.WALK))})
 	_spawn_left = minf(_spawn_left, 0.2)
 	crew.recall(unit)
@@ -555,9 +567,13 @@ func apply_drop(kind: int) -> void:
 		Rules.Drop.DOUBLE:
 			double_left = TUNE.effect_seconds
 		Rules.Drop.CLEAR:
-			for unit: Node3D in crew.units().duplicate():
-				if crew.kind_of(unit) != Rules.Kind.TYRANT:
-					crew.slay(unit, -1, &"clear")
+			# A dozen kills in one tick cost 30 to 47 ms. One after the other from the inside out they cost nothing visible.
+			var from: Vector3 = crew.body(0).global_position if crew.body(0) else Vector3.ZERO
+			_clearing = crew.units().filter(func(unit: Node3D) -> bool: return crew.kind_of(unit) != Rules.Kind.TYRANT)
+			_clearing.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+				return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
+			_clear_step = CLEAR_TIME / maxf(1.0, _clearing.size())
+			_clear_wait = 0.0
 			for i in crew.seats():
 				pay(i, TUNE.clear_points)
 		Rules.Drop.BOARDS:
@@ -568,6 +584,14 @@ func apply_drop(kind: int) -> void:
 				pay(i, TUNE.board_up_points)
 	announce("%s   /   %s" % [Rules.DROPS[kind].name, Rules.DROPS[kind].note], &"good")
 	cue(&"max_ammo" if kind == Rules.Drop.AMMO else &"perk", crew.body(0).global_position if crew.body(0) else Vector3.ZERO)
+
+func _tick_clear(dt: float) -> void:
+	_clear_wait -= dt
+	while _clear_wait <= 0.0 and not _clearing.is_empty():
+		_clear_wait += _clear_step
+		var unit: Variant = _clearing.pop_front()
+		if is_instance_valid(unit) and crew.units().has(unit):      # not killed or taken back in the meantime
+			crew.slay(unit, -1, &"clear")
 
 signal cued(name: StringName, at: Vector3)
 func cue(name_: StringName, at: Vector3) -> void:
@@ -669,8 +693,9 @@ func use(i: int, eye: Vector3, forward: Vector3, held: bool, pressed: bool, dt: 
 	if phase == Phase.OVER or not crew.active(i):
 		release(i)
 		return
-	if pressed:
+	if pressed or (held and not _was_held[i]):
 		_armed[i] = true
+	_was_held[i] = held
 	if not held:
 		_armed[i] = false
 	var partner := _fallen_near(i, eye)
@@ -684,6 +709,7 @@ func use(i: int, eye: Vector3, forward: Vector3, held: bool, pressed: bool, dt: 
 				pay(i, TUNE.revive_points)
 				_armed[i] = false
 				release(i)
+				_was_held[i] = true      # the same hold must not buy something next
 		else:
 			revive[partner] = 0.0
 			progress[i] = 0.0
@@ -720,6 +746,7 @@ func use(i: int, eye: Vector3, forward: Vector3, held: bool, pressed: bool, dt: 
 func release(i: int) -> void:
 	_change_focus(i, -1)
 	_armed[i] = false
+	_was_held[i] = false
 
 func _change_focus(i: int, index: int) -> void:
 	if focus[i] == index:

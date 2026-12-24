@@ -27,8 +27,9 @@ func run() -> Array:
 	if holder.view.style != &"pistol" or holder.view.anim.slide == null or holder.view.anim.mag == null:
 		failures.append("Gale P9 requires its own slide and magazine")
 	var pistol: WeaponState = holder.state()
-	if pistol.mag != 12 or pistol.reserve != 36:
-		failures.append("Survival must start with 12 loaded and 36 in reserve")
+	var spare: int = preload("res://game/modes/survival_rules.gd").TUNE.reserves[&"pistol"]
+	if pistol.mag != 12 or pistol.reserve != spare:
+		failures.append("Survival must start with 12 loaded and %d in reserve" % spare)
 	holder._swap(1)
 	if holder.current != 0 or holder.state() != pistol:
 		failures.append("An empty second slot must leave the Gale P9 equipped")
@@ -39,7 +40,7 @@ func run() -> Array:
 	holder.survival_buy(rifle)
 	if holder.states.size() != 2 or holder.views.size() != 2 or holder._reward_carry.size() != 2 or holder.current != 1:
 		failures.append("Second slot not initialized")
-	if pistol.reloading or holder.state().mag != holder.state().mag_cap() or holder.current_def().id != rifle.id or holder.state().reserve != rifle.reserve_max:
+	if pistol.reloading or holder.state().mag != holder.state().mag_cap() or holder.current_def().id != rifle.id or holder.state().reserve != preload("res://game/modes/survival_rules.gd").TUNE.reserves[rifle.id]:
 		failures.append("Wall purchase did not equip a loaded rifle")
 	holder.survival_buy(pump)
 	if holder.states[0] != pistol or holder.current_def().id != pump.id or holder.view != holder.views[1]:

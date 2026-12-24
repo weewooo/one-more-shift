@@ -753,9 +753,45 @@ feedback = 1
 tags_all = Array[String](["lash", "kick"])
 tags_any = Array[String](["environment:transformer", "environment:gas_tank", "environment:rebar", "environment:saw_bench", "environment:furnace_mouth", "environment:live_puddle", "environment:meat_hooks", "environment:forklift", "environment:chipper", "environment:shop_window", "environment:car_alarm"])
 
+[sub_resource type="Resource" id="Resource_hang_time"]
+script = ExtResource("1_dl1y7")
+id = &"hang_time"
+display_name = "Hang Time"
+how_to = "Kill an enemy while you are off the ground."
+points = 30
+tags_all = Array[String](["airborne", "direct"])
+tags_none = Array[String](["grapple", "wallrun", "apex", "mantle", "slide_kick", "glass_jump"])
+
+[sub_resource type="Resource" id="Resource_mixed_shift"]
+script = ExtResource("1_dl1y7")
+id = &"mixed_shift"
+display_name = "Mixed Shift"
+how_to = "Three kills of three different kinds in one go: gun, kick, hook, blast, prop or any trap."
+points = 120
+tags_all = Array[String](["mixed_chain"])
+decay_window = 45.0
+
+[sub_resource type="Resource" id="Resource_full_rotation"]
+script = ExtResource("1_dl1y7")
+id = &"full_rotation"
+display_name = "Full Rotation"
+how_to = "Four kills of four different kinds in one go."
+points = 220
+tags_all = Array[String](["mixed_chain"])
+decay_window = 45.0
+
+[sub_resource type="Resource" id="Resource_whole_toolbox"]
+script = ExtResource("1_dl1y7")
+id = &"whole_toolbox"
+display_name = "Whole Toolbox"
+how_to = "Five kills of five different kinds in one go."
+points = 400
+tags_all = Array[String](["mixed_chain"])
+decay_window = 45.0
+
 [resource]
 script = ExtResource("2_1c6mk")
 double_kill_window = 1.5
 triple_kill_window = 2.5
 style_window = 4.0
-defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede"), SubResource("Resource_ground_slide"), SubResource("Resource_under_press"), SubResource("Resource_sweep_out"), SubResource("Resource_swing_shift"), SubResource("Resource_high_wire"), SubResource("Resource_side_track"), SubResource("Resource_free_fall"), SubResource("Resource_human_cannon"), SubResource("Resource_return_ticket"), SubResource("Resource_spike_relay"), SubResource("Resource_sky_hook"), SubResource("Resource_conductor"), SubResource("Resource_blast_off"), SubResource("Resource_deadline"), SubResource("Resource_loose_cargo"), SubResource("Resource_freight_collect"), SubResource("Resource_rush_order"), SubResource("Resource_air_freight"), SubResource("Resource_pressure_drop"), SubResource("Resource_steam_hammer"), SubResource("Resource_hot_current"), SubResource("Resource_double_boiler"), SubResource("Resource_steam_return"), SubResource("Resource_switchback"), SubResource("Resource_haz_load_shedding"), SubResource("Resource_haz_rolling_blackout"), SubResource("Resource_haz_gas_bill"), SubResource("Resource_haz_final_notice"), SubResource("Resource_haz_load_bearing"), SubResource("Resource_haz_rip_cut"), SubResource("Resource_haz_stoker"), SubResource("Resource_haz_wet_contact"), SubResource("Resource_haz_pool_closed"), SubResource("Resource_haz_cold_storage"), SubResource("Resource_haz_fork_it_over"), SubResource("Resource_haz_bulk_order"), SubResource("Resource_haz_mulch_ado"), SubResource("Resource_haz_store_front"), SubResource("Resource_haz_tow_zone"), SubResource("Resource_haz_false_alarm"), SubResource("Resource_haz_hazard_pay")])
+defs = Array[ExtResource("1_dl1y7")]([SubResource("Resource_ap4og"), SubResource("Resource_6udkf"), SubResource("Resource_1g4bv"), SubResource("Resource_t21qw"), SubResource("Resource_i3f2f"), SubResource("Resource_7hu1p"), SubResource("Resource_ph7r5"), SubResource("Resource_e0c1d"), SubResource("Resource_tw4sb"), SubResource("Resource_lg0cu"), SubResource("Resource_bus72"), SubResource("Resource_6k22v"), SubResource("Resource_nbiao"), SubResource("Resource_6tljk"), SubResource("Resource_xiwj4"), SubResource("Resource_6jkrg"), SubResource("Resource_delivery"), SubResource("Resource_window"), SubResource("Resource_hung"), SubResource("Resource_pane"), SubResource("Resource_shards"), SubResource("Resource_env_short_circuit"), SubResource("Resource_env_line_check"), SubResource("Resource_env_ground_fault"), SubResource("Resource_env_cross_breeze"), SubResource("Resource_env_air_mail"), SubResource("Resource_env_spike_rack"), SubResource("Resource_env_pin_finish"), SubResource("Resource_env_scrap_feed"), SubResource("Resource_env_scrap_finish"), SubResource("Resource_env_press_finish"), SubResource("Resource_env_flat_pack"), SubResource("Resource_env_clockwork"), SubResource("Resource_env_gravity_check"), SubResource("Resource_env_shove_off"), SubResource("Resource_env_corkboard"), SubResource("Resource_env_bank_shot"), SubResource("Resource_pull_punt"), SubResource("Resource_airmail"), SubResource("Resource_pendulum"), SubResource("Resource_livewire"), SubResource("Resource_grinder"), SubResource("Resource_yardsale"), SubResource("Resource_hattrick"), SubResource("Resource_pointblank"), SubResource("Resource_secondwind"), SubResource("Resource_bounty"), SubResource("Resource_stampede"), SubResource("Resource_ground_slide"), SubResource("Resource_under_press"), SubResource("Resource_sweep_out"), SubResource("Resource_swing_shift"), SubResource("Resource_high_wire"), SubResource("Resource_side_track"), SubResource("Resource_free_fall"), SubResource("Resource_human_cannon"), SubResource("Resource_return_ticket"), SubResource("Resource_spike_relay"), SubResource("Resource_sky_hook"), SubResource("Resource_conductor"), SubResource("Resource_blast_off"), SubResource("Resource_deadline"), SubResource("Resource_loose_cargo"), SubResource("Resource_freight_collect"), SubResource("Resource_rush_order"), SubResource("Resource_air_freight"), SubResource("Resource_pressure_drop"), SubResource("Resource_steam_hammer"), SubResource("Resource_hot_current"), SubResource("Resource_double_boiler"), SubResource("Resource_steam_return"), SubResource("Resource_switchback"), SubResource("Resource_haz_load_shedding"), SubResource("Resource_haz_rolling_blackout"), SubResource("Resource_haz_gas_bill"), SubResource("Resource_haz_final_notice"), SubResource("Resource_haz_load_bearing"), SubResource("Resource_haz_rip_cut"), SubResource("Resource_haz_stoker"), SubResource("Resource_haz_wet_contact"), SubResource("Resource_haz_pool_closed"), SubResource("Resource_haz_cold_storage"), SubResource("Resource_haz_fork_it_over"), SubResource("Resource_haz_bulk_order"), SubResource("Resource_haz_mulch_ado"), SubResource("Resource_haz_store_front"), SubResource("Resource_haz_tow_zone"), SubResource("Resource_haz_false_alarm"), SubResource("Resource_haz_hazard_pay"), SubResource("Resource_hang_time"), SubResource("Resource_mixed_shift"), SubResource("Resource_full_rotation"), SubResource("Resource_whole_toolbox")])

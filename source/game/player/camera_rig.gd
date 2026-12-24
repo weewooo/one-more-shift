@@ -14,12 +14,19 @@ const PITCH_LIMIT := deg_to_rad(89.0)
 var yaw := 0.0
 var pitch := 0.0
 var ads := false
-var scope_sens := 1.0     ## look sensitivity multiplier while ADS (scope), set by WeaponHolder
+var scope_sens := 1.0     ## 1.0 = no magnified optic, anything else = scoped (set by WeaponHolder)
+## Same hand movement, same way across the screen, whatever the zoom. At the default ADS setting of 0.8 that is exactly the hip speed.
+const ADS_EVEN := 1.25
+var _zoom := 1.0           ## smoothed zoom factor of the aim, without recoil and speed effects
 var _recoil_pitch := 0.0   ## radians, visible kick: chases the targets below (smooth rise), then recovers
 var _recoil_yaw := 0.0
 var _punch := Vector3.ZERO
 var _punch_velocity := Vector3.ZERO
 var _omega := 0.0
+var _back := 0.0           ## m the eye is behind its place after a shot
+var _back_goal := 0.0
+const BACK_RISE := 75.0    ## 1/s
+const BACK_SETTLE := 11.0
 var _impact := Vector3.ZERO        ## camera hit of a kick or a hazard kill (pitch, yaw, roll), returns by itself
 var _impact_velocity := Vector3.ZERO
 var _impact_omega := 45.0
@@ -93,10 +100,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_edge_t = 0.0
 		var s := RAD_PER_PIXEL * float(_settings.get_value(&"sensitivity"))
 		if ads:
-			s *= float(_settings.get_value(&"ads_sensitivity")) * scope_sens
+			s *= float(_settings.get_value(&"ads_sensitivity")) * ADS_EVEN
 			if scope_sens != 1.0:
 				s *= float(_settings.get_value(&"scope_sensitivity"))
-		s *= assist.sens_scale   # aim assist friction (1.0 when off)
+		s *= zoom_speed() * assist.sens_scale   # aim assist friction (1.0 when off)
 		# Mouse counts must not change with viewport stretch. Synthetic inputs
 		# and some devices populate only relative.
 		var rel: Vector2 = event.screen_relative if event.screen_relative != Vector2.ZERO else event.relative
@@ -104,6 +111,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		yaw -= rel.x * s
 		pitch = clampf(pitch - rel.y * s * inv, -PITCH_LIMIT, PITCH_LIMIT)
 		_apply_rotation()   # the camera (= the shot ray) is current at input time, not one render frame behind
+
+## Look speed that keeps a turn equally long on the screen at the current zoom (1.0 from the hip).
+func zoom_speed() -> float:
+	var base := deg_to_rad(float(_settings.get_value(&"fov")) * 0.5)
+	return tan(base * _zoom) / tan(base)
 
 ## Camera rotation from the current look + recoil + cached shake/roll. Called after every mouse motion and each frame.
 func _apply_rotation() -> void:
@@ -117,6 +129,7 @@ func punch(feel: WeaponFeel, n: int, scale: float) -> void:
 	_omega = TAU * feel.cam_snap_freq
 	var peak := Vector3(feel.cam_snap_pitch, feel.cam_snap_yaw * feel.shot_noise(n, 7), feel.cam_roll * feel.roll_sign(n))
 	_punch_velocity += peak * deg_to_rad(scale) * _omega * exp(1.0)
+	_back_goal = minf(_back_goal + feel.cam_push * scale, feel.cam_push * 1.6)
 
 ## Weight of a melee hit or a hazard kill: a short camera hit (deg) and FOV pop. Scaled by the motion settings, the
 ## view always returns to the original aim.
@@ -191,10 +204,14 @@ func _process(delta: float) -> void:
 		sp = sin(_shake_t * 2.3) * SHAKE_AIM * amt
 		sy = cos(_shake_t * 1.9) * SHAKE_AIM * amt
 		_trauma = maxf(0.0, _trauma - delta * 2.6)
+	_back_goal *= exp(-BACK_SETTLE * delta)
+	_back = lerpf(_back, _back_goal, 1.0 - exp(-BACK_RISE * delta))
+	global_position += Basis.from_euler(Vector3(pitch, yaw, 0.0)).z * _back
 	_shake_p = sp
 	_shake_y = sy
 	_roll_total = roll
 	_apply_rotation()
+	_zoom = lerpf(_zoom, _fov_scale, 1.0 - exp(-16.0 * delta))
 	var target_fov := (float(_settings.get_value(&"fov")) + _speed_fov(delta)) * _fov_scale
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
 
@@ -267,10 +284,10 @@ func _pad_look(delta: float) -> void:
 		v = LookMath.pad_response(raw, t.pad_curve) * boost
 	var s := float(_setting_or(&"pad_sensitivity", 1.0))
 	if ads:
-		s *= float(_setting_or(&"pad_ads_sensitivity", 0.8)) * scope_sens
+		s *= float(_setting_or(&"pad_ads_sensitivity", 0.8)) * ADS_EVEN
 		if scope_sens != 1.0:
 			s *= float(_setting_or(&"pad_scope_sensitivity", 1.0))
-	s *= assist.sens_scale
+	s *= zoom_speed() * assist.sens_scale
 	var inv := -1.0 if _settings.get_value(&"invert_y") else 1.0
 	yaw -= deg_to_rad(t.pad_yaw_deg) * v.x * s * delta
 	pitch = clampf(pitch - deg_to_rad(t.pad_pitch_deg) * v.y * s * inv * delta, -PITCH_LIMIT, PITCH_LIMIT)
@@ -325,6 +342,8 @@ func reset_traversal() -> void:
 	_roll_fx = 0.0
 	_roll_total = 0.0
 	_trauma = 0.0
+	_back = 0.0
+	_back_goal = 0.0
 	_shake_p = 0.0
 	_shake_y = 0.0
 	_flinch = Vector3.ZERO

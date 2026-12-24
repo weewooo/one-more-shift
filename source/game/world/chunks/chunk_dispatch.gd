@@ -1,6 +1,12 @@
 extends ChunkLvl
+## Parcel centre on the night before the holidays: everything came at once, then the shift went home. The sorter chokes on its
+## spiral chute, the control half has the wall of pigeonholes and the works' own tree with its lamps still on.
 ## Two halves of a parcel exchange. Distance u runs from the outer door to the
 ## shared fire wall. Both halves meet at four independently sealed apertures.
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Post := preload("res://game/world/chunks/kit_post.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 32.0
 const DECK := 4.0
 const PIT := -4.0
@@ -49,27 +55,40 @@ func _layout() -> void:
 	else:
 		_sorter()
 	_roof()
+	# Painted fields per district, cages and heaps stand in them. The lane through the middle stays free.
+	var post := Post.new(self)
+	for f: Array in ([[-7.4, -2.6, 5.0, 13.4, &"floor_red"], [2.6, 8.0, 3.4, 13.0, &"floor_green"], [2.6, 8.0, 14.6, 24.6, &"floor_sand"], [-7.4, -2.6, 19.4, 29.4, &"floor_blue"]] if not outbound else
+			[[-7.4, -2.6, 5.0, 13.4, &"floor_blue"], [2.6, 8.0, 3.4, 11.0, &"floor_sand"], [2.6, 8.0, 12.4, 26.6, &"floor_red"], [-7.4, -2.6, 22.0, 29.6, &"floor_green"]]):
+		var a := _p(f[0], 0, f[2])
+		var b := _p(f[1], 0, f[3])
+		Ground.coat(self, f[4], minf(a.x, b.x), maxf(a.x, b.x), minf(a.z, b.z), maxf(a.z, b.z))
+	for i in 3:
+		post.cage(_p(3.7 + 0.1 * i, 0, (16.6 if not outbound else 6.2) + i * 1.5), 0.2 * i + 0.1, i + 7)
+	post.heap(_p(-5.4, 0, 10.6 if outbound else 15.6), 0.4, 2.4, 1.5, 1.2, 12)
 	slot(_p(0, 0, 4), &"entrance")
 	slot(_p(3, 0, 12), &"ground")
-	slot(_p(-3, 0, 27), &"flank")
+	slot(_p(-2.2, 0, 28.4), &"flank")
 	slot(_p(-9.5, PIT, 22), &"flank")
 	slot(_p(7.5, DECK, 24), &"elevated")
 	slot(_p(13, DECK, 21), &"elevated")
+	HallFill.run(self, {"tags": "freight office works" if outbound else "freight", "islands": 1, "way": 1.7, "levels": [0.0, DECK], "floor": 0.5,
+		"island_ids": [&"cartons"], "gap": Vector2(0.8, 3.4), "only": [&"cartons", &"sacks", &"desk", &"lockers", &"bench", &"shelf_office", &"vending"]})
 	reverb(_p(0, 4, 16), Vector3(32, 14, L), &"hall")
 
 func _shell() -> void:
 	_deck(-16, 16, 0, 10, 0, &"concrete", 1.2)
 	_deck(-16, -12, 10, L, 0, &"concrete", 1.2)
 	_deck(-7, 16, 10, L, 0, &"concrete", 1.2)
-	_deck(-16, 16, 0, L, 11.5, &"panel_blue")
+	HallKit.open_roof(self, -16, 16, -L, 0, 11.5, &"panel_blue", 0.5,
+		[Rect2(-11.0, -14.0, 9.0, 7.5), Rect2(0.5, -26.0, 8.0, 7.0)] if outbound else [Rect2(-13.0, -13.5, 9.0, 7.0), Rect2(-6.0, -25.5, 9.0, 7.0)])
 	for x in [-15.75, 15.75]:
 		wall_x(x, -L, 0, 0, 11, [], &"brick")
-	wall_z(_p(0, 0, 0.25).z, -16, 16, 0, 11, [0.0], &"corrugated")
+	wall_z(_p(0, 0, 0.25).z, -16, 16, 0, 11, [0.0], &"brick")
 	var seam := _p(0, 0, L - 0.25).z
-	wall_z(seam, -16, -6.5, PIT, 11, [-9.5], &"concrete_dark")
+	wall_z(seam, -16, -6.5, PIT, 11, [-9.5], &"brick")
 	wall_z(seam, -6.5, 5, 0, 11, [0.0], &"brick")
 	box(Vector3(10.5, 0, seam), Vector3(11, DECK, 0.5), &"concrete_dark")
-	wall_z(seam, 5, 16, DECK, 11, [7.5, 13.0], &"panel_green")
+	wall_z(seam, 5, 16, DECK, 11, [7.5, 13.0], &"brick")
 	# The shared navmesh never steers guards into an intact pane. They use
 	# the adjacent gallery, even when the player opens this shortcut.
 	_nav_box(Transform3D(Basis.IDENTITY, _p(13, DECK + 1.75, L - 0.4)), Vector3(3.0, 3.5, 0.8))
@@ -180,19 +199,59 @@ func _sorter() -> void:
 	for i in 30:
 		var u := 10.75 + i * 0.36
 		vpipe(_p(-5.3, 0.9, u), _p(-3.5, 0.9, u), 0.15, &"steel_light", 8)
-	for u in [12.5, 17.0, 19.5]:
-		prop_cover(_p(-4.4, 1.05, u), &"crate_wood_large", Vector3(1.25, 1.25, 1.25))
-	prop_cover(_p(-10, 0, 26), &"storage_cart", Vector3(1.6, 1.38, 1.1))
-	prop_cover(_p(3.7, 0, 22), &"pallet_drums", Vector3(1.3, 1.1, 1.15))
+	# The spiral chute feeds the roller bed from the belt under the roof, and nobody is there to empty it.
+	var post := Post.new(self)
+	post.spiral(_p(-4.4, 0, 24.0), 8.0, 1.0, 2.5)
+	post.belt(_p(15.2, 8.3, 24.0), _p(-3.2, 8.3, 24.0), 1.25)
+	for x: float in [2.0, 10.5]:
+		for s: float in [-0.7, 0.7]:
+			vbar(_p(x, 8.2, 24.0 + s), _p(x, 11.0, 24.0 + s), 0.07, &"trim")
+	for i in 9:
+		var u := 11.2 + i * 1.15
+		post.k.at(_p(-4.4, 1.05, u), 0.2 * sin(i * 2.0))
+		post.parcel(0.1 * sin(i * 3.0), 0, 0, Vector3(0.9 + 0.3 * absf(sin(i * 1.4)), 0.45 + 0.35 * absf(sin(i * 2.2)), 0.8), 0.2 * sin(i * 1.0), i)
+		if i % 3 == 1:
+			post.parcel(0.1, 0.62, 0.05, Vector3(0.6, 0.4, 0.6), 0.6, i + 4)
+	post.heap(_p(-4.6, 0, 8.6), 0.0, 3.4, 1.9, 1.5, 3)
+	post.heap(_p(2.9, 0, 21.6), 0.35, 2.6, 1.6, 1.15, 8)
+	post.heap(_p(10.6, 0, 29.0), PI, 5.6, 2.4, 2.1, 5)
+	for i in 7:
+		post.cage(_p(-14.6, 0, 12.0 + i * 1.7), PI * 0.5 + 0.1 * sin(i * 2.0), i)
+	for i in 3:
+		post.cage(_p(3.4 + 0.2 * i, 0, 5.0 + i * 1.5), 0.3 * i - 0.2, i + 3)
+	post.star(_p(0, 7.2, 14.4), 0.8)
+	for u: float in [7.0, 19.5]:
+		HallKit.garland(self, _p(-15.2, 8.8, u), _p(15.2, 8.8, u + 2.0), 1.3, &"cable", 1.2)
+	light(_p(-4.4, 5.6, 21.4), 10.0, 2.4, Color("ffc98c"))
 
 func _console() -> void:
-	# Inspection cage on the opposite side leaves an aisle behind the switchboards.
-	for x in [-13.4, -10.7, -8.0]:
-		prop_cover(_p(x, 0, 25), &"electrical_cabinet_wide", Vector3(1.9, 2.2, 0.72))
-		ChunkDress.conduit(self, _p(x, 2.2, 25), _p(x, 9.5, 25), 0.1)
-	for u in [11.0, 21.0]:
-		prop_cover(_p(-4.8, 0, u), &"ibc_tote", Vector3(1.42, 1.35, 1.42))
-	prop_cover(_p(3.8, 0, 16), &"tool_chest", Vector3(1.4, 1.0, 0.9))
+	var post := Post.new(self)
+	# Letters for the whole town: pigeonholes up to the windows, the ladder still leans there.
+	post.pigeonholes(_p(-15.08, 0, 21.0), PI * 0.5, 11.0, 5.4)
+	post.tree(_p(-3.6, 0, 17.6), 7.2)
+	post.star(_p(0, 7.4, 8.4), 0.7)
+	# Glass booth of the shift leader with the board of all chutes.
+	for z: float in [24.0, 28.6]:
+		box(_p(-10.4, 0, z), Vector3(3.8, 1.05, 0.2), &"panel_green")
+	box(_p(-12.2, 0, 26.3), Vector3(0.2, 3.0, 4.4), &"panel_green")
+	box(_p(-10.4, 3.0, 26.3), Vector3(4.2, 0.2, 5.0), &"trim")
+	for z: float in [24.0, 28.6]:
+		vbox(_p(-8.5, 0, z), Vector3(0.2, 3.0, 0.2), &"trim")
+		glass(_p(-10.3, 2.0, z), Vector3(3.4, 1.9, 0.07))
+	post.k.at(_p(-12.05, 1.25, 26.3), PI * 0.5)
+	for i in 8:
+		for j in 3:
+			post.k.b(-1.6 + i * 0.46, j * 0.42, 0.05, 0.38, 0.34, 0.05, [&"lamp_green", &"pane_cool", &"lamp_red", &"pane_cool", &"lamp_dim"][(i * 3 + j) % 5], 0.0, true)
+	post.k.put(&"desk", _p(-10.9, 0, 26.3), PI * 0.5)
+	light(_p(-10.2, 2.4, 26.3), 6.0, 2.0, Color("cfe6ff"))
+	post.heap(_p(3.9, 0, 14.4), -0.3, 2.8, 1.8, 1.4, 2)
+	post.heap(_p(-4.2, 0, 27.4), 0.1, 2.6, 1.5, 1.1, 6)
+	for i in 6:
+		post.cage(_p(14.4, 0, 20.4 + i * 1.6), -PI * 0.5 + 0.1 * sin(i * 3.0), i)
+	for i in 3:
+		post.cage(_p(3.6, 0, 22.4 + i * 1.5), 0.2 * i, i + 2)
+	for u: float in [6.0, 13.0, 23.0]:
+		HallKit.garland(self, _p(-15.2, 8.7, u), _p(15.2, 8.7, u + 1.5), 1.2, &"cable", 1.2)
 
 func _roof() -> void:
 	for u in [5, 15, 25]:
@@ -203,5 +262,6 @@ func _roof() -> void:
 			vbar(_p(x + 1.5, 11, u), _p(x + 3, 9.8, u), 0.13, &"steel_light")
 		for x in [-7, 8]:
 			vbox(_p(x, 9.28, u), Vector3(3.4, 0.2, 0.45), &"lamp_warm")
-			light(_p(x, 8.9, u), 15, 3.5, Color("ffe6bc") if outbound else Color("c1e3ff"))
+			if (x < 0) == (u == 15):
+				light(_p(x, 8.9, u), 15, 2.6, Color("ffdcaa"))
 		anchor(_p(4, 9.4, u))

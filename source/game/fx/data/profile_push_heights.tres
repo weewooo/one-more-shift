@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_heights"
+base_biome = &"roof"
+rooms = Array[StringName]([&"rooftop_run_a", &"rooftop_run_b", &"roof_helipad", &"roof_access", &"roof_descent"])
+ambient_tint = Color(0.95, 1.05, 1.24, 1)
+fog_density = 0.0032
+fog_color = Color(0.6627, 0.7647, 0.8235, 1)
+fog_energy = 1.5
+ambient_gain = 1.9
+vol_density = 0.002
+sky_top = Color(0.4157, 0.6118, 0.7843, 1)
+sky_horizon = Color(0.9098, 0.9333, 0.9098, 1)
+sky_ground = Color(0.4824, 0.5765, 0.6118, 1)

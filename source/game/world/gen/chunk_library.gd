@@ -17,18 +17,82 @@ const IDS: Array[StringName] = [
 	&"drydock", &"press_foundry", &"pumping_station", &"water_treatment",
 	&"dispatch_sorter", &"dispatch_control",
 	&"railway_fork", &"shop_street", &"pine_trail", &"walkup_block", &"ranger_outpost",
+	# Push only: straight, door to door
+	&"old_town", &"timber_camp", &"sand_yard", &"dry_road", &"canyon_mouth", &"canyon_gorge", &"forest_trail", &"ranger_lodge",
 ]
 
+const BOOK := "res://game/data/chunks/room_defs.res"      ## room_book.gd, only in exported games
+static var use_book := OS.has_feature("template")
 static var _defs: Dictionary = {}
 static var _list: Array = []
+static var _loaded := {}                ## id -> ChunkDef while the registry is being built
+static var _spare := {}                 ## id -> ChunkBase, built ahead (room_prep.gd) for the next streamer
 
-## A streamer that initializes the registry can retain its finished static nodes locally.
+## Every room. A streamer takes over the rooms that were built on the way or behind the loading picture.
 static func all(retain: Callable = Callable()) -> Array:
-	_ensure(retain)
+	while _list.is_empty() and step(retain.is_valid()):
+		pass
+	if retain.is_valid():
+		for id: StringName in _spare:
+			if not retain.call(id, _spare[id]):
+				_spare[id].free()
+		_spare.clear()
 	return _list
 
+## One room more for the registry, or all at once out of the book. False when there is nothing left to do or a room is broken.
+static func step(keep: bool) -> bool:
+	if not _list.is_empty():
+		return false
+	if use_book and _read_book():
+		return false
+	ChunkMats.warm()
+	var id := IDS[_loaded.size()]
+	var n := build_node(load(scene_path(id)) as PackedScene)
+	if n == null or n.chunk_id != id:
+		if n != null:
+			n.free()
+		_loaded.clear()
+		push_error("Cannot register room " + scene_path(id))
+		return false
+	var m := n.meta()
+	_loaded[id] = n.make_def(id, m["biome"], m["weight"], m["tags"])
+	if keep and not _spare.has(id):
+		_spare[id] = n
+	else:
+		n.free()
+	# Publish only complete registries. A partial set may have a start but no matching exits.
+	if _loaded.size() == IDS.size():
+		_defs = _loaded
+		_list = _defs.values()
+		_loaded = {}
+	return _list.is_empty()
+
+static func _read_book() -> bool:
+	var book: Resource = load(BOOK) if ResourceLoader.exists(BOOK) else null
+	var rooms: Dictionary = book.rooms(IDS) if book != null else {}
+	if rooms.is_empty():
+		use_book = false
+		push_warning("No room book in this export, building all rooms instead.")
+		return false
+	_defs = rooms
+	_list = rooms.values()
+	return true
+
+## Builds a room ahead for the next streamer. Once per room, the streamer builds further copies itself.
+static func prepare(id: StringName, scene: PackedScene) -> void:
+	if not _spare.has(id):
+		var room := build_node(scene)
+		if room != null:
+			_spare[id] = room
+
+## Nobody came for the rooms built ahead.
+static func drop_spare() -> void:
+	for room: ChunkBase in _spare.values():
+		room.free()
+	_spare.clear()
+
 static func get_def(id: StringName) -> ChunkDef:
-	_ensure()
+	all()
 	return _defs.get(id)
 
 static func scene_path(id: StringName) -> String:
@@ -49,27 +113,6 @@ static func build_node(scene: PackedScene) -> ChunkBase:
 		room.free()
 		return null
 	return room
-
-static func _ensure(retain: Callable = Callable()) -> void:
-	if not _list.is_empty():
-		return
-	ChunkMats.warm()
-	# Publish only complete registries. A partial set may have a start but no matching exits.
-	var loaded := {}
-	for id in IDS:
-		var n := build_node(load(scene_path(id)) as PackedScene)
-		if n == null or n.chunk_id != id:
-			if n != null:
-				n.free()
-			push_error("Cannot register room " + scene_path(id))
-			return
-		var m := n.meta()
-		var d := n.make_def(id, m["biome"], m["weight"], m["tags"])
-		if not retain.is_valid() or not retain.call(id, n):
-			n.free()
-		loaded[id] = d
-	_defs = loaded
-	_list = loaded.values()
 
 ## Navmesh of a def, baked from its collision boxes (once; shared by all instances). Thread-safe: callable from workers.
 static func bake_nav(def: ChunkDef) -> void:

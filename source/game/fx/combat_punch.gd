@@ -26,9 +26,26 @@ func _ready() -> void:
 	var events := get_node_or_null("/root/Events")
 	if events != null:
 		events.killed.connect(_on_killed)
+		events.hit.connect(_on_hit)
+		events.shot_fired.connect(_on_shot)
+	_watch.call_deferred()
 	if DisplayServer.get_name() != "headless":
 		_mark = Mark.new()
 		add_child(_mark)
+
+## The body drops onto the floor when a slide begins, and swings with a kick that meets nothing.
+func _watch() -> void:
+	var body := player as Player
+	if body == null or body.kick == null:
+		return
+	body.locomotion.slide_started.connect(func() -> void:
+		var t := _t()
+		rig.impact(t.slide_view, t.slide_fov, t.view_spring * 0.7)
+		Sfx.play(&"slide_drop", 0.05)
+		Sfx.play(&"slide_cloth", 0.05))
+	body.kick.kicked.connect(func(targets: Array) -> void:
+		if targets.is_empty():
+			rig.impact(_t().kick_view * 0.35, _t().kick_fov * 0.3, _t().view_spring * 0.8))
 
 static func caused_by_player(info: Dictionary) -> bool:
 	if str(info.get("source", "")) != "hazard":
@@ -37,6 +54,72 @@ static func caused_by_player(info: Dictionary) -> bool:
 		if tag in FLIGHT_TAGS:
 			return true
 	return false
+
+const LIMBS := ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand",
+	"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
+const AUTO_GAP := 36      ## physics ticks (0.3 s) between two freezes of the same body under automatic and burst fire: a hit reads, nobody is held in place
+const NEAR := 5.0         ## m: full strength of a hit up to here
+const FAR := 24.0
+var hits := 0             ## tests
+var _froze := {}          ## instance id -> physics tick of the last freeze
+
+## What a shot met: head, limb or body.
+static func part(info: Dictionary) -> StringName:
+	if info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD:
+		return &"head"
+	return &"limb" if String(info.get("hit_bone", "")).trim_prefix(EnemyRig.P) in LIMBS else &"body"
+
+## 1 at arm's length, 0 far away.
+static func closeness(distance: float) -> float:
+	return 1.0 - smoothstep(NEAR, FAR, distance)
+
+## Own shot on a living body. A guest sees the same on his puppet: only presentation happens here.
+func _on_hit(target: Node, info: Dictionary) -> void:
+	var gun := info.get("weapon") as WeaponDef
+	if gun == null or not info.get("player_shot", false) or target == player or not is_instance_valid(target):
+		return
+	if info.has("net_actor") and int(info["net_actor"]) != net_slot:
+		return
+	hits += 1
+	if part(info) == &"limb" and _mark != null:
+		_mark.show_limb()
+	if info.get("lethal", false):
+		return
+	var near := closeness(float(info.get("distance", 0.0)))
+	var tough := 0.5 if CombatRules.current().is_strong(target) else 1.0
+	if target is Rifleman or gun.knock_speed <= 0.0 or near < 0.95:   # what a shotgun throws back (dummies) must not stand still first
+		_freeze(target, gun, lerpf(0.5, 1.0, near) * tough)
+
+func _freeze(target: Node, gun: WeaponDef, share: float) -> void:
+	if gun.feel.hit_stop <= 0.0:
+		return
+	var now := Engine.get_physics_frames()
+	var id := target.get_instance_id()
+	if (gun.auto or gun.burst_size > 1) and now - int(_froze.get(id, -100000)) < AUTO_GAP:
+		return
+	if _froze.size() > 64:
+		_froze.clear()
+	_froze[id] = now
+	Launch.hit_stop(target, gun.feel.hit_stop * share, _t().hit_stop_scale)
+
+## Heavy guns tear more out of a wall right in front of the player.
+func _on_shot(def: Resource) -> void:
+	if def is WeaponDef and (def as WeaponDef).hit_impulse >= 1.0:
+		_wall.call_deferred(def)
+
+func _wall(gun: WeaponDef) -> void:
+	var holder: Object = player.get("weapon_holder") if is_instance_valid(player) else null
+	var hit: Dictionary = holder.last_shot.get("hit", {}) if holder != null and holder.last_shot.get("def") == gun else {}
+	var met: Variant = hit.get("collider")
+	if hit.is_empty() or not is_instance_valid(met) or met is Hitbox or met is PhysicalBone3D or (met as Object).has_method("apply_hit"):
+		return
+	var at: Vector3 = hit["position"]
+	var near := 1.0 - smoothstep(2.0, 9.0, at.distance_to(rig.global_position))
+	if near <= 0.0:
+		return
+	_fx("dust", at, hit["normal"], 0.45 * gun.hit_impulse * near)
+	if gun.hit_impulse >= 1.5:
+		_fx("spark", at, hit["normal"], 0.7 * gun.hit_impulse * near)
 
 ## Boot on body. `strong` = overdrive or super kick.
 func kick_contact(targets: Array, direction: Vector3, strong := false) -> void:
@@ -78,7 +161,7 @@ func rip(at: Vector3, toward: Vector3) -> void:
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if target == player or not is_instance_valid(target):
 		return
-	if info.has("net_actor") and int(info["net_actor"]) != net_slot:
+	if not NetShare.mine(info):
 		return   # the partner's kill
 	if caused_by_player(info):
 		_hazard_kill(target, info)
@@ -109,19 +192,14 @@ func _gun_kill(target: Node, info: Dictionary) -> void:
 	var gun := info.get("weapon") as WeaponDef
 	var power := gun.hit_impulse if gun != null else 1.0
 	var head: bool = info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD
-	_shove.call_deferred(target, info.get("dir", Vector3.ZERO) * t.kill_shove * power, head or power >= t.heavy_impulse)
+	if head or power >= t.heavy_impulse:
+		Launch.hit_stop.call_deferred(target, t.kill_hit_stop, t.hit_stop_scale)
 	rig.add_shake(t.kill_shake * clampf(power, 0.6, 1.6))
 	rig.impact(Vector3.ZERO, t.kill_fov * clampf(power, 0.6, 1.6), t.view_spring)
 	Sfx.play(&"kill_confirm", 0.0)
-	Sfx.play(&"kill_thump", 0.04)
-
-func _shove(target: Node, dv: Vector3, freeze: bool) -> void:
-	if not is_instance_valid(target) or not target.is_inside_tree():
-		return
-	if dv.is_finite() and Launch.is_launched(target):
-		Launch.add_velocity(target, dv)
-	if freeze:
-		Launch.hit_stop(target, _t().kill_hit_stop, _t().hit_stop_scale)
+	if head:
+		Sfx.play(&"kill_crack", 0.03)
+	Sfx.play(&"kill_thump", 0.04, lerpf(-4.0, 2.0, clampf(power / 2.0, 0.0, 1.0)))
 
 func _fx(kind: String, at: Vector3, normal: Vector3, size: float) -> void:
 	HazardKit.fx(get_tree(), kind, at, normal, size)

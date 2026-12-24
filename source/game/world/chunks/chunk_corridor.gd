@@ -1,6 +1,7 @@
 extends ChunkBase
 ## Each 6 x 12 m room preserves its two door sockets and a direct sightline through the centre.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const L := 12.0
 const H := 4.2
 const WALK_Y := 0.44
@@ -25,7 +26,10 @@ func _layout() -> void:
 	var tunnel := variant == "tunnel"
 	var wall_mat: StringName = &"lab" if lab else &"concrete_dark"
 	floor_(-3, 3, -L, 0, 0, &"concrete_wet" if tunnel else wall_mat)
-	floor_(-3, 3, -L, 0, H + 0.5, &"concrete_dark")
+	if tunnel:
+		floor_(-3, 3, -L, 0, H + 0.5, &"concrete_dark")
+	else:
+		HallKit.open_roof(self, -3, 3, -L, 0, H + 0.5, &"concrete_dark", 0.5, [Rect2(-2.1, -8.1, 1.9, 3.9)], 0.95)
 	wall_z(-0.25, -3, 3, 0, H, [0.0], wall_mat)
 	wall_z(-L + 0.25, -3, 3, 0, H, [0.0], wall_mat)
 	for s in [-1.0, 1.0]:

@@ -11,13 +11,18 @@ var health := 100.0
 var alive := true
 var _hazard_ready := 0   ## physics frame from which a hazard can hurt a strong enemy again (CombatRules)
 var damage_mult := 1.0   ## incoming damage scale (player: arena run modifier damage_taken_mult)
+var remote := Callable()  ## guest in a network session: the host owns this health, func(amount, info) -> bool answers instead
 
 func _ready() -> void:
 	health = max_health
 
 func take_damage(amount: float, info: Dictionary = {}) -> bool:
+	if remote.is_valid():
+		return remote.call(amount, info)
 	if not alive or amount <= 0.0:
 		return false
+	if not info.has("attacker") and get_parent() != null and get_parent().has_meta(&"net_by"):
+		info["attacker"] = get_parent().get_meta(&"net_by")     # thrown by the partner of a network session
 	amount *= damage_mult
 	if str(info.get("source", "")) == "hazard":
 		var rules := CombatRules.current()

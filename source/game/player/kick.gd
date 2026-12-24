@@ -29,6 +29,7 @@ var past_view := Callable()   ## (on: bool) set by the net layer: pick targets w
 var overdrive := 0.0   ## seconds left of the adrenaline kick (charged by a maxed style chain, consumed by the next kick)
 var _slid := {}   ## instance id -> time left before the same target can be slide-kicked again
 
+const ThrowCue := preload("res://game/player/throw_cue.gd")
 const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
 func _m() -> RefCounted:
 	return RUN_MODS.of(get_tree())
@@ -245,18 +246,10 @@ func _update_cue() -> void:
 		return
 	var origin := camera.global_position
 	if not _cue:
-		_cue = Label3D.new()
-		_cue.name = "ThrowHint"
-		_cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_cue.modulate = Color("ffc464")
-		_cue.outline_modulate = Color("14191e")
-		_cue.font_size = 34
-		_cue.outline_size = 9
-		_cue.pixel_size = 0.003
-		_cue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_cue = ThrowCue.label()
 		camera.add_child(_cue)
 		_cue.top_level = true
-		_ring = _make_ring()
+		_ring = ThrowCue.ring()
 		camera.add_child(_ring)
 		_ring.top_level = true
 	if not _cue.visible:
@@ -303,23 +296,6 @@ func _process(dt: float) -> void:
 			return
 		at = _hook_choice["part"].hook_point()
 	_brackets.point_at(camera, at, dt)
-
-func _make_ring() -> MeshInstance3D:
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.33
-	torus.outer_radius = 0.36
-	torus.rings = 40
-	torus.ring_segments = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.72, 0.3, 0.75)
-	torus.material = mat
-	var ring := MeshInstance3D.new()
-	ring.name = "ThrowRing"
-	ring.mesh = torus
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return ring
 
 ## The ring closes on the hazard once, then breathes slightly.
 func _pulse_cue(dt: float) -> void:

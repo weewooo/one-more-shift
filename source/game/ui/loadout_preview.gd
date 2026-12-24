@@ -1,126 +1,139 @@
-extends SubViewportContainer
-## Large side view of the same model and mounted sights used during a run (drag to rotate). The background is transparent so
-## the panel can draw a quiet dark ground behind it. Static helpers also bake small per-weapon thumbnails from the same rig.
+extends Node
+## Small pictures of guns for the loadout screen, made from the same models, sights, parts and skins as in a run.
+## Every picture is one hidden viewport that draws once. New ones are built one per frame, so opening never stalls.
 
-const ROT := Vector3(2, 74, 0)
-const Progress := preload("res://game/progress/attachment_progress.gd")
+const ROT := Vector3(2, 98, 0)
+const KEEP := 72                      ## pictures kept for quick returns
 const Fittings := preload("res://game/weapons/attachment_visuals.gd")
+const OPTIC_NODES := {&"red_dot": ["RedDotLens", "RedDotSight", "RedDot"], &"holo": ["Holo"], &"scope": ["Scope"], &"iron": ["IronRear", "RearSight", "SightPoint_Iron", "SightPoint"]}
 
-var _pivot := Node3D.new()
-var _camera := Camera3D.new()
-var _stage := SubViewport.new()
-var _id: StringName
-var _model: Node3D
-var _bounds := AABB()
+var _shots := {}                      ## key -> SubViewport, oldest use first
+var _queue: Array[Array] = []
 
-func _init() -> void:
-	stretch = true
-	custom_minimum_size = Vector2(420, 220)
-	size_flags_horizontal = SIZE_EXPAND_FILL
-	size_flags_vertical = SIZE_EXPAND_FILL
-	mouse_default_cursor_shape = CURSOR_DRAG
-	_stage.own_world_3d = true
-	_stage.transparent_bg = true
-	_stage.msaa_3d = Viewport.MSAA_4X
-	_stage.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	add_child(_stage)
-	build_rig(_stage, _pivot, _camera)
-	resized.connect(_refit)
-
-## Camera, ambient and two lights inside `vp` (shared by the big preview and the thumbnails).
-static func build_rig(vp: SubViewport, pivot: Node3D, camera: Camera3D) -> void:
-	vp.add_child(pivot)
-	vp.add_child(camera)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.position.z = 3
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = UiStyle.PREVIEW_KEY
-	env.ambient_light_energy = 0.78
-	camera.environment = env
-	for rim in [false, true]:
-		var light := DirectionalLight3D.new()
-		light.rotation_degrees = Vector3(-32 if rim else -54, 138 if rim else -46, 0)
-		light.light_color = UiStyle.PREVIEW_RIM if rim else UiStyle.PREVIEW_KEY
-		light.light_energy = 4.8 if rim else 3.2
-		vp.add_child(light)
-
-## Builds the weapon model into `pivot`, centred. Returns its bounds (model space).
-static func load_model(pivot: Node3D, id: StringName) -> Dictionary:
-	var view := load("res://game/weapons/revolver_view.gd") as GDScript
-	var model: Node3D = view.weapon_model(id)
-	var parts := Progress.equipped(id)
-	Fittings.fit(model, id, parts)
-	model.set_meta(&"preview_parts", parts)
-	var materials: Array[ShaderMaterial] = []
-	ViewMaterials.convert_tree(model, materials, view.MODELS[id]["tints"], id == &"revolver", false)
-	for material in materials:
-		material.set_shader_parameter(&"preview", true)
-	pivot.add_child(model)
-	pivot.rotation = Vector3.ZERO
-	var bounds := AABB()
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		var part := mesh.global_transform * mesh.get_aabb()
-		bounds = bounds.merge(part) if bounds.has_volume() else part
-	model.position -= bounds.get_center()
-	pivot.rotation_degrees = ROT
-	return {"model": model, "bounds": bounds, "view": view}
-
-## Orthographic size that keeps the whole gun in frame for a viewport aspect (width / height).
-static func fit_size(bounds: AABB, aspect: float) -> float:
-	var width := bounds.size.z * 0.97 + bounds.size.x * 0.28
-	return maxf(bounds.size.y * 1.08, width / maxf(aspect, 0.2)) * 1.10
-
-func inspect(id: StringName) -> void:
-	if _id != id or not is_instance_valid(_model) or _model.get_meta(&"preview_parts", []) != Progress.equipped(id):
-		if _model:
-			_model.hide()
-			_model.queue_free()
-		_id = id
-		var r := load_model(_pivot, id)
-		_model = r["model"]
-		_bounds = r["bounds"]
-		_refit()
-	(load("res://game/weapons/revolver_view.gd") as GDScript).apply_sights(_model, id, Loadout.optic_of(id))
-
-func _refit() -> void:
-	if _model == null:
-		return
-	var s := size
-	var rotated := Transform3D(_pivot.basis, Vector3.ZERO) * _bounds
-	_camera.size = maxf(fit_size(_bounds, s.x / maxf(s.y, 1.0)), rotated.size.y * 1.06)
-
-## Small baked picture of `id` with its current optic. The viewport renders once; refresh with bake_thumb again after an
-## optic change. `owner_node` keeps the viewport alive (must not be a SubViewportContainer, which would resize it).
-static func bake_thumb(owner_node: Node, id: StringName, px := Vector2i(280, 120), existing: SubViewport = null) -> SubViewport:
-	var vp := existing
-	var pivot: Node3D
-	if vp != null and (vp.get_meta(&"model") as Node).get_meta(&"preview_parts", []) != Progress.equipped(id):
-		vp.queue_free()
-		vp = null
+## `focus` = "sight", "muzzle", "fore" or "grip" moves in on that spot, empty shows the whole gun.
+func picture(id: StringName, optic: StringName, parts: Array, skin: WeaponSkin, px: Vector2i, focus := &"") -> Texture2D:
+	var key := "%s %s %s %s %s %s" % [id, optic, ",".join(PackedStringArray(parts)), skin.id if skin != null else &"", px, focus]
+	var vp: SubViewport = _shots.get(key)
 	if vp == null:
 		vp = SubViewport.new()
 		vp.own_world_3d = true
 		vp.transparent_bg = true
+		vp.gui_disable_input = true
 		vp.size = px
 		vp.msaa_3d = Viewport.MSAA_4X
-		pivot = Node3D.new()
-		var cam := Camera3D.new()
-		owner_node.add_child(vp)
-		build_rig(vp, pivot, cam)
-		var r := load_model(pivot, id)
-		cam.size = fit_size(r["bounds"], float(px.x) / float(px.y))
-		vp.set_meta(&"model", r["model"])
-	(load("res://game/weapons/revolver_view.gd") as GDScript).apply_sights(vp.get_meta(&"model"), id, Loadout.optic_of(id))
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	return vp
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(vp)
+		_queue.append([vp, id, optic, parts.duplicate(), skin, focus])
+		set_process(true)
+	_shots.erase(key)
+	_shots[key] = vp
+	return vp.get_texture()
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.double_click:
-		_pivot.rotation_degrees = ROT
-		_refit()
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		_pivot.rotation.y += event.relative.x * 0.012
-		_pivot.rotation.x = clampf(_pivot.rotation.x + event.relative.y * 0.006, -0.22, 0.22)
-		_refit()
+## Call after a screen has asked for everything it shows.
+func trim() -> void:
+	while _shots.size() > KEEP:
+		var oldest: String = _shots.keys()[0]
+		release(_shots[oldest])
+		_shots[oldest].queue_free()
+		_shots.erase(oldest)
+
+func _exit_tree() -> void:
+	for vp: SubViewport in _shots.values():
+		release(vp)
+
+func busy() -> bool:
+	return not _queue.is_empty()
+
+func _process(_dt: float) -> void:
+	while not _queue.is_empty():
+		var job: Array = _queue.pop_front()
+		if is_instance_valid(job[0]) and not job[0].is_queued_for_deletion():
+			_draw(job[0], job[1], job[2], job[3], job[4], job[5])
+			return
+	set_process(false)
+
+func _draw(vp: SubViewport, id: StringName, optic: StringName, parts: Array, skin: WeaponSkin, focus: StringName) -> void:
+	var pivot := Node3D.new()
+	var camera := Camera3D.new()
+	vp.add_child(pivot)
+	vp.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = UiStyle.PREVIEW_KEY
+	env.ambient_light_energy = 1.1
+	camera.environment = env
+	# Key, fill and rim of the big stage, stronger: a nearly black gun has to read at 100 pixels.
+	for lamp: Array in [[Vector3(-35, -29, 0), Color("fff7ec"), 3.0 if skin != null else 7.5], [Vector3(12, 46, 0), UiStyle.PREVIEW_KEY, 1.6 if skin != null else 4.0], [Vector3(-32, 148, 0), UiStyle.PREVIEW_RIM, 7.0]]:
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = lamp[0]
+		light.light_color = lamp[1]
+		light.light_energy = lamp[2]
+		vp.add_child(light)
+	var model := RevolverView.weapon_model(id)
+	pivot.add_child(model)
+	Fittings.fit(model, id, parts)
+	if RevolverView.MODELS.has(id):
+		RevolverView.apply_sights(model, id, optic)
+	for material in paint(model, id, skin):
+		if material.shader == ViewMaterials.SHADER:
+			material.set_shader_parameter(&"vm_ambient", Vector3(0.95, 1.0, 1.08) * (0.4 if skin != null else 1.0))
+	pivot.rotation_degrees = ROT
+	var box := bounds(model)
+	var aspect := float(vp.size.x) / vp.size.y
+	var at := box.get_center()
+	camera.size = maxf(box.size.y, box.size.x / aspect) * 1.12
+	if focus != &"":
+		at = spot(model, id, focus, optic)
+		camera.size = minf(camera.size, 0.21 if focus == &"grip" else 0.17)
+		if focus == &"muzzle":
+			at.x += camera.size * aspect * 0.3     # the barrel fills the picture, not the air in front of it
+	camera.position = Vector3(at.x, at.y, box.end.z + 1.0)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## Stock finish or skin on a model outside a run.
+static func paint(model: Node3D, id: StringName, skin: WeaponSkin) -> Array[ShaderMaterial]:
+	var materials: Array[ShaderMaterial] = []
+	if DisplayServer.get_name() == "headless":
+		return materials      # the dummy renderer has no shader data
+	ViewMaterials.convert_tree(model, materials, RevolverView.MODELS.get(id, {}).get("tints", {}), id == &"revolver", false, skin)
+	for material in materials:
+		material.set_shader_parameter(&"preview", true)
+		if material.shader == ViewMaterials.SHADER:
+			material.set_shader_parameter(&"vm_ambient", Vector3(0.40, 0.44, 0.49))
+			material.set_shader_parameter(&"vm_fill", 0.07)
+	return materials
+
+## Call before a painted model goes. The renderer still asks for the materials of a mesh while it is deleted.
+static func release(root: Node) -> void:
+	var alive: Array[Material] = []
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.get_surface_override_material_count():
+			alive.append(mesh.get_surface_override_material(i))
+			mesh.set_surface_override_material(i, null)
+
+## Visible geometry in world space.
+static func bounds(root: Node3D) -> AABB:
+	var box := AABB()
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh != null and mesh.is_visible_in_tree():
+			var part := mesh.global_transform * mesh.get_aabb()
+			box = part if not box.has_volume() else box.merge(part)
+	return box
+
+## World position of one of the places that can be changed.
+static func spot(model: Node3D, id: StringName, place: StringName, optic: StringName) -> Vector3:
+	if place == &"sight":
+		for node_name: String in OPTIC_NODES.get(optic, OPTIC_NODES[&"iron"]):
+			var node := model.find_child(node_name, true, false) as Node3D
+			if node != null:
+				var box := bounds(node)
+				if node is MeshInstance3D:
+					box = node.global_transform * node.get_aabb()
+				return box.get_center() if box.has_volume() else node.global_position
+	if place == &"muzzle":
+		var tip := model.find_child("Muzzle", true, false) as Node3D
+		if tip != null:
+			return tip.global_position
+	return model.to_global(Fittings.anchor(id, place))

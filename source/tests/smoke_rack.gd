@@ -6,7 +6,7 @@ func _init() -> void:
 
 func _run() -> void:
 	ChunkMats.warm()
-	var hall := preload("res://game/world/chunks/warehouse_hall.tscn").instantiate() as ChunkBase
+	var hall: Node3D = load("res://game/world/chunks/warehouse_hall.tscn").instantiate()   # not preload: the autoloads do not exist yet when this script compiles
 	hall.build_static()
 	root.add_child(hall)
 	await physics_frame

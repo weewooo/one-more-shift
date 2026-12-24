@@ -5,11 +5,14 @@
 # The hidden desktop receives no focus or SendInput events from the owner's desktop.
 # If private startup fails, the launcher aborts. It never retries on the visible desktop.
 # The default timeout is 300 seconds. A timeout ends the process tree and returns exit 124.
-# Leave Dummy audio and the mouse-lock guard enabled for automation. Set a temporary APPDATA before tests.
+# Leave Dummy audio and the mouse-lock guard enabled for automation.
+# user:// is never the owner's: background runs use %LOCALAPPDATA%\Temp\oms-bg\<worktree>, without settings, unless the caller has
+# already set its own APPDATA. -OwnerSettings plays with a copy of his settings.cfg. Only -Visible uses his real profile.
+# -ColdCache starts like the very first start on a PC: empty shader caches of the graphics driver and of the engine. The real ones stay untouched.
 # Reserve -Visible and -WithAudio for explicitly requested owner-facing sessions.
 # See docs/TOOLCHAIN.md for the background capture setup.
 # Manual arg parsing (no param block) so Godot args such as "--" and "--path" pass through untouched.
-$Exe = ''; $CheckWindowIcon = ''; $WithAudio = $false; $Visible = $false; $TimeoutSec = 300; $Rest = @()
+$Exe = ''; $CheckWindowIcon = ''; $WithAudio = $false; $Visible = $false; $OwnerSettings = $false; $ColdCache = $false; $TimeoutSec = 300; $Rest = @()
 for ($i = 0; $i -lt $args.Count; $i++) {
 	switch -CaseSensitive -Regex ([string]$args[$i]) {
 		'^-Exe$' { $i++; $Exe = [string]$args[$i]; continue }
@@ -17,6 +20,8 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 		'^-CheckWindowIcon$' { $i++; $CheckWindowIcon = [string]$args[$i]; continue }
 		'^-WithAudio$' { $WithAudio = $true; continue }
 		'^-Visible$' { $Visible = $true; continue }
+		'^-OwnerSettings$' { $OwnerSettings = $true; continue }
+		'^-ColdCache$' { $ColdCache = $true; continue }
 		default { $Rest += [string]$args[$i] }
 	}
 }
@@ -113,9 +118,37 @@ if ($CheckWindowIcon) {
 	[BgDesk]::IconProbe = [ReleaseIcon]::Observe($exePath, (Resolve-Path -LiteralPath $CheckWindowIcon).Path)
 }
 . "$PSScriptRoot\load_guard.ps1"
+$ownerData = [Environment]::GetFolderPath('ApplicationData')      # from the registry, not from $env:APPDATA
+$callerData = $env:APPDATA
 $slot = Enter-LoadSlot gpu
 [BgDesk]::LogFile = $so
-try { $code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000) } finally { Exit-LoadSlot $slot }
+try {
+	if (-not $callerData -or [IO.Path]::GetFullPath($callerData).TrimEnd('\') -eq $ownerData.TrimEnd('\')) {
+		$env:APPDATA = Join-Path $env:LOCALAPPDATA "Temp\oms-bg\$(Split-Path $env:FPS_ROOT -Leaf)"
+		Get-ChildItem "$env:APPDATA\Godot\app_userdata\Endless FPS" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '\.cfg(\.bak)?$' } | Remove-Item
+	}
+	if ($OwnerSettings) {
+		$to = New-Item -ItemType Directory -Force "$env:APPDATA\Godot\app_userdata\Endless FPS"
+		Copy-Item "$ownerData\Godot\app_userdata\Endless FPS\settings.cfg" $to.FullName -Force
+	}
+	$localData = $env:LOCALAPPDATA
+	if ($ColdCache) {
+		if ([IO.Path]::GetFullPath($env:APPDATA).TrimEnd("\") -ne $ownerData.TrimEnd("\")) {      # the engine keeps compiled shaders of its own
+			foreach ($part in "shader_cache", "vulkan") { Remove-Item "$env:APPDATA\Godot\app_userdata\Endless FPS\$part" -Recurse -Force -ErrorAction SilentlyContinue }
+		}
+		$cold = (New-Item -ItemType Directory -Force (Join-Path $env:APPDATA "cold-$([guid]::NewGuid().ToString('N'))")).FullName
+		$env:LOCALAPPDATA = $cold; $env:AMD_SHADER_DISK_CACHE_PATH = $cold
+	}
+	$code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000)
+} finally {
+	$env:APPDATA = $callerData
+	if ($ColdCache) {
+		$env:LOCALAPPDATA = $localData; $env:AMD_SHADER_DISK_CACHE_PATH = $null
+		Write-Host ("bg.ps1: driver cache written in the cold folder: {0:N1} MB" -f ((Get-ChildItem $cold -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+		Remove-Item $cold -Recurse -Force -ErrorAction SilentlyContinue
+	}
+	Exit-LoadSlot $slot
+}
 if ($CheckWindowIcon -and $code -eq 0) {
 	if (-not [BgDesk]::IconResult) { Show-Out; throw 'Both icons must match the running game window on the private desktop.' }
 	Write-Host ([BgDesk]::IconResult)

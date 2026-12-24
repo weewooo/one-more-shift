@@ -116,7 +116,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	if not t.picker.visible or t._menu.visible or t.version_label.visible or not t.picker.choices.push.has_focus():
 		fails.append("Play must open the picker and focus Push")
-	for id in ["push", "daily", "survival", "training", "route", "private"]:
+	for id in ["push", "daily", "survival", "training", "route"]:
 		if not t.picker.choices.has(id):
 			fails.append("Missing mode " + id)
 	if t.picker.choices.survival.text != "ZOMBIE":
@@ -126,6 +126,8 @@ func _run() -> void:
 	var hint := t.picker.find_child("ArenaHint", true, false) as Label
 	if not ArenaUnlock.is_arena_unlocked() and (hint == null or not hint.is_visible_in_tree()):
 		fails.append("Missing Arena unlock instructions")
+	if ArenaUnlock.is_arena_unlocked() and hint != null and hint.is_visible_in_tree():
+		fails.append("Arena is open, but the list still says how to unlock it")
 	for id in t.picker.choices:
 		var button: Button = t.picker.choices[id]
 		button.grab_focus()
@@ -137,7 +139,7 @@ func _run() -> void:
 			await get_tree().create_timer(0.3).timeout
 		t.picker.choices.route.grab_focus()
 		await _capture("mode_picker", fails)
-		t.picker.choices.route.pressed.emit()
+		t.picker.rows[&"alone"].pressed.emit()
 		await get_tree().process_frame
 		var editor = t._root.get_child(-1)
 		if t.picker.visible or not editor.has_signal("play_requested"):

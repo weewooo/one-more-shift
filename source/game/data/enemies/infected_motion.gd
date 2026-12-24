@@ -1,15 +1,17 @@
 extends Resource
 ## Tuning of the zombie motion (game/enemies/infected_anim.gd). Speeds in m/s, times in s, angles in degrees.
 
-@export var class_from: Array[float] = [2.15, 3.47, 4.95]   ## shamble | walk | jog | sprint, between the classes of docs/MODES.md
+@export var class_from: Array[float] = [2.15, 3.45, 4.45]   ## shamble | walk | jog | sprint, between the classes of docs/MODES.md
 @export var class_slack := 0.08
-@export var change := 0.22           ## crossfade from one gait to the next
+@export var change := 0.28           ## crossfade from one gait to the next
 @export var crawl_rush_from := 1.5   ## one leg gone: above this the body bounds along on both hands
 @export var size_least := 0.95       ## smallest and tallest body
 @export var size_most := 1.06
 @export var arm_deg := 11.0          ## personal carriage of the arms on top of the gait
 @export var move_from := 0.22        ## below this the body stands
-@export var hop_until := 1.5         ## a leg shot to the bone hops up to this speed, above it drags
+@export var limp_until := 2.3        ## a leg shot badly limps up to this speed, a faster zombie runs on it
+@export var stretch := 0.14          ## a gait may play this much faster or slower than it was recorded before its partner is taken
+@export var dead_arm := 0.8          ## share of hanging in a dead arm, the rest swings with the gait
 @export var max_rate := 2.3
 @export var follow := 22.0           ## how fast the gait follows the real speed (1/s)
 @export var warp_deg := 52.0         ## the hips turn towards the travel direction by at most this

@@ -180,24 +180,6 @@ func observe_health(value: float) -> void:
 		healing_window = cfg.reaction_max + cfg.reaction_min
 	_seen_health = value
 
-## Small angular correction to the normal region spring. The legs keep
-## travelling as the upper body recoils. Actual connected pellets determine
-## whether a shotgun hit moves both shoulders or only grazes a single limb.
-func balance_shift(info: Dictionary, stride: Vector3, shot: Vector3, health: float) -> Vector3:
-	if not info.get("weapon") is WeaponDef or info.get("helmet", false) or info.get("armor", false):
-		return Vector3.ZERO
-	var weapon := info.weapon as WeaponDef
-	var force := clampf(float(info.get("impulse", weapon.hit_impulse)), 0.0, 2.5)
-	if weapon.pellets > 1:
-		var hits := int(info.get("pellet_hits", 1))
-		force *= lerpf(0.45, 1.25, clampf(float(hits) / maxi(1, weapon.knock_pellets), 0.0, 1.0))
-	var injury := 1.0 - clampf(health, 0.0, 1.0)
-	var running := stride.slide(Vector3.UP).limit_length(cfg.run_speed) / maxf(cfg.run_speed, 0.1)
-	var pitch := shot.z * 0.08 + running.z * 0.14
-	var roll := shot.x * 0.08 + running.x * 0.14
-	var twist := running.cross(shot).y * 0.12
-	return (Vector3(pitch, twist, roll) * force * (1.0 + injury * 0.45)).limit_length(0.38)
-
 ## Seconds without sight before the hunt starts.
 func patience() -> float:
 	return maxf(cfg.lose_sight_time, cfg.suppress_time) if order == SquadBoard.Order.SUPPRESS and can_suppress() else cfg.lose_sight_time

@@ -1,7 +1,7 @@
 extends Node3D
 ## Run headless or via bg.ps1 with --fixed-fps 60 --resolution 2560x1440 '--' before|after.
 const U := preload("res://tests/combat_util.gd")
-const OUT := "res://captures/SWARM/lash/"
+const OUT := "res://docs/reports/SWARM/lash/"
 var failures: Array[String] = []
 var _awards: Array[Dictionary] = []
 var player: Player

@@ -85,7 +85,6 @@ extends Resource
 @export var anim_lod_near := 25.0          ## m: beyond this the skeleton updates at a lower rate and without IK
 @export var anim_lod_far := 50.0
 @export var foot_ik := true
-@export var partial_ragdoll := true        ## limb hits briefly go physical
 
 @export_group("Tactics")
 @export_range(0.0, 1.0) var aggression := 0.5   ## 0 hangs back, 1 pushes close and flanks often
@@ -127,9 +126,6 @@ extends Resource
 @export var evade_cooldown := 1.6
 @export var wounded_frac := 0.3           ## below this health fraction it limps
 @export var wounded_speed := 0.72         ## move speed multiplier while wounded
-@export var knockdown_damage := 55.0      ## damage in one frame (shotgun blast) that knocks it off its feet (0 = never)
-@export var knockdown_range := 7.0        ## m: only point-blank blasts knock down
-@export var knockdown_speed := 5.5        ## m/s thrown back
 @export var drop_weapon := true           ## the weapon falls as a physics prop on death
 @export var laser := false                ## marksman: visible laser line during the telegraph
 
@@ -146,18 +142,11 @@ extends Resource
 @export var getup_speed := 2.0            ## playback speed of the (8 s) getup clips
 @export var getup_blend := 0.4            ## s blending from the ragdoll pose into the getup clip
 @export var trauma_threshold := 76.0      ## visual progression per limb, across life and death
-@export var fatal_impulse := 17.5          ## impulse budget at unit weapon force
-@export var impact_speed_limit := 6.5     ## cap added speed on lightweight physical bones
-@export var corpse_impulse := 5.8          ## smaller follow-up impulses on a downed actor
-@export var death_blend := 0.45           ## s a stationary death plays its death clip before the ragdoll takes over
 @export var flail_torque := 4.0
 @export var lash_hold_scale := 0.2
 @export var corpse_time := 12.0           ## s a dead ragdoll stays before it fades and is freed
 @export var corpse_fade := 1.2
 @export var max_corpses := 6
-@export_range(0, 64) var max_active_corpses := 3  ## Newest bodies kept active. Older ones sleep once supported.
-@export_range(0.1, 10.0) var corpse_sleep_delay := 1.25  ## Seconds of motion after death or a weapon hit.
-@export_range(0.01, 5.0) var corpse_sleep_speed := 0.65  ## Maximum hip speed in m/s before sleeping.
 
 ## Cone half-angle (deg) for a shot fired `t` seconds into an engagement. Never zero: the enemy is never perfect.
 func spread_deg(t: float) -> float:

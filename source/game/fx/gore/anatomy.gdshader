@@ -19,7 +19,7 @@ void fragment() {
 	// Each layer stays a little longer than the one outside, so a cut shows skin, muscle and then bone.
 	float stay = id == 1 ? 0.022 : (id == 2 ? 0.075 : 0.004);
 	float past = wound_cut((broad - 0.5) * 0.03) - stay;
-	if (wound_zone > 1.5) past = wound_cut((broad - 0.5) * 0.03) - (id == 1 ? 0.030 : 0.0);
+	if (wound_zone > 1.5) past = wound_cut((broad - 0.5) * 0.03) - (id == 1 ? 0.008 : 0.0);
 	if (past > 0.0) discard;
 	vec4 f = wound_field(wound_zone > 1.5 && wound_zone < 2.5 ? 1.20 : 0.95, 0.22);
 	if (shade.y > 0.5 && f.y > 2.5 && f.z < 0.5 && f.x < 0.98) discard;
@@ -32,6 +32,10 @@ void fragment() {
 	float rim = shade.y > 0.5 ? smoothstep(1.25, 0.55, f.w) : 1.0;
 	float inside = FRONT_FACING ? 1.0 : 0.35;
 	ALBEDO = gore_paint(id, look.rgb, NORMAL, VIEW) * shade.x * inside * mix(0.42, 1.0, max(rim, step(-0.12, past)));
+	// Torn flesh that shows no bone: a dark wet middle, so it does not drown in the blood around it.
+	bool torn = f.y < 2.5 && f.z < 0.5 && f.x < 1.4;
+	if (torn && id == 1) ALBEDO = mix(vec3(0.24, 0.012, 0.010), ALBEDO, 0.22);
+	if (torn) ALBEDO *= mix(vec3(0.22, 0.10, 0.10), vec3(0.80), smoothstep(0.25, 1.05, f.x));
 	ROUGHNESS = look.a;
 	SPECULAR = 0.30;
 }

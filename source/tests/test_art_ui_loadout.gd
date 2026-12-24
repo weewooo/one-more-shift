@@ -1,5 +1,5 @@
 extends RefCounted
-## Headless: loadout model names, optic cycling both ways, skillshot grouping / filtering.
+## Headless: loadout model names, skillshot grouping / filtering.
 
 func run() -> Array:
 	var f: Array = []
@@ -8,19 +8,6 @@ func run() -> Array:
 		var n := LoadoutPanel.model_name(id)
 		if n == String(id).capitalize() or n.length() < 4:
 			f.append("no fictional model name for %s" % id)
-	var p := LoadoutPanel.new()
-	p.open()
-	var id: StringName = &"sniper"
-	var opts := Loadout.optics_for(id)
-	var start := Loadout.optic_of(id)
-	p.cycle_optic(id, 1)
-	p.cycle_optic(id, -1)
-	if Loadout.optic_of(id) != start: f.append("next then previous must return to the same optic")
-	for i in opts.size():
-		p.cycle_optic(id, -1)
-	if Loadout.optic_of(id) != start: f.append("previous must wrap")
-	if p.prev_button == null or p.next_button == null: f.append("optic arrows missing")
-	p.free()
 	Loadout.reset(false)
 
 	var set := load(SkillshotScorer.SET_PATH) as SkillshotSet

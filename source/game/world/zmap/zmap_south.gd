@@ -5,6 +5,7 @@ const Plan := preload("res://game/world/zmap/zmap_data.gd")
 const Props := preload("res://game/world/zmap/zmap_props.gd")
 const Van := preload("res://game/world/chunks/sw_vehicle.gd")
 const Paint := preload("res://game/world/zmap/zmap_paint.gd")
+const Fill := preload("res://game/world/zmap/zmap_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const WARM := Color("ffd8a1")
 const COOL := Color("c9ddf9")
@@ -39,10 +40,6 @@ static func facade(m: ZombieMap, zone: StringName, side: String, from: float, co
 		m.mark(side, from + i * pitch, w * 0.5 + 0.15)
 	ChunkDress.windows(m, Plan.on_wall(zone, side, from, 0, 0.0), Vector3.RIGHT if side in ["N", "S"] else Vector3.BACK, count, pitch, floors, Plan.inward(side), w, h, skip)
 
-static func fuse(m: ZombieMap, zone: StringName, side: String, s: float) -> void:
-	m.hazard_scene(&"electric", Plan.on_wall(zone, side, s, 0, 0.24), Plan.wall_yaw(side))
-	m.nav_block(Plan.on_wall(zone, side, s, 0.02, 0.3), m._span(side, 1.1, 1.9, 0.6))
-
 static func _court(m: ZombieMap) -> void:
 	# The locked main gate: the place the shift never left through.
 	var gate := Plan.on_wall(&"court", "S", 1.0, 0, 0.0)
@@ -72,17 +69,14 @@ static func _court(m: ZombieMap) -> void:
 	m.sign_text("GATE 1", hut + Vector3(0, 2.65, 1.47), 0.0, 0.26)
 	m.lamp(hut + Vector3(0, 2.6, 2.6), 6.0, 1.6, WARM)
 	van(m, Vector3(-6.0, 0, 44.6), false, &"car_c", 0)
+	Fill.put(m, &"lorry", Vector3(0.7, 0, 47.7), 0, 0.03)
 	m.model("res://assets/models/env/street/concrete_barrier.glb", Vector3(1.2, 0, 37.4), 0.0, Vector3(1.57, 1.11, 0.44))
-	m.freight(&"pallet_boxes", Vector3(10.6, 0, 52.2), Vector3(1.22, 1.05, 1.22))
-	m.freight(&"pallet_stack", Vector3(-9.1, 0, 33.0), Vector3(1.2, 0.86, 0.9))
+	m.freight(&"pallet_boxes", Vector3(11.1, 0, 52.2), Vector3(1.22, 1.05, 1.22))
+	m.no_perch(Vector3(11.1, 1.05, 52.2), 1.22, 1.22)
 	m.model("res://assets/models/oms_transit/parking_gate.glb", Vector3(-3.6, 0, 52.0), PI, Vector3(0.62, 1.24, 0.74))
 	m.vbar(Vector3(-3.3, 1.02, 52.0), Vector3(2.4, 1.02, 52.0), 0.1, &"paint_white")
 	for i in 3:
 		m.vbar(Vector3(-2.4 + i * 1.7, 1.02, 52.0), Vector3(-1.9 + i * 1.7, 1.02, 52.0), 0.112, &"paint_red")
-	# Weighbridge plate
-	m.vbox(Vector3(1.0, 0.0, 42.8), Vector3(3.4, 0.012, 7.4), &"steel")
-	Paint.band(m, Vector3(-0.9, 0, 39.0), Vector3(-0.9, 0, 46.6))
-	Paint.band(m, Vector3(2.9, 0, 39.0), Vector3(2.9, 0, 46.6))
 	Props.street_lamp(m, Vector3(-8.7, 0, 36.2), 1.0, 9.0, 1.4)
 	Props.street_lamp(m, Vector3(11.0, 0, 49.6), -1.0, 9.0, 1.4)
 	m.lamp(Vector3(-4.0, 4.8, 49.5), 9.5, 0.9, WARM)
@@ -91,12 +85,9 @@ static func _court(m: ZombieMap) -> void:
 	facade(m, &"court", "N", -8.0, 6, 3.1, [5.4], 1.5, 1.2)
 	facade(m, &"court", "W", 34.0, 6, 3.6, [5.4], 1.5, 1.2)
 	facade(m, &"court", "E", 34.0, 6, 3.6, [5.4], 1.5, 1.2)
-	ChunkDress.puddle(m, 5.5, 41.5, 2.6, 1.8)
-	ChunkDress.stain(m, -3.4, 48.0, 2.2, 1.7)
 	m.vbar(Vector3(-10.0, 6.3, 43.0), Vector3(12.0, 6.3, 43.0), 0.05, &"cable")
 	m.boxc(Vector3(1.0, 6.4, 39.0), Vector3(22.0, 0.34, 0.24), &"steel")
 	m.no_perch(Vector3(1.0, 6.57, 39.0), 22.0, 0.24)
-	m.anchor(Vector3(1.0, 6.2, 39.0))
 	arrow_board(m, &"court", "N", -8.0, 3.2, "WALL ARMS >")
 	var v := Vegetation.new(m)
 	v.line(Vector3(-9.6, 0, 42.0), Vector3(-9.6, 0, 54.0), 9, 0.25, Vegetation.GROUND)
@@ -116,16 +107,16 @@ static func _canteen(m: ZombieMap) -> void:
 	m.vboxc(c + Vector3(0, 2.98, 0), Vector3(6.0, 0.05, 0.4), &"lamp_white")
 	m.lamp(c + Vector3(-2, 2.6, 0), 6.5, 1.5, WARM)
 	m.lamp(c + Vector3(2, 2.6, 0), 6.5, 1.5, WARM)
-	for p: Vector3 in [Vector3(-27.4, 0, 43.4), Vector3(-22.6, 0, 43.0), Vector3(-18.6, 0, 43.6), Vector3(-23.6, 0, 35.6)]:
+	for p: Vector3 in [Vector3(-27.6, 0, 43.6), Vector3(-25.2, 0, 43.5), Vector3(-25.8, 0, 35.3), Vector3(-23.4, 0, 35.2)]:
 		m.model("res://assets/models/oms_breakroom/mess_table.glb", p, 0.0, Vector3(2.0, 0.79, 1.68))
-	m.prop("res://assets/models/oms_breakroom/lunchbox.glb", Vector3(-22.9, 0.79, 43.0), 0.4)
-	m.prop("res://assets/models/oms_breakroom/shift_radio.glb", Vector3(-27.2, 0.79, 43.3), -0.3)
+	m.prop("res://assets/models/oms_breakroom/lunchbox.glb", Vector3(-23.8, 0.79, 35.2), 0.4)
+	m.prop("res://assets/models/oms_breakroom/shift_radio.glb", Vector3(-27.4, 0.79, 43.5), -0.3)
 	m.model("res://assets/models/oms_breakroom/locker_closed.glb", Vector3(-23.6, 0, 31.34), 0.0, Vector3(1.5, 1.93, 0.56))
 	m.model("res://assets/models/oms_breakroom/locker_bank.glb", Vector3(-15.5, 0, 31.34), 0.0, Vector3(1.5, 1.93, 0.56))
-	m.freight(&"pallet_boxes_open", Vector3(-22.0, 0, 54.1), Vector3(1.2, 0.74, 0.82))
 	for z: float in [35.0, 41.0, 46.0]:
-		m.tube(Vector3(-26.5, 4.2, z), 2.4, true, 9.0, 2.0)
-		m.tube(Vector3(-18.5, 4.2, z), 2.4, true, 8.0, 1.7)
+		m.tube(Vector3(-26.5, 4.2, z), 2.4, true, 9.0, 2.0, z == 41.0)
+		if z != 35.0:
+			m.tube(Vector3(-18.5, 4.2, z), 2.4, true, 8.0, 1.7)
 	m.tube(Vector3(-22.0, 4.2, 52.6), 2.4, true, 7.0, 1.5)
 	for z: float in [33.0, 39.0, 44.6, 50.6]:
 		ChunkDress.ceiling_beam(m, -31.0, -14.0, z, 4.6, 0.3)
@@ -135,8 +126,8 @@ static func _canteen(m: ZombieMap) -> void:
 	m.vboxc(Vector3(-22.0, 3.3, 47.72), Vector3(5.6, 0.62, 0.06), &"cable")
 	m.sign_text("SOUP  /  BREAD  /  TEA", Vector3(-22.0, 3.3, 47.67), PI, 0.36)
 	wall_text(m, &"canteen", "W", 44.0, 3.1, "CANTEEN", 0.8, Color("2f4a43"))
-	wall_text(m, &"canteen", "E", 35.0, 3.1, "WASH YOUR HANDS", 0.36, Color("2f4a43"))
-	m.flood(Vector3(-15.0, 4.1, 32.0), Vector3(-25.0, 0, 45.0), 24.0, 2.2, COOL, 60.0)
+	wall_text(m, &"canteen", "N", -24.0, 3.1, "WASH YOUR HANDS", 0.36, Color("2f4a43"))
+	m.shaft("E", 33.9, 3.72, Vector3(-24.0, 0, 39.0), 26.0, 58.0)
 	m.reverb(Vector3(-22.5, 2.3, 43), Vector3(17, 4.6, 24), &"hall")
 
 static func _shopfront(m: ZombieMap, side: String, s: float, w: float, text: String, mat: StringName, seed_: int) -> void:
@@ -184,6 +175,7 @@ static func _street(m: ZombieMap) -> void:
 		v.planter(Vector3(-45, 0, z), Vector3(2.4, 0.6, 3.0))
 	Props.street_clock(m, Vector3(-45, 0, 20.6))
 	van(m, Vector3(-40.4, 0, 43.0), false, &"car_a", 1)
+	Fill.put(m, &"lorry", Vector3(-46.4, 0, 49.6), 0, -0.04)
 	van(m, Vector3(-49.6, 0, 40.0), false, &"car_b", 3)
 	van(m, Vector3(-47.0, 0, 1.4), true, &"car_c", 2)
 	for x: float in [-51.2, -41.0]:
@@ -212,17 +204,13 @@ static func _street(m: ZombieMap) -> void:
 		Props.street_lamp(m, Vector3(l[0], 0, l[1]), 1.0, 9.0, 1.4)
 	for l: Array in [[-38.1, 36.0], [-38.1, 11.8], [-38.1, -8.6]]:
 		Props.street_lamp(m, Vector3(l[0], 0, l[1]), -1.0, 9.0, 1.4)
-	# Washing lines and a footbridge girder across the street, both hookable.
+	# Washing lines and a footbridge girder across the street.
 	for z: float in [34.0, 5.0]:
 		m.boxc(Vector3(-45, 7.6, z), Vector3(20.0, 0.4, 0.34), &"steel")
 		m.no_perch(Vector3(-45, 7.8, z), 20.0, 0.34)
 		ChunkDress.truss_span(m, -55.0, -35.0, z, 8.75, 0.9)
-		m.anchor(Vector3(-45, 7.4, z))
 	wall_text(m, &"street", "S", -39.0, 3.6, "TALLOW ROW", 0.6)
 	arrow_board(m, &"street", "N", -51.2, 3.2, "BOILER VAULT >")
-	fuse(m, &"street", "N", -38.4)
-	for z: float in [44.0, 9.5]:
-		m.prop("res://assets/models/arch/floor/manhole_cover.glb", Vector3(-43.2, 0.0, z))
 	v.line(Vector3(-54.7, 0, -10.0), Vector3(-54.7, 0, 54.0), 32, 0.2, Vegetation.GROUND)
 	v.line(Vector3(-35.4, 0, -10.0), Vector3(-35.4, 0, 54.0), 24, 0.2, Vegetation.GROUND)
 	v.creeper(Vector3(-54.98, 0, 29.6), Vector3.RIGHT, 2.8, 5.0)
@@ -242,7 +230,7 @@ static func _dock(m: ZombieMap) -> void:
 			for i in 14:
 				m.vboxc(Plan.on_wall(&"dock", "E", z, 1.45 + i * 0.25, 0.11), Vector3(0.05, 0.15, 4.3), &"steel")
 			m.sign_text("BAY 3", Plan.on_wall(&"dock", "E", z, 5.4, 0.08), -PI * 0.5, 0.8)
-	for b: Array in [[&"pallet_drums", 54.35, 26.4], [&"pallet_boxes", 53.7, 34.0], [&"ibc_tote", 53.8, 40.3], [&"pallet_boxes_open", 54.4, 48.5]]:
+	for b: Array in [[&"pallet_drums", 54.35, 26.4], [&"pallet_boxes", 53.7, 34.0], [&"ibc_tote", 53.8, 40.3], [&"pallet_boxes_open", 54.4, 45.4]]:
 		m.freight(b[0], Vector3(b[1], 1.25, b[2]), Vector3(1.2, 1.0, 1.2))
 	van(m, Vector3(22.6, 0, 27.2), false, &"car_a", 1)
 	# Trailer and containers: the island of the loop.
@@ -254,7 +242,6 @@ static func _dock(m: ZombieMap) -> void:
 	m.freight(&"pallet_boxes", Vector3(30.6, 0, 19.55), Vector3(1.2, 1.05, 1.0))
 	m.freight(&"pallet_stack", Vector3(17.0, 0, 42.4), Vector3(0.95, 0.86, 1.25))
 	m.barrel(Vector3(38.9, 0, 32.6))
-	fuse(m, &"dock", "S", 30.0)
 	m.mast(Vector3(17.6, 0, 52.4), 8.6, Vector3(30, 0, 43), 30.0, 1.6, COOL)
 	m.mast(Vector3(39.3, 0, 23.8), 8.6, Vector3(26, 0, 29), 30.0, 1.6, COOL)
 	for z: float in [28.0, 37.0, 46.0]:
@@ -276,8 +263,6 @@ static func _dock(m: ZombieMap) -> void:
 	v.ring(Vector3(44, 0, 47.6), 1.1, 6, Vegetation.GROUND)
 	v.finish()
 	arrow_board(m, &"dock", "N", 40.8, 4.4, "< POWER VIA COLD STORE")
-	ChunkDress.puddle(m, 28.0, 47.6, 3.4, 2.2)
-	ChunkDress.stain(m, 39.0, 36.0, 3.0, 2.4, 0.0, true)
 
 static func _hall(m: ZombieMap) -> void:
 	Props.sorter(m, Vector3(-15.55, 0, 8.0), "A")
@@ -304,17 +289,14 @@ static func _hall(m: ZombieMap) -> void:
 	m.wall_lamps("W", [13.0], 3.9)
 	m.wall_lamps("E", [12.6], 3.9)
 	# Daylight through the high windows draws the machines onto the floor.
-	m.flood(Vector3(8.0, 8.6, 25.5), Vector3(-10.0, 0, 4.0), 40.0, 3.4, COOL, 55.0)
-	# Crane beam along the hall, the swing line of this room.
+	m.shaft("S", 8.8, 8.1, Vector3(-7.0, 0, 8.0), 46.0)
+	# Crane beam along the hall.
 	m.boxc(Vector3(-9.5, 7.6, 20.8), Vector3(43.0, 0.5, 0.36), &"steel_light")
 	m.no_perch(Vector3(-9.5, 7.85, 20.8), 43.0, 0.36)
 	m.prop("res://assets/models/oms_hoist/bridge_hoist.glb", Vector3(2.0, 7.34, 20.8))
-	m.anchor(Vector3(-20.0, 7.3, 20.8))
-	m.anchor(Vector3(-2.0, 7.3, 20.8))
-	for b: Array in [[&"pallet_boxes", -24.2, 15.4], [&"pallet_drums", 6.0, 16.6], [&"pallet_stack", 7.4, 17.0], [&"pallet_boxes", 3.4, 1.0], [&"ibc_tote", -30.2, 23.4], [&"pallet_boxes_open", 10.9, 13.4]]:
+	for b: Array in [[&"pallet_boxes", -24.2, 15.4], [&"pallet_boxes", 3.4, 1.0], [&"ibc_tote", -30.2, 23.4]]:
 		m.freight(b[0], Vector3(b[1], 0, b[2]), Vector3(1.2, 1.0, 1.2))
 	m.model("res://assets/models/env/industrial/storage_cart.glb", Vector3(-23.6, 0, 1.6), 0.0, Vector3(1.6, 1.38, 1.1))
-	fuse(m, &"hall", "E", 17.6)
 	m.barrel(Vector3(-20.5, 0, 25.6))
 	for s: float in [-24.0, -15.0, -6.0, 3.0]:
 		m.mark("S", s, 2.9)

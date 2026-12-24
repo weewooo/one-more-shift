@@ -32,7 +32,6 @@ retreat_fraction = 0.0
 reaction_min = 0.19
 reaction_max = 0.3
 stagger_threshold = 118.0
-knockdown_damage = 165.0
 suppression_resist = 1.0
 drop_weapon = false
 vault_time = 1.72

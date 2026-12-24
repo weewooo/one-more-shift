@@ -73,7 +73,7 @@ func run() -> Array:
 		f.append("impact must route by surface")
 	if impacts.blood(Vector3.ZERO, Vector3.UP, 0.0):
 		f.append("gore 0 must disable blood")
-	if not impacts.blood(Vector3.ZERO, Vector3.UP, 1.0, Vector3.ZERO, Vector3.UP) or impacts.decals.count() < 2:
+	if not impacts.blood(Vector3.ZERO, Vector3.UP, 1.0, Vector3.ZERO, Vector3.UP) or impacts.decals.liquid.count() != 1:
 		f.append("gore 1 must emit blood puff and decal")
 	if impacts.landing(Vector3.ZERO, 3.0) or not impacts.landing(Vector3.ZERO, 12.0):
 		f.append("landing dust only above min impact speed")

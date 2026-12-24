@@ -19,6 +19,8 @@ var _busy := {}              ## unit id -> seconds away from its feet
 var _last_hit := {}          ## unit id -> physics frame, one hit award per shot
 var _count := 0
 var _down_left := 0.0
+var _units: Array = []
+var _units_at := -Vector2i.ONE   ## physics and rendered frame of the list
 
 func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	run = run_
@@ -36,6 +38,7 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	run.arena.add_child(game)
 	game.setup(self, map, seed_value, wave)
 	FallGuard.add_clip_box(run.arena, map.bounds.grow(0.5))
+	EnemyKit.prepare_infected(run.arena, 38)      # 24 alive, 6 maimed, 6 corpses, 2 spare
 	_place()
 	run.mods.regen_enabled = true
 	run.mods.regen_rate_mult = Rules.TUNE.health_regen
@@ -269,9 +272,22 @@ func _shove() -> void:
 			e.launch(away.normalized() * 5.5 + Vector3.UP * 2.0, {"source": "revive", "tags": []})
 
 # ---- crew: zombies --------------------------------------------------------------------------------------------------
+## Living zombies. Asked about ten times per frame, so the group is searched once per tick and frame, and again as soon as one
+## of the list has died or gone. Callers must not change the list.
 func units() -> Array:
-	return get_tree().get_nodes_in_group(&"enemy").filter(func(e: Node) -> bool:
+	var now := Vector2i(Engine.get_physics_frames(), Engine.get_process_frames())
+	if now == _units_at:
+		var fresh := true
+		for e: Variant in _units:
+			if not is_instance_valid(e) or not e.damageable.alive or e.is_queued_for_deletion():
+				fresh = false
+				break
+		if fresh:
+			return _units
+	_units_at = now
+	_units = get_tree().get_nodes_in_group(&"enemy").filter(func(e: Node) -> bool:
 		return e is Rifleman and not e.is_queued_for_deletion() and not e.is_dead())
+	return _units
 
 func kind_of(unit: Node3D) -> int:
 	return int(unit.get_meta(&"zombie_kind", 0))
@@ -295,11 +311,12 @@ func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
 	e.set_meta(&"zombie_kind", kind)
 	e.position = run.arena.to_local(entry.outside)
 	run.arena.add_child(e)
+	_units_at = -Vector2i.ONE
 	e.damageable.health = e.damageable.max_health * share
 	e.damageable.damaged.connect(_limit.bind(e))
 	e.trauma.severed.connect(func(zone: StringName, _event: Dictionary) -> void:
 		if zone != &"head":
-			game.limb_off(0))
+			game.limb_off(_seat_hitting(e)))
 	e.home = entry.inside
 	reenter(e, entry)
 	if kind == Rules.Kind.TYRANT:
@@ -309,6 +326,10 @@ func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
 		shock.setup(e, player)
 		game.announce("BLOOM TYRANT", &"warn")
 	return e
+
+## Whose hit is being resolved, for the points of a lost limb.
+func _seat_hitting(_e: Rifleman) -> int:
+	return 0
 
 ## Hazards and thrown bodies hurt, but only up to a limit. Runs before Damageable decides about death.
 func _limit(_amount: float, info: Dictionary, e: Rifleman) -> void:
@@ -357,7 +378,7 @@ func _on_hit(target: Node, info: Dictionary) -> void:
 		target.damageable.take_damage.call_deferred(99999.0, {"source": info.get("source", "melee"), "tags": info.get("tags", []), "point": info.get("point", target.global_position), "dir": info.get("dir", Vector3.UP)})
 
 func _blow_leg(target: Rifleman, at: Vector3) -> void:
-	if is_instance_valid(target) and not target.is_dead():
+	if is_instance_valid(target) and not target.is_dead() and target.injury.legs_lost() == 0:      # the wound model usually took it already
 		Rules.take_leg(target, at)
 
 func _on_killed(target: Node, info: Dictionary) -> void:

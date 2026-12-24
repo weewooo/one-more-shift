@@ -5,6 +5,10 @@ extends ChunkLvl
 ##  gate-house roof deck linking both +8 galleries, basement hall under the court with a ramp down on one side and up on the other,
 ##  parked van, trees, planters, benches. Lash targets: hv fence (gate passage), fuse cabinet (basement), roof drop edge (+8 gallery).
 
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vehicle := preload("res://game/world/chunks/sw_vehicle.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const L := 50.0
@@ -129,6 +133,32 @@ func _layout() -> void:
 	slot(Vector3(-17, 0, -28.5), &"flank")
 	barrel(Vector3(7.5, 0, -3.0))
 	barrel(Vector3(-6.0, BY, -24.0))
+	HallKit.garland(self, Vector3(-9.0, 7.2, -10), Vector3(9.0, 7.4, -13), 1.0, &"cable", 1.4)
+	HallKit.garland(self, Vector3(-9.0, 7.4, -20), Vector3(9.0, 7.2, -23), 1.0, &"cable", 1.4)
+	# Tenants' yard on a wedding day: the table is laid, the washing was forgotten on the lines.
+	var town := Town.new(self)
+	town.feast(Vector3(4.9, 0, -19.4), PI * 0.5, 7.6)
+	town.flower_arch(Vector3(-4.8, 0, -15.0), 0.4)
+	town.pigeon_loft(Vector3(-5.3, 0, -22.8), 0.7)
+	# Through the gate drove the bridal car: confetti, tin cans, lanterns, and the chairs that did not fit in the yard.
+	town.lanterns(Vector3(-6.4, 3.7, -29.0), Vector3(6.4, 3.7, -31.0), 0.7, 7)
+	town.lanterns(Vector3(-6.4, 3.7, -35.0), Vector3(6.4, 3.7, -37.0), 0.7, 7)
+	Ground.repair(self, Vector3(-1.4, 0, -29.6), 5.2, 2.8, 1.45)
+	Ground.repair(self, Vector3(2.6, 0, -41.0), 6.0, 3.0, 0.2)
+	Ground.tracks(self, Vector3(1.4, 0, -27.0), Vector3(-1.6, 0, -38.0), Vector3(0.6, 0, -49.0), 1.7, 0.26, &"tar")
+	Ground.crack(self, Vector3(-3.4, 0, -44.0), 0.5, 5.0)
+	for at: Array in [[0.0, -28.4, 3.2], [1.0, -34.4, 2.8], [-1.2, -16.6, 3.0]]:
+		for i in 70:
+			var a := i * 2.4
+			var r: float = at[2] * sqrt(i / 70.0) * (1.0 + 0.12 * sin(i * 5.0))
+			vboxc(Vector3(at[0] + cos(a) * r, 0.016 + 0.0006 * (i % 7), at[1] + sin(a) * r), Vector3(0.1, 0.004, 0.07), [&"paint_red", &"paint_white", &"paint_ochre", &"paint_blue"][i % 4], Basis(Vector3.UP, i * 1.3))
+	for item: Array in [[-8.8, 6.7, -14.6, 8.8, 6.9, -16.0, 1], [-8.8, 10.4, -18.6, 8.8, 10.2, -19.4, 4], [-8.8, 6.9, -21.8, 8.8, 6.6, -24.4, 2], [-8.8, 10.3, -9.2, 8.8, 10.5, -8.0, 3], [-8.8, 6.6, -6.4, 8.8, 6.8, -5.4, 0]]:
+		town.laundry(Vector3(item[0], item[1], item[2]), Vector3(item[3], item[4], item[5]), 0.7, item[6])
+	for z: float in [-15.6, -18.4, -21.2]:
+		HallKit.garland(self, Vector3(1.0, 3.6, z), Vector3(8.6, 3.7, z - 1.0), 0.4, &"cable", 0.8)
+	light(Vector3(4.6, 3.2, -19.4), 9.0, 2.4, Color("ffcf97"))
+	HallFill.run(self, {"walls": false, "tags": "street office", "islands": 1, "way": 1.6, "levels": [0.0, 4.0, 8.0], "skip": [&"skip", &"sofa", &"shelf_office"],
+		"island_ids": [&"stall", &"sandbags", &"cartons"]})
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(40, 14, L), &"outdoor")
 
 ## A settled drainage channel slopes up to the bench landing. The two outer edges meet

@@ -1,5 +1,5 @@
 extends Node
-## ADS_TAG selects the capture prefix under user://. Exercise every legal optic and both wall directions.
+## ADS_TAG selects the capture prefix under _work. Exercise every legal optic and both wall directions.
 const PAIRS := [[&"ar", &"pump"], [&"smg", &"ar"], [&"pump", &"revolver"], [&"revolver", &"pump"], [&"sniper", &"revolver"]]
 
 var failures := 0
@@ -76,7 +76,7 @@ func _check(player: Player, pose: String) -> void:
 	var err := cam.unproject_position(v._sight_node.global_position).distance_to(center)
 	var side := player.locomotion.wall_side()
 	var expected := 0 if pose == "standing" else (-1 if pose == "left" else 1)
-	var path := "user://%s%s_%s_%s.png" % [OS.get_environment("ADS_TAG"), pose, v.style, v.optic]
+	var path := "res://_work/%s%s_%s_%s.png" % [OS.get_environment("ADS_TAG"), pose, v.style, v.optic]
 	var saved := get_viewport().get_texture().get_image().save_png(path)
 	var ray := cam.project_ray_normal(center)
 	h._shoot(h.state().def)

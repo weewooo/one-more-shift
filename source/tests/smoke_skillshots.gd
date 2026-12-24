@@ -124,7 +124,8 @@ func _mesh_mats_ok(root: Node, bad: Array) -> void:
 	if root is MeshInstance3D:
 		var mi := root as MeshInstance3D
 		for i in mi.mesh.get_surface_count():
-			if not (mi.get_surface_override_material(i) is ShaderMaterial):
+			# the shells of the reload carry theirs as an override of the whole mesh
+			if not ((mi.material_override if mi.material_override != null else mi.get_surface_override_material(i)) is ShaderMaterial):
 				bad.append("%s/%d" % [mi.name, i])
 	for c in root.get_children():
 		_mesh_mats_ok(c, bad)

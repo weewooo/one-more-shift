@@ -6,6 +6,9 @@ extends ChunkLvl
 ## Stairs: S-W + escalator (ground<->gallery, lobby), N-E (ground<->gallery, north), G1 (ground<->basement, lobby east),
 ## N-W (ground<->basement, north), gantry W/E (gallery<->gantry). Drop holes: void gaps onto planters, broken floor G3 to the basement.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
+const House := preload("res://game/world/chunks/kit_house.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 
 const HX := 15.0
@@ -48,6 +51,57 @@ func _layout() -> void:
 	alt("gallery")
 	alt("basement")
 	alt("rooms")
+	HallKit.garland(self, Vector3(-7.9, 5.9, -12.0), Vector3(7.9, 5.9, -15.5), 0.9, &"cable", 1.2)
+	HallKit.garland(self, Vector3(-7.9, 5.9, -20.0), Vector3(7.9, 5.9, -25.5), 0.9, &"cable", 1.2)
+	_theme()
+	HallFill.run(self, {"tags": "office street", "islands": 0, "way": 1.5, "levels": [0.0, YG, YB], "gap": Vector2(0.4, 2.0),
+		"skip": [&"bikes", &"skip", &"bricks", &"mixer", &"stall"], "island_ids": [&"sandbags", &"crates", &"cartons"]})
+
+## Three houses on one plan. pass: station concourse, all trains cancelled. rise: town library, open stacks upstairs around
+## the way out. sink: public baths, drained, the way out leads past the cabins.
+func _theme() -> void:
+	var house := House.new(self)
+	var entry_floor: Array = {"rise": [&"floor_red", &"floor_sand"], "sink": [&"slab_pale", &"floor_blue"]}.get(variant, [&"slab_pale", &"floor_worn"])
+	HallKit.inlay(self, -8.0, 4.0, -6.6, -1.0, 0.0, 0.8, entry_floor, variant == "rise")
+	match variant:
+		"rise":
+			HallKit.inlay(self, -8.0, 8.0, -26.4, -10.4, 0.0, 0.8, [&"floor_red", &"floor_sand"], true)
+			HallKit.inlay(self, -12.0, 8.8, -46.6, -28.2, 0.0, 0.8, [&"floor_green", &"floor_sand"], true)
+			HallKit.inlay(self, 1.6, 12.0, -46.8, -33.2, YG, 0.8, [&"floor_red", &"floor_sand"], true)
+			house.globe(Vector3(0, 0, -14.4))
+			for x: float in [-13.0, 0.6, 9.4, 12.8]:
+				house.bookcase(Vector3(x, YG, -40.4), PI * 0.5, 4.4, 2.9)
+			house.bookcase(Vector3(-9.6, 0, -32.7), PI * 0.5, 4.4, 3.4)
+			house.bookcase(Vector3(-6.9, 0, -32.7), PI * 0.5, 4.4, 3.4)
+			house.reading_table(Vector3(2.6, 0, -24.6), 0.0)
+			house.reading_table(Vector3(-1.6, 0, -30.4), PI * 0.5)
+			house.reading_table(Vector3(6.4, YG, -35.4), 0.0)
+			HallKit.banner(self, Vector3(-4.6, 10.8, -10.2), 1.6, 4.2, &"paint_green")
+			HallKit.banner(self, Vector3(4.6, 10.8, -10.2), 1.6, 4.2, &"paint_green")
+		"sink":
+			HallKit.inlay(self, -8.0, 8.0, -26.4, -10.4, 0.0, 0.8, [&"floor_blue", &"slab_pale"])
+			HallKit.inlay(self, -13.6, 13.6, -46.8, -28.0, YB, 0.8, [&"slab_pale", &"floor_blue"], true)
+			HallKit.inlay(self, -12.0, 12.0, -46.6, -28.2, 0.0, 0.8, [&"slab_pale", &"floor_blue"])
+			house.basin(Vector3(-0.2, YB, -41.6), 7.2, 7.0)
+			house.duck(Vector3(6.2, YB, -42.4), -0.7)
+			house.cabins(Vector3(9.6, YB, -46.6), 0.0, 5)
+			house.cabins(Vector3(-13.6, YB, -41.0), PI * 0.5, 5)
+			house.duck(Vector3(0.0, 0, -14.4), 0.4)
+			for x: float in [-3.4, 3.4]:
+				HallKit.banner(self, Vector3(x, 10.8, -10.2), 1.4, 3.4, &"paint_blue")
+			light(Vector3(0, YB + 3.4, -41.6), 11.0, 2.4, Color("bfe8ff"))
+			light(Vector3(9.0, YB + 3.2, -43.6), 8.0, 2.0, Color("ffd2a0"))
+		_:
+			HallKit.inlay(self, -8.0, 8.0, -26.4, -10.4, 0.0, 1.6, [&"slab_pale", &"floor_dark"])
+			HallKit.inlay(self, -12.0, 12.0, -46.8, -28.2, 0.0, 1.6, [&"slab_pale", &"floor_worn"])
+			for z: float in [-31.2, -35.4]:
+				for x: float in [-1.6, 5.6]:
+					HallKit.new(self).put(&"seat", Vector3(x, 0, z), 0.0)
+			house.luggage(Vector3(0.6, 0, -34.0), 0.8, 9)
+			house.board(Vector3(0, 5.7, -10.6), 8.4, 2.3, 11.4)
+			house.clock_column(Vector3(0, 0, -14.2))
+			for item: Array in [[-3.6, -11.6, 0.4], [3.0, -12.2, -0.5], [2.8, -24.4, 0.9], [-2.6, -30.4, 2.2], [-9.4, -31.0, 0.2], [3.4, -39.4, 1.3]]:
+				house.luggage(Vector3(item[0], 0, item[1]), item[2], int(absf(item[1])))
 
 func _shell() -> void:
 	wall_x(-HX + 0.25, -L, 0, -5.0, 12.0, [], &"concrete")
@@ -110,7 +164,9 @@ func _levels() -> void:
 	_slab(-HX, HX, -L, 0, 0.0, &"concrete", [G1, G2, G3, GUTTER], 0.5)
 	_forecourt()
 	_slab(-HX, HX, -L, 0, YG, &"lab", [H1, H2, H3, H4, LOBBY_VOID, HOIST_VOID], 0.4)
-	floor_(-HX, HX, -L, 0, 12.0, &"concrete_dark", 0.5)
+	# Four real roof lights over the void: the bars of light climb down from the gallery to the basement hole.
+	HallKit.open_roof(self, -HX, HX, -L, 0, 12.0, &"concrete_dark", 0.5,
+		[Rect2(-9.0, -11.8, 11.0, 4.4), Rect2(-9.0, -17.2, 11.0, 4.0), Rect2(-9.0, -24.9, 11.0, 6.0), Rect2(-9.0, -37.0, 9.0, 5.0)])
 	# dark inlay strips in the ground and gallery floors
 	for z in [-10.0, -26.5]:
 		vbox(Vector3(0, 0.0, z), Vector3(16.0, 0.02, 0.18), &"paint_yellow")
@@ -751,11 +807,6 @@ func _dress() -> void:
 		var o := -1.0 if z > -1.0 else 1.0
 		for x in [-9.0, 9.0]:
 			vbox(Vector3(x, YB, z + o * 0.18), Vector3(0.9, 16.0, 0.36), &"concrete_dark")
-	# skylights under the roof: emissive bands between steel mullions
-	for z in [-11.0, -15.5, -20.0, -24.5]:
-		vbox(Vector3(0, 11.44, z), Vector3(12.0, 0.06, 3.2), &"lamp_white")
-		for sx in [-6.0, -2.0, 2.0, 6.0]:
-			vbox(Vector3(sx, 11.38, z), Vector3(0.1, 0.1, 3.4), &"steel")
 	for z in [-5.0, -9.0, -14.0, -19.0, -24.0, -29.0, -33.5]:
 		vbox(Vector3(0, 11.38, z), Vector3(29.0, 0.1, 0.12), &"steel_light")
 	# ceiling lamp strips under the gallery slab (lobby, north zone, side aisles)

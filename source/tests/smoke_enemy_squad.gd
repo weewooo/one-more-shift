@@ -91,6 +91,19 @@ func _look_at() -> void:
 	_check(e.state_name() != "IDLE", "hurt/alerted enemy leaves IDLE")
 	await _clear()
 
+## Out of view the pose is updated only now and then, so give it a moment.
+func _swings(e: Rifleman, bone: String) -> bool:
+	var at := e.skeleton.find_bone(EnemyRig.P + bone)
+	var was := e.skeleton.get_bone_global_pose(at).basis.orthonormalized()
+	for i in 40:
+		await _frames(1)
+		var now := (e.skeleton.global_basis.orthonormalized().inverse() * (e.physical.by_name[bone] as PhysicalBone3D).global_basis.orthonormalized()) if e.physical.simulating \
+				else e.skeleton.get_bone_global_pose(at).basis.orthonormalized()
+		if Quaternion(now * was.inverse()).get_angle() > 0.12:
+			return true
+	print("no swing: hits %d mode %d lod %d" % [e.hit_react.hits, e.mode, e.anim_lod()])
+	return false
+
 func _reactions() -> void:
 	var e := _spawn(Vector3(-8, 0, 15))
 	await _frames(30)
@@ -106,20 +119,17 @@ func _reactions() -> void:
 	_check(arm != null, "left arm hitbox exists")
 	var hp := e.damageable.health
 	arm.apply_hit(12.0, {"dir": Vector3(1, 0, 0), "point": arm.global_position})
-	await _frames(3)
-	_check(e.look.offset(&"l_arm").length() > 0.0 or e.look.is_active(), "arm hit gives an additive reaction")
-	_check(e.physical.pulsing(), "arm hit pulses the limb physical")
-	_check(not e.physical.simulating and e.mode == Rifleman.Mode.ALIVE, "partial ragdoll must not turn the whole body physical")
-	await _frames(60)
-	_check(not e.physical.pulsing(), "limb pulse ends")
+	_check(await _swings(e, "LeftArm"), "arm hit swings the arm")
+	_check(not e.is_launched() and e.damageable.alive, "a shot bends him, it does not count as thrown")
+	await _frames(700)
+	_check(not e.hit_react.active() and e.mode == Rifleman.Mode.ALIVE, "the reaction ends and he stands")
 	_check(e.damageable.health < hp, "arm hit does damage")
 	var head_hb: Hitbox = null
 	for hb in e.hitboxes:
 		if hb.zone == WeaponDef.Zone.HEAD:
 			head_hb = hb
 	head_hb.apply_hit(5.0, {"dir": Vector3(0, 0, 1), "point": head_hb.global_position})
-	await _frames(2)
-	_check(e.look.offset(&"head").length() > 0.0, "head hit snaps the head")
+	_check(await _swings(e, "Head"), "head hit snaps the head")
 	await _clear()
 
 func _lod_and_ik() -> void:
@@ -292,8 +302,16 @@ func _grenade() -> void:
 		_check(g.thrown_back(), "a kicked grenade is marked as thrown back")
 		var boom := [0]
 		g.exploded.connect(func(_p): boom[0] += 1)
-		await _frames(400)
-		_check(boom[0] == 1, "grenade explodes after its fuse")
+		# The fuse burns in the grenade's own time, and a kick slows that down for a moment.
+		var burnt := 0
+		var slowest := 1.0
+		while boom[0] == 0 and burnt < 900 and is_instance_valid(g):
+			slowest = minf(slowest, g.local_time.scale)
+			await _frames(1)
+			burnt += 1
+		print("grenade: %d ticks after the kick, slowest own time %.2f" % [burnt, slowest])
+		_check(boom[0] == 1, "grenade explodes after its fuse (%d ticks, still there %s)" % [burnt, is_instance_valid(g)])
+		await _frames(5)
 	await _clear()
 
 func _squad() -> void:

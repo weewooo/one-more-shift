@@ -1,7 +1,7 @@
 class_name LeverAnim
 extends ViewAnim
 ## Lever rifle: after every shot the loop swings down and back up with the firing hand, the bolt runs back and cocks the hammer.
-## Rounds go in one by one at the side gate, the reload ends with one more stroke of the lever.
+## Rounds go in one by one at the side gate, the reload of an empty gun ends with one more stroke.
 
 const SWING := deg_to_rad(52.0)
 const BOLT_BACK := 0.062
@@ -39,9 +39,9 @@ func on_fire() -> void:
 	_trig = 1.0
 	_open_snd = false
 
-func begin_reload(_n: int, _mag_before: int, _total: float, times: Array[float]) -> void:
+func begin_reload(_n: int, mag_before: int, _total: float, times: Array[float]) -> void:
 	_plan = times.duplicate()
-	_stroked = false
+	_stroked = mag_before > 0      # a round is still in the chamber
 	_since = fire_interval
 
 static func stroke(phase: float) -> float:

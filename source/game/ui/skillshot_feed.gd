@@ -28,9 +28,9 @@ func push(award: Dictionary) -> void:
 	if not entries.is_empty():
 		delay = clampf(float(entries.back().delay) + STAGGER - float(entries.back().age), 0.0, STAGGER * (MAX_VISIBLE - 1))
 	var points := int(award.get("points", 0))
-	var caption := SkillshotScorer.cause(award)
+	var caption := str(award.get("note", SkillshotScorer.cause(award)))
 	entries.append({"name": str(award.get("name", "")).to_upper(), "kind": symbol(award),
-		"points": points, "detail": detail(award), "cause": caption,
+		"points": points, "unit": str(award.get("unit", "PTS")), "detail": detail(award), "cause": caption,
 		"life": SINGLE_LINE_LIFE if caption.is_empty() else LIFE,
 		"highlight": award.get("highlight", false), "age": 0.0, "delay": delay,
 		"cue": award.get("sound", &"skillshot")})
@@ -57,6 +57,8 @@ static func detail(award: Dictionary) -> String:
 	var factor := float(award.get("trap_factor", 1.0))
 	if factor < 1.0:
 		tags.append("REPEAT %d%%" % roundi(factor * 100.0))
+	if award.has("flow"):
+		tags.append("%s ×%s" % [award.flow.name, String.num(award.flow.factor, 2)])
 	var ammo := int(award.get("ammo", 0))
 	if ammo > 0:
 		tags.append("+%d AMMO" % ammo)
@@ -116,7 +118,9 @@ func _draw_feed() -> void:
 		var a := clampf((float(e.life) - elapsed) / FADE, 0.0, 1.0)
 		var travel := 0.0 if reduced else 1.0 - clampf(elapsed / SLIDE, 0.0, 1.0)
 		var nm := str(e.name)
-		var pts := "+%d PTS" % int(e.points) if not str(e.cause).is_empty() else "+%d" % int(e.points)
+		var pts := "+%d %s" % [int(e.points), e.unit] if not str(e.cause).is_empty() else "+%d" % int(e.points)
+		if int(e.points) == 0:
+			pts = ""   # news without points, such as an unlocked gun
 		var extra := str(e.detail)
 		var name_w := UiStyle.text_width(nm, name_size)
 		var points_w := UiStyle.text_width(pts, pts_size, UiStyle.head_font())

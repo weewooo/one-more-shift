@@ -1,6 +1,6 @@
 extends Node
 ## QA GUI capture of the enemy roles (silent: run with --audio-driver Dummy).
-## godot --path . res://tests/qa_enemy_shots.tscn --audio-driver Dummy  ->  captures/qa-shots/enemy_*.png
+## godot --path . res://tests/qa_enemy_shots.tscn --audio-driver Dummy  ->  docs/reports/qa-shots/enemy_*.png
 
 var arena: EnemyArena
 var player: Player
@@ -12,7 +12,7 @@ func _wait(n: int) -> void:
 func _shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	img.save_png(ProjectSettings.globalize_path("res://captures/qa-shots/enemy_%s.png" % n))
+	img.save_png(ProjectSettings.globalize_path("res://docs/reports/qa-shots/enemy_%s.png" % n))
 	print("QA SHOT ", n, " ", img.get_size())
 
 func _aim_at(p: Vector3) -> void:

@@ -3,7 +3,7 @@ extends Node
 ## (camera ray, real spread, real pellets, real fire interval + reload) against standing enemies (AI off so the numbers are
 ## comparable; armor/helmet apply). TTK = time from the first trigger pull to death; a fresh full magazine per trial.
 ## Run: godot --headless --path . --fixed-fps 120 --audio-driver Dummy res://tests/playtest/pt_ttk.tscn
-## Writes captures/playtest/ttk.json + ttk.md. Exit 1 when the pump loses to the revolver at close range.
+## Writes docs/reports/playtest/ttk.json + ttk.md. Exit 1 when the pump loses to the revolver at close range.
 
 const U := preload("res://tests/playtest/pt_util.gd")
 const DT := 1.0 / 120.0

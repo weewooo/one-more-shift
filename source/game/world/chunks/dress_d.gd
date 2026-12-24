@@ -10,7 +10,7 @@ static func guard(c: ChunkBase, a: Vector3, b: Vector3) -> void:
 	var n := ceili(run.length() / 1.55)
 	for i in n + 1:
 		var p := a.lerp(b, float(i) / n)
-		c.box(p, Vector3(0.06, 1.0, 0.06), &"steel")
+		c.vbox(p, Vector3(0.06, 1.0, 0.06), &"steel")
 		c.vbox(p + Vector3.UP * 0.82, Vector3(0.065, 0.09, 0.065), &"paint_yellow")
 	for y in [0.47, 1.0]:
 		c.vpipe(a + Vector3.UP * y, b + Vector3.UP * y, 0.035, &"steel_light")

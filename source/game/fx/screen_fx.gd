@@ -139,8 +139,8 @@ func _process(dt: float) -> void:
 
 func _sync_pulses() -> void:
 	_mat.set_shader_parameter("ca", _ca * CA_MAX * intensity)
-	_mat.set_shader_parameter("vignette", _hp_smooth * 0.85 * intensity)
-	_mat.set_shader_parameter("desat", _hp_smooth * 0.55 * intensity)
+	_mat.set_shader_parameter("vignette", _hp_smooth * 0.60 * intensity)
+	_mat.set_shader_parameter("desat", _hp_smooth * 0.40 * intensity)
 	_mat.set_shader_parameter("shock_radius", maxf(_shock_t, 0.0) / SHOCK_TIME * 1.2)
 	_mat.set_shader_parameter("shock_strength", _shock_power * SHOCK_STRENGTH_MAX * intensity if _shock_t >= 0.0 else 0.0)
 	_refresh_visibility()

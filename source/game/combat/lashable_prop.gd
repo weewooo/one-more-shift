@@ -38,8 +38,11 @@ var _sfx_cd := 0.0
 var _half := Vector3(0.4, 0.4, 0.4)   ## half extents of the visual (debris volume)
 var _max_health := 0.0
 
+const NET_CALLS: Array[StringName] = [&"net_hit", &"net_launch", &"net_break", &"net_blast"]
+
 func _ready() -> void:
 	_home = transform  # Respawn relative to the owning room, even after an origin shift.
+	NetProp.bind(self, [&"broken"], _show_state, true)
 	tuning = load("res://game/data/default_combat.tres")
 	add_to_group(Launch.PROP_GROUP)
 	local_time = LocalTime.new()
@@ -49,7 +52,8 @@ func _ready() -> void:
 	collision_mask = 1 | 8 | 16
 	contact_monitor = true
 	max_contacts_reported = 4
-	can_sleep = false
+	can_sleep = false                  # only after it has come to rest, see _physics_process
+	sleeping_state_changed.connect(func() -> void: set_physics_process(not sleeping))
 	continuous_cd = true
 	if prop_kind == &"" and get_script() != null and (get_script() as Script).resource_path == SELF_PATH:
 		prop_kind = DEFAULT_KIND
@@ -57,6 +61,31 @@ func _ready() -> void:
 		_build_model(PropCatalog.get_def(prop_kind))
 	else:
 		_build_body()
+
+## Guest who came later.
+func _show_state() -> void:
+	if broken != visible:
+		return
+	if broken:
+		broken = false
+		shatter()
+	else:
+		visible = true
+		collision_layer = 1
+		add_to_group(Launch.PROP_GROUP)
+
+func net_hit(amount: float, packed: Dictionary, who: Node) -> void:
+	apply_hit(amount, NetProp.unpack(packed, who))
+
+func net_launch(vel: Vector3, info: Dictionary, _who: Node) -> void:
+	if vel.is_finite():
+		Launch.launch(self, vel.limit_length(60.0), {"tags": info.get("tags", []), "source": info.get("source", "")})
+
+func net_break(vel: Vector3) -> void:
+	shatter(vel)
+
+func net_blast() -> void:
+	pass
 
 ## Real model from PropCatalog: the glb's convex collision is re-parented into this body, visual centred on the origin.
 func _build_model(def: Dictionary) -> void:
@@ -125,7 +154,7 @@ func _build_body() -> void:
 func effective_gravity() -> float:
 	return Launch.gravity() * tuning.ragdoll_gravity
 
-var _rested := false   ## gravity and damping are written and no sound is on cooldown
+var _rested := false   ## normal clock, not launched, no contact left: the body may sleep, and asleep it costs nothing
 
 func is_launched() -> bool:
 	return _launched
@@ -139,7 +168,11 @@ func aim_point() -> Vector3:
 func launch(vel: Vector3, info: Dictionary = {}) -> void:
 	if broken:
 		return
+	if NetShare.guest() and has_meta(&"net_hash"):
+		NetShare.ask(self, &"net_launch", [vel, {"tags": info.get("tags", []), "source": str(info.get("source", ""))}])
+		return                         # the host moves it, this copy follows
 	tags = Launch.merge_tags(tags, info.get("tags", []))
+	_wake()
 	_launched = true
 	_calm = 0.0
 	_hit_ids.clear()
@@ -149,7 +182,14 @@ func launch(vel: Vector3, info: Dictionary = {}) -> void:
 	linear_velocity = vel * local_time.scale
 	angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 4.0 * local_time.scale
 
+## In flight, in slow motion or held, a prop must not fall asleep in the air.
+func _wake() -> void:
+	can_sleep = false
+	sleeping = false
+	set_physics_process(true)
+
 func suspend(duration: float) -> void:
+	_wake()
 	local_time.push(&"suspend", tuning.lash_hold_scale, duration)
 	linear_velocity += Launch.hold_impulse(linear_velocity, local_time.scale, tuning)   # keeps the yank direction (momentum)
 
@@ -161,13 +201,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_prev_vel = state.linear_velocity
 
 func _physics_process(dt: float) -> void:
-	# A prop asleep on the floor has nothing to do until something moves it.
-	if sleeping and _rested and not _launched and _pending.is_empty() and local_time.scale == 1.0 and not local_time.has_effect(&"suspend"):
-		return
 	_sfx_cd = maxf(0.0, _sfx_cd - dt)
 	var susp := local_time.has_effect(&"suspend")
 	local_time.sync_body(self, tuning.ragdoll_gravity * (0.12 if susp else 1.0), 0.0, 1.0 if susp else 0.0)
-	_rested = _sfx_cd <= 0.0 and not susp and local_time.scale == 1.0
 	for c in _pending:
 		_contact_fx(c[0], c[1], c[2], c[4])
 		_on_contact(c[0], c[1], c[2], c[3])
@@ -181,6 +217,10 @@ func _physics_process(dt: float) -> void:
 			tags = []
 	elif linear_velocity.length() >= 1.5:
 		_calm = 0.0
+	var rested := _sfx_cd <= 0.0 and not susp and local_time.scale == 1.0 and not _launched and not broken
+	if rested != _rested:
+		_rested = rested
+		can_sleep = rested
 
 func _on_contact(col: Object, _n: Vector3, speed: float, vel: Vector3) -> void:
 	if col == null or not is_instance_valid(col):
@@ -272,6 +312,8 @@ func apply_hit(amount: float, info: Dictionary = {}) -> bool:
 func shatter(vel := Vector3.ZERO) -> void:
 	if broken:
 		return
+	if NetShare.online() and has_meta(&"net_hash"):
+		NetShare.tell(self, &"net_break", [vel])
 	broken = true
 	var def := PropCatalog.get_def(prop_kind)
 	var kind: StringName = def.get("debris", &"wood")
@@ -290,7 +332,7 @@ func shatter(vel := Vector3.ZERO) -> void:
 	set_deferred(&"collision_mask", 0)
 	_launched = false
 	tags = []
-	if respawn_time > 0.0:
+	if respawn_time > 0.0 and not NetShare.guest():
 		get_tree().create_timer(respawn_time, false, true).timeout.connect(_restore)
 
 func _restore() -> void:

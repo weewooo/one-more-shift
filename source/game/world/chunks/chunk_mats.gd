@@ -20,6 +20,30 @@ static func warm() -> void:
 	_painted(&"concrete_wet", &"concrete", Color("455757"), 0.68, 0.65)
 	_painted(&"lab", &"tiles", Color("9cab99"), 0.72, 0.5, {"second": 0.55})
 	_painted(&"asphalt", &"asphalt", Color("393c3a"), 0.85, 0.6)
+	# Yards and lots. The shapes laid on the tarmac (zmap_ground.gd) are its darker and paler neighbours.
+	for row in [[&"tarmac", "6e7172", 0.88], [&"tarmac_new", "4f5458", 0.9], [&"tarmac_old", "87877f", 0.9], [&"tarmac_track", "5a5e62", 0.86],
+			[&"tar", "22272b", 0.8]]:
+		_painted(row[0], &"tarmac", Color(row[1]), row[2], 0.8, {"macro": 0.6})
+	# Coloured grounds of the zombie map: loose stuff, and coats of floor paint with their worn-through tone.
+	for row in [[&"dirt", &"soil", "8a6a4c", "5e4a3c"], [&"dirt_dark", &"soil", "57463f", "3c3438"], [&"ballast", &"gravel", "86624d", "5c463e"],
+			[&"cinder", &"gravel", "45434b", "33323a"], [&"ash", &"soil", "646169", "4a4850"], [&"slab_pale", &"concrete_floor", "a7aca4", "7b827e"],
+			[&"floor_red", &"concrete_plain", "75574f", "6b625e"], [&"floor_green", &"concrete_plain", "5b7d72", "7b8782"],
+			[&"floor_blue", &"concrete_plain", "6f97a6", "93a8ae"], [&"floor_sand", &"concrete_plain", "a48a5c", "7b7466"],
+			[&"floor_dark", &"concrete_plain", "3f4a50", "5b6467"], [&"floor_worn", &"concrete_plain", "878f8c", "747b78"],
+			[&"meat", &"plaster", "c08a78", "a5594c"], [&"meat_fat", &"plaster", "d9c2a8", "c08a78"],
+			[&"track_soft", &"concrete_plain", "666d6f", "585f62"], [&"sack", &"canvas", "a5906a", "7f7058"],
+			[&"rime", &"plaster", "d3e8ee", "a9cbd8"]]:
+		_painted(row[0], row[1], Color(row[2]), 0.88, 0.7, {"tint2": Color(row[3])})
+	# One wall colour per zone of the zombie map, dark roofs over all of them, burnt sheet metal.
+	for row in [[&"wall_sand", "a8936c"], [&"wall_blue", "5a80a6"], [&"wall_green", "4c7462"], [&"wall_ice", "a9c9d2"], [&"wall_teal", "35828a"], [&"roof_dark", "33434c"], [&"burnt", "2d2a2e"]]:
+		_painted(row[0], &"corrugated", Color(row[1]), 0.78, 0.75)
+	_painted(&"wall_rose", &"plaster", Color("b07a68"), 0.88, 0.7)
+	_painted(&"ceiling_dark", &"concrete_plain", Color("3d484c"), 0.9, 0.5)
+	_painted(&"wall_dark", &"concrete_wall", Color("4c4650"), 0.86, 0.65)
+	_painted(&"wall_plum", &"concrete_wall", Color("776a76"), 0.86, 0.65)
+	_painted(&"tiles_red", &"tiles", Color("7a5a50"), 0.74, 0.5, {"second": 0.55})
+	_flat(&"ice", Color("8fd0e4"), 0.3, 0.0)
+	_flat(&"spill", Color("7c3f22"), 0.4, 0.0)
 	_painted(&"corrugated", &"corrugated", Color("788e90"), 0.72, 0.75, {"metal": 0.06})
 	_painted(&"corrugated_rust", &"corrugated", Color("806e62"), 0.76, 0.75, {"metal": 0.04})
 	_painted(&"panel_green", &"corrugated", Color("4f6a5f"), 0.72, 0.75)
@@ -31,6 +55,7 @@ static func warm() -> void:
 	_painted(&"brick", &"brick", Color("956d5d"), 0.82, 0.8)
 	_painted(&"brick_dark", &"brick", Color("694f4a"), 0.84, 0.8, {"tint2": Color("6f6c66")})
 	_painted(&"wood", &"wood_planks", Color("957354"), 0.78, 0.85)
+	_painted(&"wood_old", &"wood_planks", Color("6e6151"), 0.86, 0.9)             # weathered grey-brown
 	_painted(&"hazard", &"marking", Color("9a855a"), 0.75, 0.9)
 	_painted(&"rubber", &"leather", Color("2c3941"), 0.84, 0.8)
 	_painted(&"roof_gravel", &"gravel", Color("738585"), 0.86, 0.8)
@@ -55,9 +80,17 @@ static func warm() -> void:
 	_painted(&"paint_red", &"painted_steel", Color("98433b"), 0.72, 0.42)
 	_painted(&"paint_white", &"painted_steel", Color("cad1c4"), 0.74, 0.4)
 	_painted(&"paint_yellow", &"painted_steel", Color("c59338"), 0.72, 0.4)
-	_painted(&"crane_yellow", &"painted_steel", Color("a08c5a"), 0.8, 0.5)       # old machine enamel, with a rubbed tone beside it
-	_painted(&"crane_worn", &"painted_steel", Color("857650"), 0.88, 0.6)
-	_painted(&"paint_ochre", &"painted_steel", Color("8f8062"), 0.88, 0.7)        # worn hand-painted markings
+	_painted(&"sandstone", &"rock", Color("b08762"), 0.88, 0.9)                   # the dry canyon: lit warm, shaded violet
+	_painted(&"sandstone_dark", &"rock", Color("8a604c"), 0.9, 0.9)
+	_painted(&"sandstone_light", &"rock", Color("ccab82"), 0.88, 0.8)
+	_painted(&"sand", &"soil", Color("b39267"), 0.93, 0.7)
+	_painted(&"dry_grass", &"grass", Color("a08a52"), 0.94, 0.7)
+	_painted(&"dry_dark", &"grass", Color("6f6a42"), 0.95, 0.7)
+	_painted(&"plaster", &"plaster", Color("a89476"), 0.85, 0.75)
+	_painted(&"canvas", &"canvas", Color("5d6a55"), 0.9, 0.9)
+	_painted(&"crane_yellow", &"painted_steel", Color("bd8236"), 0.8, 0.5)       # old machine enamel, with a rubbed tone beside it
+	_painted(&"crane_worn", &"painted_steel", Color("8f6c42"), 0.88, 0.6)
+	_painted(&"paint_ochre", &"painted_steel", Color("a08750"), 0.88, 0.45)        # worn hand-painted markings
 	_painted(&"trim", &"painted_steel", Color("243e46"), 0.74, 0.5, {"metal": 0.05})
 	_painted(&"trim_light", &"painted_steel", Color("788f91"), 0.7, 0.45, {"metal": 0.08})
 	_flat(&"glass_dark", Color("1d3039"), 0.23, 0.06)
@@ -71,13 +104,14 @@ static func warm() -> void:
 	_grime(&"stain", 0.23, dust)
 	_grime(&"stain_heavy", 0.38, dust)
 	# Trodden soil and moss, borders broken up by the strokes.
-	for soft in [[&"soil_soft", &"soil", Color("79634d"), 0.92], [&"moss_soft", &"grass", Color("55694a"), 0.85]]:
+	for soft in [[&"soil_soft", &"soil", Color("79634d"), 0.92], [&"moss_soft", &"grass", Color("55694a"), 0.85], [&"sand_soft", &"soil", Color("cbb088"), 0.9]]:
 		var ground := ShaderMaterial.new()
 		ground.shader = SOFT
 		ground.set_shader_parameter("tint", soft[2])
 		ground.set_shader_parameter("mask", dust)
 		ground.set_shader_parameter("cover", soft[3])
 		PaintedMats.fill(ground, soft[1], {"strength": 0.85})
+		ground.render_priority = {&"sand_soft": -3, &"soil_soft": -2, &"moss_soft": -1}[soft[0]]     # ground lies on ground, always in this order
 		_m[soft[0]] = ground
 	_flat(&"wet_film", Color(0.20, 0.22, 0.23, 0.68), 0.13, 0.0)
 	var wet: StandardMaterial3D = _m[&"wet_film"]
@@ -89,6 +123,7 @@ static func warm() -> void:
 	_emit(&"lamp_red", Color("ff5a3c"), 2.4)
 	_emit(&"lamp_dim", Color("f2cf98"), 0.4)
 	_emit(&"lamp_cool", Color("bcdcff"), 2.8)
+	_emit(&"pane_sun", Color("ffdfae"), 1.9)
 	_emit(&"lamp_cool_dim", Color("b8d4f2"), 0.9)
 	_emit(&"lamp_green", Color("5cf0a0"), 2.2)
 	_emit(&"pane_warm", Color("d7b78d"), 0.38)
@@ -118,6 +153,12 @@ static func warm() -> void:
 		var fm2 := hm.duplicate() as ShaderMaterial
 		fm2.set_shader_parameter("wall_color", far[1])
 		_m[far[0]] = fm2
+	# Table mountains fade into warm dust, not into the blue haze of the city.
+	var mesa := hm.duplicate() as ShaderMaterial
+	mesa.set_shader_parameter("wall_color", Color(0.60, 0.37, 0.26))
+	mesa.set_shader_parameter("haze_color", Color(0.76, 0.66, 0.64))
+	mesa.set_shader_parameter("haze_density", 0.0075)
+	_m[&"skyline_mesa"] = mesa
 	var fm := ShaderMaterial.new()
 	fm.shader = SKYFOG
 	_m[&"skyline_fog"] = fm

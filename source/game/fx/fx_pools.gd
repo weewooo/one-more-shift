@@ -235,8 +235,9 @@ func _process_material(kind: String) -> ParticleProcessMaterial:
 			m.initial_velocity_min = 1.0
 			m.initial_velocity_max = 4.0
 			m.gravity = Vector3(0, -9, 0)
-			m.scale_min = 0.03
-			m.scale_max = 0.09
+			m.particle_flag_align_y = true
+			m.scale_min = 0.012
+			m.scale_max = 0.05
 			m.color_ramp = _flat(preload("res://game/fx/gore/blood_palette.gd").linear(&"FRESH"))   # lit, the tone of the stains
 			m.scale_curve = _curve(1.0, 0.25)
 		"fireball":
@@ -310,6 +311,18 @@ func _mesh(kind: String) -> Mesh:
 			b3.size = Vector3(0.09, 0.07, 0.11)
 			b3.material = _solid(Color(0.36, 0.33, 0.30), 0.0)
 			mesh = b3
+		"blood":
+			# Fine spray between the strings of the liquid.
+			var bead := SphereMesh.new()
+			bead.radius = 0.075
+			bead.height = 0.42
+			bead.radial_segments = 8
+			bead.rings = 4
+			var dye := ShaderMaterial.new()
+			dye.shader = preload("res://game/fx/gore/blood_drop.gdshader")
+			dye.set_shader_parameter(&"spray", true)
+			bead.material = dye
+			mesh = bead
 		"fireball":
 			mesh = _quad(_shader_mat("res://game/fx/fx_fire.gdshader", "fire"))
 		"smoke_column":

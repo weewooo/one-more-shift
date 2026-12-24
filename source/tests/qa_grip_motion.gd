@@ -23,8 +23,6 @@ func _ready() -> void:
 	player.kick.leg.set_process(false)
 	view = holder.view
 	var sn := view.anim as SniperAnim
-	var model := view.model.transform
-	var bolt_socket: Vector3 = sn.bolt.transform.affine_inverse() * (model.affine_inverse() * view.arms.holds.bolt)
 	var max_gap := 0.0
 	for i in 70:
 		view.update_view(DT,0,true,false,0,false)
@@ -41,9 +39,7 @@ func _ready() -> void:
 			state.tick(DT)
 			view.update_view(DT,0,true,false,state.reload_progress(),true)
 			if sn.hand_amount() >= 0.99999:
-				var handle: Vector3 = model * (sn.bolt.transform * bolt_socket)
-				var palm := view.arms.right.transform * Vector3(-0.012,0.03,-0.03)
-				max_gap = maxf(max_gap, palm.distance_to(handle))
+				max_gap = maxf(max_gap, view.arms.right.position.distance_to(view.arms.grip(&"bolt")[0].origin))
 		if time in [0.33,0.45]:
 			await _capture()
 		var before := view.arms.left.position
@@ -55,7 +51,7 @@ func _ready() -> void:
 			failures.append("cancel at %.2f" % time)
 		for tick in 27:
 			view.update_view(DT,0,true,false,0,false)
-		if sn.bolt_amount() > 0.001 or sn.hand_amount() > 0.001 or view.arms.left.position.distance_to(view.arms.holds.l) > 0.001:
+		if sn.bolt_amount() > 0.001 or sn.hand_amount() > 0.001 or view.arms.left.position.distance_to(view.arms.grip(&"hold_l")[0].origin) > 0.001:
 			failures.append("return at %.2f" % time)
 	await _capture()
 	print("handle gap ",max_gap)
@@ -78,9 +74,9 @@ func _finish() -> void:
 		var sheet := Image.create_empty(1040,292 * ceili(frames.size() / 2.0),false,Image.FORMAT_RGB8)
 		for i in frames.size():
 			sheet.blit_rect(frames[i],Rect2i(0,0,520,292),Vector2i((i%2)*520,(i/2)*292))
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/grip"))
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/reports/grip"))
 		var tag := "before" if "--before" in OS.get_cmdline_user_args() else "after"
-		sheet.save_png("res://captures/grip/" + tag + ".png")
+		sheet.save_png("res://docs/reports/grip/" + tag + ".png")
 	print("GRIP FAILURES ",failures)
 	AudioDirector.quit_game(int(not failures.is_empty()))
 

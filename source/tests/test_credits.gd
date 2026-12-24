@@ -1,6 +1,6 @@
 extends RefCounted
 ## Headless: credits parse ASSET_LICENSES.md, the screen lists the CC-BY weapons with attribution, credits.json is current,
-## and the credits open from Options > About and close on Escape.
+## and the credits open from Options > Game and close on Escape.
 
 func run() -> Array:
 	var f: Array = []
@@ -55,9 +55,9 @@ func run() -> Array:
 
 	# menu wiring: checked in source, because run() executes in SceneTree._init where autoloads used by
 	# the UI scripts (GameSettings, Events) are not yet registered and they cannot compile there
-	# ART-UI: credits moved from the title menu to Options > About (button "Credits and licences" -> open_credits)
+	# ART-UI: credits moved from the title menu to Options > Game (row "Credits and licences" -> open_credits)
 	var opt_src := FileAccess.get_file_as_string("res://game/ui/options_menu.gd")
-	if not opt_src.contains("_add_page(\"About\", _build_about)"): f.append("options have no About page")
-	if not opt_src.contains("pressed.connect(open_credits)"): f.append("About page has no credits button")
+	if not opt_src.contains("_action(\"Credits and licences\""): f.append("options have no credits row")
+	if not opt_src.contains("\"Open\", open_credits"): f.append("credits row does not open them")
 	if not opt_src.contains("res://game/ui/credits_screen.tscn"): f.append("options do not load the credits scene")
 	return f

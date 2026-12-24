@@ -6,9 +6,11 @@ const REACH := 8.0
 const OUTLET := 0.39
 const RECHARGE := 4.5
 const PULSE := 0.42
+const NET_CALLS: Array[StringName] = [&"net_hit", &"net_steam"]
 var remaining := 0.0
 var _pending := false
 var _tags: Array = []
+var _who: Variant              ## whose shot opened the valve
 var _wheel: Node3D
 var _lamp: StandardMaterial3D
 
@@ -65,6 +67,7 @@ func _ready() -> void:
 	sign.pixel_size = 0.003
 	sign.position = Vector3(0, 0.53, 0.04)
 	add_child(sign)
+	NetProp.bind(self, [])
 	_show_pressure()
 	set_physics_process(_pending or remaining > 0)
 
@@ -92,14 +95,22 @@ func _show_pressure() -> void:
 func apply_hit(amount: float, info: Dictionary = {}) -> bool:
 	if remaining > 0.0 or amount <= 0.0 or not info.get("player_shot", false):
 		return false
-	var net := get_node_or_null("/root/Net") if is_inside_tree() else null
-	if net != null and net.active:
-		return false
-	remaining = RECHARGE
+	if NetShare.guest():
+		return NetProp.forward(self, amount, info)
+	_who = info.get("attacker")
 	_tags = Launch.merge_tags(info.get("tags", []), ["valve_shot", "steam_jet"])
+	net_steam()
+	if has_meta(&"net_hash"):
+		NetShare.tell(self, &"net_steam", [])
+	return true
+
+func net_hit(amount: float, packed: Dictionary, who: Node) -> void:
+	apply_hit(amount, NetProp.unpack(packed, who))
+
+func net_steam() -> void:
+	remaining = RECHARGE
 	_pending = true
 	set_physics_process(true)
-	return true
 
 func _physics_process(dt: float) -> void:
 	if _pending:
@@ -127,7 +138,7 @@ func _blast() -> void:
 	var ray := PhysicsRayQueryParameters3D.create(origin, origin + axis * REACH, 1, [get_rid()])
 	var hit := space.intersect_ray(ray)
 	var length := REACH if hit.is_empty() else origin.distance_to(hit.position)
-	for target in Launch.targets(get_tree()):
+	for target in Launch.targets(get_tree()) if not NetShare.guest() else []:      # the host throws the enemies
 		if not target.is_in_group(&"enemy") or not target.has_method("launch"):
 			continue
 		var point := Launch.point_of(target)
@@ -137,6 +148,7 @@ func _blast() -> void:
 			continue
 		ray.to = point
 		if space.intersect_ray(ray).is_empty():
+			NetProp.credit(target, _who)
 			Launch.launch(target, push, {"tags": _tags.duplicate(), "point": point, "dir": axis})
 	HazardKit.sfx(self, origin, "hazard_press_hiss", -1.0)
 	HazardKit.noise(get_tree(), origin, 1.0)

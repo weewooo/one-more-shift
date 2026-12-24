@@ -1,6 +1,6 @@
 extends Node
 ## Use tools/bg.ps1 with --resolution 2560x1440 --fixed-fps 60 and ART_TAG=after.
-## ART_ONLY selects comma-separated room IDs in stable order. Captures go to captures/SWARM/rooms.
+## ART_ONLY selects comma-separated room IDs in stable order. Captures go to docs/reports/SWARM/rooms.
 const SETTLE_FRAMES := 150
 const VIEWS := {
 	"split_merge_up": [[Vector3(0, 1.7, -1), Vector3(3, 3, -18)]],
@@ -109,7 +109,7 @@ func _ready() -> void:
 		for id in NEW_VIEWS:
 			if not VIEWS.has(id):
 				ids.append(id)
-	var out := ProjectSettings.globalize_path("res://captures/SWARM/rooms")
+	var out := ProjectSettings.globalize_path("res://docs/reports/SWARM/rooms")
 	if not tag.is_valid_identifier() or ids.is_empty() or DirAccess.make_dir_recursive_absolute(out) != OK:
 		push_error("Invalid capture tag, empty room list or unavailable output directory")
 		AudioDirector.quit_game(1)

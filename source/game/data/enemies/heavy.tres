@@ -34,6 +34,5 @@ stagger_threshold = 95.0
 suppression_resist = 0.85
 leg_poise_factor = 1.3
 stumble_speed = 1.6
-knockdown_damage = 130.0
 blast_react_min = 0.8
 blast_react_max = 1.2

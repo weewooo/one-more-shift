@@ -27,6 +27,11 @@ var stepping := false
 var tumble := false            ## thrown through the air: flail, no aiming, weapon hidden
 var clock := 1.0               ## this body's own time factor
 var _stride := 0.0
+var _load := -1.0              ## s into the reload the host reported, < 0 = none
+var _load_len := 1.0
+var _load_box := true          ## magazine, otherwise single rounds
+var _load_w := 0.0             ## 0..1 gun lowered and tipped for loading
+var _piece := MeshInstance3D.new()   ## magazine or shell in the free hand
 var _previous := Vector3.ZERO
 var _anim := EnemyAnim.new()
 var _look := EnemyLook.new()
@@ -69,13 +74,55 @@ func _ready() -> void:
 	_hips = _sk.find_bone(EnemyRig.P + "Hips")
 	_gun = (load(SIDEARM) as PackedScene).instantiate() as Node3D
 	add_child(_gun)
+	var box := BoxMesh.new()
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("23292f")
+	dark.roughness = 0.85
+	box.material = dark
+	_piece.mesh = box
+	_piece.visible = false
+	add_child(_piece)
 	if not _card.is_empty():
 		_refresh_card()
 	_process(0.0)
 
+## Called every frame by the online modes: `left` s until the gun is loaded (0 = not loading).
+func show_reload(left: float, seconds: float, box: bool) -> void:
+	_load = clampf(seconds - left, 0.0, seconds) if left > 0.0 else -1.0
+	_load_len = maxf(seconds, 0.1)
+	_load_box = box
+
+## Free hand of a reload in the space of this body: gun -> belt -> gun with the new magazine -> receiver -> fore-end, or one trip per round.
+func _loading_hand(gun_frame: Transform3D) -> Vector3:
+	var short := _weapon_id in SHORT
+	var well := global_transform.affine_inverse() * (gun_frame * (Vector3(0.0, -0.075, 0.01) if short else Vector3(-0.015, -0.07, -0.14)))
+	var top := global_transform.affine_inverse() * (gun_frame * (Vector3(0.0, 0.07, 0.03) if short else Vector3(-0.04, 0.09, -0.12)))
+	var rest := global_transform.affine_inverse() * (gun_frame * (Vector3(-0.03, -0.03, 0.0) if short else Vector3(0.0, 0.03, -0.30)))
+	var belt := Vector3(-0.20, 0.62 if crouched else 0.96, -0.14)
+	var u := _load / _load_len
+	if not _load_box:
+		if u > 0.82:
+			return well.lerp(rest, smoothstep(0.82, 0.98, u))
+		var trips := maxf(1.0, roundf(_load_len * 0.82 / 0.45))
+		var swing := fposmod(u / 0.82 * trips, 1.0)
+		_piece.visible = swing > 0.5
+		return well.lerp(belt, sin(PI * swing) * 0.85)
+	_piece.visible = (u > 0.15 and u < 0.33) or (u > 0.42 and u < 0.59)
+	var keys := [[0.0, rest], [0.13, well], [0.34, belt], [0.42, belt], [0.57, well], [0.63, well], [0.78, top], [0.86, top + global_basis.inverse() * gun_frame.basis.z * 0.05], [1.0, rest]]
+	for i in range(1, keys.size()):
+		if u <= keys[i][0]:
+			return (keys[i - 1][1] as Vector3).lerp(keys[i][1], smoothstep(keys[i - 1][0], keys[i][0], u))
+	return rest
+
 func apply_card(data: Dictionary) -> void:
 	_card = Cards.sanitize(data)
 	_refresh_card()
+
+## Where shots leave, in the hand that is shown.
+func muzzle_point() -> Vector3:
+	if _gun == null or _sk == null:
+		return global_position + Vector3.UP * 1.4
+	return _gun.global_position - _weapon_frame.orthonormalized().z * 0.55
 
 func set_partner_health(hp: int) -> void:
 	var value := clampi(hp, 0, 200)
@@ -101,8 +148,7 @@ func head_position() -> Vector3:
 		return at * Vector3(0, 1.6, 0)
 	return at * to_local(_sk.to_global(_sk.get_bone_global_pose(_head).origin))
 
-## Host and guest both use the same presentation body. Only confirmed
-## equipment changes swap the mesh, never predicted pickup input.
+## Shows the gun his PC reported.
 func equip_coop(id: StringName) -> void:
 	if id == _weapon_id or (not SPECIAL.has(id) and not EnemySkin.GUNS.has(id)):
 		return
@@ -131,6 +177,8 @@ func _process(dt: float) -> void:
 	else:
 		_stride = 0.0
 	if fallen or _floor > 0.0 or _rise > 0.0:
+		_piece.visible = false
+		_look.brace = Vector3.ZERO
 		_lie(dt)
 		return
 	var motion := global_basis.inverse() * velocity
@@ -140,6 +188,8 @@ func _process(dt: float) -> void:
 	if _gun.visible == tumble:
 		_gun.visible = not tumble
 	if tumble:
+		_piece.visible = false
+		_look.brace = Vector3.ZERO
 		if _state != &"fall":
 			_anim.to_state(&"fall")
 			_state = &"fall"
@@ -157,7 +207,16 @@ func _process(dt: float) -> void:
 	_look.step(dt)
 	_look.apply()
 	var elevation := clampf(pitch, -1.05, 1.05) - (1.0 - aim) * 0.45
-	var frame := global_basis * Basis(Vector3.RIGHT, elevation)
+	var loading := _load >= 0.0
+	_load_w = move_toward(_load_w, 1.0 if loading and _load < _load_len - 0.12 else 0.0, dt * 6.0)
+	var dip := smoothstep(0.0, 1.0, _load_w)
+	elevation = lerpf(elevation, 0.10, dip)
+	var frame := global_basis * Basis(Vector3.RIGHT, elevation) * Basis(Vector3.BACK, -0.45 * dip)
+	_piece.visible = false
+	_look.brace = _loading_hand(Transform3D(_weapon_frame, _gun.global_position)) if loading else Vector3.ZERO
+	if _piece.visible:
+		(_piece.mesh as BoxMesh).size = Vector3(0.028, 0.13, 0.055) if _load_box else Vector3(0.02, 0.02, 0.06)
+		_piece.global_transform = Transform3D(_weapon_frame.orthonormalized(), to_global(_look.brace) + _weapon_frame.y * (0.02 if _load_box else 0.0))
 	if _weapon_id in SHORT:
 		_look.fit_grip(frame, 0.46, 0.048, aim, false)
 	else:
@@ -204,6 +263,8 @@ func _pose_weapon() -> void:
 	var frame := _weapon_frame
 	var right := _sk.to_global(_sk.get_bone_global_pose(_knuckle).origin)
 	if _weapon_id in SHORT:
-		_gun.global_transform = Transform3D(frame.scaled(Vector3.ONE * 0.9), right - frame.x * 0.021)
+		# The pistol is lower and shorter than the revolver: without the lift both gloves cover it.
+		var lift := frame.y * 0.042 - frame.z * 0.02 if _weapon_id == &"pistol" else Vector3.ZERO
+		_gun.global_transform = Transform3D(frame.scaled(Vector3.ONE * (1.0 if _weapon_id == &"pistol" else 0.9)), right - frame.x * 0.021 + lift)
 	else:
 		_gun.global_transform = Transform3D(frame, right - frame.y * 0.04)

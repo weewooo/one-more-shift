@@ -17,46 +17,36 @@ const KilnView := preload("res://game/weapons/kiln_view.gd")
 const PistolAnim := preload("res://game/weapons/pistol_anim.gd")
 const MODELS := {
 	&"pistol": {"path": "res://assets/models/oms_pistol/pistol.glb", "scale": 1.0, "offset": Vector3(0, 0, 0.05), "ads_dist": 0.45, "flash": 0.025, "tints": {},
-		"motion": "res://game/weapons/pistol_motion.tres", "interval": 0.175,
-		"hands": {"grip_r": Vector3(-0.007, -0.002, 0.010), "l_home": Vector3(-0.030, -0.014, -0.010),
-			"turn_r": Vector3(-0.12, -0.5, 0.0), "turn_l": Vector3(-0.18, 0.3, 0.0), "wrap": 0.6, "wrap_l": 0.65, "spread": Vector3(0.24, 0.10, 0.0), "well": Vector3(0, -0.062, 0.018), "handle": Vector3(-0.016, 0.054, 0.012)}},
+		"motion": "res://game/weapons/pistol_motion.tres", "interval": 0.175},
 	&"dmr": {"path": "res://assets/models/oms_arsenal/dmr.glb", "tints": {}, "flash": 0.047},
 	&"lmg": {"path": "res://assets/models/oms_arsenal/lmg.glb", "tints": {}, "flash": 0.043},
 	&"carbine": {"path": "res://assets/models/oms_carbine/carbine.glb", "tints": {}},
 	&"revolver": {"path": "res://assets/models/weapons/revolver.glb", "scale": 0.9, "offset": Vector3(0.0, -0.03, 0.04), "ads_dist": 0.5, "flash": 0.03, "tints": {},
-		"motion": "res://game/anim/profiles/revolver.tres",
-		"hands": {"grip_r": Vector3(-0.0059, 0.0048, 0.0029), "l_home": Vector3(-0.030, -0.0156, -0.0067), "port": Vector3(-0.0583, 0.05, -0.0333),
-			"turn_r": Vector3(-0.12, -0.45, 0.0), "turn_l": Vector3(-0.18, 0.3, 0.0), "wrap": 0.5, "wrap_l": 0.6, "spread": Vector3(0.24, 0.10, 0.0)}},
+		"motion": "res://game/anim/profiles/revolver.tres"},
 	&"pump": {"path": "res://assets/models/weapons_v2/pump_v2.glb", "scale": 1.0, "offset": Vector3(-0.08, 0.03, 0.2), "ads_dist": 0.62, "flash": 0.05,
 		"tints": {}, "motion": "res://game/anim/profiles/pump.tres"},
-	## New styles also carry model-space hand anchors (grip_r = palm centre of the firing hand, l_home = support hand on the handguard,
-	## well = magazine well, handle = charging handle, port = loading port, bolt = bolt handle) and the default fire interval.
+	## "handle" = charging handle added at run time (model space), "interval" = default fire interval. Hands: hand_grips.gd, written by blender/oms_hands.
 	&"smg": {"path": "res://assets/models/weapons_v2/smg_v2.glb", "scale": 0.95, "offset": Vector3(0.0, -0.015, 0.0515), "ads_dist": 0.42, "flash": 0.03, "tints": {},
 		"motion": "res://game/anim/profiles/smg.tres", "interval": 0.075, "dot_rail": Vector3(0, 0.1515, -0.08),
-		"hands": {"grip_r": Vector3(0, 0.0, -0.01), "l_home": Vector3(-0.045, 0.065, -0.26), "well": Vector3(-0.035, 0.06, -0.18), "handle": Vector3(-0.045, 0.127, -0.163)}},
+		"handle": Vector3(-0.045, 0.127, -0.163)},
 	&"ar": {"path": "res://assets/models/weapons_v2/ar_v2.glb", "scale": 0.8, "offset": Vector3(0.0, -0.015, 0.014), "ads_dist": 0.42, "flash": 0.035, "tints": {},
 		"motion": "res://game/anim/profiles/ar.tres", "interval": 0.1, "dot_rail": Vector3(0, 0.1425, -0.07),
-		"hands": {"grip_r": Vector3(0, 0.0, 0.035), "l_home": Vector3(-0.047, 0.052, -0.36), "well": Vector3(-0.035, 0.0, -0.15), "handle": Vector3(-0.045, 0.118, -0.139)}},
+		"handle": Vector3(-0.045, 0.118, -0.139)},
 	&"sniper": {"path": "res://assets/models/weapons/sniper.glb", "scale": 0.72, "offset": Vector3(0.0, -0.015, 0.042), "ads_dist": 0.4, "cut_margin": 0.1, "ads_dist_scope": 0.3, "flash": 0.05,
-		"tints": {}, "motion": "res://game/anim/profiles/sniper.tres", "interval": 1.25,
-		"hands": {"grip_r": Vector3(0, 0.0, 0.0), "l_home": Vector3(-0.045, 0.075, -0.25), "port": Vector3(-0.02, 0.16, -0.05), "bolt": Vector3(0.05, 0.14, 0.03)}},
+		"tints": {}, "motion": "res://game/anim/profiles/sniper.tres", "interval": 1.25},
 	## Guns of blender/oms_weapons/guns.py. "own" = the model brings its sights and moving parts, nothing is mounted at run time.
 	## "break" and "lever" are rigs as well as entries; a gun on another rig only lists what differs from it.
 	&"break": {"path": "res://assets/models/oms_guns/splitter.glb", "scale": 1.0, "offset": Vector3(-0.02, 0.005, 0.03), "ads_dist": 0.48, "flash": 0.055, "tints": {}, "own": true,
-		"motion": "res://game/weapons/break_motion.tres", "interval": 0.22,
-		"hands": {"grip_r": Vector3(-0.006, -0.004, 0.014), "turn_r": Vector3(-0.42, -0.38, 0.0), "wrap": 0.4, "l_home": Vector3(-0.047, 0.006, -0.130), "port": Vector3(-0.012, 0.052, -0.030)}},
-	&"lever": {"path": "res://assets/models/oms_guns/ridgeback.glb", "scale": 0.94, "offset": Vector3(-0.02, -0.005, 0.03), "ads_dist": 0.42, "cut_margin": 0.09, "flash": 0.042, "tints": {}, "own": true,
-		"motion": "res://game/weapons/lever_motion.tres", "interval": 0.62,
-		"hands": {"grip_r": Vector3(-0.005, -0.002, 0.010), "turn_r": Vector3(-0.30, -0.32, 0.0), "wrap": 0.35, "l_home": Vector3(-0.045, 0.008, -0.225), "port": Vector3(-0.006, 0.020, -0.075)}},
+		"motion": "res://game/weapons/break_motion.tres", "interval": 0.22},
+	&"lever": {"path": "res://assets/models/oms_guns/ridgeback.glb", "scale": 0.94, "offset": Vector3(-0.02, -0.005, 0.03), "ads_dist": 0.42, "flash": 0.042, "tints": {}, "own": true,
+		"motion": "res://game/weapons/lever_motion.tres", "interval": 0.62},
 	&"splitter": {"path": "res://assets/models/oms_guns/splitter.glb", "tints": {}},
 	&"ridgeback": {"path": "res://assets/models/oms_guns/ridgeback.glb", "tints": {}},
 	&"midge": {"path": "res://assets/models/oms_guns/midge.glb", "tints": {}, "own": true, "flash": 0.028},
-	&"tacker": {"path": "res://assets/models/oms_guns/tacker.glb", "tints": {}, "own": true, "flash": 0.018, "scale": 0.92, "offset": Vector3(0, -0.012, 0.045), "cut_margin": 0.07, "grab": Vector3(-0.022, -0.02, -0.112),
-		"hands": {"grip_r": Vector3.ZERO, "l_home": Vector3(-0.045, 0.006, -0.190), "well": Vector3(-0.022, -0.02, -0.112), "handle": Vector3(-0.012, 0.086, -0.116)}},
+	&"tacker": {"path": "res://assets/models/oms_guns/tacker.glb", "tints": {}, "own": true, "flash": 0.018, "scale": 0.92, "offset": Vector3(0, -0.012, 0.045), "cut_margin": 0.07},
 }
 const ADS_SECONDS := {&"pistol": 0.085, &"smg": 0.082, &"revolver": 0.10, &"ar": 0.115, &"pump": 0.132, &"sniper": 0.155,
 	&"dmr": 0.145, &"lmg": 0.175, &"kiln_arc": 0.145, &"midge": 0.075, &"break": 0.09, &"lever": 0.11, &"tacker": 0.125}
-const POUCH := Vector3(-0.13, -0.16, 0.06)   ## view space: below the frame, where the next magazine / round is fetched
 const SCOPE_FADE := 10.0                     ## 1/s: ~0.1 s fade of the scope overlay
 const INSPECT_ACTION := &"inspect"
 
@@ -112,9 +102,16 @@ var _pose_wall := 0.0      ## signed: +1 wall on the right
 var _pose_mantle := 0.0
 var _hook := 0.0
 var _kick_t := 99.0
+var _item: Node3D          ## the loose round in the hand of guns that load one by one
+var _item_seat := Transform3D.IDENTITY
+var weapon: WeaponDef      ## set by the holder, needed when the host runs the reload
+var rounds_left := -1      ## rounds in the gun as the co-op modes know them, < 0 = unknown
+var _begun := false
+var moves: ReloadMoves     ## hands, gun and magazine of the current reload
 var _reload_t := -1.0      ## s into the current reload, < 0 = none
 var _plan: Array[float] = []
 var snap := RecoilSnap.new()
+const WRIST := 0.14        ## m from the wrist to the sight line
 const FLASH_TIME := 0.055
 const FLASH_HIP := 1.5
 const FLASH_ADS := 0.62
@@ -144,7 +141,9 @@ func _ready() -> void:
 		style = KilnView.RIG[model_id]
 		optic = &"iron"
 		attachment_ids = []
-	motion = load(String(MODELS.get(style, MODELS[&"revolver"])["motion"])) as ViewMotion
+	# A receiver that borrows another rig still carries its own weight.
+	var own := "res://game/anim/profiles/%s.tres" % model_id
+	motion = load(own if ResourceLoader.exists(own) else String(MODELS.get(style, MODELS[&"revolver"])["motion"])) as ViewMotion
 	if motion == null:
 		motion = ViewMotion.new()
 	_rec_pos.freq = motion.recoil_pos_freq
@@ -156,7 +155,6 @@ func _ready() -> void:
 	_build()
 	position = HIP_POS
 	arms = Arms.new(self, _mats)
-	arms.set_holds(_hold_points())
 	_apply_fov()
 	GameSettings.changed.connect(func(key: StringName) -> void:
 		if key == &"viewmodel_fov":
@@ -183,7 +181,7 @@ static func weapon_model(id: StringName) -> Node3D:
 	if id in [&"carbine", &"dmr", &"lmg"]:
 		Reflex.mount_long(inst, MODELS[&"ar"]["dot_rail"], 25.0)
 	elif id in [&"smg", &"ar"]:
-		MagAnim.attach_handle(inst, def["hands"]["handle"])
+		MagAnim.attach_handle(inst, def["handle"])
 		Reflex.mount_long(inst, def["dot_rail"], 23.0 if id == &"smg" else 25.0)
 	elif id == &"sniper":
 		Reflex.mount_long(inst, Vector3(0.0, 0.1733, -0.067), 2.4)
@@ -260,7 +258,6 @@ func _build() -> void:
 			anim = PumpAnim.new(inst, 0.85)
 		&"smg", &"ar":
 			anim = MagAnim.new(inst, interval, style)
-			(anim as MagAnim).grab = def.get("grab", (anim as MagAnim).grab)
 		&"sniper":
 			anim = SniperAnim.new(inst, interval)
 		&"break":
@@ -270,6 +267,8 @@ func _build() -> void:
 		_:
 			anim = RevolverAnim.new(inst, interval)
 	anim.fire_interval = interval
+	anim.unit = model.scale.x
+	_item = _loose_round()
 	var muzzle := (inst.find_child("Muzzle", true, false) as Node3D)
 	var mpos := model.position + model.basis * (muzzle.position if muzzle != null else Vector3(0, 0, -0.4))
 	_flash_mesh = MeshInstance3D.new()
@@ -299,6 +298,64 @@ func _build() -> void:
 	if kiln_tier > 0 or KilnView.RIG.has(model_id):
 		_kiln = KilnView.new()
 		_kiln.fit(self, inst, model_id, style, clampi(kiln_tier, 0, 2), _mats, _flash_material, _flash_light)
+
+## The hand of round-fed guns follows this node. Guns that show their own rounds (revolver, sawn-off) leave it empty.
+func _loose_round() -> Node3D:
+	if not ReloadMoves.ROUNDS.has(style):
+		return null
+	var d: Dictionary = ReloadMoves.ROUNDS[style]
+	var item := Node3D.new()
+	item.name = "Item"
+	var parent := _inst
+	if style in [&"revolver", &"break"]:
+		parent = anim.part("Yoke" if style == &"revolver" else "Barrels")
+	parent.add_child(item)
+	# The seat is written down in view size against the gun at rest, the parent has its own origin.
+	var local := Transform3D.IDENTITY
+	var up := parent
+	while up != _inst:
+		local = up.transform * local
+		up = up.get_parent() as Node3D
+	item.transform = local.affine_inverse() * Transform3D(Basis.IDENTITY, (d.seat as Vector3) / model.scale.x)
+	_item_seat = item.transform
+	if float(d.shell) > 0.0:
+		var hot := model_id == &"kiln_scatter"
+		var hull := Color("bc3216") if style == &"pump" else Color("c08a45")
+		var brass := Color("c79a4e")
+		var r: float = d.shell / model.scale.x
+		var long: float = d["size"] / model.scale.x
+		for row: Array in ([[r, r, long * 0.74, -long * 0.13, hull, 0.05], [r * 1.07, r * 1.07, long * 0.26, long * 0.37, brass, 0.7]] if style == &"pump" \
+				else [[r, r, long * 0.72, long * 0.14, hull, 0.7], [0.001, r * 0.72, long * 0.30, -long * 0.36, Color("8a5a3c"), 0.5]]):
+			var tube := CylinderMesh.new()
+			tube.top_radius = row[0]
+			tube.bottom_radius = row[1]
+			tube.height = row[2]
+			tube.radial_segments = 10
+			tube.rings = 0
+			var piece := MeshInstance3D.new()
+			piece.mesh = tube
+			piece.rotation.x = -PI * 0.5
+			piece.position.z = row[3]
+			var paint := ViewMaterials.solid(row[4], row[5], 0.45, hot and row[5] < 0.1)
+			if hot:
+				paint.set_shader_parameter(&"emission_energy", 0.8)
+			_mats.append(paint)
+			piece.material_override = paint
+			piece.layers = ViewMaterials.LAYER
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.extra_cull_margin = 4.0
+			item.add_child(piece)
+	item.visible = false
+	return item
+
+func _carry_round(reloading: bool, t: float) -> void:
+	if _item == null:
+		return
+	_item.visible = reloading and moves != null and anim.hand_free and moves.mag_shown(t)
+	if reloading and moves != null:
+		moves.carry(_item, _item_seat, Vector3.ZERO, model.scale.x, t)
+	else:
+		_item.transform = _item_seat
 
 func _interval() -> float:
 	return fire_interval if fire_interval > 0.0 else float(MODELS.get(style, MODELS[&"revolver"]).get("interval", 0.55))
@@ -373,23 +430,6 @@ func ads_pos() -> Vector3:
 	var dist := ads_distance()
 	return Vector3(-s.x, -s.y, -dist - s.z)
 
-## View-space anchors for the hands (Arms), from the model-space points of MODELS (empty for revolver / pump: Arms keeps its own).
-func _hold_points() -> Dictionary:
-	var h: Dictionary = _spec().get("hands", {})
-	if h.is_empty():
-		return {}
-	var v := func(p: Vector3) -> Vector3: return model.position + model.basis * p
-	var out := {"r": v.call(h["grip_r"]) + Vector3(0.028, 0.004, 0.02), "l": v.call(h["l_home"]), "pouch": POUCH}
-	for k in ["well", "handle", "port", "bolt"]:
-		if h.has(k):
-			out[k] = v.call(h[k])
-	for k in ["spread", "turn_r", "turn_l", "wrap", "wrap_l"]:
-		if h.has(k):
-			out[k] = h[k]
-	if not out.has("port"):
-		out["port"] = out["well"]
-	return out
-
 ## Position of the muzzle in the view's local space (flash origin).
 func muzzle_local() -> Vector3:
 	return _flash_mesh.position if _flash_mesh != null else Vector3.ZERO
@@ -410,10 +450,28 @@ func on_fire(action_rate := 1.0) -> void:
 	if style == &"pump":
 		_follow_t = PumpAnim.BACK_START / anim.action_rate
 	_flash_mesh.visible = _flash_time > 0.0
-	_flash_mesh.scale = Vector3.ONE * randf_range(0.85, 1.2) * lerpf(FLASH_HIP, FLASH_ADS, _ads_t)
+	var glare := snap.feel.flash_size
+	_flash_mesh.scale = Vector3.ONE * randf_range(0.85, 1.2) * lerpf(FLASH_HIP * glare, FLASH_ADS * lerpf(1.0, glare, 0.4), _ads_t)
 	_flash_mesh.rotation.z = randf() * TAU
 	_flash_light.visible = _flash_mesh.visible
 	anim.on_fire()
+	arms.squeeze()
+
+## The reload is through: the gun drops into the hands. `weight` 0..1 from the light pistol to the machine gun.
+func on_ready(weight: float) -> void:
+	_rec_pos.impulse(Vector3(0.0, lerpf(-0.35, -0.9, weight), lerpf(0.5, 1.1, weight)) * (1.0 - 0.6 * _ads_t))
+	_settle.impulse(Vector3(lerpf(-55.0, -80.0, weight), 0.0, lerpf(26.0, 44.0, weight)) * (1.0 - 0.6 * _ads_t))
+
+## Empty trigger: the wrist jerks for a shot that does not come.
+func on_dry() -> void:
+	inspect_t = -1.0
+	_settle.impulse(Vector3(-34.0, 9.0, 0.0) * (1.0 - 0.6 * _ads_t))
+
+## The hand that works the action pulls the view along.
+func _view_beat(degrees: Vector3) -> void:
+	var holder := get_parent() as WeaponHolder
+	if holder != null and holder.rig != null and snap.feel.action_beat > 0.0:
+		holder.rig.impact(degrees * snap.feel.action_beat, 0.0, 5.0)
 
 ## Firing while sprinting: the sprint pose is dropped within `raise_t` and held off for `resume` seconds after the last shot.
 func raise_from_sprint(raise_t: float, resume: float) -> void:
@@ -443,19 +501,46 @@ func start_draw() -> void:
 		spring.snap(Vector3.ZERO)
 	_lag = Vector3.ZERO
 	_air = 0.0
-	if _kiln != null and _kiln.shell != null:
-		_kiln.shell.hide()
 	# Skip the holstered bolt, pump or magazine cycle without replaying its sound window.
 	anim.action_rate = 1.0
 	anim.update(maxf(1.0, anim.fire_interval), 1.0, false, 0.0)
 
 ## Reload started: `n` rounds will be loaded into a weapon holding `mag_before`; `times` = sound plan (open, inserts, close).
 func begin_reload(n: int, mag_before: int, times: Array[float]) -> void:
+	_begun = true
 	_plan = times.duplicate()
 	_reload_t = 0.0
 	inspect_t = -1.0
+	moves = ReloadMoves.make(model_id if model_id != &"" else style, style, times, reload_time, n, mag_before)
+	anim.moves = moves
 	anim.begin_reload(n, mag_before, reload_time, times)
-	arms.begin_reload(times, style, reload_events)
+	arms.begin_reload(moves)
+
+## Online only the host starts reloads and the view just sees one running: work out the same plan as the holder does.
+func _begin_from_host() -> void:
+	var left := rounds_left if rounds_left >= 0 else (weapon.mag_size / 2 if weapon != null else 1)
+	if weapon == null:
+		begin_reload(1, left, [0.15 * reload_time, WeaponState.MAG_IN_FRAC * reload_time])
+		return
+	var plan: Array[float] = []
+	var events: Array[StringName] = []
+	reload_time = weapon.reload_time + (weapon.reload_empty_extra if left == 0 else 0.0)
+	var n := maxi(1, weapon.mag_size - left)
+	if weapon.reload_kind == &"mag":
+		plan = [0.15 * weapon.reload_time, WeaponState.MAG_IN_FRAC * weapon.reload_time]
+		events = [&"mag_out", &"mag_in"]
+		if left == 0 and weapon.reload_empty_extra > 0.0:
+			plan.append(reload_time - 0.25)
+			events.append(&"charge")
+	else:
+		plan = WeaponState.reload_plan(reload_time, n)
+		for k in plan.size():
+			events.append(&"open" if k == 0 else (&"close" if k == plan.size() - 1 else &"insert"))
+		if weapon.sound == &"sniper":
+			events[0] = &"bolt_open"
+			events[-1] = &"bolt_close"
+	reload_events = events
+	begin_reload(n, left, plan)
 
 ## One crossed reload slot: event name from the holder (reload_events) or, without it, derived from the style and slot position.
 func _reload_event(slot: int, is_last: bool, m: ViewMotion) -> void:
@@ -515,6 +600,10 @@ func _kick_since(p: Player) -> float:
 func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reload_p: float, reloading: bool, cock := 1.0) -> void:
 	var m := motion
 	var p := _player()
+	if not reloading:
+		_begun = false
+	elif not _begun:
+		_begin_from_host()
 	_hook_signals(p)
 	var phase := p.grenade.throw_phase if p != null and p.grenade != null else -1.0
 	_throwing = phase >= 0.0
@@ -536,7 +625,8 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		if _follow_t < 0.0:   # pump-action follow-through: the gun is pulled back and pushed forward as the slide is worked
 			_rec_pos.impulse(Vector3(0.0, 0.05, 0.9) * kick_scale / 2.2)
 			_settle.impulse(Vector3(-22.0, 0.0, 9.0))
-	var raise_seconds := float(ADS_SECONDS.get(model_id, ADS_SECONDS.get(style, 0.12)))
+			_view_beat(Vector3(-0.9, 0.35, -1.3))
+	var raise_seconds := snap.feel.aim_time if snap.feel.aim_time > 0.0 else float(ADS_SECONDS.get(model_id, ADS_SECONDS.get(style, 0.12)))
 	_ads_progress = move_toward(_ads_progress, 1.0 if ads else 0.0, dt / raise_seconds)
 	_ads_t = smoothstep(0.0, 1.0, _ads_progress)
 	var cut := ads_cut() * _ads_t
@@ -591,19 +681,7 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 			for ev in ViewChoreo.events_between(_plan, _reload_t, t):
 				_reload_event(ev[1], ev[0] == "close", m)
 		_reload_t = t
-		match style:
-			&"pistol":
-				reload_pose = [m.reload_pos, Vector3(m.reload_pitch, 8.0, m.reload_roll)]
-			&"pump", &"sniper", &"break", &"lever":
-				reload_pose = ViewChoreo.pump_reload(t, _plan, m)
-			&"smg", &"ar":
-				if _plan.size() == 2:
-					# Tactical reloads have no charging event. Tip the well toward the free hand.
-					reload_pose = [m.reload_pos, Vector3(m.reload_pitch, 6.0, m.reload_roll)]
-				else:
-					reload_pose = ViewChoreo.mag_reload(t, _plan, m)
-			_:
-				reload_pose = ViewChoreo.revolver_reload(t, _plan, m)
+		reload_pose = moves.gun_at(t)
 		_load_pos = reload_pose[0]
 		_load_rot = reload_pose[1]
 	else:
@@ -663,16 +741,19 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	pose_pos += m.hook_pos * _hook
 	L["pose"] = [pose_pos * fx, pose_rot * fx]
 	snap.step(dt)
-	L["recoil"] = [(_rec_pos.value * 0.01 + snap.pos) * fx, (_rec_rot.value + snap.rot) * fx]
+	L["recoil"] = [(_rec_pos.value * 0.01 + snap.pos + snap.heave_pos) * fx, (_rec_rot.value + snap.rot + snap.heave_rot) * fx]
 	L["reload"] = [_load_pos * rw, _load_rot * rw]
 	L["settle"] = [Vector3.ZERO, _settle.value * fx]
 	L["draw"] = ViewChoreo.draw_pose(_draw, m)
 	L["inspect"] = ViewChoreo.inspect_pose(inspect_t / m.inspect_time) if inspect_t >= 0.0 else [Vector3.ZERO, Vector3.ZERO]
+	anim.hand_free = arms.busy() < 0.05
 	anim.update(dt, cock, reloading, reload_p * reload_time)
+	_carry_round(reloading, reload_p * reload_time)
 	if anim is PumpAnim:
 		var pump := anim as PumpAnim
 		var rack := (pump.rack_amount() - 0.28 * pump.lock_amount()) * fx
-		L["rack"] = [Vector3(0.0, -0.004, -0.014) * rack, Vector3(4.0, 0.0, 6.0) * rack]
+		var beat := snap.feel.action_beat
+		L["rack"] = [Vector3(0.0, -0.004, -0.014).lerp(Vector3(-0.012, -0.012, 0.035), beat) * rack, Vector3(4.0, 0.0, 6.0).lerp(Vector3(9.0, 5.0, 17.0), beat) * rack]
 	elif anim is RevolverAnim:
 		var latch := (anim as RevolverAnim).catch_amount() * fx
 		L["rack"] = [Vector3(0.0, 0.001, -0.0025) * latch, Vector3(-0.65, 0.0, 0.8) * latch]
@@ -687,6 +768,9 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	elif anim is MagAnim:
 		var ch := (anim as MagAnim).charge_amount() * fx
 		L["rack"] = [Vector3(0.0, 0.0, 0.01) * ch, Vector3(-3.0, 2.0, 2.0) * ch]
+	if anim is SniperAnim or anim is LeverAnim:   # bolt and lever work move the whole rifle
+		for i in 2:
+			L["rack"][i] *= 1.0 + 3.0 * snap.feel.action_beat
 	layers = L
 	var pos := HIP_POS.lerp(ads_pos(), _ads_t * (1.0 - 0.8 * rw))
 	var rot := Vector3.ZERO
@@ -701,10 +785,15 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	rot.x *= 1.0 - lock
 	rot.y *= 1.0 - lock
 	rot.z = lerpf(rot.z, (snap.rot.z * snap.feel.ads_roll - 5.0 * _pose_wall) * fx, lock)
+	var show := snap.feel.ads_show * lock * fx
+	var jump := Vector2(snap.rot.x + snap.heave_rot.x, snap.pos.y) * show
+	jump.y += sin(deg_to_rad(jump.x)) * WRIST   # the gun turns about the wrist below the sight, so the sight itself climbs
 	rotation = Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y), deg_to_rad(rot.z))
 	var sight := basis * sight_local()
 	pos.x = lerpf(pos.x, -sight.x, lock)
-	pos.y = lerpf(pos.y, -sight.y, lock)
+	pos.y = lerpf(pos.y, -sight.y, lock) + jump.y
+	# The muzzle climbs out of the sight picture for a moment. The dot of a reflex sight stays on the shot ray.
+	rotation.x += deg_to_rad(jump.x)
 	# Short sight housing dip. Collimator projection below keeps the dot on the shot ray.
 	var tail := 1.0 - _entry_age
 	pos += _entry_offset * (9.48148 * _entry_age * tail * tail * tail * lock * fx)
@@ -718,8 +807,6 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		var optic_frame := transform * model.transform * _inst.transform * mount.transform
 		Reflex.project(_collimator, optic_frame.affine_inverse().origin)
 	arms.pose(self, anim, dt, reload_p * reload_time if reloading else -1.0, p)
-	if _kiln != null and _kiln.shell != null:
-		_kiln.feed(_reload_t, _plan, arms.left, model)
 	var holding := _throwing and phase < p.grenade.RELEASE
 	if holding and _throw_model == null:
 		_throw_model = preload("res://game/fx/grenade_visual.gd").held(arms.left)

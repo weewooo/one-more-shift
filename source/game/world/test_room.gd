@@ -83,8 +83,8 @@ func _ready() -> void:
 	preload("res://game/world/industrial.gd").new().finish(self, SIZE, SIZE, WALL_H)
 	_fit_range()
 	var net := get_node_or_null("/root/Net")
-	if net != null and net.online and net.map_id != 0:
-		preload("res://game/world/online_maps.gd").build(self, net.map_id)
+	if net != null and net.active and int(net.options.get("map", 0)) != 0:
+		preload("res://game/world/online_maps.gd").build(self, int(net.options["map"]))
 	FallGuard.add_clip_box(self, AABB(Vector3(-SIZE * 0.5, -1.0, -SIZE * 0.5), Vector3(SIZE, 16.0, SIZE)))
 	_attach_fall_guard.call_deferred()
 	# aim-trainer layer only in the real Training mode (title "Training" / `--training` / pause "switch room" set the tree meta);

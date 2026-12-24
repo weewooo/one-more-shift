@@ -117,7 +117,7 @@ func _track_hall(dt: float) -> void:
 	if hall_time >= _next_hunt:
 		_next_hunt += Rules.HUNT_AGAIN
 		hunts += 1
-		hunters = hunters.filter(func(h: Rifleman) -> bool: return is_instance_valid(h) and not h.is_dead())
+		hunters = hunters.filter(func(h: Variant) -> bool: return is_instance_valid(h) and not h.is_dead())     # a freed one is no Rifleman any more
 		if hunters.size() + _pending_hunters.size() + Rules.HUNT_GROUP <= Rules.HUNT_ALIVE:
 			_pending_hunters.append_array(Rules.HUNTERS)
 			hunters_arrived.emit(hunts)
@@ -151,7 +151,7 @@ func _track_hunters(dt: float) -> void:
 				return
 
 func hunters_alive() -> int:
-	return hunters.filter(func(h: Rifleman) -> bool: return is_instance_valid(h) and not h.is_dead()).size()
+	return hunters.filter(func(h: Variant) -> bool: return is_instance_valid(h) and not h.is_dead()).size()
 
 ## A place behind the entry door of this hall that the player cannot see: just behind the frame, else deeper.
 func _door_behind() -> Vector3:

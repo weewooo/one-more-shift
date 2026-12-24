@@ -163,13 +163,17 @@ func _mark(hit: Dictionary, along: Vector3) -> void:
 	var fx := get_node_or_null("/root/FxDirector")
 	if fx == null or not fx.visuals or fx.decals == null:
 		return
-	var mark: Decal = fx.decals.add("blood", hit.position + hit.normal * 0.008, hit.normal, _rng.randf_range(0.16, 0.30))
-	if mark != null and along.length_squared() > 0.3:
-		mark.basis = Basis.looking_at(along, hit.normal)
-		mark.size.z *= 1.7
+	fx.decals.liquid.splash(hit.position, hit.normal, _rng.randf_range(0.16, 0.30), along - hit.normal)
 
+## Makes room by taking the oldest piece away.
 static func room_for_piece(context: Node) -> bool:
-	return context.is_inside_tree() and context.get_tree().get_node_count_in_group(&"gore_parts") < _piece_budget(context)
+	if not context.is_inside_tree():
+		return false
+	var lying := context.get_tree().get_nodes_in_group(&"gore_parts").filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	for i in lying.size() - _piece_budget(context) + 1:
+		lying[i].remove_from_group(&"gore_parts")
+		lying[i].queue_free()
+	return true
 
 static func _piece_budget(context: Node) -> int:
 	return mini(PIECES, Profile.part_cap(_mode(context), _reduced(context)))
@@ -207,7 +211,7 @@ static func add_piece(context: Node3D, mesh: MeshInstance3D, cap: MeshInstance3D
 	var low := _reduced(context)
 	if fx != null and fx.impacts != null:
 		fx.impacts.track_bleed(rb, rb.linear_velocity, kick, Profile.OFF if low else _mode(context))
-	context.get_tree().create_timer(Profile.part_lifetime(_mode(context), low)).timeout.connect(rb.queue_free)
+	context.get_tree().create_timer(TUNE.piece_seconds).timeout.connect(rb.queue_free)
 	return rb
 
 static func shape_mesh(shape: int) -> ArrayMesh:

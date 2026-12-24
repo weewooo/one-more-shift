@@ -1,8 +1,11 @@
 class_name DecalPool
 extends Node3D
-## Persistent decals (bullet holes, scorch, blood) with a hard FIFO budget: the oldest decal is recycled, never freed.
+## Persistent decals (bullet holes, scorch, blood on bodies) with a hard FIFO budget: the oldest decal is recycled, never freed.
+## Blood on floors and walls is liquid and lives in `liquid`, with its own slots.
 
 const Palette := preload("res://game/fx/gore/blood_palette.gd")
+const Liquid := preload("res://game/fx/gore/blood_liquid.gd")
+var liquid: Liquid
 var max_count := 96
 var distance_fade := 40.0
 var placed := 0                       ## total placements (tests)
@@ -16,8 +19,16 @@ const DRY_TONE := 0.8      ## stays red
 const STEP := 0.2
 var _clock := 0.0
 var _step_left := 0.0
+var _scene := 0            ## id of the scene the stains belong to
 
 func _process(dt: float) -> void:
+	# This pool outlives every scene. Without this the stains of the last match lie on the floor of the next world.
+	var scene := get_tree().current_scene
+	var id := scene.get_instance_id() if scene != null else 0
+	if id != _scene:
+		if _scene != 0:
+			clear()
+		_scene = id
 	_clock += dt
 	_step_left -= dt
 	if _step_left > 0.0:
@@ -39,10 +50,23 @@ func _process(dt: float) -> void:
 
 func configure(max_decals: int, fade: float) -> void:
 	max_count = max_decals
+	if liquid == null:
+		liquid = Liquid.new()
+		add_child(liquid)
+		liquid.top_level = true
+	liquid.configure(max_decals if not "decals" in FxPools.skip else 0)
 	distance_fade = fade
 	while _decals.size() > max_count:
 		_decals.pop_back().queue_free()
 	_next = 0
+
+func clear() -> void:
+	for d in _decals:
+		d.queue_free()
+	_decals.clear()
+	_next = 0
+	if liquid != null:
+		liquid.clear()
 
 func count() -> int:
 	return _decals.size()

@@ -1,8 +1,8 @@
 extends Node
-## GUI screenshots of the options pages, pause, summary and title into captures/qa-shots/ui_*.png.
+## GUI screenshots of the options pages, pause, summary and title into docs/reports/qa-shots/ui_*.png.
 ## Run silent: godot --path . res://tests/shot_ui.tscn --audio-driver Dummy --resolution 2560x1440
 
-const OUT := "res://captures/qa-shots/"
+const OUT := "res://docs/reports/qa-shots/"
 
 func _frames(n: int) -> void:
 	for i in n:
@@ -37,11 +37,10 @@ func _ready() -> void:
 	await _frames(3)
 	await _shot("pause")
 	ui._open_options()
-	var tabs: TabContainer = ui.options._tabs
-	for i in tabs.get_tab_count():
-		tabs.current_tab = i
+	for title in OptionsMenu.GROUPS:
+		ui.options.show_group(title)
 		await _frames(3)
-		await _shot("options_%d_%s" % [i, tabs.get_child(i).name.to_lower().replace(" ", "_")])
+		await _shot("options_" + title.to_lower())
 	ui.options.request_close()
 	ui.show_summary()
 	await _frames(5)

@@ -1,0 +1,42 @@
+{
+	"rates": {
+		"push": {"kill": 10, "style": 0.1, "stage": 30},
+		"daily": {"kill": 10, "style": 0.1, "stage": 30},
+		"open": {"kill": 15, "style": 0.1, "stage": 50},
+		"arena": {"kill": 10, "style": 0.1, "stage": 50},
+		"zombie": {"kill": 12, "style": 0.1, "stage": 70},
+		"overtime": {"kill": 10, "style": 0.1, "stage": 60},
+		"coop": {"kill": 18, "stage": 40},
+		"coop_zombie": {"kill": 15, "stage": 70},
+		"duel": {"kill": 30}
+	},
+	"items": [
+		{"id": "weapon/midge", "title": "Midge 9", "price": 6000, "task": "Kill 60 enemies with guns from closer than 5 m", "count": "gun_near", "goal": 60, "instead": "smg"},
+		{"id": "weapon/ridgeback", "title": "Ridgeback .45", "price": 11000, "task": "Kill 100 enemies with headshots", "count": "headshot", "goal": 100, "instead": "revolver"},
+		{"id": "weapon/dmr", "title": "Sable D6", "price": 16000, "task": "Kill 15 enemies with headshots beyond 20 m", "count": "headshot_far", "goal": 15, "instead": "carbine", "start": "veteran"},
+		{"id": "weapon/splitter", "title": "Splitter 12", "price": 21000, "task": "Kill 180 enemies with kicks", "count": "kick", "goal": 180, "instead": "pump"},
+		{"id": "weapon/sniper", "title": "Longwatch LR", "price": 25000, "task": "Kill 50 enemies with guns beyond 30 m", "count": "gun_long", "goal": 50, "instead": "carbine", "start": "veteran"},
+		{"id": "weapon/lmg", "title": "Forge H60", "price": 29000, "task": "Land 120 Hat Tricks", "count": "award:hat_trick", "goal": 120, "instead": "ar", "start": "veteran"},
+		{"id": "skin/shop_grey", "title": "Shop Grey", "price": 8000},
+		{"id": "skin/field_olive", "title": "Field Olive", "price": 10000},
+		{"id": "skin/night_tiger", "title": "Night Tiger", "price": 20000},
+		{"id": "skin/day_shift", "title": "Day Shift", "price": 20000},
+		{"id": "skin/crane_yellow", "title": "Crane Yellow", "price": 24000},
+		{"id": "skin/overspray", "title": "Overspray", "price": 50000, "task": "Kill 100 enemies while swinging on the rope", "count": "grapple", "goal": 100}
+	],
+	"tasks": [
+		{"id": "kills", "text": "Defeat 60 enemies", "goal": 60, "points": 400, "count": "kill", "everywhere": true},
+		{"id": "many_kills", "text": "Defeat 100 enemies", "goal": 100, "points": 600, "count": "kill", "everywhere": true},
+		{"id": "stages", "text": "Clear 10 halls, waves or rounds", "goal": 10, "points": 500, "count": "stage", "everywhere": true},
+		{"id": "heads", "text": "Get 15 headshot kills", "goal": 15, "points": 400, "count": "headshot"},
+		{"id": "kicks", "text": "Get 10 kick kills", "goal": 10, "points": 400, "count": "kick"},
+		{"id": "hooks", "text": "Pull 8 enemies to their end with the hook", "goal": 8, "points": 400, "count": "lash"},
+		{"id": "traps", "text": "Kill 10 enemies with traps", "goal": 10, "points": 500, "count": "trap"},
+		{"id": "air", "text": "Get 12 kills off the ground", "goal": 12, "points": 500, "count": "airborne"},
+		{"id": "swing", "text": "Get 5 kills on the rope", "goal": 5, "points": 500, "count": "grapple"},
+		{"id": "slide", "text": "Get 8 kills while sliding", "goal": 8, "points": 400, "count": "slide"},
+		{"id": "wall", "text": "Get 5 kills while wallrunning", "goal": 5, "points": 500, "count": "wallrun"},
+		{"id": "blast", "text": "Kill 6 enemies with explosions", "goal": 6, "points": 400, "count": "blast"},
+		{"id": "mixed", "text": "Land 3 Mixed Shift chains", "goal": 3, "points": 600, "count": "award:mixed_shift"}
+	]
+}

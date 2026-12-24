@@ -61,7 +61,7 @@ func _capture(label: String) -> void:
 		failures += 1
 		return
 	var image := get_viewport().get_texture().get_image()
-	var path := "res://captures/SWARM/lash/" + args[0] + "_" + label + ".jpg"
+	var path := "res://docs/reports/SWARM/lash/" + args[0] + "_" + label + ".jpg"
 	if image.get_size() != Vector2i(2560, 1440) or image.save_jpg(path, 0.94) != OK:
 		failures += 1
 

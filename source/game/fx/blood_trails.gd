@@ -3,15 +3,13 @@ extends Node
 ## Only the pooled surface stamps remain when an emitter expires.
 const TRACKS := 5
 const RAYS_PER_TICK := 2
-const SAMPLE_AGES := [0.14, 0.32, 0.59, 0.97, 1.46]
+const SAMPLE_AGES := [0.14, 0.32, 0.59, 0.97, 2.2]
 const Profile := preload("res://game/fx/gore_profile.gd")
-const PACK_AGES := [0.18, 0.53, 1.08]
-const CLOSE_AGES := [0.08, 0.19, 0.36, 0.58, 0.94, 1.38, 1.92]
-const Flow := preload("res://game/fx/blood_flow.gd")
+const PACK_AGES := [0.18, 0.60, 1.9]
+const CLOSE_AGES := [0.08, 0.19, 0.36, 0.58, 0.94, 1.38, 2.4]
 var _tracks: Array[Dictionary] = []
 var _cursor := 0
 var _decals: DecalPool
-var _flow := Flow.new()
 
 func setup(pool: DecalPool) -> void:
 	_decals = pool
@@ -77,7 +75,7 @@ func _stamp(source: Node3D, point: Vector3, drift: Vector3, amount: float, settl
 	var space := source.get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.12, point + Vector3.DOWN * (0.65 if settled else 2.4), 1)
 	var hit := space.intersect_ray(ray)
-	if hit.is_empty() or FxSurface.of(hit.collider) == &"glass":
+	if hit.is_empty() or not DecalPool.Liquid.holds(hit.collider):
 		return
 	var normal: Vector3 = hit.normal
 	var axis := drift.slide(normal)
@@ -86,30 +84,38 @@ func _stamp(source: Node3D, point: Vector3, drift: Vector3, amount: float, settl
 		size *= 1.32
 	elif mode_id == Profile.ZOMBIE:
 		size *= 0.82
-	var mark := _decals.add("blood", hit.position + normal * 0.008, normal, size)
-	if not mark:
-		return
-	_flow.cancel(mark)
-	if axis.length_squared() > 0.0001:
-		mark.basis = Basis.looking_at(axis, normal)
 	if settled:
-		# A dark pool blooms below the resting body, never under an airborne piece.
-		mark.modulate = Color(mark.modulate * 0.82, 1.0)
-		_flow.settle(mark, size, normal, _decals.placed)
+		# A pool grows below the resting body, never under an airborne piece.
+		var flow := axis.normalized() if axis.length_squared() > 0.0001 else Vector3.RIGHT
+		_decals.liquid.pool(hit.position, normal, size * 0.80)
+		_decals.liquid.pool(hit.position + flow.cross(normal) * size * 0.65, normal, size * 0.52, 2.5)
 	else:
-		var length := clampf(1.65 + drift.length() * 0.24, 1.65, 2.8) if mode_id in [Profile.ENDLESS, Profile.PUSH, Profile.DAILY] else 1.65
-		mark.size = Vector3(size * 0.58, 0.085, size * length)
-		mark.texture_albedo = FxTextures.blood("cast", _decals.placed)
+		_decals.liquid.splash(hit.position, normal, size, axis.normalized() + Vector3.DOWN * 0.7)
 
-## One long wipe behind a body that drags itself along the floor.
-static func smear(source: Node3D, decals: DecalPool, point: Vector3, travel: Vector3) -> void:
+## The wipe behind a body that drags itself along. It grows with the body, breaks at corners and gets thinner until the
+## body crosses a puddle again. `track` is the caller's record of this body.
+const WIPE_LENGTH := 2.6
+const WIPE_METRES := 9.0          ## until the trail is dry
+
+static func drag(source: Node3D, decals: DecalPool, track: Dictionary, travel: Vector3) -> void:
 	if decals == null or decals.max_count < 8 or "decals" in FxPools.skip or FxQuality.gore() < 0.75:
 		return
+	var point := source.global_position + Vector3.UP * 0.2
 	var hit := source.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point, point + Vector3.DOWN * 0.9, 1))
-	if hit.is_empty() or FxSurface.of(hit.collider) == &"glass" or travel.slide(hit.normal).length_squared() < 0.0001:
+	if hit.is_empty() or not DecalPool.Liquid.holds(hit.collider) or travel.slide(hit.normal).length_squared() < 0.0001:
+		track.erase("slot")
 		return
-	var mark := decals.add("blood", hit.position - travel * 0.5 + hit.normal * 0.008, hit.normal, 0.3)
-	if mark != null:
-		mark.basis = Basis.looking_at(-travel.slide(hit.normal), hit.normal)
-		mark.size = Vector3(0.30, 0.085, travel.length() * 2.1)
-		mark.texture_albedo = FxTextures.blood("cast", decals.placed)
+	var left: float = float(track.get("left", WIPE_METRES)) - travel.length()
+	if decals.liquid.wet_at(hit.position):
+		left = WIPE_METRES
+	track["left"] = left
+	if left <= 0.0:
+		return
+	var from: Vector3 = track.get("from", hit.position - travel)
+	var fresh: bool = not track.has("slot") or decals.liquid.recycled(track.stamp) or from.distance_to(hit.position) > WIPE_LENGTH \
+			or (hit.position - from).normalized().dot(travel.normalized()) < 0.93
+	if fresh:
+		from = hit.position - travel.slide(hit.normal) * 1.15
+		track["from"] = from
+		track["stamp"] = decals.liquid.placed
+	track["slot"] = decals.liquid.smear(from, hit.position, hit.normal, lerpf(0.14, 0.42, left / WIPE_METRES), -1 if fresh else int(track.slot))

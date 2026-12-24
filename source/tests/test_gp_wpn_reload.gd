@@ -70,7 +70,10 @@ func run() -> Array:
 		f.append("crosshair half fade alpha wrong")
 	# --- feel tuning
 	var smg := load("res://game/data/weapons/smg.tres") as WeaponDef
-	if smg.recoil_pitch < 0.8 or smg.recoil_yaw < 0.2 or smg.recoil_recovery <= 0.0:
+	var side := smg.recoil_yaw   # random part plus the fixed path of the gun
+	for q in smg.feel.side_path:
+		side = maxf(side, smg.recoil_yaw + absf(q))
+	if smg.recoil_pitch < 0.8 or side < 0.2 or smg.recoil_recovery <= 0.0:
 		f.append("smg recoil not noticeable")
 	var pump := load("res://game/data/weapons/pump.tres") as WeaponDef
 	if pump.fov_punch <= 0.0 or pump.knock_speed <= 0.0 or pump.recoil_pitch < 5.0:

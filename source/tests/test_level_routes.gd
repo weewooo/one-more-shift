@@ -105,6 +105,26 @@ static func _dist_xz(pts: PackedVector3Array, p: Vector3) -> float:
 		d = minf(d, c.distance_to(p2))
 	return d
 
+## Metres of the lane that no body can pass. Cover stands in the open on purpose, so the way may bend by up to 1 m per metre
+## inside the band x0..x1, but it never ends.
+static func lane_breaks(room: ChunkBase, x0: float, x1: float, z0: int, z1: int) -> Array:
+	var out := []
+	var reach := []
+	for z in range(z0, z1 - 1, -1):
+		var free := []
+		var x := x0
+		while x <= x1 + 0.01:
+			var ok := true
+			for dx: float in [-0.35, 0.0, 0.35]:
+				ok = ok and room._solid_at(Vector3(x + dx, -0.1, z)) and room._column_free(Vector3(x + dx, 0, z), 0.2, 1.8)
+			if ok and (reach.is_empty() or reach.any(func(r: float) -> bool: return absf(r - x) <= 1.0)):
+				free.append(x)
+			x += 0.25
+		if free.is_empty():
+			out.append(z)
+		reach = free
+	return out
+
 static func check_def(def: ChunkDef) -> Array:
 	var f: Array = []
 	if def.nav_mesh == null:

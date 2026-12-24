@@ -8,15 +8,16 @@ func _ready() -> void:
 	var menu := OptionsMenu.new()
 	add_child(menu)
 	menu.open()
-	menu._tabs.current_tab = 6
+	menu._more.Game = true
+	menu.show_group("Game")
 	await get_tree().process_frame
-	var p := menu.find_child("DifficultyPreset", true, false) as OptionButton
-	p.item_selected.emit(2)
+	var p: Control = menu.rows[&"difficulty"].control
+	p.grab_focus()
+	p._pick(2)
 	await get_tree().process_frame
-	p = menu.find_child("DifficultyPreset", true, false) as OptionButton
-	var sliders := menu._tabs.get_current_tab_control().find_children("*", "HSlider", true, false)
+	var sliders := GameSettings.CATEGORIES.difficulty.map(func(key: StringName) -> HSlider: return menu.rows[key].control)
 	if p.selected != 2 or sliders.size() != 7 or not p.has_focus():
-		fails.append("preset did not rebuild the page with seven controls and restore focus")
+		fails.append("preset lost its seven controls or the focus")
 	sliders[0].value = 0.65
 	if p.selected != 3 or GameSettings.difficulty_preset() != 3:
 		fails.append("manual tuning needs to select Custom")

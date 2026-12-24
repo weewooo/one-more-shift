@@ -15,8 +15,6 @@ const MAXED := Color("ea67ff")
 ## Barrel radius at the tip of the guns from guns.py, metres. The sawn-off gets one ring per barrel.
 const TIP := {&"pistol": 0.0088, &"midge": 0.0092, &"splitter": 0.0142, &"ridgeback": 0.0112, &"tacker": 0.025}
 
-var shell: Node3D
-
 func fit(view: Node3D, inst: Node3D, id: StringName, rig: StringName, tier: int,
 		mats: Array[ShaderMaterial], flash: ShaderMaterial, light: OmniLight3D) -> void:
 	var color := FIRE if id == &"kiln_scatter" else ARC
@@ -37,13 +35,6 @@ func fit(view: Node3D, inst: Node3D, id: StringName, rig: StringName, tier: int,
 				paint.set_shader_parameter(&"albedo", color)
 				paint.set_shader_parameter(&"emission_color", color)
 				paint.set_shader_parameter(&"emission_energy", 1.15 + tier * 0.48)
-	if id == &"kiln_scatter":
-		shell = Node3D.new()
-		shell.name = "FurnaceShell"
-		view.add_child(shell)
-		_case_part(0.0092, 0.049, -0.006, Color("bc3216"), 0.05, mats)
-		_case_part(0.0098, 0.012, 0.0245, Color("dba15a"), 0.8, mats)
-		shell.hide()
 
 ## One band per upgrade. The vented pump has only 18 mm between bore and
 ## sight line, so leave a gap around twelve o'clock on the collar.
@@ -117,36 +108,3 @@ static func _attach(parent: Node3D, mesh: MeshInstance3D, paint: ShaderMaterial)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh.extra_cull_margin = 4.0
 	parent.add_child(mesh)
-
-func _case_part(radius: float, length: float, z: float, color: Color, metal: float, mats: Array[ShaderMaterial]) -> void:
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = length
-	cylinder.radial_segments = 12
-	var piece := MeshInstance3D.new()
-	piece.mesh = cylinder
-	piece.rotation.x = PI * 0.5
-	piece.position.z = z
-	var paint := ViewMaterials.solid(color, metal, 0.42)
-	mats.append(paint)
-	_attach(shell, piece, paint)
-
-## Reuse one shell for every scheduled insert, including partial and extended
-## tubes. Fetch follows the actual glove. Final seating follows the receiver.
-func feed(t: float, plan: Array[float], hand: Node3D, model: Node3D) -> void:
-	if shell == null:
-		return
-	shell.hide()
-	if t < 0.0:
-		return
-	for i in range(1, plan.size() - 1):
-		var remaining := plan[i] - t
-		if remaining < 0.0 or remaining > minf(0.22, (plan[i] - plan[i - 1]) * 0.86):
-			continue
-		var seat := 1.0 - smoothstep(0.0, 0.06, remaining)
-		var palm := hand.position + Vector3(0.017, 0.028, -0.02)
-		shell.position = palm.lerp(model.transform * Vector3(0, -0.014, -0.104), seat)
-		shell.rotation = Vector3(0.16, -0.24, 0.0) * (1.0 - seat)
-		shell.show()
-		return

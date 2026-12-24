@@ -1,6 +1,6 @@
 extends Node
 ## Environment-art capture (run via tools\bg.ps1): res://tests/art_shots.tscn --resolution 1600x900 -- <tag> [chunk_id ...]
-## Builds each chunk scene alone at the origin and writes captures/qa-shots/art_<tag>_<chunk>_<n>.png.
+## Builds each chunk scene alone at the origin and writes docs/reports/qa-shots/art_<tag>_<chunk>_<n>.png.
 const VIEWS := {
 	"split_fork_down": [[Vector3(0, 1.7, -1), Vector3(3, 0, -18)], [Vector3(11.7, 1.7, -2), Vector3(11.7, -4, -15)]],
 	"split_fork_up": [[Vector3(0, 1.7, -1), Vector3(3, 3, -18)]],
@@ -34,7 +34,7 @@ func _ready() -> void:
 	var tag := OS.get_environment("ART_TAG") if OS.get_environment("ART_TAG") != "" else (args[0] if args.size() > 0 else "x")
 	var only := OS.get_environment("ART_ONLY")
 	var ids: Array = only.split(",") if only != "" else VIEWS.keys()
-	var out := ProjectSettings.globalize_path("res://captures/qa-shots")
+	var out := ProjectSettings.globalize_path("res://docs/reports/qa-shots")
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()

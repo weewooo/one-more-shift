@@ -8,7 +8,7 @@ const _ML := preload("res://game/core/mouse_lock.gd")
 ##   barrel_err  = 3D angle between the gun (right hand -> muzzle) and the shot ray
 ##   foot slide  = horizontal speed of a planted foot (< 0.18 m above the enemy origin at both ends of a 50 ms window)
 ## Run: godot --headless --path . --fixed-fps 120 --audio-driver Dummy res://tests/playtest/pt_enemies.tscn
-## Writes captures/playtest/enemies.json (+ shots/*.jpg when run with a renderer). Exit 1 when an issue is found.
+## Writes docs/reports/playtest/enemies.json (+ shots/*.jpg when run with a renderer). Exit 1 when an issue is found.
 
 const U := preload("res://tests/playtest/pt_util.gd")
 const DT := 1.0 / 120.0

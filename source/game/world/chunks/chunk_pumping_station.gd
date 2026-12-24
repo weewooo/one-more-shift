@@ -1,5 +1,7 @@
 extends ChunkLvl
 ## Pressure regulation hall. A bank of risers feeds two staggered galleries.
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const PUMP := "res://assets/models/oms_transit/valve_pump.glb"
 const RESPONSE := "res://assets/models/oms_recovery/"
 const WARM := Color("ffbf78")
@@ -48,6 +50,7 @@ func _layout() -> void:
 	alt("lower valve gallery")
 	alt("upper pressure deck")
 	alt("turbine vault")
+	HallFill.run(self, {"tags": "water", "islands": 3, "way": 1.6, "levels": [0.0, 2.3, 4.6], "island_ids": [&"sandbags", &"pipes", &"drums"]})
 
 func _bypass(side: float) -> void:
 	# Inner lane edges flare before the plinth. The chevrons point into
@@ -76,7 +79,8 @@ func _housing(width: float, cut: float, material: StringName) -> void:
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -42))
 	floor_(-width, width, -42, 0, 0, &"concrete_wet", 1.2)
-	floor_(-width, width, -42, 0, 11.5, &"corrugated")
+	HallKit.open_roof(self, -width, width, -42, 0, 11.5, &"corrugated", 0.5,
+		[Rect2(-10.5, -14.6, 11.0, 5.2), Rect2(-10.5, -26.6, 11.0, 5.2), Rect2(-7.0, -38.6, 9.0, 5.0)])
 	for end: float in [-1, 1]:
 		var z := -21 + end * 20.75
 		wall_z(z, cut - width, width - cut, 0, 11, [0.0], material)
@@ -104,10 +108,8 @@ func _housing(width: float, cut: float, material: StringName) -> void:
 			anchor(p)
 			vbox(p - Vector3.UP * 0.04, Vector3(0.96, 0.04, 0.32), &"lamp_warm")
 			if z in [-15, -27]:
-				light(p - Vector3.UP * 1.1, 15, 2.9, WARM)
-		vboxc(Vector3(0, 10.96, z + 2.4), Vector3(13.5, 0.06, 2.9), &"lamp_cool_dim")
-		for i in range(-3,4):
-			vboxc(Vector3(i * 2.2, 10.87, z + 2.4), Vector3(0.11, 0.16, 2.96), &"steel")
+				if side * (z + 21) > 0:
+					light(p - Vector3.UP * 1.1, 15, 2.5, WARM)
 	reverb(Vector3(0, 5.4, -21), Vector3(2 * width, 11, 42), &"hall")
 	_response_station()
 

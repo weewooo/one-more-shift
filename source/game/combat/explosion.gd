@@ -16,6 +16,9 @@ static func _blocked(src: Node3D, target: Node3D, pos: Vector3, point: Vector3) 
 	return not src.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 static func detonate(src: Node3D, pos: Vector3, tags: Array, tuning: CombatTuning, grenade := false) -> void:
+	if NetShare.guest() and not tags.has("player_grenade"):
+		Sfx.play_at(src, pos, &"explosion", &"land", 0.08, 6.0)
+		return                   # the host works out who is hurt
 	var previous := _chain
 	if grenade:
 		_chain = {}

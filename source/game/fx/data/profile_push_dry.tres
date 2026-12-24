@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_dry"
+base_biome = &"street"
+rooms = Array[StringName]([&"dry_road"])
+ambient_tint = Color(0.89, 0.97, 1.3, 1)
+fog_density = 0.0056
+fog_color = Color(0.64, 0.64, 0.625, 1)
+sky_top = Color(0.39, 0.52, 0.68, 1)
+sky_horizon = Color(0.89, 0.865, 0.82, 1)
+sky_ground = Color(0.41, 0.41, 0.45, 1)
+fog_energy = 1.4
+ambient_gain = 3.0
+vol_density = 0.0026

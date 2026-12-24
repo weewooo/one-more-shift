@@ -62,19 +62,22 @@ func run() -> Array:
 	m2.tick(10.0)
 	if m2.mag != 30 or m2.reserve != 72:
 		f.append("mag reload wrong %d/%d" % [m2.mag, m2.reserve])
-	# recoil pattern: deterministic, monotone climb up to cap, bounded
+	# recoil pattern: deterministic, bounded, always upwards. Its shape is the rhythm of the gun and settles at the cap.
 	for d: WeaponDef in [smg, ar]:
-		var last := -1.0
+		var feel := d.feel
+		var widest := absf(d.recoil_yaw_drift) * d.recoil_pattern_max_shots
+		for q in feel.side_path:
+			widest = maxf(widest, absf(d.recoil_yaw_drift) * d.recoil_pattern_max_shots + absf(q))
 		for n in 40:
 			var r := d.recoil_for(n, false)
-			if r.x < last - 0.0001 or r.x > 3.0:
-				f.append("%s recoil pitch not monotone/bounded at %d" % [d.id, n])
-			last = r.x
+			var want := d.recoil_pitch * feel.rhythm_at(n) + d.recoil_climb * mini(n, d.recoil_pattern_max_shots)
+			if r.x <= 0.0 or r.x > 3.0 or absf(r.x - want) > 0.0001 or absf(r.y) > widest + 0.0001:
+				f.append("%s recoil out of its pattern at %d: %s" % [d.id, n, r])
 		if d.recoil_for(5, true).x >= d.recoil_for(5, false).x:
 			f.append("%s ADS must reduce recoil" % d.id)
 		if d.recoil_for(3, false) != d.recoil_for(3, false):
 			f.append("recoil not deterministic")
-		if d.recoil_for(100, false) != d.recoil_for(d.recoil_pattern_max_shots, false):
+		if feel.rhythm.size() > d.recoil_pattern_max_shots or not is_equal_approx(d.recoil_for(100, false).x, d.recoil_for(d.recoil_pattern_max_shots, false).x):
 			f.append("%s pattern cap broken" % d.id)
 	# spread: ADS tighter than hip, moving worse, bloom capped
 	for weapon in [ar, smg, sn]:

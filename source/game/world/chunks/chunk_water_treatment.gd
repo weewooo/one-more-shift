@@ -33,6 +33,7 @@ func _layout() -> void:
 	alt("clarifier rim")
 	alt("drain gates")
 	alt("upper sampling deck")
+	HallFill.run(self, {"tags": "water", "islands": 4, "way": 1.6, "levels": [0.0, 4.2], "island_ids": [&"sandbags", &"crates", &"pipes", &"barricade"]})
 
 func _drain_route(side: float, end: float) -> void:
 	# Take the outside of the caged tanks so the route is visible before

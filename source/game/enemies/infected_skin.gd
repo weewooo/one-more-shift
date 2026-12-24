@@ -73,6 +73,16 @@ static func apply(e: Node) -> void:
 	body.set_meta(&"wound_fit", FIT[stage])
 	warm()
 
+## Joins body and head of every person ahead of the match. Each one costs up to 20 ms when it first appears in a fight.
+static func prepare(rig: Skeleton3D, model_path: String) -> void:
+	var bloody := FxQuality.gore() > 0.01
+	for look in LOOKS + 1:
+		for stage: String in ["walker", "runner"]:
+			if ResourceLoader.exists(BODY + "%s_%d_Body.res" % [stage, look]):
+				_kit("%s_%d" % [stage, look], look, bloody, false, rig)
+	_kit("elite_" + TYRANTS[0], 0, bloody, true, rig)
+	_skin(model_path, rig)
+
 ## Load the remaining bodies on worker threads, so that later spawns only pick up finished resources.
 static func warm() -> void:
 	if not _queued.is_empty():

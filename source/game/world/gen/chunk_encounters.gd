@@ -104,6 +104,8 @@ func _recovery(depth: int) -> bool:
 	return EncounterPlan.needs_recovery(body.health / body.max_health, ammo, _recent.level() == CombatIntensity.PEAK)
 
 func _physics_process(dt: float) -> void:
+	if NetShare.guest():
+		return
 	if not enabled or streamer == null or streamer.gen == null or streamer.player == null:
 		return
 	_recent.step(dt)
@@ -236,7 +238,7 @@ func _fill(idx: int) -> void:
 			continue
 		var pos: Vector3 = s["pos"]
 		var _tw := GenProf.t()
-		var _ok := _separated(a.posts, room.to_local(pos), spacing) and _allowed(player, pos)
+		var _ok := _separated(a.posts, room.to_local(pos), spacing) and _allowed_for_all(pos)
 		GenProf.mark("enc.allowed", _tw, 0.5)
 		if not _ok or not _reachable(room, pos):
 			continue
@@ -281,7 +283,7 @@ func _alternate(room: ChunkBase, a: Dictionary, spacing: float) -> Vector3:
 		var local := room.to_local(feet)
 		if not _separated(a.posts, local, spacing) or not _safe_post(room, local):
 			continue
-		if _allowed(streamer.player, feet) and _reachable(room, feet):
+		if _allowed_for_all(feet) and _reachable(room, feet):
 			return feet
 	return Vector3.INF
 
@@ -304,6 +306,13 @@ func _post(idx: int, a: Dictionary, room: ChunkBase, s: Dictionary, r: RandomNum
 	_spawn(idx, a, s, r)
 	_alive += 1
 	_spawned = true
+
+## Nobody who plays here may see or stand near a new enemy.
+func _allowed_for_all(pos: Vector3) -> bool:
+	for p in NetShare.players(get_tree()) if NetShare.online() else [streamer.player]:
+		if not _allowed(p, pos):
+			return false
+	return true
 
 func _allowed(player: Node3D, pos: Vector3) -> bool:
 	var pp := player.global_position
@@ -456,6 +465,9 @@ func _spawn(idx: int, a: Dictionary, s: Dictionary, r: RandomNumberGenerator) ->
 		e.config.preferred_max = 12.0
 		e.config.fire_rate = 7.5
 		e.config.damage = 5.0
+	var arms: Array = plan.get("arms", [])
+	if a["spawned"] < arms.size() and arms[a["spawned"]] != &"" and kind == plan["kinds"][a["spawned"]]:
+		e.config = preload("res://game/world/gen/push_rules.gd").armed(kind, arms[a["spawned"]])
 	var container := a["container"] as Node3D
 	container.add_child(e)
 	e.global_position = s["pos"]
@@ -549,7 +561,7 @@ func _prewarm() -> void:
 	holder.name = "PrewarmHolder"
 	holder.position = Vector3(0, -900, 0)
 	add_child(holder)
-	for kind in [&"rifleman", &"shotgunner", &"rusher", &"heavy", &"flanker", &"marksman", &"sentinel"]:
+	for kind in [&"rifleman", &"shotgunner", &"rusher", &"heavy", &"flanker", &"marksman", &"sentinel", &"shield", &"grenadier", &"brute"]:
 		for skin_b in [false, true]:
 			if skin_b and kind != &"rifleman":
 				continue

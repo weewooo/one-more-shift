@@ -1,6 +1,6 @@
 class_name GlassWatch
 extends Node
-## Player child. Notices panes of group `glass` that broke (no edit to the world script) and the player crossing a broken pane.
+## Player child. Notices panes that broke (group `glass_broken`) and the player crossing a broken pane.
 ## Crossing a pane that broke in the last CROSS_WINDOW s slows the enemies in view (per-entity LocalTime, never Engine.time_scale)
 ## and feeds the skillshot tags `glass_breach` (any kill soon after a break) and `glass_jump` (kill soon after crossing).
 
@@ -39,15 +39,11 @@ func _physics_process(_dt: float) -> void:
 	if player == null:
 		return
 	var pp := player.global_position + Vector3.UP
-	for g in get_tree().get_nodes_in_group(&"glass"):
+	for g in get_tree().get_nodes_in_group(&"glass_broken"):
 		var pane: Node3D = g as Node3D   # duck typed: BreakableGlass pulls autoloads that do not compile in the unit-test runner
 		if pane == null or not pane.has_method("normal"):
 			continue
 		var id := pane.get_instance_id()
-		if not bool(pane.get("broken")):
-			_broken_at.erase(id)
-			_side.erase(id)
-			continue
 		if not _broken_at.has(id):
 			_broken_at[id] = now()
 			last_break = now()

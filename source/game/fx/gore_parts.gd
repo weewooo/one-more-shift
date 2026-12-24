@@ -200,7 +200,7 @@ static func _crush(e: Rifleman, sever: Array, face: Vector3, intensity: float, i
 	if fx and fx.impacts != null:
 		var point: Vector3 = info.get("point", e.aim_point())
 		var spray := machine_jet("roller", face, 0, 1)
-		fx.impacts.spray(point, spray, intensity, point + spray * 2.0 + Vector3.DOWN * 3.0, true)
+		fx.impacts.spray(point, spray, intensity, point, true, &"slice")
 
 static func on_death(e: Rifleman, info: Dictionary) -> void:
 	var intake := _capture(e, info)
@@ -241,7 +241,7 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 			var struck := _bone_part(String(info.get("impact_bone", info.get("hit_bone", ""))))
 			if struck > 0 and not info.get("helmet", false) and not info.get("armor", false):
 				sever.append(struck)
-		if wet and (intensity >= 0.65 or int(info.get("impact_stage", 0)) >= 2):
+		if wet:
 			var body := e.skeleton.get_node_or_null("HitSpine") as Node3D
 			if body == null:
 				body = e.skeleton.get_node_or_null("HitSpine2") as Node3D
@@ -282,11 +282,18 @@ static func on_death(e: Rifleman, info: Dictionary) -> void:
 				var back := i == 1 and jets > 1
 				spray = -dir if back else (dir + across * i * 0.09).normalized()
 				start = pt if back else pt + dir * 0.12
-			var end := start + spray * (1.0 + intensity * 1.5) + Vector3.DOWN * 3.0
 			var force := intensity
 			if full and mode_id == Profile.ARENA and priority:
 				force = minf(1.95, intensity * 1.24)
-			fx.impacts.spray(start, spray, force, end, wet)
+			if blast or machine:
+				fx.impacts.spray(start, spray, force, start, wet, &"blast" if blast else StringName(kind))
+			elif not wet:
+				fx.impacts.spray(start, spray, force, start)
+			elif i == 1:
+				# The hit itself already threw the exit spray with its stains. A kill adds a little back towards the shooter.
+				fx.impacts.burst(start, spray, &"entry", force, {}, 0, ImpactFx.socket_of(e, info))
+			else:
+				fx.impacts.blood(start, spray, force, Vector3.INF, Vector3.UP, true)
 		if full and (blast or machine):
 			var accent := machine_jet(kind, face, 0, 1) if machine else dir
 			fx.impacts._extra_stream(pt, accent, intensity, mode_id, true)

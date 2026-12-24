@@ -1,4 +1,6 @@
 extends ChunkBase
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 ## Loading dock 32 x 42 m: interior (door in) -> three bay doors -> walled yard with trucks and a container stack that climbs to
@@ -30,11 +32,11 @@ func _layout() -> void:
 	ChunkDress.trench_drain(self, Vector3(0, 0, -26.7), 8.2, 0.32)
 	colbox(Vector3(0, -0.08, -26.7), Vector3(8.2, 0.08, 0.32))
 	floor_(-W, W, -12.5, 0, 0, &"concrete")
-	floor_(-W, W, -12.5, 0, H, &"corrugated_rust")
-	wall_z(-0.25, -W, W, 0, H, [0.0], &"corrugated")
+	HallKit.open_roof(self, -W, W, -12.5, 0, H, &"corrugated_rust", 0.5, [Rect2(-7.0, -8.4, 6.0, 4.2), Rect2(4.0, -6.4, 5.0, 3.6)])
+	wall_z(-0.25, -W, W, 0, H, [0.0], &"brick")
 	wall_x(-W + 0.25, -L, 0, 0, H, [], &"brick")
 	wall_x(W - 0.25, -L, 0, 0, H, [], &"brick")
-	wall_z(-12.75, -W, W, 0, H, [-8.0, 0.0, 8.0], &"corrugated", 0.5, true, 4.0, 4.5)
+	wall_z(-12.75, -W, W, 0, H, [-8.0, 0.0, 8.0], &"brick", 0.5, true, 4.0, 4.5)
 	for threshold in [YARD_END, -L]:
 		wall_z(threshold + 0.25, -W, W, 0, H, [0.0], &"brick", 0.5, true, 10.0, 6.0)
 	# bonus storeroom (roller door opens by goal or explosion)
@@ -92,9 +94,11 @@ func _layout() -> void:
 	_dock_dress()
 	_weighbridge()
 	_vegetate()
+	HallFill.run(self, {"tags": "freight", "islands": 2, "way": 1.7, "island_ids": [&"sandbags", &"crates"]})
 
 # ---- GP-2.6b look ---------------------------------------------------------------------------------------------------
 ## Collision box flagged as a prop envelope (kit models drawn on it are exempt from the wall check).
+
 func _prop_col(base: Vector3, size: Vector3, wallrun := false) -> void:
 	_prop_cols[_cols.size()] = true
 	colbox(base, size, wallrun)

@@ -1,5 +1,9 @@
 extends ChunkLvl
 ## Freight transfer shed. The level aisle stays open beside a roll-on flatcar and four numbered docks.
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
+const Circus := preload("res://game/world/chunks/kit_circus.gd")
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const Dress := preload("res://game/world/chunks/dress_b.gd")
 const LENGTH := 56.0
 const TRACK := 3.0
@@ -29,14 +33,18 @@ func _layout() -> void:
 		ChunkDress.lane_x(self, z, 4.8, 7.5, 0.1, DECK)
 		vboxc(Vector3(6.15, 1.2, z), Vector3(2.7, 0.25, 0.15), &"hazard")
 	_goods()
+	_circus()
 	alt("flatcar")
 	alt("loading_bays")
+	HallFill.run(self, {"tags": "freight", "islands": 3, "way": 1.5, "gap": Vector2(0.3, 1.6),
+		"island_ids": [&"crates", &"sandbags", &"sacks"], "levels": [0.0, DECK]})
 	reverb(Vector3(0, 5, -28), Vector3(24, 10, LENGTH), &"hall")
 
 func _shell() -> void:
-	floor_(-12, 12, -LENGTH, 0, 10.5, &"corrugated")
-	wall_z(-0.25, -12, 12, 0, 10, [0.0], &"corrugated_rust")
-	wall_z(-55.75, -12, 12, 0, 10, [0.0], &"corrugated_rust")
+	HallKit.open_roof(self, -12, 12, -LENGTH, 0, 10.5, &"corrugated", 0.5,
+		[Rect2(-10.5, -13.2, 8.0, 5.4), Rect2(-6.0, -27.2, 8.0, 5.4), Rect2(-10.5, -41.2, 8.0, 5.4), Rect2(-6.0, -54.4, 8.0, 4.6)])
+	wall_z(-0.25, -12, 12, 0, 10, [0.0], &"brick_dark")
+	wall_z(-55.75, -12, 12, 0, 10, [0.0], &"brick_dark")
 	ChunkDress.door_surround(self, 0, -0.5, -1, 0, DOOR_W, DOOR_H, false)
 	ChunkDress.door_surround(self, 0, -55.5, 1, 0, DOOR_W, DOOR_H)
 	Dress.wall_lamp(self, Vector3(0, 4.4, -55.5), Vector3.BACK, &"lamp_white")
@@ -53,7 +61,7 @@ func _shell() -> void:
 		ChunkDress.truss_span(self, -WALL, WALL, z, 10, 1.6)
 		if i % 2:
 			Dress.pendant(self, Vector3(-1.5, 6.4, z), 8.4)
-			light(Vector3(-1.5, 6.0, z), 10.5, 3.7, Color("ffce93"))
+			light(Vector3(-1.5, 6.0, z), 10.5, 2.5, Color("ffce93"))
 		else:
 			boxc(Vector3(0, 8.18, z), Vector3(23, 0.35, 0.44), &"steel")
 			for x in [-4.5, TRACK]:
@@ -146,6 +154,28 @@ func _bay_number(number: int, side: float, front: float, z: float) -> void:
 			var p := plate + Vector3(-side * 0.068, o.y * 0.27, o.x * side * 0.29)
 			vboxc(p, Vector3(0.02, 0.1, 0.60) if o.x == 0 else Vector3(0.02, 0.5, 0.1), &"paint_white")
 
+## The night train brought the circus. It was never unloaded.
+func _circus() -> void:
+	var show := Circus.new(self)
+	show.cage(Vector3(TRACK, DECK, -28.6), 5.4)
+	show.caravan(Vector3(-8.8, 0, -25.2), 0.04)
+	show.cannon(Vector3(-4.9, 0, -41.4), -0.5)
+	for item: Array in [[-5.9, -29.6, 0.7, 0.5, &"paint_blue"], [-6.9, -28.6, 0.5, 0.8, &"paint_red"], [9.4, -31.4, 0.7, 0.55, &"paint_ochre"]]:
+		show.podium(Vector3(item[0], 0, item[1]), item[2], item[3], item[4])
+	for item: Array in [[-6.4, -17.6, 0.3], [-5.0, -18.6, -0.7], [6.9, -35.0, 1.4], [-6.6, -44.6, 0.2], [2.2, -18.2, 1.5]]:
+		show.trunk(Vector3(item[0], DECK if item[0] == 2.2 else 0.0, item[1]), item[2], int(-item[1]))
+	show.canopy(-22.4, 3, 8.95, 1.0, 8.6)
+	show.canopy(-29.2, 3, 8.95, 1.0, 8.6)
+	for z: float in [-15.4, -36.4]:
+		HallKit.garland(self, Vector3(-11.2, 6.4, z), Vector3(11.2, 6.4, z - 1.0), 1.0, &"cable", 1.2)
+	HallKit.banner(self, Vector3(-3.4, 8.6, -7.6), 1.6, 3.0, &"paint_red")
+	HallKit.banner(self, Vector3(5.6, 8.6, -7.6), 1.6, 3.0, &"paint_ochre")
+	light(Vector3(TRACK, 5.2, -28.6), 9.0, 2.6, Color("ffb877"))
+	# Sawdust where the animals were led.
+	Ground.field(self, &"sand", Vector3(-3.4, 0, -20.4), Vector2(2.4, 5.2), 0.1, 0.004, 1)
+	Ground.field(self, &"sand", Vector3(-4.6, 0, -40.6), Vector2(2.8, 3.4), 0.3, 0.004, 2)
+	Ground.papers(self, Vector3(-2.0, 0, -9.0), 3.0, 14, [&"paint_red", &"paint_white", &"paint_ochre"])
+
 func _goods() -> void:
 	prop_cover(Vector3(1.87, DECK, -21.7), &"ibc_tote", Vector3(1.16, 1.21, 1.3))
 	prop_cover(Vector3(4.13, DECK, -33.0), &"pallet_boxes_open", Vector3(1.16, 1.15, 1.4))
@@ -161,21 +191,4 @@ func _goods() -> void:
 	slot(Vector3(8.4, DECK, -24.5), &"flank")
 	slot(Vector3(-9, DECK, -38.5), &"flank")
 	barrel(Vector3(-1.9, 0, -19))
-	barrel(Vector3(6.3, 0, -39))
-
-func _build_extra_dynamic() -> void:
-	# Shallow shafts from the high windows rake across the deck and adjacent pallet faces.
-	for side in [-1, 1]:
-		var spot := SpotLight3D.new()
-		var source := Vector3(side * 11.16, 7.7, -17.5 if side < 0 else -38.5)
-		var target := Vector3(1.6, 1.35, source.z - 5.0)
-		spot.transform = Transform3D(Basis.looking_at(target - source, Vector3.UP), source)
-		spot.light_color = Color("bed9fa")
-		spot.light_energy = 6.0
-		spot.spot_range = 20.0
-		spot.spot_angle = 29.0
-		spot.shadow_enabled = false
-		spot.distance_fade_enabled = true
-		spot.distance_fade_begin = 44.0
-		spot.distance_fade_length = 10.0
-		_dyn.add_child(spot)
+	barrel(Vector3(7.0, 0, -39))         # beside the ramp, the way past the wagon stays open

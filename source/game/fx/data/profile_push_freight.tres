@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_freight"
+base_biome = &"hall"
+rooms = Array[StringName]([&"start_room", &"warehouse_hall", &"warehouse_fork", &"warehouse_merge", &"freight_terminal", &"dispatch_sorter", &"dispatch_control", &"loading_dock"])
+ambient_tint = Color(0.7, 0.88, 1.24, 1)
+fog_density = 0.0009
+fog_color = Color(0.4353, 0.5608, 0.7529, 1)
+fog_energy = 1.0
+ambient_gain = 1.6
+vol_density = 0.0022

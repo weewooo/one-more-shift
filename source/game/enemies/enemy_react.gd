@@ -11,6 +11,7 @@ var poise := 0.0          ## accumulated recent damage (decays); crossing cfg.st
 var suppression := 0.0    ## 0..1, rises with near misses, decays
 var stagger_t := 0.0      ## s left of the current stagger (movement + fire blocked)
 var stagger_kind := Stagger.NONE
+var shot := false         ## a bullet caused it: he reels on the spot, nothing pushes him
 var stagger_cd := 0.0
 var evade_cd := 0.0
 var _under_aim := false

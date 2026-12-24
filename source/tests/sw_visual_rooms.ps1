@@ -1,7 +1,7 @@
 # Check fixed-camera pairs and dated views captured by tests/sw_rooms.tscn without starting Godot.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$folder = Join-Path $PSScriptRoot '..\captures\SWARM\rooms'
+$folder = Join-Path $PSScriptRoot '..\docs\reports\SWARM\rooms'
 $expected = @{
     atrium_hall = 1; factory_floor = 2; warehouse_hall = 2
     street_courtyard = 2; street_gate = 3; street_segment = 7

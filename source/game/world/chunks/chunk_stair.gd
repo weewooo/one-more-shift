@@ -2,6 +2,7 @@ extends ChunkBase
 ## Vertical stairwell 10 x 24 m: two west flights up or down 8 m, mid landing bridge to an east balcony, wallrun walls.
 ## variant: up | down
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const L := 24.0
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 
@@ -28,7 +29,7 @@ func _layout() -> void:
 		box(Vector3(0, y_lo, -0.25), Vector3(10, 0 - y_lo, 0.5), &"concrete_dark")
 	wall_x(-4.75, -L, 0, y_lo, y_hi, [], &"concrete_dark")
 	wall_x(4.75, -L, 0, y_lo, y_hi, [], &"concrete_dark")
-	floor_(-5, 5, -L, 0, y_hi + 0.5, &"concrete_dark")
+	HallKit.open_roof(self, -5, 5, -L, 0, y_hi + 0.5, &"concrete_dark", 0.5, [Rect2(-3.6, -7.2, 5.4, 4.4), Rect2(-3.6, -15.2, 5.4, 5.0)])
 	var yl := 0.0 if up else dy
 	if up:
 		floor_(-5, 5, -L, 0, 0, &"concrete")
@@ -123,8 +124,8 @@ func _sconce(p: Vector3, n: Vector3, range_: float, energy: float, cool := false
 func _stair_dress(dy: float, yb: float, yl: float, y_hi: float) -> void:
 	var lo := minf(0.0, dy) - 0.5
 	# long walls: brick dado + painted upper wall, pilasters, baseboard, grime
-	ChunkDress.side_wall(self, -4.5, 1.0, -L + 0.6, -0.6, lo, y_hi, &"brick_dark", 2.2, 4.0, &"trim")
-	ChunkDress.side_wall(self, 4.5, -1.0, -L + 0.6, -0.6, lo, y_hi, &"brick_dark", 2.2, 4.0, &"trim")
+	ChunkDress.side_wall(self, -4.5, 1.0, -L + 0.6, -0.6, lo, y_hi, &"paint_green", 2.2, 4.0, &"trim")
+	ChunkDress.side_wall(self, 4.5, -1.0, -L + 0.6, -0.6, lo, y_hi, &"paint_green", 2.2, 4.0, &"trim")
 	# door surrounds at the two real doors (z = 0 wall at y 0, far wall at dy)
 	ChunkDress.door_surround(self, 0.0, -0.5, -1.0, 0.0, DOOR_W, DOOR_H)
 	ChunkDress.door_surround(self, 0.0, -L + 0.5, 1.0, dy, DOOR_W, DOOR_H)

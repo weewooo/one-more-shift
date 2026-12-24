@@ -17,23 +17,51 @@ extends Resource
 @export var snap_stack := 1.5        ## sustained fire: the summed kick stays below this many single kicks (soft clamp)
 @export_range(0.0, 1.0) var snap_ads := 0.45    ## kick scale while aimed
 @export_range(0.0, 1.0) var ads_roll := 0.5     ## share of the roll kept while aimed (rolls about the sight line, sight stays centred)
+@export_range(0.0, 1.0) var ads_show := 0.3     ## share of lift and muzzle rise that stays visible while aimed (the next settled shot is centred again)
+@export var snap_hold := 0.0         ## s the gun stands at the peak before it comes back
 @export var body_jolt := 0.004       ## m model-space jolt of the receiver (smg / ar)
+@export_group("Weight")
+@export var heave_back := 0.0        ## m of a slow push into the shoulder that follows the snap
+@export var heave_pitch := 0.0       ## deg the whole gun rides up with it (negative = the muzzle sinks)
+@export var heave_time := 0.12       ## s until the push is at its deepest
+@export_group("Rhythm")
+@export var rhythm: PackedFloat32Array = []    ## share of recoil_pitch of the n-th shot of a string, the last value stays (empty = even)
+@export var side_path: PackedFloat32Array = [] ## deg sideways of the n-th shot, starts over at the end
+@export_group("Hit")
+@export var hit_stop := 0.0          ## s the struck figure alone freezes (its LocalTime), full strength up close
+@export_group("Handling")
+@export var aim_time := 0.0          ## s until the sight is up (0 = default of the model)
+@export var ready_time := 0.0        ## s after a swap until the gun fires. A press in between waits, it is never lost
 @export_group("Camera punch")
 @export var cam_snap_pitch := 0.5    ## deg peak of the fast aim snap (returns to the aim point within ~0.15 s)
 @export var cam_snap_yaw := 0.0      ## deg +- of the fast snap
 @export var cam_snap_freq := 5.0     ## Hz of the critically damped snap (peak after 1 / (2 pi f) s)
 @export var cam_roll := 0.5          ## deg camera roll punch (visual only: rolls about the aim axis)
 @export var cam_fov_ads := 0.5       ## FOV pop scale while aimed (WeaponDef.fov_punch is the hip value)
+@export var cam_push := 0.0          ## m the eye is thrown back at once, it settles about six times slower
+@export var flash_size := 1.0        ## muzzle flash in the hand, on top of the size of the model
+@export var action_beat := 0.0       ## second beat: how hard pump or bolt move gun and view (0 = only the part itself)
 @export var seed := 1
 
-## Shot envelope 0..1: fast ease-out rise to 1 at `rise`, exponential return over `recover`, then a small undershoot.
-static func envelope(t: float, rise: float, recover: float, wobble: float) -> float:
+func rhythm_at(n: int) -> float:
+	return 1.0 if rhythm.is_empty() else rhythm[mini(n, rhythm.size() - 1)]
+
+func side_at(n: int) -> float:
+	return 0.0 if side_path.is_empty() else side_path[n % side_path.size()]
+
+## Slow push: 0 -> 1 at `peak` seconds, then it leaves just as calmly.
+static func heave(t: float, peak: float) -> float:
+	var u := maxf(t, 0.0) / maxf(peak, 0.001)
+	return u * u * exp(2.0 * (1.0 - u))
+
+## Shot envelope 0..1: fast ease-out rise to 1 at `rise`, `hold`, exponential return over `recover`, then a small undershoot.
+static func envelope(t: float, rise: float, recover: float, wobble: float, hold := 0.0) -> float:
 	if t <= 0.0:
 		return 0.0
 	if t < rise:
 		var u := t / rise
 		return 1.0 - (1.0 - u) * (1.0 - u)
-	var s := t - rise
+	var s := maxf(0.0, t - rise - hold)
 	var base := exp(-3.5 * s / recover)
 	return base - wobble * sin(PI * clampf(s / (1.6 * recover), 0.0, 1.0)) * (1.0 - base)
 

@@ -230,6 +230,6 @@ func _shot(label: String) -> void:
 func _save(label: String) -> void:
 	var frame := get_viewport().get_texture().get_image()
 	_check(frame.get_size() == Vector2i(2560, 1440), "wrong capture resolution")
-	var out := "res://captures/SWARM/render/"
+	var out := "res://docs/reports/SWARM/render/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	_check(frame.save_jpg(out + tag + "_" + label + ".jpg", 0.96) == OK, "failed to save " + label)

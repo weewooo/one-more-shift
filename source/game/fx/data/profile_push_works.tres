@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_works"
+base_biome = &"factory"
+rooms = Array[StringName]([&"factory_floor", &"factory_fork", &"factory_merge", &"press_foundry", &"turbine_hall"])
+ambient_tint = Color(1.12, 0.93, 0.98, 1)
+fog_density = 0.0012
+fog_color = Color(0.6039, 0.4980, 0.4863, 1)
+fog_energy = 1.0
+ambient_gain = 1.5
+vol_density = 0.0026

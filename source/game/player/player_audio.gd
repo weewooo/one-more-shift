@@ -83,10 +83,9 @@ func _on_landed(impact: float) -> void:
 		Sfx.play(&"hit_body", 0.08, lerpf(-14, -5, strength))
 
 func _on_hit(target: Node, info: Dictionary) -> void:
-	if not info.get("player_shot", false) or target == player:
+	if not info.get("player_shot", false) or target == player or not NetShare.mine(info):
 		return
-	var head: bool = info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD
-	Sfx.play(&"hit_head" if head else &"hit_body")
+	Sfx.play({&"head": &"hit_skull", &"limb": &"hit_limb"}.get(CombatPunch.part(info), &"hit_flesh"), 0.05)
 
 func _physics_process(dt: float) -> void:
 	var beat := heartbeat_for(_hp)

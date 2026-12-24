@@ -12,17 +12,20 @@ const COUNT := InfectedMoves.COUNT
 const FPS := InfectedMoves.FPS
 ## Bones that still move on far bodies: hips, spine, head, upper and lower arms and legs.
 const FAR_BONES: PackedInt32Array = [0, 1, 3, 5, 7, 8, 11, 12, 14, 15, 16, 18, 19, 20]
+const LEGS: PackedInt32Array = [14, 15, 18, 19]
 const TRUNK_FROM := 1
 const TRUNK_TO := 14
-## Speed classes of docs/MODES.md: shamble 1.4 to 2.0 m/s, walk 2.4 to 3.2, jog 3.8 to 4.4, sprint 5.6 to 6.2. One gait of every class
-## belongs to a zombie. Classes are never mixed: two gaits with different steps blended together are what made feet slide.
+## Speed classes of docs/MODES.md, all motion capture (blender/oms_zombie_anim/takes.py). A zombie keeps one gait per class for life. The
+## slot walks through the list, so zombies that come one after the other never share one. In a list of even length the second half is the
+## faster one: whoever does not fit his gait takes its partner half a list further on, which no neighbour can have either.
+## The first one of shamble and walk holds both arms out: the owner wants that rarely, so its partner fits nearly every speed.
 const CLASSES := [
-	[&"walk_drag", &"walk_reach", &"walk_sag", &"walk_lurch", &"walk_hunch", &"walk_stagger"],
-	[&"stride_march", &"stride_limp", &"stride_hunch", &"stride_stagger", &"stride_reach"],
-	[&"jog", &"trot_reach", &"trot_drag", &"trot_hunch", &"trot_lurch"],
-	[&"sprint_flail", &"sprint_low", &"sprint_arms"],      # the last one is rare, one in seven
+	[&"shamble_zombie", &"shamble_limp", &"shamble_bent", &"shamble_drag", &"shamble_drunk", &"shamble_angry", &"shamble_sway", &"shamble_rush"],
+	[&"walk_heavy", &"walk_slack", &"walk_lope", &"walk_slack", &"walk_lope", &"walk_stoop", &"walk_rush", &"walk_stoop"],
+	[&"jog_long", &"jog_low", &"jog_hard", &"jog_fall"],
+	[&"sprint_drive", &"sprint_claw", &"sprint_loose"],
 ]
-const BOSS := [&"boss_walk", &"boss_walk", &"boss_run", &"boss_run"]
+const BOSS := [[&"boss_walk"], [&"boss_walk"], [&"boss_run"], [&"boss_run"]]
 const IDLES := [&"idle_sway", &"idle_slump", &"idle_tilt", &"idle_twitch", &"idle_clutch", &"idle_shift"]
 const FACE_UP := [&"death_back", &"death_head", &"death_blast"]
 ## Legacy clip names of the callers -> own moves.
@@ -40,6 +43,7 @@ var rig: InfectedMoves.Rig
 var skeleton: Skeleton3D
 var mirrored := false        ## left-handed twin: limp, lead arm and lean on the other side
 var gaits := []              ## one move per speed class
+var goal := 0.0              ## m/s it wants to run, decides between the two gaits its slot offers
 var slot := 0                ## place in the pattern of looks, neighbours never share one
 var size := 1.0              ## height of this body, the caller scales the model with it
 var pace := 0                ## speed class it moves in now
@@ -76,7 +80,6 @@ var _hits := 0
 var _stagger := 0
 var _aware := false
 var _limp := 0.0             ## -1 left leg is bad, 1 right
-var _limp_deep := false      ## shot to the bone: hops when slow
 var _legs_gone := false
 var _leg_left := false       ## which leg is missing (both: _no_legs)
 var _no_legs := false
@@ -93,8 +96,12 @@ var _snap_hip := Vector3.ZERO
 var _snap_t := 0.0
 var _snap_len := 0.0
 var _lean: Array[Quaternion] = []   ## spine2, neck, left arm, right arm
+var _dead := 0               ## upper arm (place in BONES) that hangs and only swings along, 0 = none
+var _hang: Array[Quaternion] = []
 var _gait: InfectedMoves.Clip
 var _gait_name := &""
+var _gait_side := false
+var _first_step := false     ## just started to move: the first step goes on from the way it stood
 var _rise_total := 0.0
 var _tear_total := 0.0
 var _acc := 0.0
@@ -125,14 +132,13 @@ func build(model: Node3D, sk: Skeleton3D, _library: AnimationLibrary, getup_spee
 	moves = InfectedMoves.shared()
 	rig = InfectedMoves.rig_of(sk)
 	_full_rate = getup_speed
-	# Six gaits times two sides: twelve zombies in a row differ, neighbours in both.
-	mirrored = (slot / 6 + slot) % 2 == 1
-	if role == &"infected_elite":
-		gaits = BOSS
-	else:
-		var turn := slot / 12
-		gaits = [CLASSES[0][slot % 6], CLASSES[1][(slot + slot / 5 + turn) % 5], CLASSES[2][(slot * 2 + slot / 5 + turn) % 5], CLASSES[3][2 if slot % 7 == 3 else slot % 2]]
+	# Whoever has the same gait in the pack has it on the other side (4 places on, the partner) or with a dead arm (8 places on).
+	# Posture, height, pace and step are personal on top.
+	mirrored = (slot / 4 + slot) % 2 == 1
+	gaits = []
+	if role != &"infected_elite":
 		size = lerpf(TUNE.size_least, TUNE.size_most, roll(12))
+		_dead = [0, 7, 11][slot / 8 % 3]
 	idle = &"boss_idle" if role == &"infected_elite" else IDLES[(slot + slot / 6) % IDLES.size()]
 	idle_rate = lerpf(TUNE.idle_slowest, TUNE.idle_fastest, roll(10))
 	phase = roll(3)
@@ -146,14 +152,18 @@ func build(model: Node3D, sk: Skeleton3D, _library: AnimationLibrary, getup_spee
 		var swing := deg_to_rad(TUNE.arm_deg)
 		var turn := Quaternion(Vector3.RIGHT, (roll(spec[1]) - 0.4) * 2.0 * swing) * Quaternion(Vector3.FORWARD, spec[2] * roll(spec[1] + 1) * swing * 0.6)
 		_lean.append(rig.post[spec[0]].inverse() * turn * rig.post[spec[0]])
+	if _dead > 0:
+		_hang = moves.clip(rig, &"idle_slump").rot.slice(_dead, _dead + 3)
 	_out.resize(COUNT)
 	_snap.resize(COUNT)
-	# Callers switch `tree.active`. The node itself never evaluates anything.
-	tree = AnimationTree.new()
-	tree.name = "AnimationTree"
-	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	tree.active = false
-	model.add_child(tree)
+	# Callers switch `tree.active`. The node itself never evaluates anything. A body from the pool already has one.
+	tree = model.get_node_or_null(^"InfectedTree") as AnimationTree
+	if tree == null:
+		tree = AnimationTree.new()
+		tree.name = "InfectedTree"
+		tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		tree.active = false
+		model.add_child(tree)
 	tree.active = true
 	_locomotion(0.0)
 	_write()
@@ -183,6 +193,7 @@ func _follow(dt: float) -> void:
 
 ## Reads everything the pose depends on from a solo zombie. Call once before advance().
 func sync(e: Rifleman) -> void:
+	goal = e.config.run_speed
 	wounds(e.trauma)
 	if e.brain.aware and not _aware:
 		_aware = true
@@ -192,11 +203,12 @@ func sync(e: Rifleman) -> void:
 	var kind := int(e.react.stagger_kind)
 	if kind != _stagger:
 		_stagger = kind
-		if kind == EnemyReact.Stagger.STUMBLE and (e.global_basis.inverse() * e._stumble_dir).z > 0.0:
+		if kind == EnemyReact.Stagger.STUMBLE and not e.react.shot and (e.global_basis.inverse() * e._stumble_dir).z > 0.0:
 			act(&"stumble_back", false, moves.length_of(&"stumble_back") / maxf(e.config.stumble_time * 1.5, 0.3))
 
 ## The whole frame of a co-op zombie: gait from its real travel, strike, wounds, entrances and level of detail.
 func tick_husk(h: Node3D, travel: Vector3, dt: float) -> void:
+	goal = h.config.run_speed
 	_acc += dt
 	_skip -= 1
 	var step := _acc
@@ -271,7 +283,6 @@ func wounds(t: EnemyTrauma, fall := true) -> void:
 	_no_left = t.is_severed(&"arm_l")
 	_no_right = t.is_severed(&"arm_r")
 	_limp = -1.0 if gait == &"limp_l" else (1.0 if gait == &"limp_r" else 0.0)
-	_limp_deep = not is_zero_approx(_limp) and t.stage(&"leg_l" if _limp < 0.0 else &"leg_r") >= 3
 	if gait == &"crawl":
 		_leg_left = t.is_severed(&"leg_l")
 		_no_legs = _leg_left and t.is_severed(&"leg_r")
@@ -566,6 +577,7 @@ func _advance_act(dt: float) -> void:
 		return
 	if not _act_trunk and absf(_speed) > 0.9 and not _attack and _act_t > _act.impact:
 		_act_trunk = true          # it walks on: give the legs back to the gait
+		_blend(_act, _act_t, _act_mix, 0, COUNT)      # from the pose shown last, the gait alone would jump up from the knee
 		_snapshot(0.16)
 	var w := 1.0 if _act_in <= 0.0 else smoothstep(0.0, _act_in, _act_t)
 	_act_mix = w * (1.0 - smoothstep(_act.length - TUNE.act_out, _act.length, _act_t))
@@ -577,6 +589,7 @@ func _locomotion(dt: float) -> void:
 	var go := v > TUNE.move_from * (0.6 if _moving else 1.0)
 	if go != _moving:
 		_moving = go
+		_first_step = go
 		_snapshot(TUNE.fade)
 		if _act == null and dt > 0.0 and role != &"infected_elite" and not _legs_gone:
 			act(&"start" if go else &"stop", true)
@@ -602,14 +615,11 @@ func _locomotion(dt: float) -> void:
 		pace += 1
 	while pace > 0 and v < TUNE.class_from[pace - 1] - TUNE.class_slack:
 		pace -= 1
-	var move: StringName = gaits[pace]
+	var move := _own_gait()
 	var side := mirrored
-	if not is_zero_approx(_limp):
-		# The keyed bad leg is the right one.
-		side = _limp < 0.0
-		move = [&"walk_drag", &"stride_limp", &"trot_drag", &"trot_drag"][pace]
-		if _limp_deep and v < TUNE.hop_until:
-			move = &"hop"
+	if not is_zero_approx(_limp) and v < TUNE.limp_until:
+		side = _limp < 0.0      # the recorded bad leg is the right one
+		move = &"shamble_limp"
 	_step(move, side, dt)
 	if absf(_heading) > 0.01:
 		# Hips and feet travel where the body really goes, the chest keeps facing the prey.
@@ -618,13 +628,46 @@ func _locomotion(dt: float) -> void:
 		_hip = rig.hip + Quaternion(Vector3.UP, _heading) * (_hip - rig.hip)
 	_personal()
 
+## The gait of the present class. Drawn once, at the first step, from slot and own speed; both are the same on host and guest.
+func _own_gait() -> StringName:
+	if gaits.is_empty():
+		for kind in 4:
+			var list: Array = BOSS[kind] if role == &"infected_elite" else CLASSES[kind]
+			var move: StringName = list[slot % list.size()]
+			var low: float = 0.0 if kind == 0 else TUNE.class_from[kind - 1]
+			var high: float = INF if kind == 3 else TUNE.class_from[kind]
+			if list.size() % 2 == 0 and goal > low - TUNE.class_slack and goal < high + TUNE.class_slack:
+				var partner: StringName = list[(slot + list.size() / 2) % list.size()]
+				var misfit := absf(log(goal / (moves.speed_of(move) * rig.size * size)))
+				if misfit > TUNE.stretch and absf(log(goal / (moves.speed_of(partner) * rig.size * size))) < misfit:
+					move = partner
+			gaits.append(move)
+	return gaits[pace]
+
+## Phase of `c` whose legs are nearest to the pose shown now, so that a change of gait goes on with the same step.
+func _same_step(c: InfectedMoves.Clip) -> float:
+	var best := 0
+	var most := -INF
+	for f in range(0, c.frames, 2):
+		var like := 0.0
+		for b: int in LEGS:
+			like += absf(c.rot[f * COUNT + b].dot(_out[b]))
+		if like > most:
+			most = like
+			best = f
+	return float(best) / c.frames
+
 ## Runs one gait. Its phase follows the way really travelled, so a foot that is down stays where it is.
 func _step(move: StringName, side: bool, dt: float) -> void:
-	if move != _gait_name:
+	if move != _gait_name or side != _gait_side or _first_step:
 		if _gait_name != &"" and _snap_t <= 0.0:
 			_snapshot(TUNE.change)
+		if _gait_name != &"" and not _legs_gone:
+			phase = _same_step(moves.clip(rig, move, side))
 		_gait_name = move
-	_gait = moves.clip(rig, move, side)
+		_gait_side = side
+		_first_step = false
+		_gait = moves.clip(rig, move, side)
 	phase = fposmod(phase + clampf(_speed / (_gait.speed * size), -TUNE.max_rate, TUNE.max_rate) * dt / _gait.length, 1.0)
 	playing = move
 	_sample(_gait, phase * _gait.length, 0, COUNT)
@@ -641,6 +684,10 @@ func _personal() -> void:
 	_out[4] *= _lean[1]
 	_out[7] *= _lean[2]
 	_out[11] *= _lean[3]
+	if _dead > 0 and _moving:
+		_out[_dead] = _out[_dead].slerp(_hang[0], TUNE.dead_arm)      # swings from the shoulder, elbow and hand hang
+		_out[_dead + 1] = _hang[1]
+		_out[_dead + 2] = _hang[2]
 
 ## After a death move without a ragdoll: sink from the last pose flat to the floor and stay there.
 func _settle(dt: float) -> void:

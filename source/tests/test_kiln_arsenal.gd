@@ -27,7 +27,7 @@ func run() -> Array:
 	tube.mag = 6
 	tube.start_reload()
 	tube.tick(0.5)
-	if tube.cancel_reload() != 1 or tube.mag != 7 or tube.reserve != 39:
+	if tube.cancel_reload() != 1 or tube.mag != 7 or tube.reserve != pump.reserve_max - 1:
 		failures.append("Cancel should retain exactly one inserted shell")
 	var cycle := WeaponState.new(Kiln.stock(&"carbine"))
 	cycle.try_fire()

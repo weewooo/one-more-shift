@@ -33,6 +33,7 @@ var c: ChunkLvl
 var rng := RandomNumberGenerator.new()
 var surfaces := {}
 var solid := PackedVector3Array()
+var swap := {}              ## other materials for another land: {&"rock_dark": &"sandstone_dark"}
 
 func _init(chunk: ChunkLvl) -> void:
 	c = chunk
@@ -51,8 +52,10 @@ func finish() -> void:
 		collider.shape = rock_shape
 		c._solid.add_child(collider)
 		c._nav_v.append_array(solid)
+		c._rocks.append_array(solid)
 
 func _surface(mat: StringName) -> Surface:
+	mat = swap.get(mat, mat)
 	if not surfaces.has(mat):
 		surfaces[mat] = Surface.new()
 	return surfaces[mat]
@@ -113,6 +116,7 @@ func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int, reach := 1.0, ri
 ## Irregular granite blocks with a sloping sod cap. Pebbles below boot height are visual only.
 func boulder(p: Vector3, radii: Vector3, grass := true) -> void:
 	var large := radii.y > 0.12
+	var body := radii.y > 0.3               # a stone below the knee stopped a runner dead and gave no cover
 	var yaw := rng.randf_range(-PI, PI)
 	var n := 7 if large else 5
 	var foot := PackedVector3Array()
@@ -127,9 +131,9 @@ func boulder(p: Vector3, radii: Vector3, grass := true) -> void:
 		var j := (i + 1) % n
 		var outward := (foot[i] + foot[j]) * 0.5 - p
 		outward.y = 0.0
-		facet(foot[i], crown[i], crown[j], outward, &"rock_dark", large)
-		facet(foot[i], crown[j], foot[j], outward, &"rock" if i % 4 == 2 else &"rock_dark", large)
-		facet(crown[i], top, crown[j], Vector3.UP, &"moss_dark" if grass and i < n - 2 else &"rock", large)
+		facet(foot[i], crown[i], crown[j], outward, &"rock_dark", body)
+		facet(foot[i], crown[j], foot[j], outward, &"rock" if i % 4 == 2 else &"rock_dark", body)
+		facet(crown[i], top, crown[j], Vector3.UP, &"moss_dark" if grass and i < n - 2 else &"rock", body)
 
 ## A fan of staggered needles with a rib and split tips, dark underneath, lit on the upper facets.
 func _leaf(a: Vector3, b: Vector3, d: Vector3, green: Surface, shade: Surface) -> void:

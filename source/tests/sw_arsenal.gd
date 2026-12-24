@@ -65,6 +65,7 @@ func _exercise(h: WeaponHolder, slot: int) -> void:
 	var shots := h.shots_fired
 	var total := h.total_ammo()
 	var interval := ceili(s.def.fire_interval * Engine.physics_ticks_per_second)
+	await _wait(ceili(s.def.feel.ready_time * Engine.physics_ticks_per_second) + 2)   # the gun has to be up first
 	_fire(true)
 	await _wait(3)
 	_fire(false)
@@ -112,21 +113,18 @@ func _check_hook_during_reload(h: WeaponHolder) -> void:
 	var arms := h.view.arms
 	var mechanism := h.view.anim as MagAnim
 	var ticks := Engine.physics_ticks_per_second
-	var palm := Vector3(0.03, 0.0, -0.02)
 	# The weapon pose uses the presence of the lash beam. Only exercise that animation signal here.
 	var beam := Node3D.new()
 	await _wait(ceili((0.15 * s.def.reload_time + 0.02) * ticks))
 	player.lash.add_child(beam)
 	await _wait(ceili(0.16 * ticks))
-	var grip := mechanism.mag.to_global(mechanism.grip_point())
 	_check(s.reloading and arms.emitter.visible, "%s reload interrupted by hook" % s.def.id)
-	_check(not mechanism.mag.visible and arms.left.to_global(palm).distance_to(grip) > 0.05,
+	_check(not mechanism.mag.visible and arms.left.position.distance_to(arms.grip(&"mag")[0].origin) > 0.05,
 			"%s carried loose magazine with hook" % s.def.id)
 	beam.free()
 	var return_at := WeaponState.MAG_IN_FRAC * s.def.reload_time - 0.23
 	await _wait(roundi((return_at - (s.reload_total - s.reload_left)) * ticks))
-	grip = mechanism.mag.to_global(mechanism.grip_point())
-	_check(mechanism.mag.visible and arms.left.to_global(palm).distance_to(grip) < 0.015,
+	_check(mechanism.mag.visible and arms.left.position.distance_to(arms.grip(&"mag")[0].origin) < 0.015,
 			"%s lost magazine grip after hook" % s.def.id)
 
 func _exchange(h: WeaponHolder, id: StringName, slot: int) -> void:

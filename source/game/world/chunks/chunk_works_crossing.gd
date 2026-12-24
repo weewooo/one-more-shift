@@ -1,7 +1,11 @@
 extends ChunkLvl
 ## A transfer hall on a raised causeway. The two lower districts each meet the
 ## causeway at three ramps. The open crane bays above them double as jump points.
+## The freight gate at the far end is shut. The way out is a tunnel in the wood below the last ramp on the right: lanterns
+## along the trail lead to it, and its lit mouth shows from the foot of that ramp.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const City := preload("res://game/world/chunks/crossing_city.gd")
 const Woods := preload("res://game/world/chunks/crossing_woods.gd")
 const Steel := preload("res://game/world/chunks/dress_d.gd")
@@ -19,11 +23,11 @@ func fx_biome() -> StringName:
 func _layout() -> void:
 	set_bounds(-32, 32, -4.5, 16, -L, 0)
 	entry(Vector3.ZERO)
-	exit_(Vector3(0, 0, -L))
+	exit_(Woods.TUNNEL)
 	# Full-height abutments prevent tunnelling under the causeway from either district.
 	floor_(-10, 10, -L, 0, 0, &"concrete", 4.2)
 	_threshold(0, -1.0)
-	_threshold(-L, 1.0)
+	_threshold(-L, 1.0, false)
 	_concourse()
 	_galleries()
 	_roof()
@@ -33,14 +37,19 @@ func _layout() -> void:
 	skyline(-39, 49)
 	alt("gantry")
 	alt("loading_bays")
+	HallFill.run(self, {"tags": "freight", "walls": false, "islands": 5, "way": 1.6,
+		"island_ids": [&"sandbags", &"crates", &"reel", &"cartons"]})
 	reverb(Vector3(0, 5.5, -32), Vector3(16, 11, 24), &"hall")
 
 ## The first and last five metres are sheltered factory entrances. The shed
 ## flares open toward the cross street, exposing both lower routes on arrival.
-func _threshold(seam: float, into: float) -> void:
+func _threshold(seam: float, into: float, open := true) -> void:
 	var face := seam + into * 0.5
-	wall_z(seam + into * 0.25, -10, 10, 0, 15.5, [0.0], &"brick_dark")
-	ChunkDress.door_surround(self, 0, face, into, 0, DOOR_W, DOOR_H)
+	wall_z(seam + into * 0.25, -10, 10, 0, 15.5, [0.0] if open else [], &"brick_dark")
+	if open:
+		ChunkDress.door_surround(self, 0, face, into, 0, DOOR_W, DOOR_H)
+	else:
+		_shut_gate(face, into)
 	var end := seam + into * 5.4
 	floor_(-4.85, 4.85, minf(seam, end), maxf(seam, end), 5.1, &"panel_blue", 0.34)
 	for side: float in [-1, 1]:
@@ -54,6 +63,22 @@ func _threshold(seam: float, into: float) -> void:
 	ChunkDress.truss_span(self, -4.65, 4.65, end - into * 0.2, 4.76, 0.72)
 	Fixtures.strip(self, Vector3(0, 4.68, seam + into * 2.45), 3.2, true, &"lamp_warm")
 	light(Vector3(0, 4.3, seam + into * 2.45), 8, 2.25, WARM)
+
+## Roller gate, down and barred, with the goods that never left in front of it.
+func _shut_gate(face: float, into: float) -> void:
+	var kit := HallKit.new(self)
+	kit.at(Vector3(0, 0, face), 0.0 if into > 0 else PI)
+	kit.b(0, 0, 0.05, 5.0, 3.7, 0.1, &"steel")
+	for i in 13:
+		kit.b(0, 0.12 + i * 0.275, 0.11, 4.9, 0.1, 0.05, &"steel_light")
+	for x: float in [-2.6, 2.6]:
+		kit.b(x, 0, 0.12, 0.3, 4.0, 0.24, &"trim")
+	kit.b(0, 3.7, 0.2, 5.5, 0.5, 0.4, &"trim")
+	kit.b(0, 1.35, 0.2, 5.3, 0.2, 0.12, &"paint_red", 0.0, true)
+	kit.b(0, 4.25, 0.12, 0.5, 0.14, 0.2, &"lamp_red", 0.0, true)
+	kit.put(&"crates", Vector3(-1.5, 0, face + into * 1.3), 0.12)
+	kit.put(&"cartons", Vector3(1.4, 0, face + into * 1.2), -0.2)
+	kit.put(&"barricade", Vector3(0, 0, face + into * 3.4), 0.0 if into > 0 else PI)
 
 ## Clipped corners let the lower road wrap around the slanted masonry returns.
 func _partition(a: Vector3, b: Vector3, h: float, finish: StringName) -> void:

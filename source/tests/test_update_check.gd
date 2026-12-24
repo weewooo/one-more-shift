@@ -92,4 +92,15 @@ func run() -> Array:
 	if session.version != "0.3.10" or session.busy:
 		failures.append("A retry after a timeout must deliver its response")
 	session.free()
+	# Right after the start the first request often breaks: silent, asked again, only the last one says so.
+	var start := Check.create_session()
+	for i in Check.QUIET_TRIES + 1:
+		if not start.begin(false, i):
+			failures.append("Quiet check %d did not start" % i)
+		start.request_completed.emit(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
+		if Check.message(start, "0.3.9").contains("Offline") != (i == Check.QUIET_TRIES):
+			failures.append("Offline shown at the wrong time, check %d" % i)
+	if start.begin(false, 99):
+		failures.append("Quiet checks must end")
+	start.free()
 	return failures

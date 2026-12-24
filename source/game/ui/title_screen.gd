@@ -46,6 +46,8 @@ var _theme := UiStyle.make_theme()
 var notes: PanelContainer
 var notes_button: Button
 const UpdateCheck := preload("res://game/ui/update_check.gd")
+const ONLINE := preload("res://game/ui/online_text.gd")
+var together_button: Button
 const SEEN_NOTES := "user://last_patch_notes.txt"
 
 static func version() -> String:
@@ -80,6 +82,7 @@ static func version_text() -> String:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
+	UnlockAccount.ensure()
 	get_tree().remove_meta(&"custom_route")
 	if background:
 		_build_background()
@@ -126,6 +129,8 @@ func _ready() -> void:
 	play_button = _button(box, "Play", open_modes)
 	play_button.custom_minimum_size.y = 68.0
 	play_button.add_theme_font_size_override("font_size", 40)
+	if ONLINE.supported(net):
+		together_button = _button(box, "Join a friend", open_lobby)
 	_spacer(box, 4)
 	if ResourceLoader.exists(MASTERY):
 		_button(box, "Progression", _open_mastery)
@@ -176,9 +181,8 @@ func _ready() -> void:
 	_build_modes(net)
 	loadout_panel = LoadoutPanel.new()
 	loadout_panel.theme = _theme
-	loadout_panel.start_pressed.connect(_start_push)
 	loadout_panel.visibility_changed.connect(func() -> void:
-		_menu.visible = not loadout_panel.visible and not is_instance_valid(loadout_panel.bench)
+		_menu.visible = not loadout_panel.visible
 		version_label.visible = _menu.visible)
 	loadout_panel.closed.connect(_menu_back)
 	root.add_child(loadout_panel)
@@ -195,10 +199,8 @@ func _ready() -> void:
 	var tw := _fade.create_tween()
 	tw.tween_property(_fade, "color:a", 0.0, 0.6 if background else 0.01).set_trans(Tween.TRANS_SINE)
 	UiStyle.intro(box.get_children(), 0.05, 0.025)
-	if net != null and net.has_method("host_online") and not net.last_error.is_empty():
-		var reason: String = net.last_error
-		net.last_error = ""
-		open_lobby(reason)
+	if ONLINE.supported(net) and (net.phase != ONLINE.Phase.OFF or not net.failure.is_empty()):
+		open_lobby()               # back from a match, or it ended with a reason
 	elif get_tree().has_meta(&"course_reopen") and picker.choices.has("route"):
 		_return_focus = play_button
 		_menu.hide()
@@ -225,9 +227,10 @@ func _build_notes(surface: Control, updates: UpdateCheck) -> void:
 	column.add_child(UiStyle.masthead("PATCH NOTES", 32))
 	var schedule := "Checks once per session and on request." if UpdateCheck.automatic() else "Checks only when you select Check releases."
 	for item in [
-		["PUSH IS BACK", "Endless halls, straight ahead, with hunters, gun lockers and scarce ammunition. The open world is now called Roaming."],
-		["ZOMBIE", "Faster zombies instead of tougher ones, limited grenades, no hook. For two, buying, opening and reviving works again."],
-		["PRIVATE MULTIPLAYER", "Both players need 0.4.1. Your friend sees your display name and may see your IP address."],
+		["HITS AND WOUNDS", "Enemies stagger, fall and get up again. Badly wounded ones limp or crawl. New blood."],
+		["ZOMBIE AND PUSH", "Zombie: new look, they surround you, more points and ammo. Push: new halls, desert and canyon, faster start."],
+		["GUNS", "New hands and reloads. One loadout screen, guns and skins to unlock with wages or challenges."],
+		["WITH A FRIEND", "The same game as alone, plus 1 v 1. Both need this version. Your friend sees your display name and may see your IP address."],
 		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. On installed Windows builds, Update downloads the installer, checks it and restarts the game. View release opens GitHub."]
 	]:
 		column.add_child(UiStyle.heading(item[0], 24, UiStyle.TEXT))
@@ -268,6 +271,9 @@ func _build_modes(net: Node) -> void:
 	picker.hide()
 	_root.add_child(picker)
 	picker.closed.connect(_menu_back)
+	if ONLINE.supported(net):
+		picker.offered = net.modes()
+	picker.together.connect(_open_room)
 	picker.add_mode("push", "Push", "Solo   /   Straight ahead", "Fight straight ahead, hall after hall, for as long as you last.", _start_push)
 	picker.add_mode("roaming", "Roaming", "Solo   /   Open world", "Roam one large open world and pick your own way through it.", _start_roaming)
 	picker.add_mode("daily", "Daily Push", "Solo   /   Daily challenge", "Play the same halls as everybody else today and beat your best score.", _start_daily)
@@ -277,11 +283,8 @@ func _build_modes(net: Node) -> void:
 		picker.add_mode("survival", "Zombie", "Solo   /   Calder Freight", "Survive round after round. Kills pay for doors, weapons and perks. Find the power, then the refit press.", _start_survival)
 	picker.add_mode("training", "Training", "Solo   /   Practice", "Test your loadout on the range. Practice wallruns, swings and shots on moving targets.", play_training)
 	if ResourceLoader.exists(EDITOR):
-		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Build a custom map on the grid, or choose three stops for an Endless run.", _open_editor)
-	if net != null and net.has_method("host_online"):
-		picker.add_mode("private", "Private multiplayer", "Online   /   Invitation only", "Host or join by invite code. Your partner sees your name and may see your IP address. Only share codes with people you trust.", open_lobby)
-
-	picker.finish_list(not picker.choices.has("arena"))
+		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Build a map of your own on the grid, or put three halls in a row.", _open_editor)
+	picker.finish_list(not picker.info.has("arena"))
 
 func open_modes() -> void:
 	_return_focus = play_button
@@ -336,19 +339,33 @@ func _start_survival() -> void:
 	_set_training(false)
 	_go(PLAY_SCENE)
 
-func open_lobby(reason := "") -> void:
-	_return_focus = get_viewport().gui_get_focus_owner() as Button
+## A room of our own for the mode that was picked. BACK leads to the mode page again.
+func _open_room(mode: StringName, options: Dictionary) -> void:
+	picker.hide()
+	open_lobby()
+	var lobby := _root.get_node("Lobby")
+	lobby.closed.disconnect(_menu_back)
+	lobby.closed.connect(picker.open)
+	lobby.open_game(mode, options)
+
+func open_lobby() -> void:
+	_return_focus = together_button
 	_menu.hide()
 	version_label.hide()
+	var old := _root.get_node_or_null("Lobby")
+	if old != null:
+		old.name = "OldLobby"
 	var lobby := preload("res://game/ui/online_lobby.gd").new()
-	if picker.visible:
-		picker.hide()
-		lobby.closed.connect(open_modes)
-	else:
-		lobby.closed.connect(_menu_back)
+	lobby.name = "Lobby"
+	lobby.picker = picker
+	lobby.closed.connect(_menu_back)
+	lobby.update_wanted.connect(func() -> void:
+		notes.show()
+		notes_button.text = "HIDE PATCH NOTES"
+		var check := notes.find_child("CheckReleases", true, false) as Button
+		_return_focus = check
+		check.pressed.emit())
 	_root.add_child(lobby)
-	if not reason.is_empty():
-		lobby.show_error(reason)
 
 func open_options() -> void:
 	_return_focus = get_viewport().gui_get_focus_owner() as Button
@@ -433,6 +450,8 @@ func _go(path: String) -> void:
 	if _leaving:
 		return
 	_leaving = true
+	const LOADING := preload("res://game/ui/shift_loading.gd")
+	LOADING.Art.prepare(LOADING.mode_of(get_tree(), path))
 	if get_tree().has_meta(RunStats.META):
 		get_tree().remove_meta(RunStats.META)
 	if _fade != null and background:
@@ -468,6 +487,10 @@ func _build_background() -> void:
 	camera.current = true
 	add_child(camera)
 	_orbit()
+	var fx := get_node_or_null("/root/FxDirector")
+	if fx != null:
+		fx.warm_mode = ""
+		fx.veil(self)
 
 func _orbit() -> void:
 	if camera == null:

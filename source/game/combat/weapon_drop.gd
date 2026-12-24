@@ -32,7 +32,7 @@ func offer(id: StringName, local_center: Vector3, attachment_ids: Array = [], lo
 	if is_inside_tree() and Scarce.active(get_tree()):
 		var level := DIFFICULTY.scale(get_tree(), &"ammo")
 		var roll := float(posmod(hash([look, 4099]), 1000)) / 999.0 if look >= 0 else randf()
-		rounds = clampi(roundi(Scarce.rounds_in(weapon, roll) * level), 1, weapon.mag_size * 2)
+		rounds = clampi(roundi(Scarce.rounds_in(weapon, roll) * level), 1, Scarce.cap(weapon))
 		if look >= 0:
 			share(StringName("gun_%d" % look))
 	add_to_group(GROUP)

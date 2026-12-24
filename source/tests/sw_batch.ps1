@@ -86,7 +86,7 @@ $plan = foreach ($name in $checks.Keys) {
 }
 if (!$Run) { $plan; return }
 
-$directory = Join-Path $env:FPS_ROOT 'captures\SWARM\batch'
+$directory = Join-Path $env:FPS_ROOT 'docs\reports\SWARM\batch'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
 $csv = "$directory\$stamp.csv"

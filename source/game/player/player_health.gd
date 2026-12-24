@@ -33,6 +33,8 @@ func restore(amount: float) -> void:
 	if amount <= 0.0 or not damageable.alive:
 		return
 	damageable.heal(amount)
+	if NetShare.guest():           # the host keeps the health of both
+		NetShare.hub.net.crew.tell_heal(amount)
 	_publish()
 
 func _on_damaged(amount: float, info: Dictionary) -> void:

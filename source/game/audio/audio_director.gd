@@ -115,7 +115,11 @@ func _on_shot(def: Resource) -> void:
 ## current reverb zone (own <id>_tail_indoor when the weapon has one; the revolver's shot already carries its room).
 func _gun_layers(wid: StringName, shot_db: float) -> void:
 	var weight := float(WEIGHT.get(wid, 0.0))
-	Sfx.play(&"shot_sub", 0.06, weight)
+	var low := StringName("%s_sub" % wid)
+	if Sfx.exists(low):
+		Sfx.play(low, 0.05)
+	elif wid not in [&"smg", &"midge"]:   # these rattle, they do not punch
+		Sfx.play(&"shot_sub", 0.06, weight)
 	if wid == &"pistol":
 		Sfx.play(&"pistol_slide", 0.045)
 	elif wid == &"kiln_arc":
@@ -154,6 +158,8 @@ func _resolve_shot() -> void:
 		var active := holder.call("state") as WeaponState
 		if active and active.def == shot.get("def") and active.mag == clampi(active.mag_cap() / 5, 1, 4):
 			Sfx.play(&"gun_low_mag", 0.02)
+		if active and active.def == shot.get("def") and active.mag == 0:
+			Sfx.play(StringName("%s_last" % active.def.id), 0.02)
 	var hit: Dictionary = shot.get("hit", {})
 	if hit.is_empty() or not hit.has("collider"):
 		return
@@ -265,7 +271,7 @@ func _process(dt: float) -> void:
 	if not paused:
 		var lvl := intensity.step(dt)
 		var net := get_node_or_null("/root/Net")
-		music.level = maxi(lvl, CombatIntensity.COMBAT) if net != null and net.online and net.in_session() else lvl
+		music.level = maxi(lvl, CombatIntensity.COMBAT) if net != null and net.active else lvl
 
 func _scan() -> void:
 	var tree := get_tree()

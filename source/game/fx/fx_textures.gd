@@ -45,6 +45,21 @@ static func blood(shape: String, variant: int) -> Texture2D:
 		_cache[key] = ImageTexture.create_from_image(load("res://game/fx/data/blood/%s.res" % key) as Image)
 	return _cache[key]
 
+## Distance fields of the liquid (tests/bake_blood_fields.gd), one layer per shape.
+static func blood_fields() -> Texture2DArray:
+	if not _cache.has("fields"):
+		var sheet := load("res://game/fx/data/blood/fields.res") as Image
+		var wide := sheet.get_height() * 2 / 3
+		var layers: Array[Image] = []
+		for i in sheet.get_width() / wide:
+			var layer := sheet.get_region(Rect2i(i * wide, 0, wide, sheet.get_height()))
+			layer.generate_mipmaps()
+			layers.append(layer)
+		var stack := Texture2DArray.new()
+		stack.create_from_images(layers)
+		_cache["fields"] = stack
+	return _cache["fields"]
+
 ## Surface response of a stain. Clearly rough: a smoother pool mirrors bright windows and blue walls and turns pink or purple
 ## from a few metres away.
 static func sheen(wet: bool) -> Texture2D:

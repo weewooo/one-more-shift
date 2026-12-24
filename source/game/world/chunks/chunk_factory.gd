@@ -2,6 +2,8 @@ extends ChunkBase
 ## Factory floor 32 x 46 m. A roller line runs between the west tank farm and a chamfered ventilation plant.
 ## variant: pass | fork | merge (same port rules as the hall).
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Machine := preload("res://game/world/chunks/sw_foundry.gd")
 const W := 16.0
@@ -31,7 +33,8 @@ func _layout() -> void:
 	for x in outs:
 		exit_(Vector3(x, 0, -L))
 	floor_(-W, W, -L, 0, 0, &"concrete_dark")
-	floor_(-W, W, -L, 0, H + 0.5, &"corrugated")
+	HallKit.open_roof(self, -W, W, -L, 0, H + 0.5, &"corrugated", 0.5,
+		[Rect2(-13.0, -10.2, 9.0, 4.6), Rect2(-9.0, -20.6, 9.0, 6.0), Rect2(-12.0, -41.2, 10.0, 5.8), Rect2(1.0, -33.8, 8.0, 4.0)])
 	wall_z(-0.25, -W, W, 0, H, ins, &"corrugated_rust")
 	wall_z(-L + 0.25, -W, W, 0, H, outs, &"corrugated_rust")
 	wall_x(-W + 0.25, -L, 0, 0, H, [], &"corrugated_rust")
@@ -111,6 +114,7 @@ func _layout() -> void:
 		_dispatch_gates()
 	elif variant == "merge":
 		_merge_signals()
+	HallFill.run(self, {"tags": "works", "islands": 3, "levels": [0.0, CW], "island_ids": [&"drums", &"barricade", &"reel"]})
 
 ## Converging guide lights on the existing bridge and the far dispatch lintel.
 ## Both inbound lanes see the same centre mark, even past the tall tanks.
@@ -318,7 +322,8 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 			var mount := Vector3(lx, 9.7, lz)
 			vbar(Vector3(lx, H, lz), mount, 0.045, &"steel")
 			D.kit(self, &"lamp_hanging_industrial", mount, Vector3(0.9, 1.8, 0.9))
-			light(Vector3(lx, 7.65, lz), 12, 3.0, Color("ffdbab") if lx * lz < 0 else Color("b9d5ff"))
+			if (lx < 0) == (lz == -28.0):
+				light(Vector3(lx, 7.65, lz), 13, 2.8, Color("ffcf96"))
 	# floor: safety lanes around the tanks, conveyor, walkway; oil stains
 	if variant != "fork":
 		D.lane_x(self, -L + 2.0, -W + 1.0, W - 1.0, 0.16)

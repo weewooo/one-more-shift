@@ -9,8 +9,50 @@ extends Resource
 @export var stage_two := 0.35              ## share of the zone limit
 @export var stage_three := 0.8
 @export var torso_destroyed := 2.2
-@export var limbs_lost_fatal := 3          ## zombies
+@export var limbs_lost_fatal := 4
 @export var head_load := 1.5
+
+@export_group("Limbs")                     ## rules in docs/MODES.md, state machine in game/enemies/enemy_injury.gd
+@export var limb_pool := {&"foot": 0.35, &"thigh": 0.50, &"arm": 0.30}   ## share of full health; foot = foot and lower leg
+@export var human_arm_pool := 0.40
+@export var boss_pool := 2.0               ## the Tyrant's limbs hold twice as long
+@export var limb_health := 0.5             ## share of limb damage that also counts against health
+@export var limb_open := 0.5               ## share of the pool from which the wound shows
+@export var limb_bone := 0.8
+@export var limb_weapon := {&"sniper": 2.0, &"dmr": 2.0, &"revolver": 2.0, &"lmg": 1.2}
+@export var limb_pellets := 1.5            ## shotguns, only within limb_close
+@export var limb_close := 8.0
+@export var limb_blunt := 0.25             ## pool share of a kick or fall. Never severs, like fire and current
+@export var limb_blunt_cap := 0.95
+@export var blast_leg_reach := 3.0         ## m from the blast to the feet: the nearer leg is gone
+@export var blast_both_reach := 1.5        ## both legs are gone
+@export var foot_line := 0.72              ## share of the shin from which a hit takes only the foot
+
+@export_group("Maimed")
+@export var maimed_seconds := 25.0         ## s from the first lost limb until he has bled out, everybody but the bosses
+
+@export_group("Maimed zombies")
+@export var limp_share := 0.55             ## speed on one foot and a stump
+@export var crawl_share: Array[float] = [1.0, 0.45, 0.25]   ## speed with 0, 1, 2 legs lost
+@export var crawl_damage := 0.5
+@export var one_arm_time := 1.4            ## one arm: every attack takes this much longer
+@export var bite_reach := 0.8
+@export var bite_windup := 1.2
+@export var bite_damage := 0.6
+@export var bite_tear := 3.0               ## boards take this much longer without hands
+@export var maimed_outside := 6            ## this many stand outside the alive cap, the oldest beyond bleeds out
+
+@export_group("Maimed humans")
+@export var human_limp_share := 0.4
+@export var limp_accuracy := 0.6
+@export var sidearm_accuracy := 0.5
+@export var sidearm_rate := 0.5
+@export var one_hand_spread := 2.5
+@export var one_hand_bursts := 4           ## no hand to reload with: after these bursts he draws the sidearm
+@export var prone_accuracy := 0.6
+@export var prone_speed := 1.0
+@export var armless_crawl := 0.45          ## without arms only the hips and a leg push, for zombies and humans
+@export var prone_cover := 8.0             ## m he drags himself to cover at most
 
 @export_group("Kinds")
 @export var load_mult := {&"puncture": 1.0, &"bullet": 1.0, &"tear": 1.3, &"blast": 1.6, &"crush": 1.2, &"slice": 2.0, &"impale": 1.4, &"burn": 0.8, &"shock": 0.6}
@@ -28,12 +70,24 @@ extends Resource
 @export var radius_start := 0.65
 @export var radius_growth := 0.55
 @export var merge_reach := 1.25            ## a hit within this many radii widens the old hole
-@export var exit_scale := 1.35             ## exit hole of a round that passes through
+
+@export_group("Bullets")                    ## owner, 2026-12-23: a realistic bullet wound, no skeleton. Picture only, the rules above stay
+@export var shot_radius := {&"pistol": 0.013, &"smg": 0.013, &"midge": 0.013, &"tacker": 0.014, &"ar": 0.015, &"carbine": 0.015, &"lmg": 0.017, &"dmr": 0.018, &"revolver": 0.019}
+@export var shot_plain := 0.015            ## any other gun, and hits a guest only knows by kind
+@export var pellet_radius := 0.010
+@export var flesh_guns: Array[StringName] = [&"sniper", &"ridgeback"]     ## a hole in front, torn flesh where the round leaves
+@export var flesh_exit := 0.034
+@export var flesh_entry := 0.019
+@export var flesh_force := 0.45            ## a shotgun hit weaker than this leaves single pellet holes
+@export var flesh_cap := {&"head": 0.042, &"torso": 0.048, &"arm_l": 0.034, &"arm_r": 0.034, &"leg_l": 0.042, &"leg_r": 0.042}
+@export var gun_kinds: Array[StringName] = [&"bullet", &"puncture", &"tear"]      ## a deadly shot leaves the head on the body, with a hole and a torn exit
+@export var open_kinds: Array[StringName] = [&"blast", &"slice", &"crush"]   ## shredder, saw, press, grenade: bone and open body
 
 @export_group("Pieces")
 @export var piece_speed := 4.2
 @export var piece_lift := 2.6
 @export var piece_spin := 9.0
+@export var piece_seconds := 40.0          ## a lost limb stays lying this long, unless newer ones need its place
 @export var chunk_seconds := 14.0
 @export var chunk_speed := 4.4
 @export var chunk_rays := 16               ## floor queries per tick, shared by all chunks
@@ -42,4 +96,12 @@ extends Resource
 @export var spurts := 4                    ## stumps that pulse at the same time
 @export var spurt_seconds := 6.0
 @export var spurt_beat := 0.42
+@export var spurt_dead := 1.3              ## s a stump still pulses after death
+@export var artery_jets := 3               ## arteries that spurt at the same time, a new one waits for nobody
+@export var artery_chance := 0.35          ## upper arm, inner thigh, groin
+@export var artery_neck_chance := 0.65
+@export var artery_beat := 0.46            ## 3 to 5 beats, about 2 s
+@export var artery_open := 0.20            ## s of a beat in which blood really runs
+@export var artery_speed := 2.3            ## m/s at the first beat. Close to the body, never a fountain
+@export var artery_dead := 0.6
 @export var drag_step := 0.38              ## metres between two marks of a crawling body

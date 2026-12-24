@@ -135,12 +135,13 @@ extends Resource
 @export var kick_view := Vector3(-2.3, 0.7, 2.4)     ## deg pitch, yaw, roll of the camera at contact
 @export var kick_fov := -5.5                ## deg, negative = punch in
 @export var kick_fold := 5.0                ## m/s the torso runs ahead of the limbs
+@export var slide_view := Vector3(-1.6, 0.0, 1.1)    ## deg of the drop into a slide
+@export var slide_fov := 3.0
 @export var hazard_shake := 0.62
 @export var hazard_view := Vector3(1.5, 0.0, 1.5)
 @export var hazard_fov := 4.0
 @export var kill_shake := 0.12
 @export var kill_fov := -1.1
-@export var kill_shove := 1.1               ## m/s per WeaponDef.hit_impulse (0.5 smg .. 2.2 sniper) added along the shot, small on purpose
 @export var punch_range := 26.0             ## m: hazard kills farther away shake nothing
 @export var view_spring := 7.5              ## Hz of the critically damped camera hit
 @export var heavy_impulse := 1.0            ## WeaponDef.hit_impulse from which a gun kill freezes the target

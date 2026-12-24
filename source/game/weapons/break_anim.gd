@@ -67,5 +67,7 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 		if elapsed < _plan[0] + 0.30:
 			shell.position = _homes[i] + EJECT * out
 		else:
-			shell.visible = elapsed > t_in - 0.10
-			shell.position = _homes[i] + Vector3(0.0, 0.012, 0.075) * (1.0 - smooth(t_in - 0.10, t_in + 0.03, elapsed))
+			var mine := elapsed > _plan[slot - 1] and moves != null and moves.mag_shown(elapsed) and hand_free
+			shell.visible = elapsed >= t_in or mine
+			if elapsed < t_in and moves != null:
+				shell.position = _homes[i] + moves.mag_at(elapsed).origin / unit

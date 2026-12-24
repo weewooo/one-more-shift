@@ -97,7 +97,7 @@ func _on_ammo(m: int, r: int) -> void:
 
 ## Hitmarker for the player's own shots only: body = small white X, head = bigger orange X, kill = biggest red X.
 func _on_hit(_target: Node, info: Dictionary) -> void:
-	if not info.get("player_shot", false):
+	if not info.get("player_shot", false) or not NetShare.mine(info):
 		return
 	if info.get("lethal", false):
 		_hm_kind = 3
@@ -196,7 +196,7 @@ func _poll_pickup() -> void:
 		var player := get_tree().get_first_node_in_group(&"player")
 		_holder = player.get("weapon_holder") as WeaponHolder if player != null else null
 		_locomotion = player.get("locomotion") as Locomotion if player != null else null
-	var next := _holder.pickup_candidate() if _holder != null and Net.match_game == null else null
+	var next := _holder.pickup_candidate() if _holder != null else null
 	var rounds := _holder.pickup_rounds() if next != null else -1
 	if next == _pickup and _pickup_pad == ToggleState.using_pad and rounds == _pickup_rounds:
 		return
@@ -252,7 +252,7 @@ func _draw_health(p: Rect2, k: float) -> void:
 	UiStyle.hud_text(_panel, "HP", anchor, maxi(10, roundi(15.0 * k)), UiStyle.TEXT_DIM)
 	var grenade := grenade_center(_panel.size, k)
 	if hp > 0.0 and is_instance_valid(_locomotion):
-		UiStyle.ability(_panel, grenade if Net.match_game != null else grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
+		UiStyle.ability(_panel, grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
 	if critical:
 		UiStyle.hud_text(_panel, "CRITICAL", Vector2(base.x + 174.0 * k, grenade.y + 6.0 * k), maxi(10, roundi(16.0 * k)), tone)
 	elif not _hp_events.is_empty() and GameSettings.get_value(&"flash_reduction") != true:
@@ -277,10 +277,8 @@ func _draw_vitals(start: Vector2, k: float, color: Color) -> void:
 	_panel.draw_polyline(line, color, maxf(1.5, 2.0 * k), true)
 
 func _draw_weapon(p: Rect2, k: float) -> void:
-	# The normal loadout may publish after the match has equipped its fixed sidearm.
-	var fixed := Net.match_game != null and Net.zombie_game == null
-	var weapon: Resource = Net.match_game.GUN if fixed else _weapon
-	var zombie := (survival != null or Net.zombie_game != null) and weapon != null
+	var weapon: Resource = _weapon
+	var zombie := survival != null and weapon != null
 	var capacity := int(weapon.get("mag_size")) if weapon != null and weapon.get("mag_size") != null else 0
 	if zombie and is_instance_valid(_holder) and not _holder.states.is_empty() and _holder.current_def() == weapon:
 		capacity = _holder.state().mag_cap()
@@ -293,7 +291,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	var big := maxi(21, roundi(40.0 * k * (1.0 + 0.08 * _punch)))
 	var small := maxi(11, roundi(21.0 * k))
 	var endless := reserve >= WeaponHolder.ENDLESS
-	var reserve_text := "" if fixed else "/ " + ("∞" if endless else (str(reserve) if reserve >= 0 else "--"))
+	var reserve_text := "/ " + ("∞" if endless else (str(reserve) if reserve >= 0 else "--"))
 	var mag_text := str(mag) if mag >= 0 else "--"
 	var reserve_x := right - UiStyle.text_width(reserve_text, small)
 	var mag_x := reserve_x - 8.0 * k - UiStyle.text_width(mag_text, big, UiStyle.head_font())
@@ -303,7 +301,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	UiStyle.hud_shadow(_panel, Rect2(other_x - 54.0 * k, p.position.y - 28.0 * k, width + 108.0 * k, 138.0 * k))
 	UiStyle.hud_text(_panel, reserve_text, Vector2(reserve_x, base_y), small, UiStyle.TEXT_DIM)
 	UiStyle.hud_text(_panel, mag_text, Vector2(mag_x, base_y), big, col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
-	if not fixed and _other != null:
+	if _other != null:
 		_draw_icon(_other, Rect2(Vector2(other_x, base_y - 19.0 * k), Vector2(36.0, 16.0) * k), Color(UiStyle.TEXT_DIM, 0.78))
 		var split := Vector2(icon_x - 14.0 * k, base_y - 2.0 * k)
 		_panel.draw_line(split, split + Vector2(5, -21) * k, Color(UiStyle.TEXT, 0.53), maxf(1.0, 1.6 * k), true)
@@ -335,7 +333,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	elif not zombie and _weapon_label_time > 0.0:
 		var alpha := minf(1.0, _weapon_label_time * 3.0)
 		var title := _weapon_name(weapon)
-		if not fixed and _other != null:
+		if _other != null:
 			title = _weapon_name(_other) + "   /   " + title
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(title, label_size), 1.0)))
 		UiStyle.hud_text(_panel, title, row, maxi(8, fs), Color(UiStyle.TEXT, alpha), HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)

@@ -58,9 +58,12 @@ func run() -> Array:
 							failures.append("Blocked path at " + c.type)
 		for spec in node._dyn_specs:
 			if spec.kind == &"glass":
-				panes += 1
-				if d != sorter or spec.pos.distance_to(Vector3(13, 5.75, -32)) > 0.2:
-					failures.append("Pane in wrong aperture")
+				if d == sorter and spec.pos.distance_to(Vector3(13, 5.75, -32)) < 0.2:
+					panes += 1
+				else:          # the shift leader's booth has windows of its own, but no pane may close a crossing
+					for c: ConnectorDef in crossings:
+						if spec.pos.distance_to(c.pos + Vector3.UP) < 3.0:
+							failures.append("%s: pane at %s stands in the crossing %s" % [d.id, spec.pos, c.type])
 		node.free()
 	if panes != 1:
 		failures.append("Expected one breakable observation window")

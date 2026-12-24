@@ -18,10 +18,13 @@ func shot(label: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	check(image.save_png("user://%s_%s.png" % [tag, label]) == OK, "capture " + label)
 
-func preset() -> OptionButton:
-	return options.find_child("GraphicsPreset", true, false) as OptionButton
+func preset() -> Control:
+	return options.rows[&"gfx_preset"].control
 
-func visible_button(button: Button) -> bool:
+func shown() -> int:
+	return OptionsMenu.QUALITY[preset().selected]
+
+func visible_button(button: Control) -> bool:
 	return button.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(button.get_global_rect())
 
 func _ready() -> void:
@@ -48,35 +51,31 @@ func _ready() -> void:
 	ui.open_pause()
 	ui._open_options()
 	options = ui.options
-	var tabs := options._tabs
-	tabs.current_tab = tabs.get_node("Graphics").get_index()
+	options.show_group("Picture")
 	await frames(6)
 	var menu := preset()
-	var names: Array[String] = []
-	for i in menu.item_count:
-		names.append(menu.get_item_text(i))
-	print("MATRIX choices ", names)
+	print("MATRIX choices ", menu.items)
 	check(visible_button(menu), "preset outside viewport")
 	if not args.has("--verify"):
-		menu.item_selected.emit(menu.get_item_index(id))
+		menu._pick(OptionsMenu.QUALITY.find(id))
 		await frames(10)
-	check(preset().get_selected_id() == id, "selected id")
+	check(shown() == id, "selected id")
 	for key in GameSettings.PRESETS[id]:
 		check(GameSettings.get_value(key) == GameSettings.PRESETS[id][key], "mismatch " + String(key))
 	await shot("graphics")
-	var page := tabs.get_current_tab_control() as ScrollContainer
-	var reset := page.get_child(0).get_child(-1) as Button
-	reset.grab_focus()
+	var page := options._scroll
+	var last := options.find_child("MoreSettings", true, false) as Button
+	last.grab_focus()
 	await frames(8)
-	check(visible_button(reset) and page.get_global_rect().encloses(reset.get_global_rect()), "reset unreachable")
+	check(visible_button(last) and page.get_global_rect().encloses(last.get_global_rect()) and visible_button(options._reset), "last row or reset unreachable")
 	await shot("bottom")
 	preset().grab_focus()
 	await frames(8)
 	check(page.get_global_rect().encloses(preset().get_global_rect()), "focus did not return to top")
 	if not args.has("--verify"):
 		GameSettings.set_value(&"gfx_particles", 0.6)
-		check(preset().get_selected_id() == GameSettings.CUSTOM_PRESET, "Custom did not sync")
-		preset().item_selected.emit(preset().get_item_index(id))
+		check(shown() == GameSettings.CUSTOM_PRESET, "Custom did not sync")
+		preset()._pick(OptionsMenu.QUALITY.find(id))
 		await frames(10)
 		options._risky(&"resolution", Vector2i(1600, 900))
 		await frames(8)

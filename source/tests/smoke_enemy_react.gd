@@ -1,5 +1,5 @@
 extends Node
-## Enemy reactions in the arena (headless, real physics): torso stagger pushes back along the hit, leg stagger kneels,
+## Enemy reactions in the arena (headless, real physics): bullets make the living reel without moving them, a shove stumbles,
 ## killed enemies drop their weapon as a falling prop (freed with the corpse), a near miss from the view camera suppresses,
 ## the marksman shows its laser and shoots, a rusher sidesteps when aimed at.
 ## godot --headless --path . res://tests/smoke_enemy_react.tscn
@@ -61,6 +61,7 @@ func _ready() -> void:
 			printerr("SMOKE ENEMY REACT FAIL " + m)
 		get_node("/root/AudioDirector").quit_game(1)
 
+## A heavy beating stops his fire for a moment. It never moves him (owner, 2026-12-23), so there is no stumble along the shot any more.
 func _stagger() -> void:
 	var e := _spawn(Vector3(10, 0, 18))
 	await _frames(40)
@@ -68,33 +69,30 @@ func _stagger() -> void:
 	var hb := _hitbox(e, false, "Spine")
 	_check(hb != null, "spine hitbox")
 	hb.apply_hit(50.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
-	_check(e.react.staggered() and e.react.stagger_kind == EnemyReact.Stagger.STUMBLE, "50 torso dmg must stumble")
-	await _frames(30)
-	var moved := e.global_position - p0
-	_check(moved.x > 0.25, "stumble must push back along the hit (moved %s)" % moved)
-	_check(e.shots_fired == 0, "no shots while staggered")
+	_check(e.react.staggered() and e.react.shot and e.hit_react.active(), "50 torso dmg must make him reel")
 	await _frames(60)
+	_check((e.global_position - p0).slide(Vector3.UP).length() < 0.01, "a bullet never moves a living man (moved %s)" % (e.global_position - p0))
+	_check(e.mode == Rifleman.Mode.ALIVE and e.shots_fired == 0, "stays on his feet")
+	await _frames(30)
 	_check(not e.react.staggered(), "stagger ends")
 	e.queue_free()
 	await _frames(5)
 
-## Active ragdoll: a hard torso hit is a physical stumble that keeps him alive and on this side of "launched".
+## Active ragdoll: a shove that is no bullet (boot, charge) is a physical stumble that keeps him alive and on this side of "launched".
 func _active() -> void:
 	var e := _spawn(Vector3(10, 0, 18))
 	# Out of view the cheap stagger does. Look at him.
 	player.get_node("CameraRig").set("yaw", atan2(player.global_position.x - 10.0, player.global_position.z - 18.0))
 	e.config.sturdiness = 1.0
 	await _frames(40)
-	var hb := _hitbox(e, false, "Spine")
-	hb.apply_hit(46.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	e._stumble(Vector3.RIGHT, 0.5, "Spine2")
 	await _frames(4)
-	_check(e.stumbles == 1 and e.physical.soft and e.mode == Rifleman.Mode.RAGDOLL, "hard hit hands the body to physics")
+	_check(e.stumbles == 1 and e.physical.soft and e.mode == Rifleman.Mode.RAGDOLL, "hard shove hands the body to physics")
 	_check(not e.is_launched(), "a stumbling man is not airborne prey")
 	await _frames(300)
 	_check(e.mode == Rifleman.Mode.ALIVE and not e.physical.simulating, "sturdy man is back on his feet, mode %d" % e.mode)
 	e.config.sturdiness = 0.0
-	e.react.stagger_cd = 0.0
-	hb.apply_hit(46.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
+	e._stumble(Vector3.RIGHT, 0.95, "Spine2")      # hard enough whatever his luck
 	await _frames(170)
 	_check(e.falls == 1 and e.physical.hips_pos().y - e.global_position.y < 0.6, "weak man goes down")
 	e.launch(Vector3(0, 6, -12), {"tags": ["kick"]})
@@ -104,20 +102,24 @@ func _active() -> void:
 	e.queue_free()
 	await _frames(5)
 
+## A shot leg buckles under him and catches itself, he does not kneel down for a second.
 func _knee() -> void:
 	var e := _spawn(Vector3(10, 0, 10))
-	e.config.active_ragdoll = false    # the animated stagger: far away, over the muscle budget, or switched off
 	await _frames(40)
 	var hb := _hitbox(e, false, "Leg")
 	_check(hb != null, "leg hitbox")
 	if hb == null:
 		return
+	var hips := e.skeleton.find_bone(EnemyRig.P + "Hips")
+	var tall := e.skeleton.get_bone_global_pose(hips).origin.y
+	var least := tall
 	hb.apply_hit(35.0, {"dir": Vector3(0, 0, 1), "point": hb.global_position})
-	_check(e.react.stagger_kind == EnemyReact.Stagger.KNEE, "leg stagger must kneel")
-	await _frames(20)
-	_check(e.anim.current_state() == "kneel", "kneeling uses the kneel pose, got %s" % e.anim.current_state())
-	await _secs(e.config.knee_time + 0.3)
-	_check(e.anim.current_state() == "combat", "stands up again, got %s" % e.anim.current_state())
+	for i in 60:
+		await _frames(1)
+		least = minf(least, e.skeleton.get_bone_global_pose(hips).origin.y)
+	_check(least < tall - 0.04, "the leg gives way (hips %.3f -> %.3f)" % [tall, least])
+	await _frames(240)
+	_check(e.anim.current_state() == "combat" and not e.hit_react.active(), "stands again, got %s" % e.anim.current_state())
 	e.queue_free()
 	await _frames(5)
 
@@ -208,28 +210,17 @@ func _rusher_evade() -> void:
 	e.queue_free()
 	await _frames(5)
 
+## Point-blank pump into a living man: no flight any more. He loses his balance, goes down close to where he stood and gets up again.
 func _knockdown() -> void:
-	player.global_position = Vector3(2, 0.1, 18)
-	var e := _spawn(Vector3(6, 0, 18))
+	var e := _spawn(Vector3(6, 0, 18))      # the player is far away, or he would step back in surprise by himself
 	await _frames(40)
+	var p0 := e.global_position
 	var hb := _hitbox(e, false, "Spine")
-	for i in 6:   # one pump blast: six pellets in the same frame
-		hb.apply_hit(14.0, {"dir": Vector3(1, 0, 0), "point": hb.global_position})
-	await _frames(3)
-	_check(e.knockdowns == 1 and e.state_name() == "RAGDOLL", "point-blank blast knocks down (got %s)" % e.state_name())
-	var got_up := false
-	for i in 1500:
-		await get_tree().physics_frame
-		if e.state_name() != "RAGDOLL" and e.state_name() != "GETUP":
-			got_up = true
-			break
-	_check(got_up and e.damageable.alive, "knocked-down enemy gets up again (state %s)" % e.state_name())
-	var r := _spawn(Vector3(6, 0, 12))
-	await _frames(40)
-	_hitbox(r, false, "Spine").apply_hit(55.0, {"dir": Vector3(1, 0, 0)})
-	await _frames(3)
-	_check(r.knockdowns == 0, "one revolver round does not knock down")
+	hb.apply_hit(60.0, {"weapon": load("res://game/data/weapons/pump.tres"), "pellet_hits": 8, "dir": Vector3(1, 0, 0), "point": hb.global_position})
+	var out := 0.0
+	for i in 1000:
+		await _frames(1)
+		out = maxf(out, (e.global_position - p0).slide(Vector3.UP).length())
+	_check(e.falls == 1 and e.mode == Rifleman.Mode.ALIVE and out < 2.0, "a pump takes him down and he gets up (%s, falls %d, %.2f m)" % [e.state_name(), e.falls, out])
 	e.queue_free()
-	r.queue_free()
-	player.global_position = Vector3(-21, 0.1, -12)
 	await _frames(5)

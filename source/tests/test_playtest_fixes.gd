@@ -144,7 +144,7 @@ func run() -> Array:
 	dm.free()
 	# --- audio files exist for every name
 	for base in Sfx.BASE_DB:
-		var n: int = Sfx.VARIANTS.get(base, 0)
+		var n := Sfx.variant_count(base)      # of the file really played, a sound may borrow another one
 		for i in maxi(n, 1):
 			if not ResourceLoader.exists(Sfx.stream_path(base, i + 1)):
 				f.append("missing sfx file %s" % Sfx.stream_path(base, i + 1))

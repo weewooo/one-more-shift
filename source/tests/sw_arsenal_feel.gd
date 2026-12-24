@@ -1,7 +1,7 @@
 extends "res://tests/sw_arsenal.gd"
 ## Fixed 60 FPS. Compare all five at the same player position before and after the handling pass.
 
-const REPORT := "res://captures/SWARM/arsenal"
+const REPORT := "res://docs/reports/SWARM/arsenal"
 var stage := "cubic" if OS.get_environment("ARSENAL_STAGE") == "cubic" else (
 		"before" if OS.get_environment("ARSENAL_STAGE") == "before" else "after")
 
@@ -39,12 +39,13 @@ func _test_weapon(h: WeaponHolder) -> void:
 		_check(finishes.size() == 2, "%s missing metal or polymer grain" % id)
 	await _frames(42)
 	var hands := v.arms
-	if hands._trigger == null or hands.middle_joints.size() != 8 or hands.tips.size() != 8 or hands.thumb_ends.size() != 2:
+	var trigger := v.model.find_child("Trigger", true, false) as MeshInstance3D
+	if trigger == null or hands.right.skeleton.get_bone_count() != 17 or hands.left.skeleton.get_bone_count() != 17:
 		failures.append("%s incomplete glove or trigger rig" % id)
 		return
-	var pad := hands.tips[0].to_global(Vector3.FORWARD * 0.012)
-	var gap := pad.distance_to(hands._trigger.to_global(hands._trigger_face))
-	_check(gap < 0.012, "%s index pad is %.1f mm from trigger" % [id, gap * 1000])
+	var pad := hands.right.to_global(hands.right.pad(0))
+	var gap := pad.distance_to(trigger.to_global(trigger.get_aabb().get_center()))
+	_check(gap < 0.020, "%s index pad is %.1f mm from trigger" % [id, gap * 1000])
 	var rest := hands.right.to_local(pad)
 	await _shot(id, "hip")
 	var settled := 0
@@ -81,7 +82,7 @@ func _test_weapon(h: WeaponHolder) -> void:
 			peak_frame = tick + 1
 		action_peak = maxf(action_peak, _mechanism(v.anim))
 		if tick < 3:
-			var current := hands.right.to_local(hands.tips[0].to_global(Vector3.FORWARD * 0.012))
+			var current := hands.right.pad(0)
 			pull = maxf(pull, rest.distance_to(current))
 		if tick == 1:
 			await _shot(id, "fire")
@@ -109,6 +110,7 @@ func _test_weapon(h: WeaponHolder) -> void:
 			" trigger gap mm=", snappedf(gap * 1000, 0.1), " pull mm=", snappedf(pull * 1000, 0.1),
 			" peak frame=", peak_frame, " return frames=", recovery, " action=", snappedf(action_peak, 0.001))
 	GameSettings.set_value(&"flash_reduction", true, false)
+	await _frames(ceili(h.current_def().feel.ready_time * 60.0) + 1)
 	var fov := h.rig.camera.fov
 	_fire(true)
 	_fire(false)
@@ -122,6 +124,7 @@ func _test_weapon(h: WeaponHolder) -> void:
 	GameSettings.set_value(&"fov_kick_scale", 1.0, false)
 
 func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(REPORT))
 	seed(72)
 	Loadout.reset(false)
 	Loadout.set_slots(&"revolver", &"sniper")

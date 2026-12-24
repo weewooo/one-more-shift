@@ -70,7 +70,7 @@ func _process(dt: float) -> void:
 			var arena := get_parent().get_parent().get_parent()
 			run = arena.get_node_or_null("ArenaRun") if arena != null else null
 		if run != null and run.get(&"solo") != null and run.solo.game != null:
-			bind(run.solo.game, 0)
+			bind(run.solo.game, NetShare.seat())
 		return
 	if not is_instance_valid(game):
 		return

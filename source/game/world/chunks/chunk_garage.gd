@@ -1,10 +1,14 @@
 extends ChunkLvl
+## Night market on a parking deck: stalls between the parked cars, paper lanterns, a neon bowl over the middle deck.
 ## Split-level parking garage 28 x 54 m. Half-levels sit 3 m apart: a straight middle deck (y 0, concrete causeway), a west half-level
 ## that goes DOWN (-3) by a car ramp, an east half-level that goes UP (+3) by a car ramp, a pay booth with two doors, two pedestrian
 ## stair cores in the middle zone, an open lift shaft and a covered bay under the upper deck.
 ## variant: pass  (every route ends at the exit door y=0)
 ##          climb (east ramp keeps climbing to a top deck, a grand stair climbs from the middle deck; exit door at y=+6)
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Vehicle := preload("res://game/world/chunks/sw_vehicle.gd")
 const L := 54.0
@@ -26,6 +30,25 @@ func meta() -> Dictionary:
 
 var _climb := false
 var _ytop := 7.5
+
+func _market() -> void:
+	var town := Town.new(self)
+	var kit := HallKit.new(self)
+	town.neon(Vector3(0, 4.3, -7.2), 0.0, _ytop - 0.4)
+	town.noodle_cart(Vector3(-6.4, 0, -2.4), -0.5, &"paint_red")
+	town.noodle_cart(Vector3(-2.9, 0, -9.0), PI * 0.5, &"paint_blue")
+	kit.put(&"stall", Vector3(-2.9, 0, -12.6), PI * 0.5)
+	kit.put(&"stall", Vector3(2.95, 0, -16.4), -PI * 0.5)
+	town.noodle_cart(Vector3(6.0, 0, -5.0), 0.3, &"paint_green")
+	kit.put(&"cafe", Vector3(5.2, 0, -1.6), 0.4)
+	for run: Array in [[-3.6, -4.4], [-9.4, -10.6], [-15.0, -14.2], [-20.6, -21.6], [-26.0, -25.2]]:
+		town.lanterns(Vector3(-4.6, 5.3, run[0]), Vector3(4.6, 5.3, run[1]), 0.5, 7)
+	if not _climb:
+		kit.put(&"stall", Vector3(2.9, 0, -28.4), -PI * 0.5)
+		town.noodle_cart(Vector3(2.9, 0, -31.8), -PI * 0.5, &"paint_red")
+		town.lanterns(Vector3(-4.6, 5.3, -31.0), Vector3(4.6, 5.3, -32.0), 0.5, 7)
+		town.lanterns(Vector3(-4.6, 5.3, -37.0), Vector3(4.6, 5.3, -36.2), 0.5, 7)
+	light(Vector3(0, 3.6, -18.0), 9.0, 1.8, Color(1.0, 0.62, 0.42))
 
 # ---- small helpers -----------------------------------------------------------------------------------------------------
 static func _sy(za: float, ya: float, zb: float, yb: float, z: float) -> float:
@@ -162,10 +185,11 @@ func _layout() -> void:
 	if OS.has_environment("GARAGE_OPEN"):
 		pass
 	elif _climb:
-		floor_(-14, 14, ZC, 0, 8.0, &"concrete", 0.5)
-		floor_(-14, 14, -L, ZC, 11.0, &"concrete", 0.5)
+		HallKit.open_roof(self, -14, 14, ZC, 0, 8.0, &"concrete", 0.5, [Rect2(-8.0, -9.4, 8.0, 5.2), Rect2(-4.0, -20.6, 9.0, 5.2)])
+		HallKit.open_roof(self, -14, 14, -L, ZC, 11.0, &"concrete", 0.5, [Rect2(-10.0, -36.5, 9.0, 6.0), Rect2(-10.0, -50.0, 9.0, 6.0)])
 	else:
-		floor_(-14, 14, -L, 0, 8.0, &"concrete", 0.5)
+		HallKit.open_roof(self, -14, 14, -L, 0, 8.0, &"concrete", 0.5,
+			[Rect2(-8.0, -9.4, 8.0, 5.2), Rect2(-4.0, -20.6, 9.0, 5.2), Rect2(-10.0, -36.5, 9.0, 6.0), Rect2(-6.0, -50.0, 9.0, 6.0)])
 
 	# ---- floors: hall, middle causeway, exit strip -----------------------------------------------------------------------
 	floor_(-14, 14, ZA, 0, 0, &"concrete", 0.5)
@@ -364,6 +388,9 @@ func _layout() -> void:
 		slot(Vector3(-8.5, _sy(ZC, YL, ZD, 0.0, -33.25), -33.25), &"flank")
 		slot(Vector3(8.5, _sy(ZC, YU, ZD, 0.0, -33.25), -33.25), &"elevated")
 	slot(Vector3(0, ex_y, -L + 1.8), &"entrance")
+	_market()
+	HallFill.run(self, {"only": [&"bins", &"bikes", &"cartons", &"vending", &"crates"],
+		"islands": 3, "way": 1.6, "levels": [0.0, YL, YU], "island_ids": [&"sandbags", &"barricade", &"cartons"]})
 	reverb(Vector3(0, 2, -L * 0.5), Vector3(28, 12, L), &"hall")
 
 # ---- pieces -------------------------------------------------------------------------------------------------------------------
@@ -543,16 +570,16 @@ func _pipes() -> void:
 				vbar(Vector3(px + off, 6.06, zz), Vector3(px + off, 6.5, zz), 0.04, &"steel")
 	DressB.beam_z(self, -1.5, ZC, -0.5, 7.5, 0.99)
 	ChunkDress.cable_tray(self, Vector3(-1.5, 6.21, -0.5), Vector3(-1.5, 6.21, ZC), 0.5)
-	light(Vector3(0, 5.8, -3.0), 14.0, 1.8)
-	light(Vector3(0, 4.65, -13.5), 11.5, 2.0)
+	light(Vector3(0, 5.8, -3.0), 14.0, 2.4, Color("ffbf8a"))
+	light(Vector3(0, 4.65, -13.5), 12.5, 2.4, Color("ffb888"))
 	light(Vector3(-10.6, 3.7, -13.5), 16.0, 2.5, Color(0.65, 0.8, 1.0))
-	light(Vector3(-8.0, 0.6, -22.0), 13.0, 1.4)
+	light(Vector3(-8.0, 0.6, -22.0), 13.0, 2.4)
 	# Keep the downhill lane legible beneath the upper landing.
 	light(Vector3(-9.5, 1.1, -32.0), 11.0, 2.1, Color(0.78, 0.89, 1.0))
-	light(Vector3(7.0, 2.0, -20.0), 11.0, 1.3)
+	light(Vector3(7.0, 2.0, -20.0), 11.0, 2.2)
 	light(Vector3(10.2, 5.4, -11.2), 14.0, 2.3, Color(0.7, 0.86, 1.0))
-	light(Vector3(0, 5.8, -24.0), 15.0, 1.8)
-	light(Vector3(0, _ytop - 1.7, -35.5), 15.0, 1.8, Color(0.8, 0.9, 1.0))
+	light(Vector3(0, 5.8, -24.0), 15.0, 2.6, Color("ffd2a0"))
+	light(Vector3(0, _ytop - 1.7, -35.5), 15.0, 2.6, Color(0.8, 0.9, 1.0))
 
 ## Repeat a single green wayfinding code from the first split to the actual door.
 func _exit_markings(y: float) -> void:

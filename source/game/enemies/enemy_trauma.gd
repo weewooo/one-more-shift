@@ -20,13 +20,7 @@ func is_severed(zone: StringName) -> bool:
 	return model.is_severed(zone)
 
 func gait() -> StringName:
-	if is_severed(&"leg_l") or is_severed(&"leg_r"):
-		return &"crawl"
-	var left := stage(&"leg_l")
-	var right := stage(&"leg_r")
-	if maxi(left, right) < 2:
-		return &"walk"
-	return &"limp_l" if left >= right else &"limp_r"
+	return {0: &"walk", -1: &"limp_l", 1: &"limp_r", 2: &"crawl"}[model.gait()]
 
 func hands() -> int:
 	return 2 - int(is_severed(&"arm_l")) - int(is_severed(&"arm_r"))
@@ -34,12 +28,13 @@ func hands() -> int:
 func can_hold_weapon() -> bool:
 	return not is_severed(&"arm_r")
 
-## Ragdoll bones that are gone (names without prefix). A partial simulation must leave them out.
+## The one place that says which bones are gone (names without prefix, below the cut), for ragdoll, animation and pool. A full
+## or partial simulation must leave them out.
 func missing_bones() -> Array[String]:
 	var out: Array[String] = []
 	for zone: StringName in model.stages:
 		if is_severed(zone):
-			out.append_array(WoundView.gone_bones(zone))
+			out.append_array(WoundView.gone_bones(zone, int(model.cuts.get(zone, 0))))
 	return out
 
 func worst() -> StringName:
@@ -68,7 +63,7 @@ func attach(actor: Node3D) -> void:
 		return
 	_actor = weakref(actor)
 	var cfg: EnemyConfig = actor.config
-	model.setup(cfg.trauma_threshold, cfg.max_health, cfg.weapon == &"claws")
+	model.setup(cfg.trauma_threshold, cfg.max_health, cfg.weapon == &"claws", TUNE.boss_pool if cfg.role == &"infected_elite" else 1.0)
 	view = WoundView.attach(actor, actor.skeleton, actor._mesh)
 	if view != null and FxQuality.gore() > 0.01 and DisplayServer.get_name() != "headless":
 		view.warm()
@@ -135,13 +130,53 @@ static func mark_exit(info: Dictionary, shape: CollisionShape3D, site: Dictionar
 	if depth > 0.002 and depth <= 2.0 * (radius + half_axis) + 0.01:
 		info["exit_point"] = shape.to_global(point + axis * depth)
 
-## One damage event. Pellets are grouped per zone. Protected hits (armour, helmet) leave no wound.
+const PELLET_LIMB := 0.75     ## what pellet_volley.gd leaves of a pellet that hits a limb
+
+## Share of its damage a gun keeps on a limb. The limb rules start from the full damage again.
+static func limb_discount(info: Dictionary) -> float:
+	var gun := info.get("weapon") as WeaponDef
+	return maxf(0.05, gun.limb_multiplier * (PELLET_LIMB if info.has("pellet_zones") else 1.0))
+
+## Full weapon damage per limb zone of one hit. `body_damage` is what arrived outside the head, discounts included.
+static func limb_damage(info: Dictionary, body_damage: float) -> Dictionary:
+	var out := {}
+	if body_damage <= 0.0 or not info.get("weapon") is WeaponDef:
+		return out
+	var off := limb_discount(info)
+	if not info.has("pellet_zones"):
+		var struck := WoundModel.zone_of(String(info.get("hit_bone", "")).trim_prefix(EnemyRig.P))
+		if WoundModel.is_limb(struck):
+			out[struck] = body_damage / off
+		return out
+	var parts := 0.0
+	for zone: StringName in info.pellet_zones:
+		if zone != &"head":
+			parts += int(info.pellet_zones[zone]) * (off if WoundModel.is_limb(zone) else 1.0)
+	for zone: StringName in info.pellet_zones:
+		if WoundModel.is_limb(zone):
+			out[zone] = body_damage / parts * int(info.pellet_zones[zone])
+	return out
+
+## The lowest part of the shin counts as the foot.
+static func refine(sk: Skeleton3D, bone: String, point: Vector3) -> String:
+	if not bone in ["LeftLeg", "RightLeg"]:
+		return bone
+	var foot := bone.trim_suffix("Leg") + "Foot"
+	var s := _segment(sk, [bone, foot])
+	var axis := s[1] - s[0]
+	return foot if (point - s[0]).dot(axis) >= TUNE.foot_line * axis.length_squared() else bone
+
+## One damage event. Pellets are grouped per zone. What armour or a helmet stopped leaves no wound; both cover no limb.
 func record(info: Dictionary, actor: Rifleman, physical_bone: PhysicalBone3D = null) -> void:
-	if info.get("armor", false) or info.get("helmet", false) or info.get("wound_done", 0) == actor.get_instance_id():
+	if info.get("wound_done", 0) == actor.get_instance_id() or NetShare.guest():
+		return
+	var gun := info.get("weapon") as WeaponDef
+	var hits: Dictionary = info.get("pellet_zones", {})
+	var contacts: Dictionary = info.get("pellet_contacts", {})
+	if contacts.is_empty() and _stopped(info, WoundModel.zone_of(String(info.get("hit_bone", "")).trim_prefix(EnemyRig.P))):
 		return
 	attach(actor)
 	info["wound_done"] = actor.get_instance_id()
-	var gun := info.get("weapon") as WeaponDef
 	if gun == null:
 		_record_plain(info, actor)
 		return
@@ -153,8 +188,6 @@ func record(info: Dictionary, actor: Rifleman, physical_bone: PhysicalBone3D = n
 	info["impact_region"] = EnemyLook.region_of(bone)
 	var strength := gun.damage * gun.falloff_mult(float(info.get("distance", 0.0)))
 	var limit := actor.config.trauma_threshold
-	var hits: Dictionary = info.get("pellet_zones", {})
-	var contacts: Dictionary = info.get("pellet_contacts", {})
 	var collider: Node = physical_bone
 	if collider == null:
 		collider = actor.skeleton.get_node_or_null("Hit" + bone + "/Hitbox")
@@ -163,28 +196,66 @@ func record(info: Dictionary, actor: Rifleman, physical_bone: PhysicalBone3D = n
 	var kind := WoundModel.kind_of(info)
 	if contacts.is_empty():
 		info["impact_stage"] = advance(bone, strength, limit)
-		_apply(actor, info, bone, strength, kind, site)
+		_strike_part(actor, info, bone, strength, kind, site)
 		return
 	# Each zone is sampled once, irrespective of how many pellets touched it.
 	for zone in contacts:
 		var part := String(contacts[zone].get("hit_bone", "")).trim_prefix(EnemyRig.P)
-		if not actor.physical.by_name.has(part):
+		if not actor.physical.by_name.has(part) or _stopped(info, WoundModel.zone_of(part)):
 			continue
 		var load_value := strength * int(hits.get(zone, 1))
 		var step := advance(part, load_value, limit)
 		if part == bone:
 			info["impact_stage"] = step
-		_apply(actor, info, part, load_value, kind, contacts[zone])
+		_strike_part(actor, info, part, load_value, kind, contacts[zone])
 
-## Blasts, kicks, falls and traps carry no hit bone: the nearest limb takes it.
+static func _stopped(info: Dictionary, zone: StringName) -> bool:
+	return (info.get("armor", false) and zone == &"torso") or (info.get("helmet", false) and zone == &"head")
+
+func _strike_part(actor: Rifleman, info: Dictionary, bone: String, load_value: float, kind: StringName, site: Dictionary) -> void:
+	var zone := WoundModel.zone_of(bone)
+	if WoundModel.is_limb(zone):
+		var full: Dictionary = info.get("limb_damage", {})
+		load_value = float(full.get(zone, load_value)) * WoundModel.limb_mult(info.weapon, float(info.get("distance", 0.0)))
+		if site.has("point"):
+			bone = refine(actor.skeleton, bone, site.point)
+	_apply(actor, info, bone, load_value, kind, site)
+
+## Blasts, kicks, falls and traps carry no hit bone: the nearest part takes it. Limbs take a share of their pool.
 func _record_plain(info: Dictionary, actor: Rifleman) -> void:
 	var kind := WoundModel.kind_of(info)
 	var source := String(info.get("source", ""))
 	if kind == &"crush" and source not in ["hazard", "impact", "prop"] and not source.contains("kick"):
 		return
-	var amount := TUNE.hazard_load * (1.0 if source == "hazard" else float(info.get("blast_falloff", 0.5)) if kind == &"blast" else TUNE.blunt_share)
+	if kind == &"blast" and info.has("blast_origin") and _blast_legs(info, actor):
+		return
 	var point: Vector3 = info.get("point", actor.aim_point())
-	_apply(actor, info, nearest_bone(actor.skeleton, point), amount, kind, {"point": point, "dir": info.get("dir", Vector3.ZERO)})
+	var bone := nearest_bone(actor.skeleton, point)
+	var trap := source == "hazard"
+	var amount := 0.0
+	if WoundModel.is_limb(WoundModel.zone_of(bone)):
+		amount = model.pool(bone) * (1.0 if trap else TUNE.limb_blunt)
+	else:
+		amount = TUNE.hazard_load * (1.0 if trap else float(info.get("blast_falloff", 0.5)) if kind == &"blast" else TUNE.blunt_share)
+		if model.undead:
+			amount *= model.full / TUNE.health_reference
+	_apply(actor, info, bone, amount, kind, {"point": point, "dir": info.get("dir", Vector3.ZERO)})
+
+## An explosion near the feet takes the closer leg, right at the feet both.
+func _blast_legs(info: Dictionary, actor: Rifleman) -> bool:
+	var origin: Vector3 = info.blast_origin
+	var gap := minf(actor.global_position.distance_to(origin), actor.aim_point().distance_to(origin))
+	if gap > TUNE.blast_leg_reach:
+		return false
+	var spots := []
+	for bone: String in ["LeftLeg", "RightLeg"]:
+		var s := _segment(actor.skeleton, [bone, bone.trim_suffix("Leg") + "Foot"])
+		spots.append([bone, s[0].lerp(s[1], 0.3)])
+	spots.sort_custom(func(a: Array, b: Array) -> bool: return origin.distance_squared_to(a[1]) < origin.distance_squared_to(b[1]))
+	for i in 2 if gap <= TUNE.blast_both_reach else 1:
+		var away: Vector3 = ((spots[i][1] as Vector3) - origin).normalized() + Vector3.UP * 0.6
+		_apply(actor, info, spots[i][0], model.pool(spots[i][0]) / model.tough, &"blast", {"point": spots[i][1], "dir": away})
+	return true
 
 static func _segment(sk: Skeleton3D, part: Array) -> Array[Vector3]:
 	var out: Array[Vector3] = []
@@ -206,7 +277,7 @@ static func nearest_bone(sk: Skeleton3D, point: Vector3) -> String:
 	return best
 
 func _apply(actor: Node3D, info: Dictionary, bone: String, load_value: float, kind: StringName, site: Dictionary) -> void:
-	var event := model.hit(bone, load_value, kind)
+	var event := model.hit(bone, load_value, kind, 0.0, info.get("weapon") is WeaponDef)
 	if event.is_empty():
 		return
 	var dir: Vector3 = site.get("dir", info.get("dir", Vector3.ZERO))
@@ -249,13 +320,20 @@ static func _surface(sk: Skeleton3D, bone: String, point: Vector3, dir: Vector3)
 func present(actor: Node3D, event: Dictionary) -> void:
 	if view != null and FxQuality.gore() > 0.01:
 		if event.severed:
-			view.sever(event.zone, bool(model.low.get(event.zone, false)), event.dir, float(event.force) * 1.3, event.kind)
+			view.sever(event.zone, int(model.cuts.get(event.zone, 0)), event.dir, float(event.force) * 1.3, event.kind)
+			_spill(actor, event)
 		else:
 			view.wound(event)
 			_throw_bits(actor, event)
 	wounded.emit(event)
 	if event.severed:
 		severed.emit(event.zone, event)
+
+## Liquid blood of a lost limb (BloodFx.hit, task BLOOD). The stump already pulses through GoreBleed, so none is passed.
+static func _spill(actor: Node3D, event: Dictionary) -> void:
+	const PATH := "res://game/fx/blood_fx.gd"
+	if ResourceLoader.exists(PATH):
+		load(PATH).hit(actor, event.point, event.dir, &"limb", event.zone, float(event.force))
 
 func _throw_bits(actor: Node3D, event: Dictionary) -> void:
 	if int(event.stage) < 3 or event.kind in [&"burn", &"shock"]:
@@ -269,12 +347,14 @@ func _throw_bits(actor: Node3D, event: Dictionary) -> void:
 			bits = [Chunks.FLESH, Chunks.FLESH, Chunks.RIB] if fresh else [Chunks.FLESH]
 			if fresh and event.bone in ["Hips", "Spine"]:
 				bits.append(Chunks.GUT)
-	Chunks.scatter(actor, event.point, event.dir, event.force, bits)
+	bits = WoundView.bits_for(event, bits)
+	if not bits.is_empty():
+		Chunks.scatter(actor, event.point, event.dir, event.force, bits)
 
 ## Take a limb directly: blasts and machines on a dying body.
-func sever(actor: Node3D, zone: StringName, kind: StringName, dir: Vector3, force: float, low := false) -> bool:
+func sever(actor: Node3D, zone: StringName, kind: StringName, dir: Vector3, force: float, cut: int = WoundModel.Cut.UPPER) -> bool:
 	attach(actor)
-	if not model.sever(zone, kind, low):
+	if not model.sever(zone, kind, cut):
 		return false
 	present(actor, _event(zone, dir, force, {"kind": kind}))
 	return true
@@ -283,7 +363,7 @@ func sever(actor: Node3D, zone: StringName, kind: StringName, dir: Vector3, forc
 ## that zone, so host and client see the same body. Returns true when the wound kills.
 func strike(actor: Node3D, point: Vector3, amount: float, kind: StringName) -> bool:
 	attach(actor)
-	var event := model.hit(nearest_bone(actor.skeleton, point), amount, kind)
+	var event := model.hit(refine(actor.skeleton, nearest_bone(actor.skeleton, point), point), amount, kind)
 	if event.is_empty():
 		return model.fatal
 	if event.severed:
@@ -302,11 +382,16 @@ func _replica(actor: Node3D, zone: StringName, more: Dictionary) -> Dictionary:
 	var place := replica_site(int(actor.get("equipment_seed")), WoundModel.ZONES.find(zone))
 	var bone: String = place.bone
 	var sk: Skeleton3D = actor.skeleton
-	var pose := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(EnemyRig.P + bone))
-	var out: Vector3 = (actor.global_basis * (place.out as Vector3)).normalized()
+	# Placed on the resting body and carried along with the bone: host and guest never stand in the same pose.
+	var rest := sk.get_bone_global_rest(sk.find_bone(EnemyRig.P + bone))
+	var moved := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(EnemyRig.P + bone)) * rest.affine_inverse()
+	var unit := sk.global_basis.get_scale().x
+	var away: Vector3 = ((sk.global_basis.inverse() * actor.global_basis) * (place.out as Vector3)).normalized()
+	var spot := rest.origin + (rest.basis.y.normalized() * float(place.along) + away * float(place.reach)) / unit
+	var out := (moved.basis * away).normalized()
 	_marks[zone] = bone
 	var event := _event(zone, -out, 0.5, more)
-	event.merge({"severed": false, "bone": bone, "point": pose.origin + pose.basis.y.normalized() * float(place.along) + out * float(place.reach),
+	event.merge({"severed": false, "bone": bone, "point": moved * spot,
 			"share": 0.35 * int(event.stage)}, true)
 	return event
 
@@ -323,7 +408,7 @@ func apply_code(actor: Node3D, code: int) -> void:
 		if next <= now:
 			continue
 		if next == WoundModel.SEVERED:
-			sever(actor, zone, kind, actor.global_basis.z, 0.8, WoundCode.low_in(code, i))
+			sever(actor, zone, kind, actor.global_basis.z, 0.8, WoundCode.cut_in(code, i))
 			continue
 		model.stages[zone] = next
 		model.kinds[zone] = kind

@@ -14,23 +14,99 @@ const MODES := {
 	"res://game/world/editor/course.tscn": "custom map",
 	TITLE: "main menu",
 }
-const SKIES := [Color("c47246"), Color("568697"), Color("927691")]
+const Art := preload("res://game/ui/loading_art.gd")
 var _path := TITLE
 var _mode := "startup"
 var _caption := ""
 var _tip := ""
-var _sky := 0
+var _art: Art                  ## draws everything, shared with the cover that follows
+var _step := Art.Step.READ
 var _elapsed := 0.0
 var _progress := 0.0
 var _failed := false
 var _cover_only := false
-var _live_cover := false       ## keeps moving while something loads behind it
 var _packed: PackedScene
-var _share := 1.0              ## part of the bar the scene file takes, the Zombie map takes the rest
-var _maps: GDScript            ## loaded only for Zombie, the start of the game stays light
+var _share := 1.0              ## part of the bar the scene file takes, the map takes the rest
+var _maps: GDScript            ## what builds the map meanwhile, loaded only for Zombie and Push: the start of the game stays light
+const ONLINE := preload("res://game/ui/online_loading.gd")
+var _online := false           ## both players load, online_loading.gd shows them and stays until the match starts
 const MAP_SECONDS := 5.0       ## usual build time, only shapes the bar
+var _to_build := false
 var _build_time := 0.0
-var _buttons: HBoxContainer
+const PICTURE_WAIT := 0.06     ## seconds, the most the picture may cost
+var _open_wait := 0.0
+var _warm_part := 0.0          ## part of the bar for the graphics, 0 when they were ready from the start
+var _note := ""
+var _buttons: VBoxContainer
+var _both: ONLINE
+var _opened := 0.0             ## s since the new world stands behind the picture, the last part of the bar
+var bare := false              ## only picture, name and tip: the online screen draws the rest
+
+## Effects and materials that would freeze the first fight are drawn once behind the picture (FxDirector).
+const WARM_LINE := "Preparing graphics, just once"
+const WARM_AGAIN := "Preparing graphics"
+const WARM_DONE := "user://graphics_ready.txt"   ## for which game version and graphics card it was finished once
+static var warm_limit := 60000 ## ms, then the game starts anyway
+static var warm_source: Object ## tests only
+static var _warm_since := -1
+static var _warm_given_up := false
+
+static func _warmer(tree: SceneTree) -> Object:
+	var fx: Object = warm_source
+	if fx == null and DisplayServer.get_name() != "headless":   # nothing is drawn there, so nothing to prepare
+		fx = tree.root.get_node_or_null("FxDirector")
+	return fx if fx != null and fx.has_method("warm_done") and fx.has_method("warm_progress") else null
+
+static func warm_share(tree: SceneTree) -> float:
+	var fx := _warmer(tree)
+	return 1.0 if fx == null or fx.warm_done() else clampf(fx.warm_progress(), 0.0, 1.0)
+
+## True once nothing is left to prepare. Never holds a player longer than warm_limit.
+static func warm_ready(tree: SceneTree) -> bool:
+	var fx := _warmer(tree)
+	if fx == null or _warm_given_up or fx.warm_done():
+		_warm_since = -1
+		return true
+	if _warm_since < 0:
+		_warm_since = Time.get_ticks_msec()
+	if Time.get_ticks_msec() - _warm_since > warm_limit:
+		push_warning("Graphics preparation stopped at %d %% after %d s, starting anyway." % [roundi(fx.warm_progress() * 100.0), warm_limit / 1000])
+		_warm_given_up = true
+		return true
+	return false
+
+## Only worth a sentence when it takes noticeably long.
+static func warm_note(tree: SceneTree) -> String:
+	if warm_ready(tree) or Time.get_ticks_msec() - _warm_since <= 1000:
+		return ""
+	return WARM_AGAIN if warmed_before() else WARM_LINE
+
+static var _known := -1
+
+static func _warm_key() -> String:
+	return "%s | %s | %s" % [ProjectSettings.get_setting("application/config/version", ""), RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version()]
+
+## The driver keeps what it built, so the long wait comes once per version and card. Later starts take a few seconds.
+static func warmed_before() -> bool:
+	if _known < 0:
+		_known = int(FileAccess.file_exists(WARM_DONE) and FileAccess.get_file_as_string(WARM_DONE) == _warm_key())
+	return _known == 1
+
+static func _remember_warm() -> void:
+	if _warm_given_up or warmed_before():
+		return
+	var file := FileAccess.open(WARM_DONE, FileAccess.WRITE)
+	if file != null:
+		file.store_string(_warm_key())
+
+const ONLINE_MODES := {&"zombie": "zombie", &"push": "push", &"daily": "push", &"arena": "arena", &"custom": "endless", &"course": "custom map"}
+
+## The name of the loading screen for a scene. For two the scene alone does not tell it.
+static func mode_of(tree: SceneTree, path: String, transition := "") -> String:
+	if transition == "online":
+		return ONLINE_MODES.get(tree.root.get_node("Net").mode, "private session")
+	var mode: String = MODES.get(path, "shift")
+	return "zombie" if mode == "arena" and tree.get_meta(&"oms_survival", false) else mode
 
 static func go(tree: SceneTree, path: String, transition := "") -> Error:
 	if path.is_empty() or path == SCENE:
@@ -38,33 +114,11 @@ static func go(tree: SceneTree, path: String, transition := "") -> Error:
 	if tree.has_meta(TARGET):
 		return ERR_BUSY
 	tree.set_meta(TARGET, [path, transition])
+	Art.prepare(mode_of(tree, path, transition))
 	var result := tree.change_scene_to_file(SCENE)
 	if result != OK:
 		tree.remove_meta(TARGET)
 	return result
-
-## Moving cover over a session that builds its map while the connection stays up. The caller frees the returned layer.
-static func cover(parent: Node, mode: String, caption := "LOADING") -> CanvasLayer:
-	if DisplayServer.get_name() == "headless":
-		return null
-	var layer := CanvasLayer.new()
-	layer.layer = 120
-	layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	var view = (load("res://game/ui/shift_loading.gd") as GDScript).new()
-	view._cover_only = true
-	view._live_cover = true
-	view._share = 0.0
-	view._mode = mode
-	view._caption = caption
-	var tree := parent.get_tree()
-	var recent: Array = tree.get_meta(HISTORY, [])
-	view._tip = pick_tip(mode, recent)
-	tree.set_meta(HISTORY, recent)
-	view._sky = int(tree.get_meta(&"shift_sky", 0)) % SKIES.size()
-	parent.add_child(layer)
-	layer.add_child(view)
-	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	return layer
 
 static func format_tip(raw: String) -> String:
 	for key in Keybinds.ACTIONS + [&"weapon_pickup"]:
@@ -102,23 +156,12 @@ static func pick_tip(mode: String, history: Array) -> String:
 		history.pop_front()
 	return picked
 
-# The packaged game has a fixed main scene. The optional LAN host uses that
-# same executable, without entering the title, update lookup or player flow.
-func _start_friends_host() -> void:
-	if get_tree().change_scene_to_file("res://game/net/dedicated/friends_server.tscn") != OK:
-		get_tree().quit(2)
-
 func _ready() -> void:
 	if _cover_only:
-		set_process(_live_cover)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return
-	if DisplayServer.get_name() == "headless" and OS.get_cmdline_user_args().has("--friends-host"):
+		if _art == null:
+			_art = Art.new(_mode)
 		set_process(false)
-		if AudioServer.get_driver_name() != "Dummy" or not OS.has_environment("OMS_FRIENDS_TOKEN"):
-			get_tree().quit(2)
-			return
-		_start_friends_host.call_deferred()
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var tree := get_tree()
@@ -126,38 +169,67 @@ func _ready() -> void:
 	if not request.is_empty():
 		tree.remove_meta(TARGET)
 		_path = request[0]
-		_mode = "private session" if request[1] == "online" else MODES.get(_path, "shift")
-		if _mode == "arena" and tree.get_meta(&"oms_survival", false):
-			_mode = "zombie"
+		_mode = mode_of(tree, _path)
+		_online = request[1] == "online"
+		if _builder() != "":
 			_share = 0.3
 		_caption = "RESTARTING" if request[1] == "restart" else "LOADING"
+		var fx := _warmer(tree)
+		if _path != TITLE and fx != null and "warm_mode" in fx:
+			fx.warm_mode = _mode       # from now on only what this mode needs
 	else:
 		_caption = "STARTING UP"
 	var recent: Array = tree.get_meta(HISTORY, [])
-	_tip = pick_tip(_mode, recent)
+	_tip = pick_tip("private session" if _online else _mode, recent)
 	tree.set_meta(HISTORY, recent)
-	_sky = (int(tree.get_meta(&"shift_sky", -1)) + 1) % SKIES.size()
-	tree.set_meta(&"shift_sky", _sky)
+	_art = Art.new(mode_of(tree, _path, "online") if _online else _mode)
+	if _online:
+		_both = ONLINE.show_on(tree, _tip, _art)
 	_request()
 
 func _request() -> void:
 	_failed = false
 	_progress = 0.0
+	_warm_part = 0.0 if warm_ready(get_tree()) else (0.9 if _path == TITLE else 0.6)
+	_step = Art.Step.READ
+	_art.restart()
 	set_process(true)
 	if not ResourceLoader.exists(_path, "PackedScene") or ResourceLoader.load_threaded_request(_path, "PackedScene") != OK:
 		_error()
 
 func _process(delta: float) -> void:
+	if _online:
+		_both.own_share = bar() * 0.8
+	_note = warm_note(get_tree())
 	_elapsed += delta
-	if _elapsed > 8.0:
+	if _elapsed > 8.0 and not _online:
 		_elapsed = 0.0
 		_tip = pick_tip(_mode, get_tree().get_meta(HISTORY))
-	queue_redraw()
-	if _live_cover or _packed != null:
+	if not _online:                # the shared screen draws the same picture and moves it
+		_art.advance(delta, bar())
+		queue_redraw()
+	if _to_build:
+		# Not while surfaces are drawn for the first time: both would wait for the driver, and the picture with them.
+		var fx := _warmer(get_tree())
+		if not warm_ready(get_tree()) and not (fx.has_method("warm_drawn") and fx.warm_drawn()):
+			return
+		_to_build = false
+		_maps = load(_builder())
+		_maps.begin(get_tree())
+		_step = Art.Step.BUILD
+	if _packed != null:
 		_build_time += delta
-		_progress = _share + (1.0 - _share) * (1.0 - exp(-2.2 * _build_time / MAP_SECONDS))
-		if _packed != null and not _maps.waiting():
-			_open(_packed)
+		if _step == Art.Step.BUILD:
+			_progress = _share + (1.0 - _share) * (1.0 - exp(-2.2 * _build_time / MAP_SECONDS))
+		else:
+			_progress = 1.0
+		if (_maps == null or not _maps.waiting()) and warm_ready(get_tree()):
+			# The window stands still while the scene opens. Say so first, that costs one frame.
+			# A restart opens faster than the picture is read. A few frames more, or that second would be black.
+			if _step == Art.Step.OPEN and (_art.settled() or _open_wait > PICTURE_WAIT):
+				_open(_packed)
+			_open_wait += minf(delta, 1.0 / 60.0)       # the frame before was a long one
+			_step = Art.Step.OPEN
 		return
 	var progress: Array = []
 	match ResourceLoader.load_threaded_get_status(_path, progress):
@@ -168,19 +240,33 @@ func _process(delta: float) -> void:
 			var packed := ResourceLoader.load_threaded_get(_path) as PackedScene
 			if packed == null:
 				_error()
-			elif _mode == "zombie":
-				_maps = load("res://game/modes/survival_maps.gd")
-				_maps.begin(get_tree())
+			elif _builder() != "":
+				_to_build = true
 				_packed = packed
+			elif _path != TITLE and not warm_ready(get_tree()):
+				_packed = packed   # opened as soon as the graphics are prepared
 			else:
-				_open(packed)
+				_step = Art.Step.OPEN
+				_packed = packed
 		_:
 			_error()
+
+func _builder() -> String:
+	if _path == "res://game/world/gen/push.tscn":
+		return "res://game/world/gen/room_prep.gd"
+	return "res://game/modes/survival_maps.gd" if _mode == "zombie" else ""
 
 func _open(packed: PackedScene) -> void:
 	set_process(false)
 	_packed = null
+	if _warmer(get_tree()) != null:
+		_remember_warm()
 	var cover := _offline_cover()
+	if _online:
+		_both.world_next(5 if _mode in ["push", "endless"] else 1)
+	var fx := _warmer(get_tree())
+	if _path != TITLE and fx != null and fx.has_method("veil"):
+		fx.veil()
 	if get_tree().change_scene_to_packed(packed) != OK:
 		if cover != null:
 			cover.queue_free()
@@ -190,16 +276,17 @@ func _open(packed: PackedScene) -> void:
 func _offline_cover() -> CanvasLayer:
 	if _mode not in ["arena", "zombie", "push", "endless", "training", "custom map"] or DisplayServer.get_name() == "headless":
 		return null
-	var net := get_node_or_null("/root/Net")
-	if net != null and net.active:
+	if _online:
 		return null
 	var layer := CanvasLayer.new()
 	layer.layer = 120
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var cover = get_script().new()
 	cover._cover_only = true
-	cover._sky = _sky
+	cover._art = _art
+	cover._step = _step
 	cover._mode = _mode
+	cover._path = _path
 	cover._caption = _caption
 	cover._tip = _tip
 	cover._elapsed = _elapsed
@@ -214,22 +301,53 @@ func _reveal() -> void:
 	# Push installs its material prewarm on the first frame and removes it
 	# four process steps later. Never wait for a particular streamer state.
 	var frames := 5 if _mode in ["push", "endless"] else 1
+	var chain: Node = get_tree().current_scene.get("streamer")
+	if chain != null and _veils():
+		frames = 90                # the first rooms take their places meanwhile, one after the other
 	for i in frames:
 		await get_tree().process_frame
+		_art.advance(get_process_delta_time(), bar())
+		queue_redraw()
 		await RenderingServer.frame_post_draw
+		if i > 4 and (not is_instance_valid(chain) or chain.settled()):
+			break
+	# A new world can ask for more graphics. The run stands still meanwhile, nobody is shot behind the picture.
+	var held := not warm_ready(get_tree()) and not get_tree().paused
+	if held:
+		get_tree().paused = true
+	if not warm_ready(get_tree()) and not (_veils() and _warmer(get_tree()).veiled()):
+		_warm_part = 1.0
+		_art.restart()
+	while not warm_ready(get_tree()):
+		_opened += get_process_delta_time()
+		_note = warm_note(get_tree())
+		_art.advance(get_process_delta_time(), bar())
+		queue_redraw()
+		await get_tree().process_frame
+	if held:
+		get_tree().paused = false
 	get_parent().queue_free()
+
+## What the bar shows: reading the scene and preparing the graphics.
+func bar() -> float:
+	var share := lerpf(_progress, warm_share(get_tree()), _warm_part)
+	return share if _path == TITLE or not _veils() else share * lerpf(0.85, 1.0, 1.0 - exp(-_opened / 3.0))
+
+static func _veils() -> bool:
+	var fx := _warmer(Engine.get_main_loop() as SceneTree)
+	return fx != null and fx.has_method("veil")
 
 func _error() -> void:
 	set_process(false)
 	_failed = true
 	push_warning("Scene load failed for " + _path)
+	if _online:
+		_both.hide()               # the friend waits behind this message, MAIN MENU ends the session
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not _buttons:
 		theme = UiStyle.make_theme()
-		_buttons = HBoxContainer.new()
+		_buttons = VBoxContainer.new()
 		add_child(_buttons)
-		_buttons.set_anchors_preset(Control.PRESET_CENTER)
-		_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_buttons.add_child(UiStyle.big_button("RETRY", _retry))
 		if _path != TITLE:
 			_buttons.add_child(UiStyle.big_button("MAIN MENU", _menu))
@@ -245,88 +363,27 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _retry() -> void:
 	_buttons.hide()
+	if _online:
+		_both.show()
 	_request()
 
 func _menu() -> void:
 	var net := get_node_or_null("/root/Net")
-	if net != null and net.online:
-		net.shutdown()
+	if net != null and net.active:
+		net.leave()
 	go(get_tree(), TITLE)
 
 func _draw() -> void:
 	if size.x <= 0 or size.y <= 0:
 		return
-	var unit := minf(size.x / 1280.0, size.y / 720.0)
-	var bounds := size / unit
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * unit)
-	_skyline(bounds)
-	var left := 72.0
-	var bottom := bounds.y - 60.0
-	var width := bounds.x - left * 2
-	var head := UiStyle.head_font()
-	var amber := UiStyle.ACCENT
-	var white := UiStyle.TEXT
-	draw_string(head, Vector2(left, 134), "ONE MORE", 0, -1, 84, white)
-	draw_string(head, Vector2(left - 3, 244), "SHIFT", 0, -1, 144, amber)
 	if _failed:
-		draw_rect(Rect2(0, 0, bounds.x, bounds.y), Color("090e10d9"))
-		draw_string(head, Vector2(0, bounds.y / 2 - 24), "COULD NOT LOAD " + _mode.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, bounds.x, 34, white)
+		var at := _art.paint_error(self)
+		if _buttons != null:
+			_buttons.position = at * _art.unit
+			_buttons.size = Vector2(Art.COLUMN, 0) * _art.unit
+			for button: Button in _buttons.get_children():
+				button.custom_minimum_size.y = 50.0 * _art.unit
+				button.add_theme_font_size_override("font_size", roundi(20 * _art.unit))
 		return
-	var label := _caption
-	if _mode != "startup":
-		label += "    /    " + _mode.to_upper()
-	draw_string(head, Vector2(left, bottom - 100), label, 0, -1, 26, white)
-	for i in 3:
-		var opacity := 0.85 if get_node("/root/GameSettings").get_value(&"flash_reduction") else 0.55 + 0.4 * sin(_elapsed * 5 - i)
-		var x := bounds.x - left - 36 + i * 14
-		draw_line(Vector2(x, bottom - 100), Vector2(x + 8, bottom - 119), Color(amber, opacity), 7, true)
-	draw_rect(Rect2(left, bottom - 80, width, 3), UiStyle.EDGE)
-	draw_rect(Rect2(left, bottom - 80, width * _progress, 3), amber)
-	draw_string(head, Vector2(left, bottom - 28), "TIP", 0, -1, 24, amber)
-	draw_multiline_string(UiStyle.body_font(), Vector2(left + 54, bottom - 28), format_tip(_tip), HORIZONTAL_ALIGNMENT_LEFT, width - 54, 23, 2, white)
-
-## Original industrial silhouettes, with alternating skyline, sky and sun positions.
-func _skyline(bounds: Vector2) -> void:
-	var sky: Color = SKIES[_sky]
-	var base := bounds.y - 196
-	var ink := UiStyle.INK
-	var tint := ink.lerp(sky, 0.22)
-	draw_rect(Rect2(Vector2.ZERO, bounds), ink)
-	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(bounds.x, 0), Vector2(bounds.x, base), Vector2(0, base)]),
-			PackedColorArray([ink, tint, sky, tint]))
-	var sun := Vector2(bounds.x * [0.72, 0.83, 0.63][_sky], base - 224)
-	draw_circle(sun, 112, sky.lightened(0.52), true, -1, true)
-	for i in range(1, 8):
-		var y := sun.y + i * 13
-		var r := sqrt(112 * 112 - (i * 13) ** 2)
-		draw_line(Vector2(sun.x - r, y), Vector2(sun.x + r, y), sky, i, true)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + _sky
-	for layer in 2:
-		var x := 0.0
-		while x < bounds.x:
-			var w := rng.randf_range(42, 142)
-			var h := rng.randf_range(64, 190) - layer * 46
-			var color := ink.lerp(sky, 0.24 - layer * 0.15)
-			draw_rect(Rect2(x, base - h, w, h + 1), color)
-			draw_rect(Rect2(x + 6, base - h - 9, w / 3, 10), color)
-			if layer == 1:
-				for n in int(w / 18):
-					if rng.randf() < 0.65:
-						draw_rect(Rect2(x + 5 + n * 16, base - h + 8, 10, 4), UiStyle.ACCENT_DIM)
-			x += w
-	var center: float = bounds.x * [0.86, 0.61, 0.79][_sky]
-	for i in 3:
-		var x := center + i * 56
-		var top := base - 380 + i * 39
-		draw_rect(Rect2(x, top, 24, base - top), ink)
-		draw_rect(Rect2(x - 3, top, 30, 7), ink)
-		draw_rect(Rect2(x, top + 18, 24, 9), tint)
-		draw_circle(Vector2(x + 5, top - 4), 3, UiStyle.ACCENT)
-	for i in ceili(bounds.x / 104):
-		var a := Vector2(i * 104, base - 66)
-		draw_line(a, a + Vector2(0, 66), ink, 12)
-		draw_line(a, a + Vector2(104, 0), ink, 10)
-		draw_line(a, a + Vector2(0, -22), ink, 3)
-		draw_line(a + Vector2(0, -22), a + Vector2(104, -22), ink, 3)
-		draw_line(a, a + Vector2(62, 66), ink, 5, true)
+	var line := "Restarting" if _caption == "RESTARTING" else Art.line_of(_mode, _step)
+	_art.paint(self, line if _note.is_empty() else _note, format_tip(_tip), bare)

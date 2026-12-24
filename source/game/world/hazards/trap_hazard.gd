@@ -7,6 +7,7 @@ extends EnvHazard
 ## All motion is computed in local space: a chunk may be shifted at any time.
 
 signal phase_changed(phase: int)
+const NET_CALLS: Array[StringName] = [&"net_hit"]
 
 enum Phase { READY, WARN, ACTIVE, COOLDOWN }
 const KINDS: Array[StringName] = [&"transformer", &"gas_tank", &"rebar", &"saw_bench", &"furnace_mouth", &"live_puddle",
@@ -37,6 +38,21 @@ static func models() -> Array[String]:
 		out.append(MODEL % kind)
 	out.append("res://assets/models/sw_vehicle/utility_van.glb")   # body of the car alarm
 	return out
+
+func _enter_tree() -> void:
+	replicated = NetShare.online()
+	NetProp.bind(self, [&"net_state"], func() -> void: pass)
+
+## Phase and values at the moment of the change, for the guest.
+var net_state := PackedFloat32Array():
+	set(v):
+		net_state = v
+		if NetShare.guest() and not v.is_empty():
+			apply_sync(v)
+
+func net_hit(amount: float, packed: Dictionary, who: Node) -> void:
+	if has_method(&"apply_hit"):
+		call(&"apply_hit", amount, NetProp.unpack(packed, who))
 
 func _build() -> void:
 	feedback_radius = 1.0
@@ -79,6 +95,8 @@ func enter(p: int) -> void:
 	_membership()
 	_entered(p)
 	phase_changed.emit(p)
+	if NetShare.online() and NetShare.host():
+		(func() -> void: net_state = sync_state()).call_deferred()
 
 ## Override: visuals / colliders for a new phase.
 func _entered(_p: int) -> void:

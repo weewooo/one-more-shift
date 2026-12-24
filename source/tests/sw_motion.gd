@@ -3,7 +3,7 @@ extends Node3D
 ## --fixed-fps 120 res://tests/sw_motion.tscn -- before (or after).
 
 const DT := 1.0 / 120.0
-const REPORT := "res://captures/SWARM/motion/"
+const REPORT := "res://docs/reports/SWARM/motion/"
 
 func _ready() -> void:
 	_run.call_deferred()

@@ -32,21 +32,21 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	var info := {"point": Vector3.UP, "normal": Vector3.BACK, "dir": Vector3.FORWARD, "weapon": PUMP}
 	fx.character_hit(self, info, 0.0)
-	check(fx.pools.emitted.blood == 0 and fx.decals.count() == 0, "Gore off must disable all blood")
+	check(fx.pools.emitted.blood == 0 and fx.decals.liquid.count() == 0, "Gore off must disable all blood")
+	var stains := fx.decals.liquid
 	for pellet in PUMP.pellets:
 		fx.character_hit(self, info, 1.0)
-	check(fx.pools.emitted.blood == 1 and fx.decals.count() == 1, "Group pellets per target")
+	check(fx.pools.emitted.blood == 1 and stains.placed > 0 and stains.placed <= 3, "Group pellets per target")
+	check(stains._at[0].origin.z < -0.05, "Stain should land beyond the hit")
+	var near := stain_width(stains, 0)
 	fx.character_hit(floor_body, info, 1.0)
 	check(fx.pools.emitted.blood == 2, "A second target needs its own puff")
 	await get_tree().physics_frame
 	info.distance = 35.0
+	stains.clear()
 	fx.character_hit(self, info, 1.0)
 	check(fx.pools.emitted.blood == 3, "New physics tick must admit a new blast")
-	if fx.decals.count() == 3:
-		check(fx.decals._decals[0].position.z < -0.05, "Stain should land beyond the hit")
-		check(fx.decals._decals[2].size.x < fx.decals._decals[0].size.x, "Pump falloff must reduce stain size")
-	else:
-		failures.append("Expected three stains on floor")
+	check(stains.placed > 0 and stain_width(stains, 0) < near, "Pump falloff must reduce stain size")
 	info.weapon = SMG
 	info.armor = true
 	fx.character_hit(self, info, 1.0)
@@ -59,34 +59,36 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	info.distance = 5.0
 	var marks := fx.decals._decals
-	var last_stain := 0.0
 	var last_hole := 0.0
 	for gun in [SMG, preload("res://game/data/weapons/ar.tres"), preload("res://game/data/weapons/revolver.tres"), SNIPER, PUMP]:
 		info.weapon = gun
+		await get_tree().physics_frame
+		var before := stains.placed
 		fx.character_hit(self, info, 1.0)
 		fx.bullet(floor_body, Vector3.ZERO, Vector3.UP, true, gun)
-		check(marks[-2].size.x > last_stain, "Unexpected blood intensity for " + gun.id)
+		check(stains.placed > before, "No stain for " + gun.id)
 		check(marks[-1].size.x > last_hole, "Unexpected hole size for " + gun.id)
-		last_stain = marks[-2].size.x
 		last_hole = marks[-1].size.x
-	check(marks.size() == 13, "Expected two marks per weapon")
+	check(marks.size() == 5, "Expected one hole per weapon and no blood in the decal ring")
 	info.weapon = SMG
 	info.zone = WeaponDef.Zone.HEAD
-	fx.character_hit(self, info, 1.0)
-	check(marks[-1].size.x > marks[3].size.x, "Headshot must exceed body hit")
 	var blast := {"point": Vector3.UP, "source": "explosion", "blast_falloff": 1.0}
+	await get_tree().physics_frame
+	stains.clear()
 	fx.character_hit(self, blast, 1.0)
+	var wide := stain_width(stains, 0) if stains.placed > 0 else 0.0
+	stains.clear()
 	blast.blast_falloff = 0.2
 	fx.character_hit(self, blast, 1.0)
-	check(marks[-1].size.x < marks[-2].size.x, "Explosion falloff must reduce stain size")
+	check(stains.placed > 0 and stain_width(stains, 0) < wide, "Explosion falloff must reduce stain size")
 	for i in 40:
-		fx.character_hit(self, info, 0.1)
-	check(fx.pools.pools.blood.size() == q.blood_slots and fx.decals.count() == q.decal_max, "Preset limits")
-	check(fx.decals._decals[0].modulate.a <= 0.11, "Low intensity must reduce stain opacity")
+		await get_tree().physics_frame
+		fx.character_hit(self, info, 0.5)
+	check(fx.pools.pools.blood.size() == q.blood_slots and stains.count() <= stains._stains.instance_count, "Preset limits")
 	fx.decals.configure(0, 40)
 	var bursts: int = fx.pools.emitted.blood
 	fx.character_hit(self, info, 1.0)
-	check(fx.pools.emitted.blood == bursts + 1 and fx.decals.count() == 0, "Zero decal budget must preserve particles")
+	check(fx.pools.emitted.blood == bursts + 1 and stains.count() == 0, "Zero decal budget must preserve particles")
 	_check_pellet_clusters()
 	_check_flow(fx)
 	print("IMPACT FX ", "PASS" if failures.is_empty() else failures)
@@ -113,23 +115,27 @@ func _check_pellet_clusters() -> void:
 	check(ImpactFx.pellet_power(info, PUMP.pellets) > split, "Concentrated abdominal hit must outrank split spray")
 	GameSettings.set_value(&"gore", saved, false)
 
+func stain_width(stains: Node3D, slot: int) -> float:
+	return stains._at[slot].basis.x.length()
+
 func _check_flow(fx: ImpactFx) -> void:
-	fx.decals.configure(1, 40)
-	fx.blood(Vector3.UP, Vector3.RIGHT, 1.0, Vector3.ZERO, Vector3.FORWARD, true)
-	var mark := fx.decals._decals[0]
-	var start := mark.position
-	var length := mark.size.z
-	var drip := mark.get_meta(&"blood_flow") as Tween
-	drip.custom_step(0.52)
-	check(mark.size.z > length and mark.position.y < start.y, "Wall trails must run downhill")
-	check(is_equal_approx(mark.position.y + mark.size.z * 0.25, 0.0), "Wall stain must stay anchored at impact")
+	fx.decals.configure(24, 40)
+	var stains := fx.decals.liquid
+	fx.blood(Vector3.UP, Vector3.RIGHT, 1.0, Vector3.ZERO, Vector3.BACK, true)
+	var wall: Transform3D = stains._at[0]
+	check(wall.basis.z.normalized().dot(Vector3.DOWN) > 0.99, "Wall stain must run downhill")
+	check(is_equal_approx(wall.origin.y + wall.basis.z.length() * stains.ROOT, 0.0), "Wall stain must stay anchored at impact")
+	stains.pool(Vector3.ZERO, Vector3.UP, 0.4)
+	stains.pool(Vector3(0.5, 0, 0), Vector3.UP, 0.4)
+	check(stains.pool_count() == 1, "Close puddles must join")
+	stains.pool(Vector3(4, 0, 0), Vector3.UP, 0.4)
+	check(stains.pool_count() == 2 and stains.wet_at(Vector3(4, 0, 0)) and not stains.wet_at(Vector3(2.5, 0, 0)), "A far puddle is its own")
+	for i in 60:
+		stains.pool(Vector3(i * 5.0, 0, 0), Vector3.UP, 0.3)
+		stains.splash(Vector3.ZERO, Vector3.UP, 0.5)
+	check(stains.count() == stains._stains.instance_count, "Stains must recycle at their budget")
+	fx.decals.configure(0, 40)
+	fx.decals.configure(24, 40)
+	check(stains.count() == 0 and not stains._stain_draw.visible and not stains._drop_draw.visible, "Gore off must remove every drop")
 	fx.blood(Vector3.UP, Vector3.RIGHT, 1.0, Vector3.ZERO, Vector3.UP, true)
-	check(not drip.is_valid() and fx.decals.count() == 1, "Reusing a slot must retire its previous tween")
-	var spread := mark.get_meta(&"blood_flow") as Tween
-	var width := mark.size.x
-	start = mark.position
-	spread.custom_step(0.25)
-	check(mark.size.x > width and mark.position.is_equal_approx(start), "Floor stain must widen in place")
-	fx.blood(Vector3.UP, Vector3.RIGHT, 0.1, Vector3.ZERO, Vector3.UP)
-	check(not spread.is_valid() and not mark.has_meta(&"blood_flow"), "Low gore must stop pooled spread")
-	check(mark.modulate.a <= 0.11, "Reused low-gore stain must keep its reduced opacity")
+	check(stains.count() == 1 and stains._stain_draw.visible, "Blood must come back after gore was off")

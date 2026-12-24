@@ -65,8 +65,15 @@ func run() -> Array:
 		if hung.has(id) or not Rules.GUN_COST.has(id):
 			f.append("wall gun twice or without price: %s" % id)
 		hung[id] = true
-	if hung.size() < 8:
+	if hung.size() < 10:
 		f.append("only %d different wall guns" % hung.size())
+	# Every gun the mode hands out has a reserve of its own, never less than elsewhere. Guns travel by name between both PCs, no table to keep in step.
+	for id: StringName in [&"pistol"] + Rules.GUN_COST.keys() + Rules.BOX_POOL.keys():
+		if int(Rules.TUNE.reserves.get(id, 0)) <= (load(Loadout.def_path(id)) as WeaponDef).reserve_max or Kiln.stock(id).reserve_max != Rules.TUNE.reserves[id]:
+			f.append("%s: reserve %s" % [id, Rules.TUNE.reserves.get(id)])
+	for id: StringName in Loadout.FIELD + [&"tacker"]:
+		if not hung.has(id) and not Rules.BOX_POOL.has(id):
+			f.append("nobody hands out %s" % id)
 	if Rules.combat().hook or not CombatRules.new().hook:
 		f.append("the hook is off in Zombie and nowhere else")
 	if roundi(Rules.grenade_damage(0.0)) != 150 or roundi(Rules.grenade_damage(5.0)) != 40 or Rules.grenade_damage(5.1) > 0.0:

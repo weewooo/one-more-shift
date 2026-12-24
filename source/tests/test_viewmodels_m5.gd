@@ -37,17 +37,13 @@ func run_pure() -> Array:
 	var f: Array = []
 	if ScopeOverlay.sway_at(3.7).length() > ScopeOverlay.SWAY_AMP * 2.0:
 		f.append("scope sway out of bounds")
-	# --- mag reload hand curves: neutral outside, well -> pouch -> insert -> handle in order
+	# --- magazine reload: home, out of the picture, seated, handle, home again
 	var mp: Array[float] = [0.5, 1.6, 2.3]
-	var h0: Array = ViewChoreo.mag_hand(0.0, mp)
-	var h1: Array = ViewChoreo.mag_hand(1.0, mp)
-	var h2: Array = ViewChoreo.mag_hand(1.6, mp)
-	var h3: Array = ViewChoreo.mag_hand(2.2, mp)
-	var h4: Array = ViewChoreo.mag_hand(3.2, mp)
-	if h0[0] != 0.0 or h4[0] != 0.0 or h4[3] != 0.0:
+	var moves := ReloadMoves.make(&"ar", &"ar", mp, 2.55, 30, 0)
+	if moves.hand(true, 0.0)[0] != &"hold_l" or moves.hand(true, 3.2)[1] != &"hold_l":
 		f.append("mag hand must be at rest before and after the reload")
-	if h1[1] < 0.9 or h2[2] < 0.95 or h3[3] < 0.9:
-		f.append("mag hand sequence wrong: pouch %.2f insert %.2f handle %.2f" % [h1[1], h2[2], h3[3]])
+	if moves.mag_shown(1.0) or not moves.mag_at(1.6).origin.is_zero_approx() or moves.hand(true, 2.2)[1] != &"handle" or moves.pull_at(2.27) < 0.9:
+		f.append("mag hand sequence wrong")
 	# bolt cycle curve: closed at both ends, fully open in the middle, always inside the fire interval
 	if SniperAnim.cycle(0.0, 1.25) != 0.0 or SniperAnim.cycle(1.25, 1.25) > 0.001 or SniperAnim.cycle(0.6, 1.25) < 0.99:
 		f.append("sniper bolt cycle curve wrong")
@@ -166,7 +162,7 @@ func run_views() -> Array:
 		v.on_fire()
 		v.update_view(1.0 / 240.0, 0.0, true, false, 0.0, false)
 		var shift: Vector3 = v.model.basis * v.anim.root.position
-		if shift.is_zero_approx() or not v.arms.right.position.is_equal_approx(v.arms.holds.r + shift) or not v.arms.left.position.is_equal_approx(v.arms.holds.l + shift):
+		if shift.is_zero_approx() or not v.arms.right.position.is_equal_approx(v.arms.grips[&"hold_r"][1].origin + shift) or not v.arms.left.position.is_equal_approx(v.arms.grips[&"hold_l"][1].origin + shift):
 			f.append("%s gloves must track the receiver during recoil" % style)
 		for i in 30:
 			v.on_fire()

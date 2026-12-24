@@ -146,6 +146,8 @@ static func _build_meshes() -> void:
 
 ## Flat free wall beside the way through `room`: {xform} in room space, or {}. The best one is near the entrance.
 static func find_wall(room: ChunkBase) -> Dictionary:
+	if room.has_meta(&"locker_spot"):              # rooms without a level wall name the place themselves
+		return {"xform": room.get_meta(&"locker_spot")}
 	var space := room.get_world_3d().direct_space_state
 	var best := {}
 	var best_score := INF

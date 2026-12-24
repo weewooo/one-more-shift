@@ -374,6 +374,8 @@ func press_done(tier: int) -> void:
 	_press_left = 0.0
 
 # ---- traps ----------------------------------------------------------------------------------------------------------
+## What a player reads from afar: dark without power, green = can be started, orange = running, red = cooling down.
+const SIGNAL := {"off": Color("3a4448"), "ready": Color("5cf0a0"), "on": Color("ff9a3c"), "cool": Color("ff4a36")}
 const TRAP_COLOR := {&"arc": Color("bcdcff"), &"press": Color("f2cf98"), &"fire": Color("ffb27a")}
 
 func _trap(t: Dictionary, index: int) -> void:
@@ -388,6 +390,10 @@ func _trap(t: Dictionary, index: int) -> void:
 		_box(root, Vector3(0, 1.12, 0.12), Vector3(0.34, 0.3, 0.02), &"cable", false)
 		_box(root, Vector3(0, 1.52, 0.12), Vector3(0.34, 0.1, 0.03), glow, false)
 	_text(root, str(Rules.TUNE.trap_cost), Vector3(0, 1.27, 0.14), 0.13, UiStyle.ACCENT, 12.0)
+	# One signal for the whole machine, over the switch and on the trap itself, see SIGNAL.
+	var lamp_mat := _glow(SIGNAL.off, 0.1)
+	_box(root, Vector3(0, 1.76, 0.03), Vector3(0.5, 0.16, 0.16), &"trim", false)
+	_box(root, Vector3(0, 1.79, 0.1), Vector3(0.42, 0.1, 0.06), lamp_mat, false)
 	_station(&"trap", index, root.to_global(Vector3(0, 1.35, 0.16)), root.global_basis.z, 0.6)
 	# The danger area is always outlined on the floor, so nobody has to guess where it strikes.
 	var area: AABB = t.area
@@ -413,6 +419,7 @@ func _trap(t: Dictionary, index: int) -> void:
 					bit.position = Vector3(sx * w * 0.5, 0.012 + 0.001 * k, sz * d * 0.5) + along * (reach + stroke * 0.5) + along.cross(Vector3.UP) * brush.randf_range(-0.015, 0.015)
 					bit.rotation.y = (0.0 if along.x != 0.0 else PI * 0.5) + brush.randf_range(-0.035, 0.035)
 					reach += stroke + brush.randf_range(-0.03, 0.09)
+	_feed(root, area, field, lamp_mat)
 	var live := Node3D.new()
 	field.add_child(live)
 	var parts: Array[Node3D] = []
@@ -425,7 +432,7 @@ func _trap(t: Dictionary, index: int) -> void:
 					for post: float in [-1.355, 1.355]:
 						_solid(portal, Vector3(post, 0, 0), Vector3(0.3, 3.1, 0.56))
 					parts.append(part(portal, "ram"))
-				_traps.append({"glow": glow, "live": live, "parts": parts, "size": area.size, "kind": t.kind, "lever": part(art, "lever"),
+				_traps.append({"glow": glow, "live": live, "parts": parts, "signal": lamp_mat, "size": area.size, "kind": t.kind, "lever": part(art, "lever"),
 					"rams": true, "lamp": _lamp(field, Vector3(0, 1.4, 0), color, 6.0, 0.0)})
 				return
 			var slab := Node3D.new()
@@ -441,10 +448,7 @@ func _trap(t: Dictionary, index: int) -> void:
 			parts.append(slab)
 		&"arc":
 			for ix in 2:
-				# Coils on the floor inside the area, a pylon with insulators at each end of the gate.
-				var coil := model(field, "trap_arc")
-				if coil != null:
-					coil.position = Vector3((ix - 0.5) * (w - 1.2), 0, 0)
+				# A gate of two pylons. Nothing lies on the floor between them.
 				var pylon := model(field, "trap_arc_pylon")
 				if pylon != null:
 					pylon.position = Vector3((ix - 0.5) * (w - 0.3), 0, 0)
@@ -453,6 +457,7 @@ func _trap(t: Dictionary, index: int) -> void:
 			for i in 18:
 				parts.append(_box(live, Vector3.ZERO, Vector3(1.0, 0.045, 0.045), glow, false))
 		_:
+			_grate(field, w, d, lamp_mat)
 			# Faceted shards rise and shrink, pale at the grate, deeper orange above.
 			for ix in 3:
 				for iz in 3:
@@ -465,14 +470,50 @@ func _trap(t: Dictionary, index: int) -> void:
 						shard.mesh = _flame_shard(k)
 						shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						jet.add_child(shard)
-					var burner := model(field, "trap_fire")
-					if burner != null:
-						burner.position = Vector3(jet.position.x, 0.0, jet.position.z)
-					else:
-						_box(field, Vector3(jet.position.x, 0.0, jet.position.z), Vector3(0.5, 0.04, 0.5), &"cable", false)
 	live.visible = false
-	_traps.append({"glow": glow, "live": live, "parts": parts, "size": area.size, "kind": t.kind, "lever": part(art, "lever"),
+	_traps.append({"glow": glow, "live": live, "parts": parts, "signal": lamp_mat, "size": area.size, "kind": t.kind, "lever": part(art, "lever"),
 		"lamp": _lamp(field, Vector3(0, 1.4, 0), color, 6.0, 0.0)})
+
+## One long grate over three burner pipes: a single object, not a field of plates.
+func _grate(field: Node3D, w: float, d: float, lamp_mat: Material) -> void:
+	for sx: float in [-0.5, 0.5]:
+		for sz: float in [-0.5, 0.5]:
+			_box(field, Vector3(sx * (w - 0.5), 0, sz * (d - 0.5)), Vector3(0.34, 0.12, 0.34), &"trim", false)
+			_box(field, Vector3(sx * (w - 0.5), 0.12, sz * (d - 0.5)), Vector3(0.22, 0.05, 0.22), lamp_mat, false)
+	_box(field, Vector3.ZERO, Vector3(w - 0.5, 0.022, d - 0.5), &"cable", false)
+	for e: float in [-1.0, 1.0]:
+		_box(field, Vector3(0, 0, e * (d - 0.5) * 0.5), Vector3(w - 0.3, 0.05, 0.2), &"trim", false)
+		_box(field, Vector3(e * (w - 0.5) * 0.5, 0, 0), Vector3(0.2, 0.049, d - 0.5), &"trim", false)
+	for iz in 3:
+		_box(field, Vector3(0, 0, (iz - 1) * d * 0.32), Vector3(w - 0.7, 0.03, 0.16), &"crane_worn", false)
+	var bar := BoxMesh.new()
+	bar.size = Vector3(0.06, 0.016, d - 0.7)
+	bar.material = ChunkMats.get_mat(&"steel")
+	var bars := MultiMesh.new()
+	bars.transform_format = MultiMesh.TRANSFORM_3D
+	bars.mesh = bar
+	bars.instance_count = int((w - 0.7) / 0.3)
+	for i in bars.instance_count:
+		bars.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3((i - (bars.instance_count - 1) * 0.5) * 0.3, 0.038, 0)))
+	var grate := MultiMeshInstance3D.new()
+	grate.multimesh = bars
+	grate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	field.add_child(grate)
+
+## Thick pipe from the switch along the floor into a valve box at the edge of the danger area, so that switch and trap read as one machine.
+func _feed(root: Node3D, area: AABB, field: Node3D, lamp_mat: Material) -> void:
+	var half := area.size * 0.5
+	var from := field.to_local(root.to_global(Vector3(0, 0, 0.05)))
+	var bend := Vector3(clampf(from.x, -half.x, half.x), 0, from.z)
+	var end := Vector3(bend.x, 0, clampf(from.z, -half.z, half.z))
+	_box(root, Vector3(0, 0, 0.05), Vector3(0.12, 1.05, 0.1), &"crane_yellow", false)
+	_box(field, end, Vector3(0.46, 0.26, 0.46), &"trim")
+	_box(field, end + Vector3.UP * 0.26, Vector3(0.3, 0.05, 0.3), lamp_mat, false)
+	for leg: Array in [[from, bend], [bend, end]]:
+		var a: Vector3 = leg[0]
+		var b: Vector3 = leg[1]
+		if a.distance_to(b) > 0.15:
+			_box(field, Vector3((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5), Vector3(absf(a.x - b.x) + 0.13, 0.1, absf(a.z - b.z) + 0.13), &"crane_yellow", false)
 
 static var _shards := {}
 static func _flame_shard(k: int) -> SphereMesh:
@@ -579,6 +620,11 @@ func _animate_trap(t: Dictionary, state: Dictionary, dt: float) -> void:
 	var ready: bool = _match.power and not on and state.cool <= 0.0
 	t.glow.emission_energy_multiplier = 2.4 if on else (1.2 if ready else 0.1)
 	t.live.visible = on
+	var tone: Color = SIGNAL.off if not _match.power else (SIGNAL.on if on else (SIGNAL.ready if ready else SIGNAL.cool))
+	if t.signal.emission != tone:
+		t.signal.emission = tone
+		t.signal.albedo_color = tone.darkened(0.35)
+		t.signal.emission_energy_multiplier = 1.7 if _match.power else 0.1
 	if t.lever != null:
 		t.lever.rotation.x = move_toward(t.lever.rotation.x, 1.1 if on else 0.0, dt * 7.0)
 	t.lamp.light_energy = 0.0

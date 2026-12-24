@@ -1,5 +1,6 @@
 extends Node3D
-## Standalone local time trial. Test maps do not write progression or run records.
+## Time trial on an own map. Test maps do not write progression or run records.
+## For two the same scene, clock and goal belong to game/net/modes/course_link.gd, and nothing pauses.
 const Map := preload("res://game/world/editor/course_data.gd")
 const Geometry := preload("res://game/world/editor/course_geometry.gd")
 const Load := preload("res://game/ui/shift_loading.gd")
@@ -19,6 +20,7 @@ var elapsed := 0.0
 var ended := false
 var leaving := false
 var start: Vector3
+var shared := false     ## played by two
 
 func _ready() -> void:
 	var tree := get_tree()
@@ -26,7 +28,7 @@ func _ready() -> void:
 	if tree.has_meta(&"course_data"):
 		tree.remove_meta(&"course_data")
 	var net := get_node_or_null("/root/Net")
-	if not Map.issue(request).is_empty() or (net != null and net.active):
+	if not Map.issue(request).is_empty():
 		_leave.bind(TITLE).call_deferred()
 		return
 	data = request
@@ -66,8 +68,11 @@ func _ready() -> void:
 		if Map.connects(cells, spawn, side):
 			player.camera_rig.yaw = -side * PI / 2.0
 			break
+	shared = net != null and net.active
 	_ui()
 	MouseLock.capture()
+	if shared:
+		net.world_ready.call_deferred(self, player, "course")
 
 func _ui() -> void:
 	var layer := CanvasLayer.new()
@@ -101,12 +106,19 @@ func _ui() -> void:
 	col.custom_minimum_size.x = 470
 	col.add_theme_constant_override("separation", 13)
 	center.add_child(col)
-	col.add_child(UiStyle.masthead("SOLO   /   LOCAL MAP", 20))
+	col.add_child(UiStyle.masthead("TOGETHER   /   YOUR MAP" if shared else "SOLO   /   LOCAL MAP", 20))
 	caption = UiStyle.heading("", 46, UiStyle.TEXT)
 	col.add_child(caption)
 	resume = UiStyle.big_button("RESUME", _resume)
 	retry = UiStyle.big_button("RETRY", _retry)
-	for b: Button in [resume, retry, UiStyle.big_button("EDIT MAP", _edit), UiStyle.big_button("MAIN MENU", _leave.bind(TITLE))]:
+	var buttons: Array = [resume, retry, UiStyle.big_button("EDIT MAP", _edit), UiStyle.big_button("MAIN MENU", _leave.bind(TITLE))]
+	if shared:
+		retry.free()
+		retry = resume
+		buttons[2].free()
+		buttons[3].free()
+		buttons = [resume, UiStyle.big_button("LEAVE THE GAME", func() -> void: get_node(^"/root/Net").leave())]
+	for b: Button in buttons:
 		col.add_child(b)
 	overlay.hide()
 	# Only pause input and the overlay remain active during a pause.
@@ -126,23 +138,29 @@ func _input(event: InputEvent) -> void:
 	else:
 		_show("PAUSED", false)
 
+func at_goal(who: Node3D) -> bool:
+	var at := who.global_position
+	return absf(at.x - target.x) <= 2 and absf(at.z - target.z) <= 2 and absf(at.y) < 0.3 and (who != player or player.is_on_floor())
+
 func _physics_process(dt: float) -> void:
-	if player == null or overlay.visible or leaving:
+	if player == null or (overlay.visible and not shared) or leaving:
 		return
 	plan.queue_redraw()
 	var pos := player.global_position
-	if elapsed > 0.0 or pos.distance_to(start) > 0.35:
+	if not shared and (elapsed > 0.0 or pos.distance_to(start) > 0.35):
 		elapsed += dt
-	timer.text = "LOCAL MAP    /    %.2f s" % elapsed
+	timer.text = "%s    /    %.2f s" % ["YOUR MAP" if shared else "LOCAL MAP", elapsed]
 	var local := Basis(Vector3.UP, -player.camera_rig.yaw) * (target - pos)
 	var angle := atan2(local.x, -local.z)
 	var bearing := "AHEAD" if absf(angle) < 0.35 else ("RIGHT" if angle > 0 else "LEFT")
 	if absf(angle) > 2.7:
 		bearing = "BEHIND"
 	hint.text = "GREEN FINISH    %d m    /    %s" % [roundi(local.length()), bearing]
+	if shared:
+		return
 	if player.dead or pos.y < -2:
 		_show("RUN ENDED", true)
-	elif absf(pos.x - target.x) <= 2 and absf(pos.z - target.z) <= 2 and absf(pos.y) < 0.3 and player.is_on_floor():
+	elif at_goal(player):
 		_show("FINISH    /    %.2f s" % elapsed, true)
 
 func _draw_plan() -> void:
@@ -173,7 +191,7 @@ func _show(title: String, done: bool) -> void:
 	caption.text = title
 	resume.visible = not done
 	overlay.show()
-	get_tree().paused = true
+	get_tree().paused = not shared
 	MouseLock.release()
 	(retry if done else resume).grab_focus()
 

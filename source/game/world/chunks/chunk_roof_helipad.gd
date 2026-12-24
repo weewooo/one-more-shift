@@ -1,6 +1,9 @@
 extends ChunkLvl
-## Rescue landing deck between the two rooftop approaches.
+## Rescue landing deck between the two rooftop approaches. The helicopter on the deck is the landmark from both ends; the
+## guard camp around it gives cover on the aprons, a crane jib over the deck is the swing point.
 const Edge := preload("res://game/world/hazards/soft_boundary.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const HVAC := preload("res://game/world/chunks/sw_hvac.gd")
 const SOCK := "res://assets/models/oms_transit/windsock.glb"
 const R := &"rooftop_gap"
@@ -19,6 +22,12 @@ func _layout() -> void:
 	entry(Vector3.ZERO, R)
 	exit_(Vector3(0, 0, -52), Vector3.FORWARD, R)
 	skyline(-38, 26)
+	var notches := []
+	for step: Array in [[9.0, -6.0, 6.0], [15.0, -12.0, 6.0], [16.0, -46.0, 6.0], [10.0, -52.0, 6.0]]:
+		for s: float in [-1.0, 1.0]:
+			var out: float = 20.0 - step[0] - 0.4
+			notches.append(Rect2(step[0] + 0.3 if s > 0 else -20.1, step[1] + 0.2, out, step[2] - 0.4))
+	skyline_roofs(0.0, notches)
 	# Stepped mechanical roof extends beyond the marked landing apron.
 	for step: Array in [[9, -6, 0], [15, -12, -6], [20, -40, -12], [16, -46, -40], [10, -52, -46]]:
 		var w := float(step[0])
@@ -59,10 +68,54 @@ func _layout() -> void:
 			for i in 6:
 				vcyl(post + Vector3(s * 0.4 * i, 3.8, 0), 0.42 - i * 0.045, 0.4,
 					&"paint_red" if i % 2 == 0 else &"paint_white", 12, Basis(Vector3.FORWARD, s * PI / 2), 0.375 - i * 0.045)
-	slot(PAD, &"elevated")
+	_helicopter()
+	_camp()
+	slot(PAD + Vector3(-4.6, 0, 4.0), &"elevated")
 	slot(Vector3(0, 0, -48), &"entrance")
 	alt("west apron")
 	alt("east apron")
+	HallFill.run(self, {"pieces": false, "walls": false, "islands": 0, "floor": 0.7, "levels": [0.0, 2.4]})
+
+func _helicopter() -> void:
+	var yaw := 0.62
+	var kit := HallKit.new(self)
+	kit.at(PAD + Vector3(0.4, 0.03, 0.8), yaw)
+	kit.helicopter(&"paint_blue")
+	var pose := Transform3D(Basis(Vector3.UP, yaw), PAD + Vector3(0.4, 0.03, 0.8))
+	for part: Array in [[Vector3(0, 1.75, 0.2), Vector3(2.2, 2.1, 5.2)], [Vector3(0, 1.95, -4.9), Vector3(0.4, 0.5, 6.2)], [Vector3(0, 2.9, -8.2), Vector3(0.25, 1.8, 1.1)]]:
+		_prop_cols[_cols.size()] = true
+		_col_xf(pose.translated_local(part[0]), part[1], false)
+	for s: float in [-1.0, 1.0]:
+		_covers.append(pose * Vector3(s * 2.1, 0, 0))
+
+func _camp() -> void:
+	var kit := HallKit.new(self)
+	for item: Array in [[&"post", -4.2, 0, -11.4, 0.0], [&"sandbags", 4.4, 0, -13.0, 0.0], [&"crates", -9.6, 0, -16.6, 0.3], [&"generator", -13.4, 0, -13.6, PI * 0.5],
+			[&"drums", 12.2, 0, -14.6, 0.0], [&"tent", 13.6, 0, -34.0, -1.1], [&"tent", 10.4, 0, -37.4, -0.6], [&"crates", 5.2, 0, -42.6, 0.0],
+			[&"reel", -10.6, 0, -35.4, 0.5], [&"tarp", -13.4, 0, -36.2, 0.2], [&"barricade", -2.8, 0, -43.0, PI], [&"sandbags", 13.4, 0, -21.6, 0.0],
+			[&"sacks", -16.4, 0, -21.4, 0.4], [&"post", 4.6, 2.4, -20.9, 0.0]]:
+		kit.put(item[0], Vector3(item[1], item[2], item[3]), item[4])
+	# Flood lights on stands: tall, thin, visible against the sky.
+	for p: Vector3 in [Vector3(-8.4, 0, -11.6), Vector3(8.6, 0, -40.4)]:
+		_col_only(Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.4), Vector3(0.2, 4.8, 0.2))
+		kit.at(p, 0.0 if p.z > -26 else PI)
+		kit.cyl(0, 0, 0, 0.07, 4.8, &"trim", 8)
+		for a in 3:
+			var d := Vector3(cos(a * 2.1), 0, sin(a * 2.1)) * 0.9
+			kit.bar(Vector3(0, 1.0, 0), d, 0.05, &"trim")
+		kit.b(0, 4.6, 0, 1.9, 0.1, 0.1, &"trim", 0.0, true)
+		for x: float in [-0.68, 0.0, 0.68]:
+			kit.b(x, 4.72, 0.02, 0.52, 0.4, 0.2, &"trim", 0.0, true)
+			kit.b(x, 4.76, 0.13, 0.42, 0.32, 0.02, &"lamp_white", 0.0, true)
+	# Loading crane beside the deck.
+	var foot := Vector3(-8.2, 0, -26.4)
+	box(foot, Vector3(1.4, 1.2, 1.4), &"concrete_dark")
+	box(foot + Vector3.UP * 1.2, Vector3(0.7, 7.4, 0.7), &"paint_ochre")
+	vbar(foot + Vector3(0, 8.2, 0), Vector3(1.6, 9.6, -29.6), 0.42, &"paint_ochre")
+	vbar(foot + Vector3(0, 5.6, 0), Vector3(-3.4, 8.7, -28.0), 0.2, &"trim")
+	vbar(Vector3(1.4, 9.5, -29.5), Vector3(1.4, 7.0, -29.5), 0.04, &"cable")
+	vboxc(Vector3(1.4, 6.8, -29.5), Vector3(0.34, 0.46, 0.24), &"paint_red")
+	anchor(Vector3(1.4, 6.7, -29.5))
 
 func _landing_deck() -> void:
 	box(Vector3(0, 0, -26), Vector3(13, 2.4, 13), &"concrete_dark", true)

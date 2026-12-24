@@ -2,6 +2,8 @@ extends ChunkLvl
 ## Surface freight road, elevated pipe bridge and a two-way ring below the transfer yard.
 ## North and south shelter roofs are level with the bridge. All routes rejoin before the exit.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DC := preload("res://game/world/chunks/dress_c.gd")
 const DB := preload("res://game/world/chunks/dress_b.gd")
 const L := 52.0
@@ -40,8 +42,24 @@ func _layout() -> void:
 	hazard_scene(&"spikes", Vector3(9.18, PIT + 1, -26), -PI * 0.5)
 	barrel(Vector3(-8.55, PIT, -21.4))
 	barrel(Vector3(6.6, 0, -12.7))
+	_goods()
+	HallFill.run(self, {"tags": "works freight", "islands": 6, "way": 1.6, "gap": Vector2(0.3, 1.3), "skip": [&"skip"],
+		"island_ids": [&"crates", &"sandbags", &"reel", &"drums", &"cartons", &"pipes"]})
 	reverb(Vector3(0, 1.75, -26), Vector3(32, 14.5, 52), &"outdoor")
 	reverb(Vector3(0, -2.3, -26), Vector3(19, 3.4, 19), &"small")
+
+## What the yard is for: a van is being loaded at the far left, stock waits in rows under the gallery on the right.
+func _goods() -> void:
+	const Van := preload("res://game/world/chunks/sw_vehicle.gd")
+	Van.place(self, Vector3(-10.6, 0, -43.2), 0.34, &"car_a", 1)
+	var kit := HallKit.new(self)
+	for z: float in [-19.4, -22.6, -29.4, -32.6]:
+		kit.put(&"rack", Vector3(12.0, 0, z), PI * 0.5 if z > -26.0 else -PI * 0.5)
+	kit.put(&"cartons", Vector3(-7.4, 0, -46.2), 0.2)
+	kit.put(&"sacks", Vector3(-13.4, 0, -38.4), 0.1)
+	HallKit.garland(self, Vector3(-15.4, 6.0, -9.0), Vector3(15.4, 6.0, -21.7), 0.7, &"cable", 2.2)
+	HallKit.garland(self, Vector3(15.4, 6.0, -38.7), Vector3(-15.4, 6.0, -47.2), 0.7, &"cable", 2.2)
+	HallKit.banner(self, Vector3(0, 8.0, -21.75), 2.6, 1.7, &"paint_red")
 
 func _ground() -> void:
 	# Leave full-height cutouts at both approaches. No collision plane crosses the ramp or stairs.
@@ -65,11 +83,11 @@ func _yard() -> void:
 	for s: float in [-1, 1]:
 		var z := -0.25 if s < 0 else -L + 0.25
 		var face := z + s * 0.25
-		wall_z(z, -16, 16, 0, 8.4, [0.0], &"concrete")
+		wall_z(z, -16, 16, 0, 8.4, [0.0], &"brick_dark")
 		ChunkDress.door_surround(self, 0, face, s, 0, DOOR_W, DOOR_H, s > 0)
-		for x: float in [-9.0, 9.0]:
-			ChunkDress.bay_window_cool(self, Vector3(x, 5.9, face), 8.8, 2.5, Vector3.BACK * s)
-			vbox(Vector3(x, 0, face + s * 0.06), Vector3(12.8, 1.1, 0.12), &"paint_blue")
+		for x: float in [-11.5, 11.5]:
+			ChunkDress.bay_window_cool(self, Vector3(x, 6.35, face), 6.5, 2.3, Vector3.BACK * s)
+		DressD.face_wall(self, face, s, -15.5, 15.5, 0, 8.4, &"paint_blue", [], 7.75, 0.0)
 		_apron(face, s)
 		wall_x(s * 15.75, -51.5, -0.5, 0, 8.4, [], &"brick_dark")
 		ChunkDress.side_wall(self, s * 15.5, -s, -51.5, -0.5, 0, 8.4, &"paint_blue", 1.45, 8.5)
@@ -97,18 +115,16 @@ func _canopy() -> void:
 		var z := -0.5 - bay * 8.5
 		box(Vector3(0, EAVE, z), Vector3(31, PANE - EAVE, 0.2), &"steel")
 		vbox(Vector3(0, EAVE - 0.04, z), Vector3(31, 0.04, 0.33), &"trim_light")
+	# The thin glazing bars throw no shadow: their even grid on the floor swallowed figures. The main beams still do.
+	var bars := []
 	for i in range(-7, 8):
-		vbox(Vector3(i * 2.0, PANE - 0.09, -26), Vector3(0.08, 0.11, 51), &"trim")
+		bars.append([Vector3(i * 2.0, PANE - 0.035, -26), Vector3(0.08, 0.11, 51)])
 	for bay in 6:
-		vbox(Vector3(0, PANE - 0.065, -4.75 - bay * 8.5), Vector3(31, 0.08, 0.07), &"trim")
+		bars.append([Vector3(0, PANE - 0.025, -4.75 - bay * 8.5), Vector3(31, 0.08, 0.07)])
+	HallKit.quiet_bars(self, bars, &"trim")
 	# Laminated glazing spans all bays. A single pane keeps the skyline visible.
 	colbox(Vector3(0, PANE, -26), Vector3(32, 0.16, L))
-	var glass_mat := ChunkMats.get_mat(&"pane_cool").duplicate() as StandardMaterial3D
-	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.albedo_color = Color(0.54, 0.72, 0.8, 0.27)
-	glass_mat.emission_energy_multiplier = 0.16
-	glass_mat.uv1_scale = Vector3(16, 12, 1)
-	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var glass_mat := glazing()
 	var pane := QuadMesh.new()
 	pane.size = Vector2(32, L)
 	pane.material = glass_mat
@@ -119,6 +135,15 @@ func _canopy() -> void:
 	roof.rotation.x = PI * 0.5
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(roof)
+
+static func glazing() -> StandardMaterial3D:
+	var glass_mat := ChunkMats.get_mat(&"pane_cool").duplicate() as StandardMaterial3D
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.albedo_color = Color(0.54, 0.72, 0.8, 0.27)
+	glass_mat.emission_energy_multiplier = 0.16
+	glass_mat.uv1_scale = Vector3(16, 12, 1)
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return glass_mat
 
 ## Reinforced transfer aprons let each corridor emerge under cover before the yard opens out.
 func _apron(z: float, inward: float) -> void:

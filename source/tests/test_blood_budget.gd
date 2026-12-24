@@ -25,10 +25,10 @@ func run() -> Array:
 	if Gore.extra_jets(false, 0.0, quality.blood_slots) != 0:
 		failures.append("Zero intensity emitted an extra jet")
 	fx.pools.setup(quality, fx.tuning)
-	fx.decals.configure(2, 40.0)
+	fx.decals.configure(8, 40.0)
 	for i in 50:
 		fx.blood(Vector3.UP, Vector3.FORWARD, 0.1, Vector3.ZERO)
-	if fx.pools.pools.blood.size() != quality.blood_slots or fx.decals.count() != 2:
+	if fx.pools.pools.blood.size() != quality.blood_slots or fx.decals.count() != 0 or fx.decals.liquid.count() != 6:
 		failures.append("Repeated impacts exceeded the low preset budget")
 	for puff: GPUParticles3D in fx.pools.pools.blood:
 		if puff.amount_ratio <= 0.0 or puff.amount_ratio > 0.66:

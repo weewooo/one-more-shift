@@ -1,4 +1,7 @@
 extends ChunkBase
+const Roofs := preload("res://game/world/chunks/kit_roof.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const HVAC := preload("res://game/world/chunks/sw_hvac.gd")
 const DC := preload("res://game/world/chunks/dress_c.gd")
@@ -89,7 +92,7 @@ func _access() -> void:
 	# The landing used to be a suspended slab with an open six-metre void below.
 	box(Vector3(0, 0, -21), Vector3(8, 9.5, 6), &"brick")
 	_stair_canopy(10.0, -8.0, 0.0)
-	wall_z(-0.25, -4, 4, 0, 11, [0.0], &"brick")
+	wall_z(-0.25, -4, 4, 0, 11, [0.0], &"concrete")
 	wall_x(-3.75, -24, 0, 0, 11, [], &"concrete")
 	wall_x(3.75, -24, 0, 0, 11, [], &"concrete")
 	_shaft_lining(Vector3(0, 0, -2), Vector3(0, 10, -18), 0.0, 10.9)
@@ -103,6 +106,7 @@ func _access() -> void:
 	ChunkDress.vent_stack(self, Vector3(3.35, 10, -18.7), 1.5, 0.2)
 	ChunkDress.antenna(self, Vector3(-3.4, 10, -23.3), 5.5)
 	skyline(bounds.position.y - 38.0, 22.0)
+	skyline_roofs(10.0)
 	cover_col(Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
 	DC.crate(self, Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
 	for sx in [-1.0, 1.0]:
@@ -122,12 +126,13 @@ func _access() -> void:
 	_vegetate_access()
 
 func _descent() -> void:
-	set_bounds(-4, 4, -10.5, 2.5, -24, 0)
+	set_bounds(-4, 4, -10.5, 4.0, -24, 0)
 	entry(Vector3(0, 0, 0), R)
 	exit_(Vector3(0, -10, -24))
 	floor_(-4, 4, -6.5, 0, 0, &"concrete", 0.5)
 	_membrane(-3.5, 3.5, -6.4, -0.1, 0)
 	skyline(bounds.position.y - 38.0, 22.0)
+	skyline_roofs(0.0)
 	wall_x(-3.75, -24, -6.5, -10.5, 1, [], &"concrete")
 	wall_x(3.75, -24, -6.5, -10.5, 1, [], &"concrete")
 	_shaft_lining(Vector3(0, 0, -6.5), Vector3(0, -10, -22), -10.0, 0.9)
@@ -136,9 +141,15 @@ func _descent() -> void:
 	floor_(-4, 4, -24, 0, -10, &"concrete_dark")
 	box(Vector3(0, -10, -3.25), Vector3(8, 9.5, 6.5), &"brick")
 	_stair_canopy(0.0, -24.0, -14.0)
+	# Stair house above the canopy, too high to climb: from the low roof one ran over the end wall into nothing.
+	box(Vector3(0, 0.92, -18.9), Vector3(7.4, 2.7, 9.8), &"panel_blue")
+	vbox(Vector3(0, 3.62, -18.9), Vector3(7.8, 0.16, 10.0), &"trim")
+	vbox(Vector3(0, 1.5, -13.96), Vector3(4.2, 1.1, 0.06), &"glass_dark")
+	for x: float in [-1.4, 0.0, 1.4]:
+		vbox(Vector3(x, 1.6, -13.93), Vector3(1.2, 0.9, 0.06), &"pane_warm")
 	box(Vector3(0, -10.5, -23.75), Vector3(8, 0.5, 0.5), &"concrete_dark")
 	stairs(Vector3(0, 0, -6.5), Vector3(0, -10, -22.0), 3.0, &"steel_light")
-	wall_z(-23.75, -4, 4, -10.0, 2.5, [0.0], &"brick")
+	wall_z(-23.75, -4, 4, -10.0, 2.5, [0.0], &"concrete")
 	cover_col(Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6))
 	HVAC.unit(self, Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
 	cover_col(Vector3(2.0, 0, -1.5), Vector3(1.4, 1.0, 1.4))
@@ -245,6 +256,7 @@ func _run(b: bool) -> void:
 	_membrane(-3.5, 3.5, -4.9, -0.1, 0)
 	_membrane(-9.5, 9.5, -L + 0.1, z_gap1 - 0.1, 0)
 	skyline(bounds.position.y - 38.0, 24.0)
+	skyline_roofs(0.0)
 	ChunkDress.windows(self, Vector3(-7.5, -2.4, z_gap1), Vector3.RIGHT, 6, 3.0, [0.0], Vector3(0, 0, 1))
 	ChunkDress.windows(self, Vector3(-2.0, -2.4, -5.0), Vector3.RIGHT, 2, 4.0, [0.0], Vector3(0, 0, -1))
 	ChunkDress.pipe_run(self, Vector3(9.3, 0.35, -L + 0.6), Vector3(9.3, 0.35, z_gap1 - 0.6), 0.09)
@@ -263,7 +275,7 @@ func _run(b: bool) -> void:
 		box(Vector3(0, -8, (-5 + z_gap1) * 0.5), Vector3(20, 3, -5 - z_gap1), &"corrugated_rust")
 		for sx in [-7.0, 7.0]:
 			box(Vector3(sx, -8, -2.5), Vector3(6, 3, 5), &"corrugated_rust")
-		ramp(Vector3(8, -5, -5.5), Vector3(8, 0, z_gap1), 2.0, &"steel")
+		ramp(Vector3(8, -5, -4.2), Vector3(8, 0, z_gap1), 2.0, &"steel")          # below 40 degrees, so that enemies find out as well
 	else:
 		# full-width lower roof under the gap and beside the near deck: a miss on the plank drops onto a roof (ramp back up), not into the void
 		box(Vector3(0, -8, (-5 + z_gap1) * 0.5), Vector3(20, 3.2, -5 - z_gap1), &"corrugated_rust")
@@ -332,11 +344,25 @@ func _run(b: bool) -> void:
 
 	_workshop(1.0 if b else -1.0, wing_start)
 	_vegetate_run(b, zc, z_gap1, L, condenser)
+	# a: the house grows its own food up here. b: the cinema below, letters on the roof, its poorest seats too.
+	var life := Roofs.new(self)
+	if b:
+		life.letters(Vector3(0.4, 0, wing_start + 2.0), 0.0, "KINO")
+		life.open_air(Vector3(-6.0, 0, wing_start - 4.6), 0.0)
+	else:
+		for i in 3:
+			life.bed(Vector3(-1.4 + 0.2 * i, 0, z_gap1 - 3.6 - i * 2.6), 0.12 * (i - 1), i)
+		life.bed(Vector3(7.6, 0, z_gap1 - 3.4), PI * 0.5, 2)
+		life.glasshouse(Vector3(6.6, 0, wing_start - 1.0), 0.0)
+		life.hives(Vector3(-7.9, 0, z_gap1 - 5.0), 0.5)
+	HallKit.garland(self, Vector3(-8.8, 4.6, z_gap1 - 1.0), Vector3(6.6, 4.4, zc), 0.8, &"cable", 1.3)
+	HallFill.run(self, {"pieces": false, "walls": false, "islands": 2, "way": 1.5, "floor": 0.8,
+		"island_ids": [&"tarp", &"crates", &"sandbags", &"bricks", &"reel"]})
 
 ## The lower terrace can be reached from both sides of the plank. Point back to the
 ## recovery ramp on the opposite wall, with a matching line on the actual slope.
 func _return_marking(b: bool, far_z: float) -> void:
-	var foot := Vector3(-7 if b else 8, -4.8 if b else -5, -5.5)
+	var foot := Vector3(-7 if b else 8, -4.8 if b else -5, -5.5 if b else -4.2)
 	var crest := Vector3(foot.x, 0, far_z)
 	var sign_x := signf(foot.x)
 	var paint := &"paint_white" if b else &"paint_yellow"

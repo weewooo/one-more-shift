@@ -1,6 +1,6 @@
 extends "res://tests/sw_arsenal.gd"
 ## 2560 x 1440 at fixed 60 FPS. Compare the imported sight and the open replacement in one scene.
-const OUT := "res://captures/SWARM/arsenal"
+const OUT := "res://docs/reports/SWARM/arsenal"
 var stage := "before"
 
 class Board extends StaticBody3D:
@@ -169,6 +169,7 @@ func _pass(legacy: bool) -> void:
 	await _frames(3)
 
 func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	GameSettings.set_value(&"aim_assist", false, false)
 	GameSettings.set_value(&"fov", 90.0, false)
 	GameSettings.set_value(&"viewmodel_fov", 70.0, false)

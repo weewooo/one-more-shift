@@ -10,8 +10,8 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $manifest = [xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'app.manifest'))
-if ($manifest.assembly.assemblyIdentity.version -ne '0.3.5.2') { throw 'Unexpected installer manifest version.' }
-$release = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'builds', 'OMS-0.3.5.2'))
+if ($manifest.assembly.assemblyIdentity.version -ne '0.4.2.0') { throw 'Unexpected installer manifest version.' }
+$release = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'builds', 'OMS-0.4.2'))
 $repo = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..'))
 $final = Join-Path $release 'OneMoreShift-Setup.exe'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('OneMoreShift-Package-' + [guid]::NewGuid().ToString('N'))
@@ -66,9 +66,9 @@ try {
     } else {
         $game = Join-Path $release 'OneMoreShift.exe'
         $build = Join-Path $release 'BUILD.txt'
-        if ([IO.File]::ReadAllText($build) -cnotmatch '\AOMS-0\.3\.5\.2 [0-9a-f]{40}(?:\r?\n)?\z') { throw 'Unexpected BUILD.txt.' }
+        if ([IO.File]::ReadAllText($build) -cnotmatch '\AOMS-0\.4\.2 [0-9a-f]{40}(?:\r?\n)?\z') { throw 'Unexpected BUILD.txt.' }
         $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($game)
-        if ($metadata.ProductName -ne 'One More Shift' -or $metadata.FileVersion -ne '0.3.5.2' -or $metadata.ProductVersion -ne '0.3.5.2') { throw 'Unexpected release EXE metadata.' }
+        if ($metadata.ProductName -ne 'One More Shift' -or $metadata.FileVersion -ne '0.4.2' -or $metadata.ProductVersion -ne '0.4.2') { throw 'Unexpected release EXE metadata.' }
         if ([IO.File]::Exists([IO.Path]::ChangeExtension($game,'.pck'))) { throw 'Expected a self-contained export.' }
     }
     $binary = [IO.BinaryReader]::new([IO.File]::OpenRead($game))

@@ -2,6 +2,8 @@ extends ChunkLvl
 ## Turbine gallery. The crane aisle stays clear through three offset generator bays.
 ## A 4 m service walk overlooks the line. Every plinth has stairs at both ends.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const L := 56.0
 const H := 12.0
@@ -25,13 +27,15 @@ func _layout() -> void:
 	_bay(-1.0, -28, &"paint_green")
 	_bay(1.0, -42, &"steel_light")
 	_service()
+	HallFill.run(self, {"tags": "works", "islands": 3, "way": 1.5, "levels": [0.0, DECK], "island_ids": [&"sandbags", &"drums", &"crates"]})
 	alt("catwalk")
 	alt("turbine service decks")
 	reverb(Vector3(0, H * 0.5, -L * 0.5), Vector3(28, H, L), &"hall")
 
 func _shell() -> void:
 	floor_(-14, 14, -L, 0, 0, &"concrete")
-	floor_(-14, 14, -L, 0, H + 0.5, &"corrugated")
+	HallKit.open_roof(self, -14, 14, -L, 0, H + 0.5, &"corrugated", 0.5,
+		[Rect2(-9.0, -13.4, 9.0, 5.8), Rect2(-11.5, -27.4, 9.0, 5.8), Rect2(-7.0, -41.4, 9.0, 5.8)])
 	for s in [-1.0, 1.0]:
 		var face: float = 13.5 * s
 		wall_x(13.75 * s, -L, 0, 0, H, [], &"brick_dark")
@@ -42,7 +46,7 @@ func _shell() -> void:
 			var z := -(bay + 0.5) * 7.0
 			ChunkDress.bay_window_cool(self, Vector3(face, 9.4, z), 5.2, 2.9, Vector3(-s, 0, 0), bay)
 		var end := -0.5 if s < 0 else -L + 0.5
-		wall_z(end - s * 0.25, -14, 14, 0, H, [0.0], &"corrugated")
+		wall_z(end - s * 0.25, -14, 14, 0, H, [0.0], &"brick_dark")
 		DressB.wall(self, true, end, s, -13.5, 13.5, 0, H, &"paint_green", 1.65, 4.5, [Vector2(0, 3.2)])
 		ChunkDress.door_surround(self, 0.0, end, s, 0, DOOR_W, DOOR_H, s > 0)
 		for x in [-7.0, 7.0]:
@@ -58,11 +62,12 @@ func _shell() -> void:
 		ChunkDress.truss_span(self, -13.2, 13.2, z, H, 1.55)
 		DressB.pendant(self, Vector3(0, 6.35, z), H - 1.55)
 		if i % 2:
-			light(Vector3(0, 6.0, z), 12.5, 3.0, Color("ffce91"))
+			light(Vector3(0, 6.0, z), 12.5, 2.4, Color("ffc27e"))
 			ChunkDress.lane_x(self, z, -1.5, 1.5, 0.06, 0, &"paint_white")
 		else:
 			var x := 10.4 if i == 4 else -10.4
-			light(Vector3(x, 8.85, z + 3.5), 14.0, 2.55, Color("c2dfff"))
+			if i == 4:
+				light(Vector3(x, 8.85, z + 3.5), 14.0, 2.0, Color("c2dfff"))
 			boxc(Vector3(0, 10.43, z), Vector3(8, 0.24, 0.24), &"steel")
 			anchor(Vector3(-2.6, 10.31, z))
 	# The far doorway has its own cool light.

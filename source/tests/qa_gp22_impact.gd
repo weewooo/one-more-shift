@@ -34,7 +34,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0:
 		mode = a[0]
-	out_dir = ProjectSettings.globalize_path("res://captures/GP-2.2/")
+	out_dir = ProjectSettings.globalize_path("res://docs/reports/GP-2.2/")
 	if a.size() > 1:
 		out_dir = a[1]
 	DirAccess.make_dir_recursive_absolute(out_dir)

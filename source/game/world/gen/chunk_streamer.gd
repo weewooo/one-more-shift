@@ -19,6 +19,7 @@ signal player_entered_chunk(idx: int, chunk: Node3D)   ## the chunk the player s
 @export var placeholder_dummies := false
 @export var straight := false              ## Push: the straight chain of halls (push_route.gd) instead of the route with forks
 const PushRoute := preload("res://game/world/gen/push_route.gd")
+const RoomPrep := preload("res://game/world/gen/room_prep.gd")
 const Budget := preload("res://game/data/chunks/streaming_budget.gd")
 @export var budget: Budget = Budget.new()
 
@@ -39,7 +40,9 @@ var _low_profile := false
 var _pressure := false
 var _recovered := 0
 var _sample_at := 0
-var cur := 0
+var cur := 0                                ## the room the run is about. For two players the one of whoever is ahead
+var own := 0                                ## the room of the player of this PC
+var rear := 0                               ## for two: the host decides what is closed behind both
 var _entered_once := false
 var last_regen_ms := 0.0
 var max_finalize_ms := 0.0
@@ -48,6 +51,8 @@ var falls: Array = []                      ## [{at (world), from_chunk, local (c
 var _nogro_t := 0.0                        ## seconds falling with nothing below at all
 var _void_t := 0.0                         ## seconds the player has been outside every live chunk and falling
 var _scenes := {}
+var _to_read: Array[StringName] = []       ## Push: rooms further down the chain whose files are read while the run goes on
+var _reading := &""
 var _registry_ready := false
 var _rim: StaticBody3D
 var _safe_idx := 0
@@ -83,10 +88,14 @@ var _seals := {}                           ## idx -> temporary seals, never carr
 
 func _ready() -> void:
 	_sample_budget()
+	var t := GenProf.t()
 	ChunkMats.warm()
+	GenProf.mark("load.materials", t)
+	t = GenProf.t()
 	preload("res://game/world/dress/vegetation.gd").warm()   # load + tune every plant mesh now: the first street chunk would parse glTF mid-run (~196 ms)
 	ChunkBase.hold_resources()
 	ChunkLvl.warm_hazards()
+	GenProf.mark("load.plants_hazards", t)
 	if GenProf.on:
 		var events := get_node("/root/Events")
 		events.shot_fired.connect(func(_w) -> void: GenProf.note("shot"))
@@ -94,15 +103,23 @@ func _ready() -> void:
 		events.killed.connect(func(_t, _i) -> void: GenProf.note("killed"))
 		events.skillshot.connect(func(_a) -> void: GenProf.note("skillshot"))
 		events.noise_made.connect(func(_p, _l) -> void: GenProf.note("noise"))
-	for id in ChunkLibrary.IDS:
-		_scenes[id] = load(ChunkLibrary.scene_path(id))
+	t = GenProf.t()
+	_scenes = RoomPrep.take_scenes()
+	if not straight:                            # Push knows its chain and reads the files one after the other
+		for id in ChunkLibrary.IDS:
+			_scene_of(id)
+	GenProf.mark("load.room_scenes", t)
+	t = GenProf.t()
 	if ChunkLibrary.all(_retain_static).size() != ChunkLibrary.IDS.size():
 		return
+	GenProf.mark("load.room_registry", t)
 	_registry_ready = true
 	_clearance.height = 1.8
 	_clearance.radius = Locomotion.RADIUS
 	_dummy_scene = load("res://game/world/dummy.tscn")
+	t = GenProf.t()
 	ChunkLibrary.bake_all_nav()
+	GenProf.mark("load.navigation", t)
 	# navmesh edges stop ~0.5 m before each connector plane (agent radius): bridge both sides
 	NavigationServer3D.map_set_edge_connection_margin(get_world_3d().navigation_map, 1.5)
 
@@ -134,10 +151,15 @@ func regenerate(seed_value: int, rooms: Array = []) -> float:
 	_unload_t = 0
 	offset = Vector3.ZERO
 	gen = PushRoute.new(seed_value) if straight else ChunkGenerator.new(seed_value)
+	if straight:
+		_to_read = RoomPrep.order(seed_value, RoomPrep.LOOK)
 	if (not rooms.is_empty() and not gen.build_route(rooms)) or not gen.ensure_depth(ahead + 3):
 		_stop_run("Cannot generate the opening route.")
 		return -1.0
 	cur = 0
+	own = 0
+	rear = 0
+	NetShare.sync(self, &"streamer", [&"rear"])
 	for idx in gen.placed.size():
 		if (gen.placed[idx] as ChunkGenerator.Placed).depth <= 1:
 			var room := _acquire(idx)
@@ -145,6 +167,8 @@ func regenerate(seed_value: int, rooms: Array = []) -> float:
 				_stop_run("Cannot load the opening route.")
 				return -1.0
 			_attach(idx, room)
+	while _catch_up_skyline():
+		pass
 	while not _dyn_queue.is_empty():
 		var di: int = _dyn_queue.pop_front()
 		var dn := live.get(di) as ChunkBase
@@ -191,6 +215,8 @@ func cover_points(idx: int) -> PackedVector3Array:
 
 func _process(_dt: float) -> void:
 	_prewarm_step()
+	if straight and _steps > 60:
+		_read_ahead()
 	if GenProf.on:
 		var now := Time.get_ticks_usec()
 		GenProf.frame_check((now - _last_us) / 1000.0)
@@ -233,7 +259,7 @@ func _stream_step() -> void:
 	GenProf.mark("request_loads", tr)
 	_unload_t += 1
 	_poll_pending(target)
-	if _attached_tick or _advance_rear():
+	if _attached_tick or _advance_rear() or _catch_up_skyline():
 		return
 	# A release, a layout extension and an interactive slice never share a frame.
 	if _unload_t >= 6:
@@ -256,13 +282,42 @@ func _stream_step() -> void:
 		return
 	_build_dynamic_next()
 
+## Every room the player can look into from here stands and is complete.
+func settled() -> bool:
+	if gen == null or not is_physics_processing():
+		return true
+	var target := _target_depth()
+	for idx in range(_first_idx, gen.placed.size()):
+		var depth := (gen.placed[idx] as ChunkGenerator.Placed).depth
+		if depth >= _rear_depth and depth <= target and not live.has(idx):
+			return false
+	return gen.max_depth() >= target and _dyn_queue.is_empty() and _dyn_cur < 0 and not live.values().any(func(room: ChunkBase) -> bool: return room.skyline_stale)
+
 func cur_depth() -> int:
 	return (gen.placed[cur] as ChunkGenerator.Placed).depth
 
 func _update_current() -> void:
 	if player == null:
 		return
-	var pos := player.global_position
+	var best := _room_at(player.global_position)
+	if best >= 0 and (best != own or not _entered_once):
+		own = best
+		_sync_rim()
+	if NetShare.online() and NetShare.host():
+		for other in NetShare.players():
+			var room := _room_at((other as Node3D).global_position) if other != player else -1
+			if room >= 0 and (best < 0 or _depth(room) > _depth(best)):
+				best = room
+	if best >= 0 and (best != cur or not _entered_once):
+		_entered_once = true
+		cur = best
+		player_entered_chunk.emit(best, live[best])
+
+func _depth(idx: int) -> int:
+	return (gen.placed[idx] as ChunkGenerator.Placed).depth
+
+## The loaded room around or below a point, -1 outside of all.
+func _room_at(pos: Vector3) -> int:
 	var best := -1
 	var best_d := INF
 	var airborne := -1
@@ -282,14 +337,7 @@ func _update_current() -> void:
 			# A grapple can carry the player above an open roof while crossing to the next deck.
 			airborne = idx
 			highest = a.end.y
-	if best < 0:
-		best = airborne
-	if best >= 0:
-		if best != cur or not _entered_once:
-			_entered_once = true
-			cur = best
-			_sync_rim()
-			player_entered_chunk.emit(best, live[best])
+	return best if best >= 0 else airborne
 
 ## Only change scheduling. Velocity must never consume the layout RNG or
 ## select a different socket. Nearest depth remains the primary priority.
@@ -354,6 +402,27 @@ func _request_loads(target: int) -> void:
 		gen.commit_depth((gen.placed[idx] as ChunkGenerator.Placed).depth)
 		_start_build(idx)
 
+## One file at a time, by the engine's loader. A room that is needed earlier is read at once.
+func _read_ahead() -> void:
+	if _reading != &"":
+		if ResourceLoader.load_threaded_get_status(ChunkLibrary.scene_path(_reading)) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var t := GenProf.t()
+			_scene_of(_reading)
+			GenProf.mark("read_ahead", t)
+		return
+	while not _to_read.is_empty() and _scenes.has(_to_read[0]):
+		_to_read.pop_front()
+	if not _to_read.is_empty() and ResourceLoader.load_threaded_request(ChunkLibrary.scene_path(_to_read[0])) == OK:
+		_reading = _to_read.pop_front()
+
+func _scene_of(id: StringName) -> PackedScene:
+	if not _scenes.has(id):
+		var path := ChunkLibrary.scene_path(id)
+		_scenes[id] = ResourceLoader.load_threaded_get(path) if id == _reading else load(path)
+		if id == _reading:
+			_reading = &""
+	return _scenes[id]
+
 func _start_build(idx: int) -> void:
 	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
 	var pooled := _take_pool(def.id)
@@ -361,7 +430,7 @@ func _start_build(idx: int) -> void:
 	pending[idx] = rec
 	if pooled and pooled.has_meta(&"packed_collision"):
 		return
-	var scene: PackedScene = _scenes[def.id]
+	var scene := _scene_of(def.id)
 	if threaded:
 		rec["task"] = WorkerThreadPool.add_task(_prepare_room.bind(scene, pooled, rec))
 	else:
@@ -420,7 +489,7 @@ func _acquire(idx: int) -> ChunkBase:
 	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
 	var n := _take_pool(def.id)
 	if n == null:
-		n = ChunkLibrary.build_node(_scenes[def.id])
+		n = ChunkLibrary.build_node(_scene_of(def.id))
 		stats["built"] += 1
 	return n
 
@@ -500,6 +569,14 @@ func _attach(idx: int, node: ChunkBase) -> void:
 	add_child(node)
 	_attached_tick = true
 	GenProf.mark("attach.add_child", _tc)
+	# The neighbours cleared their backdrop when they appeared. A room planned since then would stand among their houses.
+	var ts := GenProf.t()
+	var box := p.aabb
+	box.position -= offset
+	for j: int in live:
+		var other := live[j] as ChunkBase
+		other.skyline_yield(other.transform.affine_inverse() * box, true)
+	GenProf.mark("attach.skyline_yield", ts)
 	live[idx] = node
 	if _rear_depth > 0 and p.depth == _rear_depth:
 		_close_rear(idx)
@@ -508,6 +585,17 @@ func _attach(idx: int, node: ChunkBase) -> void:
 	_dyn_queue.append(idx)         # interactive props are built on a later frame (one per frame)
 	chunk_loaded.emit(idx)
 	GenProf.mark("attach.total", _ta)
+
+## One backdrop per frame, see ChunkBase.skyline_stale.
+func _catch_up_skyline() -> bool:
+	for idx: int in live:
+		var room := live[idx] as ChunkBase
+		if room.skyline_stale:
+			var t := GenProf.t()
+			room.skyline_catch_up()
+			GenProf.mark("skyline", t)
+			return true
+	return false
 
 ## Distant-city backdrop buildings of `node` that stand inside any other placed chunk (a route that turns back past an earlier chunk) are hidden.
 func _clear_skyline(idx: int, node: ChunkBase) -> void:
@@ -521,7 +609,7 @@ func _clear_skyline(idx: int, node: ChunkBase) -> void:
 		var a := (gen.placed[j] as ChunkGenerator.Placed).aabb
 		a.position -= offset
 		others.append(inv * a)
-	node.skyline_avoid(others)
+	node.skyline_avoid(others, true)
 
 ## Builds the interactive nodes (glass, doors, barrels, hazards) of freshly attached chunks: one chunk at a time, DYN_BUDGET_US per
 ## physics tick (a barrel or glass pane is the unit), and never on the tick that attached a chunk.
@@ -612,14 +700,14 @@ func _drain_pending() -> void:
 ## window. Crossing a threshold in mid-air alone never retires the escape route.
 func _remember_ground() -> void:
 	var feet := player.global_position
-	var spot := _standing_spot(cur, feet)
+	var spot := _standing_spot(own, feet)
 	if spot == Vector3.INF:
 		return
 	if absf(spot.y - feet.y) > 0.25 and not (player.has_method(&"is_on_floor") and player.is_on_floor()):
 		return
-	_safe_idx = cur
+	_safe_idx = own
 	_safe_pos = spot
-	_safe_depth = maxi(_safe_depth, cur_depth())
+	_safe_depth = maxi(_safe_depth, _depth(own))
 
 ## Backtracking from a three-room merge should also reach the first pair of bays.
 ## Prefer putting the shutter one floor farther back over sealing an exposed deck.
@@ -645,7 +733,13 @@ func _return_depth() -> int:
 ## Keep both lanes through a fork, including the previous two complete depths.
 ## Close every entry of the new rear boundary before releasing anything behind it.
 func _advance_rear() -> bool:
+	if NetShare.guest():
+		return _follow_rear()
 	var goal := _return_depth()
+	for other in NetShare.players(get_tree()):
+		var room := _room_at((other as Node3D).global_position) if other != player else -1
+		if room >= 0:
+			goal = mini(goal, _depth(room) - MIN_BEHIND)     # nobody gets a shutter in his face
 	if goal <= _rear_depth or cur_depth() < _safe_depth:
 		return false
 	var cam := player.get_node_or_null("CameraRig/Camera3D") as Camera3D if player else null
@@ -668,11 +762,25 @@ func _advance_rear() -> bool:
 		for idx in boundary:
 			_close_rear(idx)
 		_rear_depth = depth
+		rear = depth
 		while _first_idx < gen.placed.size() and (gen.placed[_first_idx] as ChunkGenerator.Placed).depth < _rear_depth:
 			_first_idx += 1
 		_sync_rim()
 		return true
 	return false
+
+## Guest: closes what the host has closed as soon as those rooms stand here.
+func _follow_rear() -> bool:
+	if rear <= _rear_depth or _depth(own) < rear:
+		return false
+	for idx in live:
+		if _depth(idx) == rear and (live[idx] as ChunkBase)._dyn_state == 2 and not _seals.has(idx):
+			_close_rear(idx)
+	_rear_depth = rear
+	while _first_idx < gen.placed.size() and _depth(_first_idx) < _rear_depth:
+		_first_idx += 1
+	_sync_rim()
+	return true
 
 ## While looking back down a short, straight corridor, retain an extra section rather
 ## than dropping a shutter in front of the player. A bend or an occluder hides the swap.
@@ -721,7 +829,7 @@ func _close_rear(idx: int) -> void:
 func _unload_far() -> void:
 	for idx in live.keys():
 		var p := gen.placed[idx] as ChunkGenerator.Placed
-		if p.depth >= _rear_depth or idx == cur:
+		if p.depth >= _rear_depth or idx == cur or idx == own:
 			continue
 		_release(idx)
 		return
@@ -729,13 +837,13 @@ func _unload_far() -> void:
 ## A single active perimeter avoids blocking other floors when the route doubles back overhead.
 ## No lid or interior walls. Only the player sees these shapes, never bullets, AI or the hook.
 func _sync_rim() -> void:
-	var room := live.get(cur) as ChunkBase
+	var room := live.get(own) as ChunkBase
 	if is_instance_valid(_rim) and _rim.get_parent() != room:
 		_rim.collision_layer = 0
 		_rim = null
 	if room == null:
 		return
-	var def := (gen.placed[cur] as ChunkGenerator.Placed).def
+	var def := (gen.placed[own] as ChunkGenerator.Placed).def
 	if not is_instance_valid(_rim):
 		_rim = room.get_node_or_null("PlayerClip") as StaticBody3D
 		if _rim == null:
@@ -744,9 +852,9 @@ func _sync_rim() -> void:
 		_rim.collision_layer = FallGuard.CLIP_LAYER
 	var opened := 0
 	for edge in gen.edges:
-		if edge.a == cur and live.has(edge.b):
+		if edge.a == own and live.has(edge.b):
 			opened |= 1 << (def.entries.size() + int(edge.a_exit))
-		elif edge.b == cur and not _seals.has(cur) and live.has(edge.a):
+		elif edge.b == own and not _seals.has(own) and live.has(edge.a):
 			opened |= 1 << int(edge.b_entry)
 	for i in def.entries.size() + def.exits.size():
 		var gate := _rim.get_node("Gate%d" % i) as CollisionShape3D
@@ -839,8 +947,8 @@ func _kill_plane_check() -> void:
 		_nogro_t = 0.0
 		_void_t = 0.0
 		stats["kills"] += 1
-		var rec := {"at": pos, "from_chunk": String((gen.placed[cur] as ChunkGenerator.Placed).def.id) if gen != null else "",
-			"local": (live[cur] as Node3D).to_local(pos) if live.has(cur) else Vector3.ZERO,
+		var rec := {"at": pos, "from_chunk": String((gen.placed[own] as ChunkGenerator.Placed).def.id) if gen != null else "",
+			"local": (live[own] as Node3D).to_local(pos) if live.has(own) else Vector3.ZERO,
 			"vel": player.velocity if "velocity" in player else Vector3.ZERO, "t": Time.get_ticks_msec() / 1000.0}
 		if falls.size() < 64:
 			falls.append(rec)
@@ -893,7 +1001,7 @@ func _respawn_pos() -> Vector3:
 	var saved := _standing_spot(_safe_idx, _safe_pos)
 	if saved != Vector3.INF:
 		return saved
-	var candidates := [cur]
+	var candidates := [own]
 	var seen := {}
 	while not candidates.is_empty():
 		var idx: int = candidates.pop_front()
@@ -983,6 +1091,8 @@ func _prewarm_step() -> void:
 
 func _exit_tree() -> void:
 	_drain_pending()
+	if _reading != &"":
+		_scene_of(_reading)
 	for stock in pool.values():
 		for node in stock:
 			node.free()

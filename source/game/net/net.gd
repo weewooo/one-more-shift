@@ -1,911 +1,1001 @@
 extends Node
-signal joined(net_id: int)                ## client: WELCOME applied, the match is on
-signal peer_joined(net_id: int, name: String)
-signal peer_left(net_id: int, reason: String)
-signal refused(text: String)              ## client: the host refused us or never answered
-signal ended(reason: String)              ## the session is over (host left, closed)
-signal lobby_ready(code: String)
-signal guest_requested(nickname: String)
-signal guest_waiting(reason: String)
+## Autoload `Net`: the session of two players. Inert offline: `phase` is OFF, nothing runs per frame.
+## Menus use only the first part (calls, state, signals; agreed with netui on 2026-12-23). Modes and world objects use
+## NetShare. How it works: docs/multiplayer/ARCHITECTURE.md.
+##
 
-var keep_invite := false
-var _review_peer := 0
-var _review_until := 0.0
-var _returning := false
+enum Phase { OFF, OPENING, LOBBY, JOINING, LOADING, PLAYING, RECONNECTING }
+const MAX_PLAYERS := NetRules.MAX_PLAYERS
 
-var online := false
-var is_friends := false
-var deathmatch := false
-var cooperative := false
-var endless_coop := false
-const SHARED := ["push", "daily", "arena", "custom", "course"]
-var mode_data := {}
-var _mode := ""
-var _card := {}
-var zombies := false
-var zombie_game: Node:
-	get: return match_game if zombies else null
-var match_game: Node
-var duel_game: Node:
-	get: return match_game if deathmatch else null
-var coop_game: Node:
-	get: return match_game if cooperative else null
-var _pending_match := PackedByteArray()
-var _last_ping := -1.0
-var _hard_exit := false
-var _loading := false
+signal phase_changed(phase: int)
+signal code_changed(code: String)
+signal members_changed()
+signal failed(id: StringName, text: String)
+signal started()                              ## everybody stands in the world, the match runs
+signal finished(result: Dictionary)           ## a run is over, both sides
+signal body_changed(seat: int)                ## the figure of a player appeared or left (modes listen)
 
-enum Role { NONE, HOST, CLIENT }
+const Cards := preload("res://game/net/player_card_data.gd")
+const Hub := preload("res://game/net/net_hub.gd")
+const Partner := preload("res://game/net/partner.gd")
+const Crew := preload("res://game/net/net_crew.gd")
+const Units := preload("res://game/net/net_units.gd")
+const Modes := preload("res://game/net/net_modes.gd")
+const Text := preload("res://game/net/net_text.gd")
+const TITLE := "res://game/ui/title_screen.tscn"
+const LOADING := "res://game/ui/shift_loading.gd"
+const LINGER := 8.0                           ## s a closed link stays open, so that the goodbye arrives
+const ALONE_AFTER := 15.0                     ## s a loaded host waits for somebody whose line broke while loading
 
-const INTERP_DELAY := RemotePlayer.INTERP_DELAY
-const SPAWN_SPACING := 2.0
-const MAP_NAMES := ["Training Hall", "Freight Yard", "Turbine Bay", "Skybridge", "Relay Court"]
+enum Scene { MODE, START, LOBBY, FINISH, GO }
 
-var active := false
-var role := Role.NONE
-var session: NetSession
-var clock := NetClock.new()
-var ids := NetIds.new()
-var replicator := Replicator.new()
-var tick := 0                              ## host: simulation ticks since the session began; client: newest host tick seen
+class Member extends RefCounted:
+	var seat := 0
+	var peer := 0
+	var ticket := ""
+	var card := {}
+	var state := &"lobby"
+	var loading := 0.0
+	var ready := false
+	var ping_ms := 0                          ## round trip as this player measures it
+	var loss := 0.0                           ## share of the packets to him that got lost in the last 5 s, 0..1
+	var lost_at := -1.0                       ## wall time the connection broke, < 0 = fine
+	var keep := {}                            ## what a dropped player gets back
+
+# --- state, read any time ---
+var phase := Phase.OFF
+var code := ""
+var mode: StringName = &""
+var options := {}
+var failure := {}
+var seconds_left := 0
+var members: Array[Dictionary]:
+	get: return _list_members()
+
+# --- used by the net layer, modes and tests ---
+var active := false                           ## a session exists (any phase but OFF)
+var seat := 0
+var tick := 0                                 ## host: physics ticks of the match; guest: newest host tick
+var seed_value := 0
+var match_no := 0
 var world: Node
 var local: Player
-var local_slot: NetSlot
-var slots := {}                            ## net_id -> NetSlot
-var player_net: PlayerNet                  ## client: prediction of the local player
-var pre_sim_hook := Callable()             ## (player: Player, seq: int): called before a networked player's command runs
-var spawn_xf := Transform3D.IDENTITY
-var net_id := 0                            ## my id (host: its own slot)
-var last_error := ""
-var stats := {"tx_bps": 0.0, "rx_bps": 0.0, "snap_rx": 0, "snap_bytes_last": 0, "welcome_bytes": 0}
+var hub: Node
+var crew: Node
+var units: Node
+var clock := NetClock.new()
+var dev_port := 0                             ## tests: ENet on this port instead of lobby and WebRTC
+var dev_address := "127.0.0.1"
+var stats := {"tx_kbit": 0.0, "rx_kbit": 0.0, "tx_max": 0.0, "rx_max": 0.0, "redials": 0, "poses": 0, "refused": {}}
 
-var _transport: NetTransport
-var _name := "Player"
-var map_id := 0
-var _selected_map := 0
+var cost := Vector3.ZERO                      ## of the network itself while playing: us in total, ticks, worst tick
 
-var _welcome_pending: Dictionary = {}      ## client: WELCOME parsed before the world was ready
-var _waiting: Array[int] = []              ## host: peers that passed HELLO and wait for a world
-var _bw_t := 0.0
-var _bw_tx := 0
-var _bw_rx := 0
-var _closing := false
+var _card := {}
+var _ticket := ""
+var _seats: Array[Member] = [null, null]
+var _link: NetLink
+var _online: NetTransport                     ## the transport itself, not the simulated line around it
+var _old: Array = []                          ## [link, wall time to close]
+var _stands := false                          ## the world of the running match exists here
+var _paused := false
+var _dial_at := 0.0
+var _dials := 0
+var _lost_at := -1.0
+var _ping_id := 0
+var _pings := {}
+var _next_ping := 0.0
+var _bw := [0.0, 0, 0]
+var _progress_sent := -1.0
+var _hard_exit := false
+var _quitting := false
+var _cut_until := 0.0
 
-func set_player_card(value: Dictionary) -> void:
-	if not active:
-		_card = NetSession.Cards.sanitize(value)
-		set_display_name(_card.name)
+# =====================================================================================================================
+# Menu side
+# =====================================================================================================================
 
-func set_display_name(value: String) -> void:
-	if not active:
-		_name = Wire.display_name(value)
+func modes() -> Array[StringName]:
+	return Modes.list()
 
-func display_name() -> String:
-	return _name
-
-func set_map(index: int) -> void:
-	if not active:
-		_selected_map = clampi(index, 0, MAP_NAMES.size() - 1)
-
-func _ready() -> void:
-	set_physics_process(false)
-	set_process(false)
-	process_mode = Node.PROCESS_MODE_ALWAYS
-
-func _now() -> float:
-	return Time.get_ticks_usec() / 1000000.0
-
-func _make_transport() -> NetTransport:
-	return EnetTransport.new()
-
-func start_host(port := EnetTransport.DEFAULT_PORT, lan := false, max_players := 4) -> Error:
-	if active:
-		return ERR_ALREADY_IN_USE
-	_reset()
-	_transport = _make_transport()
-	session = NetSession.new()
-	session.player_name = _name
-	session.player_card = _card
-	_wire_session()
-	var e := session.host(_transport, {"port": port, "lan": lan, "max_players": max_players, "max_peers": max_players}, _now())
-	if e != OK:
-		last_error = "Could not open port %d." % port
-		session = null
-		_transport = null
-		return e
-	role = Role.HOST
-	_activate()
-	if OS.is_debug_build(): print("NET host listening on %s:%d" % ["*" if lan else "127.0.0.1", port])
-	return OK
-
-func start_client(address: String, port := EnetTransport.DEFAULT_PORT) -> Error:
-	if active:
-		return ERR_ALREADY_IN_USE
-	_reset()
-	_transport = _make_transport()
-	session = NetSession.new()
-	session.player_name = _name
-	session.player_card = _card
-	_wire_session()
-	var e := session.join(_transport, {"address": address, "port": port}, _now())
-	if e != OK:
-		last_error = "Could not start a connection to %s:%d." % [address, port]
-		session = null
-		_transport = null
-		return e
-	role = Role.CLIENT
-	_activate()
-	if OS.is_debug_build(): print("NET joining %s:%d" % [address, port])
-	return OK
-
-func host_online(duel := false, coop := false, endless := false) -> Error:
-	return _open_online(true, "", duel, coop, endless)
-
-func host_zombie() -> Error:
-	var err := _open_online(true, "", false, true)
-	if err == OK:
-		zombies = true
-		_mode = "zombie"
-	return err
-
-func host_mode(mode: String, data: Dictionary = {}) -> Error:
-	if mode not in SHARED or (mode in ["push", "arena"] and not data.is_empty()):
-		return ERR_INVALID_PARAMETER
-	var shared := load("res://game/net/shared_mode.gd") as GDScript
-	if mode == "daily":
-		data = shared.host_data(mode)
-	var clean: Dictionary = shared.sanitize(mode, data)
-	if (mode in ["custom", "course", "daily"] and clean.is_empty()) or JSON.stringify(clean).to_utf8_buffer().size() > 2000:
-		return ERR_INVALID_DATA
-	var err := _open_online(true, "", false, true, true)
-	if err == OK:
-		_mode = mode
-		mode_data = clean
-	return err
-
-func join_online(code: String) -> Error:
-	return _open_online(false, code, false)
-
-# The dedicated server is not a player. Its two clients own separate slots
-# and receive an authenticated, client-relative duel state.
-func join_friends(address: String, port: int, invite: String) -> Error:
-	if active:
-		return ERR_ALREADY_IN_USE
-	const FriendsTransport := preload("res://game/net/dedicated/friends_transport.gd")
-	if not FriendsTransport.valid_ip(address) or port < 1 or port > 65535 or not FriendsTransport.valid_token(invite):
-		return ERR_INVALID_PARAMETER
-	_reset()
-	_transport = FriendsTransport.new()
-	session = preload("res://game/net/dedicated/friends_session.gd").new()
-	session.player_name = _name
-	session.player_card = _card
-	_wire_session()
-	var err := session.join(_transport, {"address": address, "port": port, "invite": invite}, _now())
-	if err != OK:
-		_transport.close()
-		session = null
-		_transport = null
-		return err
-	is_friends = true
-	online = true
-	deathmatch = true
-	role = Role.CLIENT
-	_activate()
-	return OK
-
-func _open_online(hosting: bool, code: String, duel: bool, coop := false, endless := false) -> Error:
-	if active:
-		return ERR_ALREADY_IN_USE
-	_reset()
-	var link := preload("res://game/net/online/webrtc_transport.gd").new()
-	_transport = link
-	session = NetSession.new()
-	session.player_name = _name
-	session.player_card = _card
-	_wire_session()
-	link.lobby_ready.connect(lobby_ready.emit)
-	link.failed.connect(func(reason: String):
-		last_error = reason
-		session.set_state(NetSession.State.ENDED))
-	var err := session.host(link, {"max_players": 2}, _now()) if hosting else session.join(link, {"code": code}, _now())
-	if err != OK:
-		link.close()
-		return err
-	online = true
-	deathmatch = duel
-	cooperative = coop and not duel
-	endless_coop = cooperative and endless
-	map_id = _selected_map if hosting and not cooperative else 0
-	role = Role.HOST if hosting else Role.CLIENT
-	_activate()
-	return OK
-
-func invite_code() -> String:
-	return _transport.code if keep_invite and online and is_host() else ""
-
-func guest_seconds_left() -> int:
-	return maxi(0, ceili(_review_until - _now())) if _review_peer != 0 else 0
-
-func review_guest(accept: bool) -> void:
-	if _review_peer == 0 or not is_host() or not keep_invite:
-		return
-	var peer := _review_peer
-	_review_peer = 0
-	if not accept or _now() >= _review_until:
-		_transport.disconnect_peer(peer)
-		return
-	_waiting.append(peer)
-	_enter_room.call_deferred()
-
-func _enter_room() -> void:
-	if not online or _loading or (is_host() and _waiting.is_empty()):
-		return
-	_loading = true
-	get_tree().paused = false
-	if get_tree().has_meta(&"training_mode"):
-		get_tree().remove_meta(&"training_mode")
-	if preload("res://game/ui/shift_loading.gd").go(get_tree(), "res://game/main.tscn", "online") != OK:
-		_end("Could not load the multiplayer room.")
-
-func _reset() -> void:
-	is_friends = false
-	world = null
-	local = null
-	_loading = false
-	ids.clear()
-	slots.clear()
-	tick = 0
-	net_id = 0
-	local_slot = null
-	player_net = null
-	_welcome_pending = {}
-	_waiting.clear()
-	last_error = ""
-	_closing = false
-	clock = NetClock.new()
-	_last_ping = -1.0
-	replicator = Replicator.new()
-
-func _activate() -> void:
-	active = true
-	set_physics_process(true)
-
-func _wire_session() -> void:
-	session.message.connect(_on_message)
-	session.peer_hello.connect(_on_peer_hello)
-	session.peer_left.connect(_on_peer_left)
-	session.refused.connect(func(_code: int, text: String) -> void:
-		last_error = text
-		if OS.is_debug_build(): print("NET refused: ", text)
-		refused.emit(text))
-	session.disconnected.connect(func(reason: String) -> void:
-		last_error = reason
-		if OS.is_debug_build(): print("NET disconnected: ", reason))
+func set_card(card: Dictionary) -> void:
+	if phase == Phase.OFF:
+		_card = Cards.sanitize(card)
 
 func is_host() -> bool:
-	return active and role == Role.HOST
+	return active and seat == 0
 
-func is_client() -> bool:
-	return active and role == Role.CLIENT
+func is_guest() -> bool:
+	return active and seat != 0
 
-## The player this machine controls. Offline it is the one player in the scene, so hooks can call this unconditionally.
-func local_player() -> Node:
-	if active and local != null and is_instance_valid(local):
-		return local
-	return get_tree().get_first_node_in_group(&"player")
+func host(new_mode: StringName, new_options := {}) -> Error:
+	if phase != Phase.OFF:
+		return ERR_ALREADY_IN_USE
+	if not Modes.valid(new_mode, new_options):
+		return ERR_INVALID_PARAMETER
+	_begin(0)
+	mode = new_mode
+	options = new_options.duplicate(true)
+	var err := _open_link(true, {"port": dev_port, "max_peers": 4})
+	if err != OK:
+		_stop(&"no_service", "The session could not be opened.")
+		return err
+	_set_phase(Phase.OPENING)
+	if dev_port > 0:
+		_code_ready("DEVDEV")
+	return OK
 
-## All players that take part in the simulation: bodies on the host, the local body on a client.
-func players() -> Array[Node]:
-	var out: Array[Node] = []
-	for s: NetSlot in slots.values():
-		if s.player != null and is_instance_valid(s.player):
-			out.append(s.player)
-	if out.is_empty():
-		var p := get_tree().get_first_node_in_group(&"player")
-		if p != null:
-			out.append(p)
+func join(code_or_invitation: String) -> Error:
+	if phase != Phase.OFF:
+		return ERR_ALREADY_IN_USE
+	var found := find_code(code_or_invitation)
+	if found.is_empty() and dev_port == 0:
+		failure = {"id": &"bad_code", "text": "A code has six letters or digits. Copy it from your friend's message."}
+		failed.emit(&"bad_code", failure["text"])
+		return ERR_INVALID_PARAMETER
+	_begin(1)
+	code = found
+	_set_phase(Phase.JOINING)
+	_dials = 0
+	_dial()
+	return OK if active else ERR_CANT_CONNECT
+
+func invitation() -> String:
+	return "Play One More Shift with me. Copy this message, open the game and choose PLAY TOGETHER. Code: %s" % code if not code.is_empty() else ""
+
+## The code inside any text people paste, "" when there is none.
+func find_code(text: String) -> String:
+	return Text.find_code(text)
+
+func set_mode(new_mode: StringName, new_options := {}) -> void:
+	if not is_host() or phase != Phase.LOBBY or not Modes.valid(new_mode, new_options):
+		return
+	mode = new_mode
+	options = new_options.duplicate(true)
+	_send_scene(Scene.MODE)
+	members_changed.emit()
+
+func set_ready(on: bool) -> void:
+	var me := _seats[seat] if active else null
+	if me == null or phase != Phase.LOBBY or me.ready == on:
+		return
+	me.ready = on
+	_send_progress()
+	members_changed.emit()
+
+## Host: both load at the same moment. Also from a running match, to play again or something else.
+func start(new_mode := &"", new_options := {}) -> Error:
+	if not is_host() or phase not in [Phase.LOBBY, Phase.PLAYING, Phase.LOADING]:
+		return ERR_UNAVAILABLE
+	if new_mode != &"":
+		if not Modes.valid(new_mode, new_options):
+			return ERR_INVALID_PARAMETER
+		mode = new_mode
+		options = new_options.duplicate(true)
+	match_no += 1
+	seed_value = Modes.seed_for(mode, options)
+	for m in _seats:
+		if m != null:
+			m.keep = {}
+			m.ready = false
+	_send_scene(Scene.START)
+	_load_match()
+	return OK
+
+func to_lobby() -> void:
+	if not is_host() or phase not in [Phase.LOADING, Phase.PLAYING]:
+		return
+	_send_scene(Scene.LOBBY)
+	_go_lobby()
+
+## Shared result of a run, called by the mode on the host. The phase stays PLAYING until the host decides.
+func finish(result: Dictionary) -> void:
+	if not is_host() or phase != Phase.PLAYING:
+		return
+	var clean := Text.clean_result(result)
+	hub.flush()
+	_send_scene(Scene.FINISH, clean)
+	finished.emit(clean)
+
+func leave() -> void:
+	if phase == Phase.OFF:
+		return
+	var had_world := phase in [Phase.LOADING, Phase.PLAYING, Phase.RECONNECTING] and match_no > 0
+	_stop(&"", "")
+	if had_world:
+		_open_title()
+
+func report_loading(share: float) -> void:
+	var me := _seats[seat] if active else null
+	if me == null or phase not in [Phase.LOADING, Phase.RECONNECTING] or me.state != &"loading":
+		return
+	me.loading = clampf(share, me.loading, 1.0)
+	if me.loading - _progress_sent >= 0.02 or me.loading >= 1.0:
+		_send_progress()
+		members_changed.emit()
+
+func _list_members() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not active:
+		return out
+	for i: int in [seat, 1 - seat]:
+		var m := _seats[i]
+		if m == null:
+			continue
+		out.append({"seat": i, "name": m.card.get("name", "Player"), "card": m.card, "local": i == seat,
+			"state": &"lost" if m.lost_at >= 0.0 else m.state, "loading": m.loading, "ready": m.ready, "ping_ms": m.ping_ms, "loss": m.loss})
 	return out
 
-func peer_of(p: Node) -> int:
-	for s: NetSlot in slots.values():
-		if s.player == p:
-			return s.peer
-	return 0
+# =====================================================================================================================
+# Session
+# =====================================================================================================================
 
-func in_session() -> bool:
-	return active and session != null and session.state == NetSession.State.IN_MATCH
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = -100               # packets first, then the game
+	set_physics_process(false)
+	set_process(false)
+	_card = Cards.profile()
 
-# --- spawn hook --------------------------------------------------------------------------------
+static func _now() -> float:
+	return Time.get_ticks_usec() / 1000000.0
 
-## Called by a world scene once its local player exists (deferred is fine). No-op offline.
-func world_ready(root: Node, player_node: Node, key := "", seed_value := -1) -> void:
-	if not active or player_node == null:
+func log_line(text: String) -> void:
+	if OS.is_debug_build():
+		print("NET %s %s" % ["host" if seat == 0 else "guest", text])
+
+func _begin(as_seat: int) -> void:
+	active = true
+	seat = as_seat
+	failure = {}
+	code = ""
+	match_no = 0
+	_ticket = Crypto.new().generate_random_bytes(16).hex_encode()
+	var me := Member.new()
+	me.seat = seat
+	me.card = _card
+	_seats = [null, null]
+	_seats[seat] = me
+	_lost_at = -1.0
+	set_physics_process(true)
+
+func _set_phase(p: Phase) -> void:
+	if phase == p:
+		return
+	phase = p
+	log_line("phase " + Phase.keys()[p])
+	if _quitting:
+		return                                    # the other nodes have left the tree already
+	phase_changed.emit(p)
+	members_changed.emit()
+
+func _open_link(hosting: bool, cfg: Dictionary) -> Error:
+	var t: NetTransport
+	if dev_port > 0:
+		t = EnetTransport.new()
+	else:
+		var web := preload("res://game/net/online/webrtc_transport.gd").new()
+		web.lobby_ready.connect(func(c: String) -> void:
+			if _online == web and hosting:
+				_code_ready(c))
+		web.failed.connect(func(id: StringName, text: String) -> void:
+			if _online == web:
+				_link_failed(id, text))
+		web.healthy = func(peer: int) -> bool: return _link != null and _link.silence(peer) < NetRules.LOST_SILENCE
+		t = web
+	_online = t
+	var link := NetLink.new()
+	_link = link
+	link.hello.connect(func(peer: int, info: Dictionary) -> void:
+		if _link == link:
+			_on_hello(peer, info))
+	link.message.connect(func(peer: int, type: int, r: Wire.Reader) -> void:
+		if _link == link:
+			_on_message(peer, type, r))
+	link.closed.connect(func(peer: int, polite: bool) -> void:
+		if _link == link:
+			_on_closed(peer, polite))
+	link.refused.connect(func(id: StringName, text: String) -> void:
+		if _link == link:
+			_refused(id, text))
+	return link.open(t, hosting, cfg, NetLink.hello_data(link.version, _ticket, _card))
+
+## The old line closes. Only a real goodbye gives up the place at the other side, so a new attempt says nothing. A goodbye
+## keeps the line until the other PC has read it, which takes a while when that one is loading.
+func _retire_link(goodbye: bool) -> void:
+	if _link == null:
+		return
+	_hard_exit = _hard_exit or (_link.transport != null and _link.transport.needs_hard_exit)
+	if goodbye and not _link.peers.is_empty():
+		_link.say_goodbye()
+		_old.append([_link, _now() + LINGER])
+	else:
+		_link.close()
+	_link = null
+	_online = null
+
+func _code_ready(new_code: String) -> void:
+	code = new_code
+	code_changed.emit(code)
+	if phase == Phase.OPENING:
+		_set_phase(Phase.LOBBY)
+		log_line("open code %s" % ("set" if not code.is_empty() else "none"))
+	var g := _guest()
+	if g != null:
+		_link.send(g.peer, Wire.Writer.new().u8(Wire.Msg.CODE).text(code, 8).data(), true)
+
+func _guest() -> Member:
+	return _seats[1] if seat == 0 else _seats[0]
+
+func _peer() -> int:
+	return _seats[1].peer if seat == 0 and _seats[1] != null else 1
+
+## Everything ends here, once: own leave, failure, host gone.
+func _stop(id: StringName, text: String) -> void:
+	if phase == Phase.OFF and not active:
+		return
+	_leave_world()
+	_retire_link(true)
+	active = false
+	_seats = [null, null]
+	code = ""
+	seat = 0
+	match_no = 0
+	seconds_left = 0
+	NetShare.hub = null
+	if id != &"":
+		failure = {"id": id, "text": text}
+	set_physics_process(not _old.is_empty())
+	_set_phase(Phase.OFF)
+	if id != &"":
+		log_line("ended %s: %s" % [id, text])
+		failed.emit(id, text)
+
+func _fail_out(id: StringName, text: String) -> void:
+	var had_world := match_no > 0 and phase in [Phase.LOADING, Phase.PLAYING, Phase.RECONNECTING]
+	_stop(id, text)
+	if had_world:
+		_open_title()
+
+func _open_title() -> void:
+	get_tree().paused = false
+	Modes.clean(get_tree())
+	_to_title.call_deferred()
+
+## The menu that called leave() may already be on its way there.
+func _to_title() -> void:
+	var loading := load(LOADING) as GDScript
+	if not get_tree().has_meta(loading.TARGET) and phase in [Phase.OFF, Phase.LOBBY]:
+		loading.go(get_tree(), TITLE)
+
+# --- guest: dialing ----------------------------------------------------------------------------------------------------
+
+func _dial() -> void:
+	_dials += 1
+	_dial_at = _now() + NetRules.REDIAL_EVERY
+	_retire_link(false)
+	if _open_link(false, {"code": code, "address": dev_address, "port": dev_port}) != OK:
+		_link_failed(&"no_connection", "Your PCs could not reach each other.")
+
+func _link_failed(id: StringName, text: String) -> void:
+	if seat == 0:
+		_fail_out(id, text)
+		return
+	if phase == Phase.RECONNECTING:
+		_retire_link(false)                            # the next attempt comes by time
+		_dial_at = maxf(_dial_at, _now() + 2.0)
+	elif phase == Phase.JOINING and id == &"no_connection" and _dials < NetRules.DIAL_TRIES:
+		_dial()
+	else:
+		_fail_out(id, text)
+
+func _refused(id: StringName, text: String) -> void:
+	if phase == Phase.RECONNECTING and id == &"full":
+		_retire_link(false)
+		_dial_at = _now() + NetRules.REDIAL_EVERY
+		return
+	_fail_out(id, text)
+
+# --- people come and go ------------------------------------------------------------------------------------------------
+
+func _on_hello(peer: int, info: Dictionary) -> void:
+	var g := _seats[1]
+	if g != null and g.ticket != info["ticket"] and not (g.lost_at >= 0.0 and g.card.name == info["card"].name):
+		_link.refuse(peer, Wire.Refuse.FULL)
+		return
+	if g != null:
+		if g.peer != peer and _link.connected(g.peer):
+			_link.drop(g.peer)
+		g.ticket = info["ticket"]          # his game may have been started again
+		log_line("guest is back")
+	else:
+		g = Member.new()
+		g.seat = 1
+		g.ticket = info["ticket"]
+		_seats[1] = g
+	g.peer = peer
+	g.card = info["card"]
+	g.lost_at = -1.0
+	g.loading = 0.0
+	g.state = &"lobby" if phase == Phase.LOBBY else &"loading"
+	hub_live(false)
+	_link.admit(peer)
+	var w := Wire.Writer.new().u8(Wire.Msg.WELCOME).u8(1)
+	NetLink.write_card(w, _seats[0].card)
+	w.u8(int(phase != Phase.LOBBY)).u32(match_no).u32(seed_value).text(String(mode), 20).text(code, 8).variant(options)
+	_link.send(peer, w.data(), true)
+	members_changed.emit()
+	if phase == Phase.LOBBY and bool(options.get("auto_start", false)):
+		start.call_deferred()
+
+func hub_live(on: bool) -> void:
+	if is_instance_valid(hub):
+		hub.live = on
+
+func _read_welcome(r: Wire.Reader) -> void:
+	if phase not in [Phase.JOINING, Phase.RECONNECTING]:
+		return
+	r.u8()
+	var h := Member.new()
+	h.seat = 0
+	h.peer = 1
+	h.card = NetLink.read_card(r)
+	var running := r.u8() == 1
+	var number := r.u32()
+	var new_seed := r.u32()
+	var new_mode := StringName(r.text())
+	var new_code := r.text()
+	var new_options: Variant = r.variant()
+	if r.bad or not new_options is Dictionary or not Modes.valid(new_mode, new_options):
+		_fail_out(&"no_connection", "Your friend's game sent something this version does not know.")
+		return
+	_seats[0] = h
+	h.state = &"playing" if running else &"lobby"
+	mode = new_mode
+	options = new_options
+	seed_value = new_seed
+	if not new_code.is_empty():
+		code = new_code
+	_lost_at = -1.0
+	seconds_left = 0
+	clock = NetClock.new()
+	var same := running and number == match_no and is_instance_valid(hub)
+	match_no = number
+	if same:
+		log_line("back in the running match")
+		_set_phase(Phase.LOADING)
+		if _stands:
+			_send_ready()                         # otherwise world_ready does it, the map is still being built
+	elif running:
+		_load_match()
+	else:
+		if phase == Phase.RECONNECTING:
+			_go_lobby()
+		else:
+			_set_phase(Phase.LOBBY)
+	members_changed.emit()
+
+func _on_closed(peer: int, polite: bool) -> void:
+	if seat == 0:
+		var g := _seats[1]
+		if g == null or g.peer != peer:
+			return
+		if polite or phase == Phase.LOBBY:
+			_forget_guest()
+		else:
+			_guest_lost()
+	elif polite:
+		_fail_out(&"host_left", "Your friend left the game.")
+	elif phase in [Phase.LOADING, Phase.PLAYING]:
+		_connection_lost()
+	elif phase == Phase.LOBBY:
+		_fail_out(&"lost", "The connection to your friend broke.")
+	elif phase == Phase.JOINING:
+		_link_failed(&"no_connection", "Your PCs could not reach each other.")
+
+## Host: the figure stays protected in its place, the seat is kept for a minute.
+func _guest_lost() -> void:
+	var g := _seats[1]
+	if g.lost_at >= 0.0:
+		return
+	log_line("guest lost")
+	g.lost_at = _now()
+	hub_live(false)
+	if is_instance_valid(crew):
+		crew.guest_lost(true)
+	members_changed.emit()
+
+func _forget_guest() -> void:
+	log_line("guest is gone")
+	_seats[1] = null
+	hub_live(false)
+	if is_instance_valid(crew):
+		crew.remove_body(1)
+	members_changed.emit()
+	if phase == Phase.LOADING and _stands:
+		_check_all_ready()
+
+func _connection_lost() -> void:
+	if phase == Phase.RECONNECTING:
+		return
+	_lost_at = _now()
+	_dial_at = 0.0
+	_seats[0].lost_at = _lost_at
+	if is_instance_valid(crew):
+		crew.guest_lost(true)
+	if _stands and not _paused:                   # nobody would see what he does now, so nothing happens and no round is wasted
+		_paused = true
+		get_tree().paused = true
+	_set_phase(Phase.RECONNECTING)
+
+# --- scenes ------------------------------------------------------------------------------------------------------------
+
+func _send_scene(what: Scene, result := {}) -> void:
+	var g := _seats[1]
+	if g == null or _link == null:
+		return
+	_link.send(g.peer, Wire.Writer.new().u8(Wire.Msg.SCENE).u8(what).u32(match_no).u32(seed_value).text(String(mode), 20) \
+		.variant(result if what == Scene.FINISH else options).data(), true)
+
+func _read_scene(r: Wire.Reader) -> void:
+	var what := r.u8()
+	var number := r.u32()
+	var new_seed := r.u32()
+	var new_mode := StringName(r.text())
+	var data: Variant = r.variant()
+	if r.bad or not data is Dictionary:
+		return
+	match what:
+		Scene.MODE, Scene.START:
+			if not Modes.valid(new_mode, data):
+				return
+			mode = new_mode
+			options = data
+			if what == Scene.START:
+				match_no = number
+				seed_value = new_seed
+				_load_match()
+			members_changed.emit()
+		Scene.LOBBY:
+			_go_lobby()
+		Scene.FINISH:
+			finished.emit(Text.clean_result(data))
+		Scene.GO:
+			if number == match_no and _stands:
+				tick = new_seed                   # this message carries the clock of the host here
+				_enter_match()
+
+func _load_match() -> void:
+	_leave_world()
+	for m in _seats:
+		if m != null:
+			m.state = &"loading"
+			m.loading = 0.0
+			m.ready = false
+	_progress_sent = -1.0
+	hub = Hub.new()
+	hub.name = "Hub"
+	hub.net = self
+	hub.seat = seat
+	add_child(hub)
+	NetShare.hub = hub
+	_set_phase(Phase.LOADING)
+	members_changed.emit()
+	get_tree().paused = false
+	var path := Modes.prepare(get_tree(), mode, options, seed_value)
+	if get_tree().has_meta((load(LOADING) as GDScript).TARGET):
+		get_tree().remove_meta((load(LOADING) as GDScript).TARGET)     # another change of scene was on its way
+	if (load(LOADING) as GDScript).go(get_tree(), path, "online") != OK:
+		_fail_out(&"load_failed", "The map could not be loaded.")
+
+func _go_lobby() -> void:
+	_leave_world()
+	for m in _seats:
+		if m != null:
+			m.state = &"lobby"
+			m.loading = 0.0
+			m.ready = false
+	if seat == 0 and _seats[1] != null and _seats[1].lost_at >= 0.0:
+		_forget_guest()
+	_set_phase(Phase.LOBBY)
+	_open_title()
+
+func _leave_world() -> void:
+	_stands = false
+	_unpause()
+	for node: Node in [units, crew, hub]:
+		if is_instance_valid(node):
+			node.get_parent().remove_child(node)
+			node.queue_free()
+	units = null
+	crew = null
+	hub = null
+	NetShare.hub = null
+	world = null
+	local = null
+
+func _unpause() -> void:
+	if _paused:
+		_paused = false
+		get_tree().paused = false
+
+## Called by a world scene once its player exists (deferred is fine). No-op offline.
+func world_ready(root: Node, player_node: Node, _key := "", _seed := -1) -> void:
+	if not active or phase not in [Phase.LOADING, Phase.RECONNECTING] or player_node == null or _stands:
 		return
 	world = root
 	local = player_node as Player
-	if _returning:
-		_reopen_invite.call_deferred()
-		return
-	if is_host():
-		session.world_key = "duel" if deathmatch else ("coop" if cooperative else key)
-		session.seed = seed_value
-		if endless_coop or zombies:
-			session.world_key = _mode if not _mode.is_empty() else "endless_coop"
-			session.seed = int(mode_data.get("seed", randi() & 0x7fffffff))
-		spawn_xf = local.global_transform
-		if local_slot == null:
-			local_slot = NetSlot.new()
-			local_slot.net_id = ids.alloc(NetIds.Kind.PLAYER)
-			local_slot.peer = 1
-			local_slot.is_local = true
-			local_slot.name = _name
-			local_slot.welcomed = true
-			net_id = local_slot.net_id
-			slots[net_id] = local_slot
-		local_slot.player = local
-		# a reloaded world: bodies of earlier peers died with the old scene
-		for s: NetSlot in slots.values():
-			if s.sim != null and not is_instance_valid(s.player):
-				_respawn_sim(s)
-		for peer in _waiting.duplicate():
-			_welcome(peer)
-		_waiting.clear()
-	else:
-		if not _welcome_pending.is_empty():
-			var w := _welcome_pending
-			_welcome_pending = {}
-			_apply_welcome(w)
-		elif local_slot != null:
-			_rebind_client_world()
-
-func spawn_for_index(i: int) -> Transform3D:
-	var xf := spawn_xf
-	xf.origin += spawn_xf.basis * Vector3(SPAWN_SPACING * i, 0.0, 0.0)
-	return xf
-
-# --- host: peers ---------------------------------------------------------------------------------
-
-func _on_peer_hello(peer: int, _info: Dictionary) -> void:
-	if OS.is_debug_build(): print("NET peer %d said hello" % peer)
-	if world == null or local == null:
-		if online:
-			_transport.call("set_locked", true)
-			if keep_invite:
-				_review_peer = peer
-				_review_until = _now() + 6.0
-				guest_requested.emit(Wire.display_name(_info.get("name", "Player")))
-				return
-		_waiting.append(peer)
-		if online:
-			_enter_room.call_deferred()
-	else:
-		_welcome(peer)
-
-func _respawn_sim(s: NetSlot) -> void:
-	var pos := spawn_for_index(slots.size())
-	var h := HostPlayer.spawn(world, s.net_id, s.peer, pos, local)
-	_tag(h.body, s.name)
-	h.hook = pre_sim_hook
-	s.sim = h
-	s.player = h.player
-
-func _welcome(peer: int) -> void:
-	var info: NetSession.PeerInfo = session.peers.get(peer)
-	if info == null or info.welcomed:
-		return
-	var s := NetSlot.new()
-	s.net_id = ids.alloc(NetIds.Kind.PLAYER)
-	s.peer = peer
-	s.name = info.name
-	var index := slots.size()
-	var xf := spawn_for_index(index)
-	var h := HostPlayer.spawn(world, s.net_id, peer, xf, local)
-	_tag(h.body, s.name, info.card)
-	h.hook = pre_sim_hook
-	s.sim = h
-	s.player = h.player
-	# one canonical initial state for both ends: through the wire format, then imported on the host too
-	var raw := SimCodec.pack_sim(h.player.export_sim_state())
-	var st := SimCodec.unpack_sim(raw)
-	h.player.import_sim_state(st)
-	s.spawn_state = st
-	s.welcomed = true
-	info.welcomed = true
-	var w := Wire.Writer.new()
-	w.u8(Wire.Msg.WELCOME).u16(s.net_id).u32(tick)
-	w.u8(1 if session.seed >= 0 else 0).u32(maxi(session.seed, 0))
-	w.text(session.world_key, 40).u8(map_id).vec3(xf.origin).f32(xf.basis.get_euler().y)
-	w.blob(raw)
-	var others: Array = []
-	for o: NetSlot in slots.values():
-		others.append(o)
-	w.u8(others.size())
-	for o: NetSlot in others:
-		var oe := Replicator.entry_of(o)
-		w.u16(o.net_id).vec3(oe["pos"]).f32(oe["yaw"]).text(o.name, 24)
-		if online:
-			NetSession.write_card(w, _card)
-	if session.world_key in SHARED:
-		w.blob(JSON.stringify(mode_data).to_utf8_buffer())
-	stats["welcome_bytes"] = w.size()
-	session.send_reliable(peer, w.data())
-	# tell the others
-	var sp := Wire.Writer.new().u8(Wire.Msg.SPAWN).u16(s.net_id).vec3(xf.origin).f32(xf.basis.get_euler().y)
-	session.broadcast_reliable(sp.text(s.name, 24).data(), peer)
-	slots[s.net_id] = s
-	if deathmatch or cooperative:
-		_start_match()
-	if OS.is_debug_build(): print("NET peer %d is player %d at %s" % [peer, s.net_id, xf.origin])
-	peer_joined.emit(s.net_id, s.name)
-
-func _on_peer_left(peer: int, reason: String) -> void:
-	var gone: NetSlot
-	for s: NetSlot in slots.values():
-		if s.peer == peer and not s.is_local:
-			gone = s
-	_waiting.erase(peer)
-	if online and keep_invite and is_host() and not _closing:
-		_review_peer = 0
-		if session.state != NetSession.State.ENDED:
-			session.set_state(NetSession.State.LOBBY)
-			if not _loading:
-				_transport.call("set_locked", false)
-				guest_waiting.emit("The guest left or was removed. Your code is still active.")
-			elif not _returning:
-				_returning = true
-				if is_instance_valid(world):
-					_reopen_invite.call_deferred()
-	elif online and not _closing:
-		last_error = "The other player left."
-		session.set_state(NetSession.State.ENDED)
-	if gone == null:
-		return
-	slots.erase(gone.net_id)
-	ids.free_id(gone.net_id)
-	if gone.sim != null:
-		if OS.is_debug_build(): print("NETFINAL role=host peer=%d pos=%s vel=%s seq=%d executed=%d gaps=%d stalls=%d" % [peer, _v(gone.player.global_position), _v(gone.player.velocity), gone.sim.src.ack_seq, gone.sim.src.executed, gone.sim.src.gaps, gone.sim.src.stalls])
-		gone.sim.free_player()
-	session.broadcast_reliable(Wire.Writer.new().u8(Wire.Msg.DESPAWN).u16(gone.net_id).data())
-	if OS.is_debug_build(): print("NET peer %d left (%s)" % [peer, reason])
-	peer_left.emit(gone.net_id, reason)
-
-# Preserve the host socket and its code. Discard all match-specific state
-# before the next player is allowed to join.
-func _reopen_invite() -> void:
-	if not _returning or not is_host() or session.state == NetSession.State.ENDED:
-		return
-	_returning = false
-	if is_instance_valid(match_game):
-		match_game.queue_free()
-		match_game = null
-	_pending_match.clear()
-	_reset()
-	session.seed = -1
-	session.world_key = ""
-	last_error = "Guest disconnected. Your code is still active."
-	get_tree().paused = false
-	if get_tree().change_scene_to_file("res://game/ui/title_screen.tscn") != OK:
-		_end("Could not return to the lobby.")
-		return
-	_transport.call("set_locked", false)
-
-static func _v(v: Vector3) -> String:
-	return "%.4f,%.4f,%.4f" % [v.x, v.y, v.z]
-
-# --- messages ----------------------------------------------------------------------------------
-
-func _on_message(peer: int, type: int, data: PackedByteArray) -> void:
-	if type == Wire.Msg.REMATCH:
-		var rival := _slot_of_peer(peer)
-		var valid_sender := peer == 1 if is_friends else rival != null and not rival.is_local
-		if deathmatch and in_session() and duel_game != null and valid_sender and data.size() == 5:
-			duel_game.receive_rematch(data.decode_u32(1))
-		return
-	if type == Wire.Msg.PING or type == Wire.Msg.PONG:
-		var r := Wire.Reader.new(data)
-		r.u8()
-		var sent := r.f64()
-		if r.bad or not is_finite(sent):
+	local.peer_id = seat + 1
+	local.set_meta(&"net_down", false)
+	crew = Crew.new()
+	crew.name = "Crew"
+	crew.net = self
+	add_child(crew)
+	units = Units.new()
+	units.name = "Units"
+	units.net = self
+	add_child(units)
+	Modes.enter(self, mode)
+	# A few frames for everything that is built late, then this world waits for the other one.
+	for i in 8:
+		await get_tree().process_frame
+		if world != root or not is_instance_valid(root):
 			return
-		if type == Wire.Msg.PING:
-			session.send_unreliable(peer, Wire.Writer.new().u8(Wire.Msg.PONG).f64(sent).u32(tick).data())
-		elif _last_ping >= 0.0 and sent == _last_ping:
-			clock.on_pong(sent, _now())
-			_last_ping = -1.0
+	while _still_warming():
+		await get_tree().process_frame
+		if world != root or not is_instance_valid(root):
+			return
+	_stands = true
+	tick = 0
+	var me := _seats[seat]
+	me.state = &"ready"
+	me.loading = 1.0
+	log_line("world stands")
+	hub.retry_waiting()
+	if _seats[1 - seat] != null:
+		_paused = true
+		get_tree().paused = true
+	members_changed.emit()
+	if seat != 0:
+		_send_ready()
+	else:
+		_check_all_ready()
+
+## The loading picture still prepares the graphics of this PC (netui). It ends by itself.
+func _still_warming() -> bool:
+	var loading := load(LOADING) as GDScript
+	if not loading.get_script_method_list().any(func(m: Dictionary) -> bool: return m["name"] == "warm_ready"):
+		return false
+	return not loading.call(&"warm_ready", get_tree())
+
+func _send_ready() -> void:
+	_send_progress()
+	if _link != null:
+		_link.send(1, Wire.Writer.new().u8(Wire.Msg.READY).u32(match_no).data(), true)
+
+func _guest_ready(number: int) -> void:
+	var g := _seats[1]
+	if number != match_no or g == null:
 		return
-	if is_host():
-		if type == Wire.Msg.CMDS:
-			_host_cmds(peer, data)
+	g.state = &"ready"
+	g.loading = 1.0
+	members_changed.emit()
+	if phase == Phase.PLAYING:
+		_let_guest_in()
+	else:
+		_check_all_ready()
+
+## Host: the match starts when both worlds stand, or alone when nobody is expected any more.
+func _check_all_ready() -> void:
+	var g := _seats[1]
+	if not _stands or phase != Phase.LOADING or (g != null and g.state != &"ready"):
+		return
+	_enter_match()
+	if g != null:
+		_let_guest_in()
+
+func _let_guest_in() -> void:
+	var g := _seats[1]
+	g.state = &"playing"
+	crew.add_body(1, g.card)
+	crew.guest_lost(false)
+	units.guest_in()
+	hub.baseline()
+	_link.send(g.peer, Wire.Writer.new().u8(Wire.Msg.SCENE).u8(Scene.GO).u32(match_no).u32(tick).text(String(mode), 20).variant({}).data(), true)
+	members_changed.emit()
+
+func _enter_match() -> void:
+	clock.forget_rtt()
+	_pings.clear()
+	_unpause()
+	_seats[seat].state = &"playing"
+	if seat != 0:
+		_seats[0].state = &"playing"
+		_seats[0].lost_at = -1.0
+		crew.add_body(0, _seats[0].card)
+		crew.guest_lost(false)
+	var again := phase == Phase.PLAYING
+	_set_phase(Phase.PLAYING)
+	if not again:
+		started.emit()
+
+# --- messages ----------------------------------------------------------------------------------------------------------
+
+func send_sure(data: PackedByteArray) -> void:
+	if _link != null:
+		_link.send(_peer(), data, true)
+
+func send_fast(data: PackedByteArray) -> void:
+	if _link != null:
+		_link.send(_peer(), data, false)
+
+func _send_progress() -> void:
+	var me := _seats[seat]
+	_progress_sent = me.loading
+	send_sure(Wire.Writer.new().u8(Wire.Msg.PROGRESS).u8(roundi(me.loading * 200.0)).u8(int(me.ready)).data())
+
+func _on_message(peer: int, type: int, r: Wire.Reader) -> void:
+	var other := _seats[1 - seat]
+	if seat == 0 and (other == null or other.peer != peer):
 		return
 	match type:
-		Wire.Msg.COMBAT, Wire.Msg.BODIES:
-			if cooperative and match_game != null and match_game.has_method("receive_combat"):
-				match_game.receive_combat(type, data)
-		Wire.Msg.DUEL, Wire.Msg.COOP:
-			if (deathmatch and type == Wire.Msg.DUEL and data.size() == 21) or (cooperative and type == Wire.Msg.COOP):
-				if match_game != null:
-					match_game.receive(data.slice(1))
-				elif _pending_match.is_empty() and _initial_state(data):
-					_pending_match = data.slice(1)
-		Wire.Msg.WELCOME: _client_welcome(data)
-		Wire.Msg.SPAWN: _client_spawn(data)
-		Wire.Msg.DESPAWN: _client_despawn(data)
-		Wire.Msg.SNAP: _client_snap(data)
+		Wire.Msg.PING:
+			var id := r.u32()
+			var his_ping := r.u16()
+			var his_loss := r.u8() / 250.0
+			if not r.bad:
+				if other != null:
+					other.ping_ms = his_ping
+					other.loss = clampf(his_loss, 0.0, 1.0)
+				_link.send(peer, Wire.Writer.new().u8(Wire.Msg.PONG).u32(id).data(), false)
+		Wire.Msg.PONG:
+			var id := r.u32()
+			if _pings.has(id) and other != null:
+				clock.on_pong(_pings[id], _now())
+				_pings.erase(id)
+		Wire.Msg.PROGRESS:
+			if other != null:
+				var share := r.u8() / 200.0
+				var ready := r.u8() == 1
+				if not r.bad and (share != other.loading or ready != other.ready):
+					other.loading = share
+					other.ready = ready
+					members_changed.emit()
+		Wire.Msg.WELCOME:
+			if seat != 0:
+				_read_welcome(r)
+		Wire.Msg.SCENE:
+			if seat != 0:
+				_read_scene(r)
+		Wire.Msg.CODE:
+			if seat != 0:
+				code = r.text()
+				code_changed.emit(code)
+		Wire.Msg.READY:
+			if seat == 0:
+				_guest_ready(r.u32())
+		Wire.Msg.SHARE, Wire.Msg.ASK:
+			if is_instance_valid(hub) and (type == Wire.Msg.SHARE) == (seat != 0) and not hub.receive(r):
+				push_warning("Net: unreadable shared state")
+				_link.counters["bad"] += 1
+		Wire.Msg.POSE:
+			if is_instance_valid(crew):
+				crew.receive_pose(r)
+		Wire.Msg.UNITS:
+			if seat != 0 and is_instance_valid(units):
+				units.receive(r)
+		Wire.Msg.PLACES:
+			if seat != 0 and is_instance_valid(hub):
+				hub.receive_places(r)
 
-func _initial_state(data: PackedByteArray) -> bool:
-	const Duel := preload("res://game/net/duel.gd")
-	if deathmatch:
-		return data.size() == 21 and data[1] == Duel.Event.START
-	if zombies or _mode == "course":
-		return data.size() >= 6 and data.decode_u32(1) == 1 and data[5] == 0
-	# Co-op prefixes its event with a sequence number and starts on wave one.
-	var rules := load("res://game/net/coop.gd") as GDScript
-	var size: int = rules.ENDLESS_BYTES if endless_coop else rules.STATE_BYTES
-	var size_ok := data.size() == size + (9 if _mode == "arena" else 1)
-	return size_ok and data.size() <= 4096 and data.decode_u32(1) == 1 and data[5] == Duel.Event.START and data.decode_u32(7) == 1
+# --- per tick ----------------------------------------------------------------------------------------------------------
 
-func _slot_of_peer(peer: int) -> NetSlot:
-	for s: NetSlot in slots.values():
-		if s.peer == peer:
-			return s
-	return null
+func _physics_process(_dt: float) -> void:
+	var from := Time.get_ticks_usec()
+	_tick()
+	if phase == Phase.PLAYING:
+		cost.x += Time.get_ticks_usec() - from
+		cost.y += 1.0
+		var spent := Time.get_ticks_usec() - from
+		if spent > 25000:
+			log_line("slow tick %d: %d ms" % [tick, spent / 1000])
+		cost.z = maxf(cost.z, spent)
 
-func _host_cmds(peer: int, data: PackedByteArray) -> void:
-	var s := _slot_of_peer(peer)
-	var info: NetSession.PeerInfo = session.peers.get(peer)
-	if s == null or s.sim == null or info == null:
-		return
-	var d := Wire.decode_cmds(data)
-	if d.is_empty():
-		session.counters["bad_packets"] += 1
-		session.strike(info, _now(), "malformed cmds")
-		return
-	for c: InputCmd in d["cmds"]:
-		c = Wire.normalize_cmd(c)   # clamps move length and pitch whatever the client claims
-		if s.sim.src.push(c) == NetInputSource.Push.FAR:
-			session.strike(info, _now(), "seq %d outside the window" % c.seq)
-			return
-
-# --- client ------------------------------------------------------------------------------------
-
-func _client_welcome(data: PackedByteArray) -> void:
-	if session.state != NetSession.State.SYNCING or not _welcome_pending.is_empty():
-		return
-	var r := Wire.Reader.new(data)
-	r.u8()
-	var w := {}
-	w["id"] = r.u16()
-	w["host_tick"] = r.u32()
-	var has_seed := r.u8()
-	var seed_v := r.u32()
-	w["seed"] = seed_v if has_seed == 1 else -1
-	w["key"] = r.text()
-	var selected := r.u8()
-	var key: String = w["key"]
-	var seeded := key in ["endless_coop", "zombie"] or key in SHARED
-	if selected >= MAP_NAMES.size() or ((seeded or key == "coop") and selected != 0) or (seeded and has_seed != 1):
-		return
-	w["pos"] = r.vec3()
-	w["yaw"] = r.f32()
-	var raw := r.blob()
-	var n := r.u8()
-	var roster: Array = []
-	for _i in n:
-		var entry := {"id": r.u16(), "pos": r.vec3(), "yaw": r.f32(), "name": Wire.display_name(r.text())}
-		entry.card = NetSession.read_card(r, entry.name) if online else {}
-		roster.append(entry)
-	var settings := {}
-	if key in SHARED:
-		var encoded := r.blob()
-		if r.bad or encoded.is_empty() or encoded.size() > 2000:
-			return
-		var parsed := JSON.new()
-		if parsed.parse(encoded.get_string_from_utf8()) != OK or not parsed.data is Dictionary:
-			return
-		var shared := load("res://game/net/shared_mode.gd") as GDScript
-		if key in ["push", "arena"] and not parsed.data.is_empty():
-			return
-		settings = shared.sanitize(key, parsed.data)
-		if (key in ["daily", "custom", "course"] and settings.is_empty()) or int(settings.get("seed", seed_v)) != seed_v:
-			return
-	if r.bad or r.left() != 0 or n > 3 or (online and (n != 1 or (not seeded and key not in ["duel", "coop", "test_room"]))):
-		push_warning("net: malformed WELCOME")
-		return
-	if is_friends and (w["key"] != "duel" or w["id"] not in [1, 2] or roster[0].id != 3 - w["id"]):
-		return
-	w["state"] = SimCodec.unpack_sim(raw)
-	w["roster"] = roster
-	stats["welcome_bytes"] = data.size()
-	session.seed = w["seed"]
-	session.world_key = w["key"]
-	map_id = selected
-	if local == null or world == null:
-		_welcome_pending = w
-		if online:
-			deathmatch = w["key"] == "duel"
-			_mode = key
-			mode_data = settings
-			zombies = key == "zombie"
-			endless_coop = key == "endless_coop" or key in SHARED
-			cooperative = endless_coop or zombies or key == "coop"
-			_enter_room.call_deferred()
-		if OS.is_debug_build(): print("NET welcome received, waiting for the world")
-		return
-	_apply_welcome(w)
-
-func _apply_welcome(w: Dictionary) -> void:
-	net_id = int(w["id"])
-	tick = int(w["host_tick"])
-	local_slot = NetSlot.new()
-	local_slot.net_id = net_id
-	local_slot.peer = _transport.local_id
-	local_slot.name = _name
-	local_slot.is_local = true
-	local_slot.player = local
-	local_slot.welcomed = true
-	slots.clear()
-	slots[net_id] = local_slot
-	ids.claim(net_id, NetIds.Kind.PLAYER)
-	for e: Dictionary in w["roster"]:
-		_add_remote(int(e["id"]), e["pos"], float(e["yaw"]), e["name"], e.card)
-	if not (w["state"] as Dictionary).is_empty():
-		local.import_sim_state(w["state"])
-	local.tick = 0
-	local.peer_id = _transport.local_id
-	local.net_role = 1
-	local.reset_physics_interpolation()
-	var src := NetLocalSource.new(local.input)
-	local.input = src
-	player_net = PlayerNet.new(local, src)
-	player_net.hook = pre_sim_hook
-	session.mark_in_match()
-	if deathmatch or cooperative:
-		_start_match()
-	if OS.is_debug_build(): print("NET welcome: I am player %d at %s (seed %d, world '%s')" % [net_id, _v(local.global_position), session.seed, session.world_key])
-	joined.emit(net_id)
-
-func _start_match() -> void:
-	if is_friends:
-		match_game = preload("res://game/net/dedicated/friends_client.gd").new()
-	elif zombies:
-		match_game = load("res://game/net/zombie_coop.gd").new()
-	elif _mode == "arena":
-		match_game = load("res://game/net/coop_arena.gd").new()
-	elif _mode == "course":
-		match_game = load("res://game/net/coop_course.gd").new()
-	elif cooperative:
-		match_game = load("res://game/net/coop.gd").new()
-	else:
-		match_game = preload("res://game/net/duel.gd").new()
-	add_child(match_game)
-	if is_host():
-		match_game.state_ready.connect(_send_match)
-		for slot: NetSlot in slots.values():
-			slot.player.command_simulated.connect(match_game.command)
-	match_game.start(self)
-	if not _pending_match.is_empty():
-		match_game.receive(_pending_match)
-		_pending_match.clear()
-
-func _send_match(payload: PackedByteArray) -> void:
-	session.broadcast_reliable(Wire.Writer.new().u8(Wire.Msg.COOP if cooperative else Wire.Msg.DUEL).bytes(payload).data())
-
-## Host: combat packets of the running co-op mode (CoopCombat). Bodies are unreliable, everything else is not.
-func send_combat(packet: PackedByteArray, reliable: bool) -> void:
-	if not is_host() or session == null:
-		return
-	if reliable:
-		session.broadcast_reliable(packet)
-		return
-	for s: NetSlot in slots.values():
-		if not s.is_local and s.welcomed:
-			session.send_unreliable(s.peer, packet)
-
-func _rebind_client_world() -> void:
-	# the scene was replaced: the local node is new, remotes need new bodies
-	local_slot.player = local
-	local.peer_id = _transport.local_id
-	local.net_role = 1
-	var old_inner: InputSource = local.input
-	var src := NetLocalSource.new(old_inner)
-	local.input = src
-	player_net = PlayerNet.new(local, src)
-	player_net.hook = pre_sim_hook
-	for s: NetSlot in slots.values():
-		if s.remote != null:
-			s.remote = null
-			_add_remote(s.net_id, local.global_position, 0.0, s.name)
-
-## A duel opponent stays unmarked. Every other mode shares one partner marker.
-func _tag(body: RemotePlayer.Body, nickname: String, card: Dictionary = {}) -> void:
-	if not deathmatch:
-		var tag := preload("res://game/ui/partner_tag.gd").new()
-		tag.name = "NameTag"
-		tag.setup(nickname, body.accent)
-		body.add_child(tag)
-	if not card.is_empty():
-		body.apply_card(card)
-
-func _add_remote(id: int, pos: Vector3, yaw: float, nickname: String, card: Dictionary = {}) -> void:
-	if id == net_id or (slots.has(id) and (slots[id] as NetSlot).remote != null):
-		return
-	var s: NetSlot = slots.get(id, NetSlot.new())
-	s.net_id = id
-	s.peer = id
-	s.name = nickname
-	s.welcomed = true
-	if world != null:
-		s.remote = RemotePlayer.create(id)
-		_tag(s.remote.body, nickname, card)
-		world.add_child(s.remote)
-		s.remote.global_position = pos
-		s.remote.rotation.y = yaw
-	slots[id] = s
-	ids.claim(id, NetIds.Kind.PLAYER)
-
-func _client_spawn(data: PackedByteArray) -> void:
-	var r := Wire.Reader.new(data)
-	r.u8()
-	var id := r.u16()
-	var pos := r.vec3()
-	var yaw := r.f32()
-	var nickname := Wire.display_name(r.text())
-	if not r.bad:
-		_add_remote(id, pos, yaw, nickname)
-		peer_joined.emit(id, nickname)
-
-func _client_despawn(data: PackedByteArray) -> void:
-	var r := Wire.Reader.new(data)
-	r.u8()
-	var id := r.u16()
-	var s: NetSlot = slots.get(id)
-	if s != null and not s.is_local:
-		if s.remote != null:
-			s.remote.queue_free()
-		slots.erase(id)
-		ids.free_id(id)
-		peer_left.emit(id, "left")
-
-func _client_snap(data: PackedByteArray) -> void:
-	var s := Snapshot.decode(data)
-	if s == null:
-		session.counters["bad_packets"] += 1
-		return
-	stats["snap_rx"] += 1
-	stats["snap_bytes_last"] = data.size()
+func _tick() -> void:
 	var now := _now()
-	tick = maxi(tick, s.host_tick)
-	clock.on_snapshot(s.host_tick / float(Wire.TICK_RATE), now)
-	if player_net != null:
-		player_net.on_snapshot(s)
-	var t := s.host_tick / float(Wire.TICK_RATE)
-	for e: Dictionary in s.remotes:
-		var slot: NetSlot = slots.get(int(e["id"]))
-		if slot != null and slot.remote != null:
-			slot.remote.push_sample(t, e)
-
-# --- per tick ----------------------------------------------------------------------------------
-
-func _physics_process(dt: float) -> void:
-	if not active or session == null:
+	for entry: Array in _old.duplicate():
+		(entry[0] as NetLink).poll(now)
+		if now >= entry[1] or (entry[0] as NetLink).peers.is_empty():
+			(entry[0] as NetLink).close()
+			_old.erase(entry)
+	if not active:
+		set_physics_process(not _old.is_empty())
 		return
-	var now := _now()
-	session.poll(now)
-	if _review_peer != 0 and now >= _review_until:
-		review_guest(false)
-	if session.state == NetSession.State.ENDED:
-		_end(last_error if last_error != "" else "closed")
+	if _link != null:
+		_link.deaf = now < _cut_until
+		_link.poll(now)
+	if not active:
 		return
-	if is_host():
+	_watch(now)
+	if not active:
+		return
+	if phase == Phase.PLAYING and not get_tree().paused:
 		tick += 1
-		if (deathmatch or cooperative) and slots.size() == 2 and clock.should_ping(now):
-			for peer in session.admitted_peers():
-				_ping(peer, now)
-		for s: NetSlot in slots.values():
-			if s.sim != null:
-				s.sim.src.begin_tick()
-				s.sim.step(dt)
-		replicator.tick(tick, slots, session)
-	else:
-		if session.state == NetSession.State.IN_MATCH:
-			if clock.should_ping(now):
-				_ping(1, now)
-			if player_net != null and is_instance_valid(local):
-				player_net.pre_tick(dt, session)
-			var t := clock.render_time(now, INTERP_DELAY)
-			for s: NetSlot in slots.values():
-				if s.remote != null and is_instance_valid(s.remote):
-					s.remote.apply(t)
+	if _stands and is_instance_valid(hub):
+		if seat == 0 and hub.live:
+			if tick % NetRules.SCAN_EVERY == 0:
+				hub.scan()
+			if tick % NetRules.UNITS_EVERY == 0:
+				hub.places(time())
+				units.send(time())
+		elif seat != 0:
+			hub.show_places(view_time())
+		if phase == Phase.PLAYING:
+			crew.step(tick)
+		hub.flush()
 	_bandwidth(now)
 
-func _ping(peer: int, now: float) -> void:
-	_last_ping = now
-	session.send_unreliable(peer, Wire.Writer.new().u8(Wire.Msg.PING).f64(now).data())
+func _watch(now: float) -> void:
+	var other := _seats[1 - seat]
+	if now >= _next_ping and other != null and other.lost_at < 0.0:
+		_next_ping = now + 0.5
+		_ping_id += 1
+		_pings[_ping_id] = now
+		_pings.erase(_ping_id - 20)
+		var me := _seats[seat]
+		me.ping_ms = roundi(clock.rtt * 1000.0)
+		me.loss = snappedf(_link.loss(other.peer), 0.004) if _link != null else 1.0
+		send_fast(Wire.Writer.new().u8(Wire.Msg.PING).u32(_ping_id).u16(clampi(me.ping_ms, 0, 65535)).u8(roundi(me.loss * 250.0)).data())
+	if seat == 0:
+		if other == null:
+			seconds_left = 0
+			return
+		if other.lost_at >= 0.0:
+			seconds_left = ceili(NetRules.REJOIN_SECONDS - (now - other.lost_at))
+			if _link.connected(other.peer) and _link.silence(other.peer) < 1.0:
+				_guest_answers()
+			elif phase == Phase.LOADING and _stands and now - other.lost_at > ALONE_AFTER:
+				_enter_match()                    # his place stays, he comes into the running match
+			elif seconds_left <= 0:
+				if _link.connected(other.peer):
+					_link.drop(other.peer)
+				_forget_guest()
+			return
+		var limit := NetRules.LOADING_SILENCE if other.state == &"loading" else NetRules.LOST_SILENCE
+		if _link.silence(other.peer) > limit:
+			_guest_lost()
+		return
+	match phase:
+		Phase.JOINING:
+			if now > _dial_at + NetRules.DIAL_TIMEOUT:
+				_link_failed(&"no_connection", "Your friend's PC did not answer.")
+		Phase.LOBBY:
+			if _link.silence(1) > NetRules.LOADING_SILENCE:
+				_fail_out(&"lost", "The connection to your friend broke.")
+		Phase.LOADING, Phase.PLAYING:
+			var busy := other != null and other.state == &"loading"
+			if _link == null or _link.silence(1) > (NetRules.LOADING_SILENCE if busy or phase == Phase.LOADING else NetRules.LOST_SILENCE):
+				_connection_lost()
+		Phase.RECONNECTING:
+			seconds_left = ceili(NetRules.REJOIN_SECONDS - (now - _lost_at))
+			if seconds_left <= 0:
+				_fail_out(&"lost", "The connection to your friend could not be restored.")
+			elif _link != null and _dials_kept() and _link.connected(1) and _link.silence(1) < 1.0:
+				_host_answers()
+			elif now >= _cut_until and now >= _dial_at and now - _lost_at > NetRules.REDIAL_SILENCE - NetRules.LOST_SILENCE:
+				stats["redials"] += 1
+				_dial()
+
+## The old line is still the one that broke (no new attempt was made yet).
+func _dials_kept() -> bool:
+	return _dial_at == 0.0
+
+## The line was only quiet, nothing got lost on it: reliable packets arrive in order after the pause.
+func _host_answers() -> void:
+	if _seats[seat].state == &"playing":
+		_unpause()                            # otherwise this world still waits for the other one
+	log_line("line is back")
+	_lost_at = -1.0
+	seconds_left = 0
+	_seats[0].lost_at = -1.0
+	crew.guest_lost(false)
+	_set_phase(Phase.PLAYING if _seats[seat].state == &"playing" else Phase.LOADING)
+
+func _guest_answers() -> void:
+	var g := _seats[1]
+	log_line("guest answers again")
+	g.lost_at = -1.0
+	if g.state == &"playing" and is_instance_valid(crew):
+		crew.guest_lost(false)
+		units.guest_in()
+		hub.baseline()
+	members_changed.emit()
 
 func _bandwidth(now: float) -> void:
-	if now - _bw_t < 1.0:
+	if now - _bw[0] < 1.0 or _link == null or _link.transport == null:
 		return
-	var st := _transport.stats()
-	var dt := now - _bw_t if _bw_t > 0.0 else 1.0
-	stats["tx_bps"] = (int(st["tx_bytes"]) - _bw_tx) / dt
-	stats["rx_bps"] = (int(st["rx_bytes"]) - _bw_rx) / dt
-	_bw_tx = int(st["tx_bytes"])
-	_bw_rx = int(st["rx_bytes"])
-	_bw_t = now
+	var st := _link.transport.stats()
+	if _bw[0] > 0.0 and st["tx_bytes"] >= _bw[1] and st["rx_bytes"] >= _bw[2]:
+		stats["tx_kbit"] = (st["tx_bytes"] - _bw[1]) * 0.008 / (now - _bw[0])
+		stats["rx_kbit"] = (st["rx_bytes"] - _bw[2]) * 0.008 / (now - _bw[0])
+		if phase == Phase.PLAYING:
+			stats["tx_max"] = maxf(stats["tx_max"], stats["tx_kbit"])
+			stats["rx_max"] = maxf(stats["rx_max"], stats["rx_kbit"])
+	_bw = [now, st["tx_bytes"], st["rx_bytes"]]
 
-func _end(reason: String) -> void:
-	if OS.is_debug_build(): print("NET session ended: ", reason)
-	var return_to_menu := online and _loading
-	shutdown()
-	if return_to_menu:
-		last_error = reason
-		get_tree().paused = false
-		get_tree().change_scene_to_file.call_deferred("res://game/ui/title_screen.tscn")
-	else:
-		ended.emit(reason)
+# =====================================================================================================================
+# Match side: bodies, time, places
+# =====================================================================================================================
 
-## Close the session and return to the inert state. Safe to call at any time and more than once.
-func shutdown() -> void:
-	if _closing:
-		return
-	_closing = true
-	keep_invite = false
-	_review_peer = 0
-	_returning = false
-	if is_instance_valid(match_game):
-		match_game.queue_free()
-		match_game = null
-	_pending_match.clear()
-	_hard_exit = _hard_exit or (_transport != null and _transport.needs_hard_exit)
-	online = false
-	is_friends = false
-	deathmatch = false
-	cooperative = false
-	endless_coop = false
-	zombies = false
-	_mode = ""
-	mode_data = {}
-	map_id = 0
-	_loading = false
-	if session != null:
-		session.close("quit")
-	active = false
-	role = Role.NONE
-	set_physics_process(false)
-	for s: NetSlot in slots.values():
-		if s.remote != null and is_instance_valid(s.remote):
-			s.remote.queue_free()
-		if s.sim != null:
-			s.sim.free_player()
-	if local != null and is_instance_valid(local) and local.input is NetLocalSource:
-		if player_net != null:
-			player_net.resume_prediction()
-		local.input = (local.input as NetLocalSource).inner
-		local.net_role = 0
-		local.camera_rig.net_offset = Vector3.ZERO
-	slots.clear()
-	player_net = null
+## The player of a seat: the real one here, a figure steered by the other PC there. null while he is away.
+func body_of(at_seat: int) -> Node:
+	if at_seat == seat:
+		return local if is_instance_valid(local) else null
+	return crew.body(at_seat) if is_instance_valid(crew) else null
+
+func local_player() -> Node:
+	if active and is_instance_valid(local):
+		return local
+	return get_tree().get_first_node_in_group(&"player")
+
+func players() -> Array[Node]:
+	if is_instance_valid(hub):
+		return hub.players()
+	return get_tree().get_nodes_in_group(&"player")
+
+## Seconds of this PC. Every sender stamps his own clock, the receiver learns the difference (NetClock).
+func time() -> float:
+	return _now()
+
+## Time of the other PC at which moving things are shown here.
+func view_time() -> float:
+	return clock.render_time(_now(), interp())
+
+func interp() -> float:
+	return clampf(NetRules.INTERP + clock.jitter * 2.0 - 0.02, NetRules.INTERP, NetRules.INTERP_MAX)
+
+## What the world was shifted by (origin rebasing). Places travel unshifted.
+func world_offset() -> Vector3:
+	if not is_instance_valid(world):
+		return Vector3.ZERO
+	for name_: StringName in [&"streamer", &"world"]:
+		var s: Variant = world.get(name_)
+		if s is Node and is_instance_valid(s) and s.get("offset") is Vector3:
+			return s.offset
+	return Vector3.ZERO
+
+func refuse_note(why: String) -> void:
+	stats["refused"][why] = int(stats["refused"].get(why, 0)) + 1
+
+func report() -> Dictionary:
+	var out := {"seat": seat, "phase": Phase.keys()[phase], "tick": tick, "rtt_ms": roundi(clock.rtt * 1000.0), "stats": stats.duplicate(true)}
+	out["us_per_tick"] = snappedf(cost.x / maxf(cost.y, 1.0), 0.1)
+	out["us_worst"] = cost.z
+	if is_instance_valid(hub):
+		out["share"] = hub.stats.duplicate()
+	if is_instance_valid(units):
+		out["units"] = units.stats.duplicate()
+	if _link != null:
+		out["link"] = _link.counters.duplicate()
+	return out
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and active:
-		shutdown()
+		_say_bye_now()
+
+func _say_bye_now() -> void:
+	_stop(&"", "")
+	for entry: Array in _old:
+		(entry[0] as NetLink).poll(_now())
+	OS.delay_msec(60)
+	for entry: Array in _old:
+		(entry[0] as NetLink).poll(_now())
+		(entry[0] as NetLink).close()
+	_old.clear()
 
 func _exit_tree() -> void:
-	var hard := _transport != null and _transport.needs_hard_exit
-	if active:
-		shutdown()
-	# A WebRTC peer can hang the process at exit (GDExtension teardown). Multiplayer only, and only for transports that say so.
-	if hard or _hard_exit:
+	_quitting = true
+	if active or not _old.is_empty():
+		_say_bye_now()
+	# A WebRTC peer can hang the process at exit (GDExtension teardown). Only after a session over WebRTC.
+	if _hard_exit:
 		OS.kill(OS.get_process_id())
-
-## Everything a test wants to print or assert, in one place.
-func report() -> Dictionary:
-	var r := {"role": int(role), "net_id": net_id, "tick": tick, "rtt": clock.rtt, "stats": stats.duplicate()}
-	if player_net != null:
-		r["client"] = player_net.stats.duplicate(true)
-		r["host_ack"] = player_net.host_ack
-	if session != null:
-		r["counters"] = session.counters.duplicate()
-	if _transport != null:
-		r["transport"] = _transport.stats()
-	return r

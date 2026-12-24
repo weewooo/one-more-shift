@@ -1,5 +1,5 @@
 extends Node
-## First-person art capture (GUI, silent, background). Contact sheets in captures/ART-02/fp_<tag>_<sheet>.jpg
+## First-person art capture (GUI, silent, background). Contact sheets in docs/reports/ART-02/fp_<tag>_<sheet>.jpg
 ##   .\tools\bg.ps1 res://tests/qa_art_fp_shots.tscn --audio-driver Dummy --resolution 1920x1080 -- <tag> <ar|smg|hands|kick|hook|all>
 const TILE := Vector2i(800, 450)
 const COLS := 3
@@ -33,8 +33,8 @@ func _sheet(nm: String) -> void:
 		out.blit_rect(f, Rect2i(Vector2i.ZERO, TILE), Vector2i(i % COLS * TILE.x, i / COLS * TILE.y))
 		for k in i + 1:
 			out.fill_rect(Rect2i(i % COLS * TILE.x + 4 + k * 7, i / COLS * TILE.y + 4, 5, 5), Color.WHITE)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/ART-02"))
-	out.save_jpg(ProjectSettings.globalize_path("res://captures/ART-02/fp_%s_%s.jpg" % [tag, nm]), 0.85)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://docs/reports/ART-02"))
+	out.save_jpg(ProjectSettings.globalize_path("res://docs/reports/ART-02/fp_%s_%s.jpg" % [tag, nm]), 0.85)
 	print("FP SHEET ", nm, " frames=", _frames.size())
 	_frames.clear()
 

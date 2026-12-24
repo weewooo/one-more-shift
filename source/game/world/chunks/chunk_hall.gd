@@ -2,6 +2,9 @@ extends ChunkBase
 ## Warehouse hall 30 x 42 m with a recessed dispatch lane, loading crane, racks and an east mezzanine.
 ## variant: pass (door in, door out) | fork (door in, two doors out at x = +-9) | merge (two doors in, one out) | start (sealed back).
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Auction := preload("res://game/world/chunks/kit_auction.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Machine := preload("res://game/world/chunks/sw_foundry.gd")
 const W := 15.0
@@ -33,7 +36,9 @@ func _layout() -> void:
 		_loading_floor()
 	else:
 		floor_(-W, W, -L, 0, 0, &"concrete")
-	floor_(-W, W, -L, 0, H + 0.5, &"corrugated_rust")
+	# Roof lights between the beams: the first one lights the floor right in front of the start.
+	HallKit.open_roof(self, -W, W, -L, 0, H + 0.5, &"corrugated_rust", 0.5,
+		[Rect2(-7.0, -6.3, 8.0, 4.8), Rect2(-10.0, -20.2, 8.5, 5.4), Rect2(0.5, -27.2, 8.5, 5.2), Rect2(-10.0, -41.0, 8.5, 5.2)])
 	wall_z(-0.25, -W, W, 0, H, ins, &"corrugated")
 	wall_z(-L + 0.25, -W, W, 0, H, outs, &"corrugated")
 	wall_x(-W + 0.25, -L, 0, 0, H, [], &"corrugated")
@@ -105,7 +110,7 @@ func _layout() -> void:
 		for z in BEAMS:
 			var pipe_x: float = -7.4 if side < 0 and z == -14 else side * 10
 			vbar(Vector3(pipe_x, 6.95, z), Vector3(pipe_x, 7.3, z), 0.08, &"steel")
-	if variant != "start":
+	if variant != "start" and variant != "pass":
 		_cargo()
 	alt("west_dispatch")
 	alt("east_aisle")
@@ -179,10 +184,17 @@ func _layout() -> void:
 	for z in [-14, -23, -32, -39]:
 		ChunkDress.kit(self, &"lamp_hanging_industrial", Vector3(0, 8.95, z), Vector3(0.9, 1.8, 0.9))
 		light(Vector3(0, 6.95, z), 8, 1.07, Color(1.0, 0.8, 0.52))
-	for lx in [-8.0, 8.0]:
-		for lz in [-5.0, -14.0, -23.0, -35.0]:
-			light(Vector3(lx * 1.5, 5.0, lz), 9.0, 0.93, Color("a9cfff"))
+	# The sun does the work now, two cool fills keep the far corners readable.
+	light(Vector3(-12, 5.0, -35), 10.0, 1.1, Color("a9cfff"))
+	light(Vector3(12, 5.0, -14), 10.0, 1.1, Color("a9cfff"))
 	_outbound()
+	HallKit.garland(self, Vector3(-14.4, 5.6, -27.5), Vector3(8, 5.8, -30.5), 1.0)
+	HallKit.banner(self, Vector3(-10.6, 7.9, -41.3), 2.2, 3.0, &"paint_ochre")
+	if variant == "pass":
+		HallFill.run(self, {"tags": "office", "islands": 0, "levels": [0.0, 4.0], "gap": Vector2(1.0, 4.0), "only": [&"crates", &"lockers", &"desk", &"shelf_office", &"sofa", &"cartons"]})
+	else:
+		HallFill.run(self, {"tags": "freight works", "islands": 3, "levels": [0.0, 4.0], "keep": [Rect2(-4, -8, 8, 8)],
+			"island_ids": [&"crates", &"cartons", &"reel"], "skip": [&"lathe"]})
 	reverb(Vector3(0, 5, -L * 0.5), Vector3(2 * W, 10, L), &"hall")
 
 # A drain crosses the wheel tracks. Its insert is flush so sprinting and sliding do not catch a lip.
@@ -351,9 +363,7 @@ func _bridge_hoist(p: Vector3) -> void:
 	Machine.part(self, true, p + Vector3.DOWN * 3.19, Vector3(0.39, 0.50, 0.13), &"steel")
 
 # A second crane lifts sorted pallets beside the truck. Keep the west pedestrian lane clear.
-func _outbound() -> void:
-	stairs(Vector3(12.1, 0, -32.5), Vector3(12.1, 4, -26), 2.5, &"steel_light")
-	alt("outbound_stairs")
+func _sheet_line() -> void:
 	_hoist(-35, -9.45)
 	cover_col(Vector3(-9.45, 0, -33.5), Vector3(1.11, 0.94, 6))
 	Machine.roller(self, Vector3(-9.45, 0, -32))
@@ -364,6 +374,30 @@ func _outbound() -> void:
 	var stack := Vector3(-4.3, 0, -33.5)
 	cover_col(stack, Vector3(2.4, 2.2, 2.4))
 	ChunkDress.cargo_block(self, stack, 2, 2, 2, 2)
+
+## Auction house for seized goods. The sale was to start at ten: chairs are out, the lots are tagged, the aeroplane hangs.
+func _auction() -> void:
+	var lots := Auction.new(self)
+	lots.rostrum(Vector3(-10.4, 0, -35.6), 0.0)
+	lots.plane(Vector3(-0.6, 5.7, -31.0), 0.34, 9.0, &"paint_red")
+	lots.statue(Vector3(-3.4, 0, -30.6), 0.5)
+	lots.covered_car(Vector3(2.1, 0, -12.4), 0.26, &"canvas")
+	lots.covered_car(Vector3(-2.6, 0, -16.2), -0.2, &"sack", 0.2)
+	lots.covered_car(Vector3(-1.9, 0, -25.6), 1.2, &"panel_sand")
+	lots.piano(Vector3(2.6, 0, -18.6), 0.5)
+	lots.frames(Vector3(13.7, 0, -13.4), -PI * 0.5)
+	lots.frames(Vector3(-13.6, 0, -29.4), PI * 0.5)
+	lots.piano(Vector3(-11.4, 0, -9.0), 3.0)
+	light(Vector3(-10.2, 4.6, -32.6), 10.0, 2.8, Color("ffc98c"))
+	light(Vector3(-0.6, 3.6, -30.0), 8.0, 1.6, Color("ffd6a6"))
+
+func _outbound() -> void:
+	stairs(Vector3(12.1, 0, -32.5), Vector3(12.1, 4, -26), 2.5, &"steel_light")
+	alt("outbound_stairs")
+	if variant == "pass":
+		_auction()
+	else:
+		_sheet_line()
 	var truck := Vector3(4.35, 0, -34.5)
 	var trailer := Vector3(2.6, 3.2, 8)
 	cover_col(truck, trailer)
@@ -385,7 +419,7 @@ func _outbound() -> void:
 	ChunkDress.stain(self, truck.x, -31, 4, 8)
 	DressB.pendant(self, Vector3(-12, 5.3, -35), 5.72, &"lamp_cool")
 	DressB.pendant(self, Vector3(12, 5.3, -35), 7.2, &"lamp_cool")
-	slot(Vector3(-12, 0, -36.8), &"flank")
+	slot(Vector3(-12, 0, -39.4 if variant == "pass" else -36.8), &"flank")
 	slot(Vector3(7.7, 0, -32), &"ground")
 	slot(Vector3(-3.9, 0, -37.5), &"ground")
 	barrel(Vector3(-5.85 if variant == "fork" else -7.3, 0, -30.4))

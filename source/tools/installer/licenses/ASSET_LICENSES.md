@@ -1,4 +1,4 @@
-# One More Shift · Asset credits and notices · 0.3.5.2
+# One More Shift · Asset credits and notices · 0.4.2
 
 The Windows game uses the Godot 4.8 stable engine. Its copyright notices and MIT license are in [Godot-LICENSE.txt](Godot-LICENSE.txt). Third-party library notices are in [Godot-COPYRIGHT.txt](Godot-COPYRIGHT.txt).
 
@@ -31,6 +31,22 @@ Created by tris.blend (https://sketchfab.com/tris09). [Original model](https://s
 Changes to pump.glb — Reoriented, scaled to 1.0 m, parts merged to Body/Pump(forend)/Trigger, textures 4K -> 2K, origin at grip, Muzzle/SightPoint empties added.
 
 Changes to models/weapons/pump.glb + pump_remington_baseColor.png — ENV-A1: embedded 2K JPEG base colour (unloadable by Godot's libjpeg-turbo) re-encoded losslessly to PNG; pixels unchanged.
+
+## Motion capture
+
+The walking and running moves of the infected (assets/animations/infected/moves.tres) are adapted from two sources. The authors do not endorse this game.
+
+### The 100STYLE Dataset
+
+Created by Ian Mason. [Dataset](https://zenodo.org/records/8127870), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This work is based on "The 100STYLE Dataset - Ian Mason" (https://zenodo.org/records/8127870), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+Takes Zombie_FR, Drunk_FR, Drunk_TR1, LimpRight_FR, DragRightLeg_TR1, Angry_FW, Rushed_FW, BentForward_FR and Heavyset_FR. Changes — retargeted to the game skeleton, cut, looped, steps lengthened by up to 28 percent, feet locked, partly mixed with other takes.
+
+### CMU Graphics Lab Motion Capture Database
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Obtained through the [BVH conversion by B. Hahne](https://github.com/una-dinosauria/cmu-mocap). Free for use in research and commercial projects worldwide.
+
+Takes 09_01, 09_02, 09_08, 09_09, 16_35, 16_36, 16_45, 16_46, 35_17 to 35_21 and 35_24. Changes — retargeted, cut, looped, steps lengthened, posture and arms changed.
 
 ## Sources and processing
 
@@ -156,6 +172,7 @@ Adobe Mixamo characters and motion data are incorporated into gameplay. See [Ado
 | game/world/hazards/shock_response.gd | runtime effect (ad38529) | project | original geometry and material | own build | 2026-12-17 | Short electrical arcs follow the hit limb. ImmediateMesh draws vertex-coloured triangles with an additive StandardMaterial3D. Existing hazard effects and audio are reused. No new recordings or textures. |
 | game/world/chunks/forest_mesh.gd | runtime generator (06e321e, 82179fe) | project | original geometry and material parameters | own build | 2026-12-17 | Faceted conifers, ferns, boulders, cliffs and terrain banks in crossing_woods.gd. Pine colours are flat. Rock, earth and moss use the existing ambientCG Gravel041 maps listed above, via ChunkMats. No new texture files. |
 | game/world/chunks/route_seal.gd | runtime generator (7b3d2e8) | project | original geometry | own build | 2026-12-17 | Reusable industrial shutters, louvres, gatehouses and rooftop equipment for closed passages. Built using existing ChunkBase geometry and ChunkMats. No additional mesh or texture imports. |
+| assets/audio/{gun_pistol,gun_revolver,gun_pump,gun_smg,gun_ar,gun_carbine,gun_dmr,gun_sniper,gun_lmg,gun_kiln_arc,gun_kiln_scatter,gun_midge,gun_splitter,gun_ridgeback}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg (FEEL) | derived from this repo's assets/audio (revolver, pump, smg, ar and sniper shots, impacts, hit and hazard sounds, see their rows) plus synthesized punches (tools/build_gun_sounds.py) | as the source rows | as the source rows: Pixabay Content License / CC0 / own synthesis (transformed derivative only) | tier 0 placeholder | 2026-12-23 | cut, filtered, layered, soft limited |
 | assets/fonts/Barlow-Medium.ttf, BarlowCondensed-Bold.ttf, BarlowCondensed-SemiBold.ttf | https://github.com/jpt/barlow | The Barlow Project Authors | SIL OFL 1.1 | Font license supplied | 2017 | Fonts bundled for game menus and HUD. |
 | assets/models/arch/**/*.glb | blender/arch/build_floor_street.py, build_rail.py, build_structure.py, build_trim.py | project | original geometry | ENV-K1 | 2026-12-17 | 42 modular architectural meshes built with arch_lib.py. |
 | assets/textures/arch/decals/* | blender/arch/make_decals.py | project | original procedural textures | ENV-K1 | 2026-12-17 | Surface wear, markings and relief maps. |
@@ -226,6 +243,11 @@ The lists below identify source effects used in production. Sound identifiers re
 
 One More Shift / Codex created these procedural models without external inputs.
 
+- assets/audio/hazards, assets/characters/oms_gear, assets/characters/oms_infected
+- assets/models/hazards, assets/models/oms_depot, assets/models/oms_rail, assets/models/oms_zombie
+- assets/textures/painted, assets/textures/weapon_skins
+- assets/animations/infected (crawling, strikes, entrances, idles and hits; walking and running are adapted from the motion capture named above), assets/models/oms_guns
+- assets/models/oms_hands, assets/ui/loading
 - assets/models/oms_industrial/power_reel.glb
 - assets/models/oms_industrial/service_barrier.glb
 - assets/models/oms_industrial/switchgear.glb
@@ -252,6 +274,7 @@ One More Shift / Codex created these procedural models without external inputs.
 - assets/models/oms_pistol/pistol.glb
 - assets/models/oms_recovery/aid_cassette.glb
 - assets/models/oms_recovery/safety_wash.glb
+- assets/models/oms_recovery/trauma_stretcher.glb
 - assets/models/oms_breakroom/locker_bank.glb
 - assets/models/oms_breakroom/locker_closed.glb
 - assets/models/oms_breakroom/mess_table.glb

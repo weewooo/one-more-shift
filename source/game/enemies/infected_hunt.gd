@@ -16,6 +16,7 @@ var age := 0.0
 var strike := Vector3.ZERO
 var hand := 1.0
 var steer_cd := 0.0
+var ways: HordeWays
 var bias := Vector3.ZERO
 var stall_time := 0.0
 var previous := Vector3.ZERO
@@ -132,11 +133,11 @@ func advance(e: Rifleman, dt: float) -> void:
 		age += dt
 		tear_left -= dt
 		if tear_left <= 0.0:
-			tear_left = TUNE.tear_seconds
+			tear_left = TUNE.tear_seconds * e.injury.tear_time()
 			gate.tear()
 		e.velocity = Vector3.ZERO
 		e.anim.set_locomotion(Vector3.ZERO, false, dt, 0.0)
-		e.anim.tear(1.0 - clampf(tear_left / TUNE.tear_seconds, 0.0, 1.0))
+		e.anim.tear(1.0 - clampf(tear_left / (TUNE.tear_seconds * e.injury.tear_time()), 0.0, 1.0))
 		e.anim.advance(dt)
 		return
 	var t := minf(elapsed / e.config.vault_time, 1.0)
@@ -163,7 +164,7 @@ func steer(e: Rifleman, desired: Vector3, dt: float) -> Vector3:
 		if left_outside(e.global_position):
 			# Thrown off the sill or knocked down in the frame: it has no floor to walk on out there, so it climbs again.
 			begin(e, start, finish, _sill)
-			tear_left = TUNE.tear_seconds
+			tear_left = TUNE.tear_seconds * e.injury.tear_time()
 			return Vector3.ZERO
 		_outside = false
 	if e._melee_t > 0.0 or e.react.staggered() or e._dodge_t > 0.0:
@@ -196,7 +197,10 @@ func steer(e: Rifleman, desired: Vector3, dt: float) -> Vector3:
 		previous = e.global_position
 		if stall_time > 0.36:
 			stall_time = 0.0
-			e.nav.target_position = e.brain.last_known
+			if HordeWays.off:
+				e.nav.target_position = e.brain.last_known
+			else:
+				ways.restart()
 			if not e._safe_stride(side * hand):
 				hand *= -1.0
 			if e._safe_stride(side * hand):

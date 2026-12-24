@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shared helpers for the playtest probes (tests/playtest/pt_*.tscn). Not auto-run by tests/run_tests.gd.
 ## Probes drive the real player through input events (same path as a human), read world state for measurement only,
-## and write JSON + Markdown to captures/playtest/. Screenshots only when a renderer exists (not --headless).
+## and write JSON + Markdown to docs/reports/playtest/. Screenshots only when a renderer exists (not --headless).
 
 const P := "mixamorig_"
 
@@ -16,7 +16,7 @@ static func arg(key: String, def := "") -> String:
 static func out_dir() -> String:
 	var d := arg("--out", "")
 	if d == "":
-		d = ProjectSettings.globalize_path("res://captures/playtest")
+		d = ProjectSettings.globalize_path("res://docs/reports/playtest")
 	DirAccess.make_dir_recursive_absolute(d)
 	return d
 

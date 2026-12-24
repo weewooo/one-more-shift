@@ -15,6 +15,7 @@ const ENDLESS := 9999   ## reserve published for the sidearm that never runs out
 const IMPACT_MAX := 48
 const TRACER_AIR := 80.0   ## m a tracer flies when the shot meets nothing
 const FIRE_BUFFER := 0.3   ## s a trigger press is remembered while on cooldown/reloading
+const RELOAD_WAIT := 0.6   ## s a reload press waits for a running burst, a buffered shot or the grenade hand
 const BURST_RESET := 0.25  ## s after the last shot (beyond fire_interval) until the consecutive-shot counter resets
 const SPRINT_RESUME := 0.35  ## s after the last shot until the sprint pose may come back
 
@@ -29,13 +30,17 @@ var view: RevolverView          ## viewmodel of the current slot
 var views: Array[RevolverView] = []
 var last_shot := {}              ## diagnostics/tests: origin, dir (first pellet), hit (ray result), def
 var _fire_buffer := 0.0
+var _fire_next := 0.0          ## second press while the first still waits (fast double taps)
+var _press_in_reload := false  ## trigger pulled on an empty gun: if it is still down, the shot follows the reload
+var _raise := 0.0              ## s until the gun drawn last is up and fires
+var _reload_ask := 0.0
 var shots_fired := 0          ## diagnostics/tests
 var dry_fires := 0
 var burst := 0                 ## consecutive shots in the current burst (recoil pattern index)
 var bloom := 0.0               ## current spread bloom, degrees
 var last_spread := 0.0         ## diagnostics: total spread (deg) of the last shot
 var _since_shot := 99.0
-var _dry_latched := false
+var _dry_latched := false      ## clicked empty: the same held trigger neither clicks again nor fires the next gun
 var _mag_was_empty := false
 var _rl_times: Array[float] = []   ## reload sound schedule (seconds into the reload)
 var _rl_names: Array[StringName] = []
@@ -65,7 +70,7 @@ func _throw_locked() -> bool:
 
 func _prepare_throw() -> void:
 	var s := state()
-	_fire_buffer = 0.0
+	_drop_presses()
 	_dry_latched = false
 	s.interrupt_burst()
 	_rl_times.clear()
@@ -86,13 +91,11 @@ func _ready() -> void:
 			player.ready.connect(_bind_grenade, CONNECT_ONE_SHOT)
 	Events.player_died.connect(func() -> void:
 		state().interrupt_burst()
-		_fire_buffer = 0.0
+		_drop_presses()
 		_rl_times.clear()
 		_rl_names.clear())
 	# Fit once at spawn. Holstering or changing a bench preset cannot stack bonuses.
-	# A stale mode flag must never replace a network player's loadout.
-	var network := get_node_or_null("/root/Net")
-	_survival = bool(get_tree().get_meta(&"oms_survival", false)) and (network == null or not network.get(&"active"))
+	_survival = bool(get_tree().get_meta(&"oms_survival", false))
 	if _survival:
 		# Wall purchases are run-local. Never read or overwrite a bench profile.
 		defs = [Kiln.stock(&"pistol")]
@@ -147,6 +150,7 @@ func _add_sidearm() -> void:
 
 func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 	var v := RevolverView.new()
+	v.weapon = d
 	v.style = d.view_style
 	v.model_id = d.id
 	v.kiln_tier = Kiln.tier(d) if _survival else 0
@@ -154,6 +158,7 @@ func _make_view(d: WeaponDef, shown: bool) -> RevolverView:
 	v.kick_scale = d.view_kick
 	v.snap.feel = d.feel
 	v.optic = d.optic
+	v.skin = Loadout.skin_of(d.id)
 	v.attachment_ids = Attachments.ids_of(d)
 	v.reload_time = d.reload_time
 	v.visible = shown
@@ -212,20 +217,43 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not ToggleState.input_live() or not _handles_events():
 		return
 	if event.is_action_pressed("fire"):
-		_fire_buffer = FIRE_BUFFER
-		_try_fire()   # shoot at input time: the ray uses the camera exactly as the crosshair shows it right now
+		_press_fire()   # shoot at input time: the ray uses the camera exactly as the crosshair shows it right now
 	elif event.is_action_pressed("weapon_next"):
 		_swap((current + 1) % states.size())
 	elif event.is_action_pressed("weapon_prev"):
 		_swap((current - 1 + states.size()) % states.size())
 	elif event.is_action_pressed("reload"):
-		_start_reload()
+		_ask_reload()
 	elif event.is_action_pressed("weapon_1"):
 		_swap(0)
 	elif event.is_action_pressed("weapon_2"):
 		_swap(1)
 	elif event.is_action_pressed("weapon_3"):
 		_swap(2)
+
+## Every press counts: one may wait for the gun, a second one behind it.
+func _press_fire() -> void:
+	var s := state()
+	_press_in_reload = s.reloading and s.mag == 0
+	if _fire_buffer > 0.0 and not s.def.auto:
+		_fire_next = FIRE_BUFFER
+	else:
+		_fire_buffer = FIRE_BUFFER
+	_try_fire()
+
+## A reload pressed too early starts as soon as the running burst and the shots already asked for are out.
+func _ask_reload() -> void:
+	var s := state()
+	if s.reloading:
+		return
+	var shots_first := s.mag > 0 and (s.burst_left > 0 or _fire_buffer > 0.0)
+	if shots_first or not _start_reload():
+		_reload_ask = RELOAD_WAIT
+
+func _drop_presses() -> void:
+	_fire_buffer = 0.0
+	_fire_next = 0.0
+	_press_in_reload = false
 
 func _swap(i: int) -> void:
 	if i == current or i < 0 or i >= states.size():
@@ -242,7 +270,9 @@ func _select(i: int) -> void:
 	view = views[i]
 	view.visible = true
 	view.start_draw()
-	_fire_buffer = 0.0
+	_drop_presses()
+	_reload_ask = 0.0
+	_raise = defs[i].feel.ready_time
 	_dry_latched = false
 	burst = 0
 	bloom = 0.0
@@ -467,9 +497,15 @@ func _physics_process(dt: float) -> void:
 	var carry := 0.0
 	if (s.def.auto or s.burst_left > 0) and not was_reloading and s.cooldown > 0.0 and _fire_buffer <= 0.0:
 		carry = maxf(0.0, dt - s.cooldown)
+	_raise = maxf(0.0, _raise - dt)
 	if s.tick(dt):
 		_rl_times.clear()
 		_rl_names.clear()
+		view.on_ready(clampf(s.def.feel.ready_time / 0.4, 0.0, 1.0))
+		_play_snd("ready", s.def, 0.02)
+		if _press_in_reload and not s.def.auto and InputSource.cmd_of(player).held(InputCmd.B.FIRE):
+			_fire_buffer = FIRE_BUFFER
+		_press_in_reload = false
 		_publish_ammo()
 	elif was_reloading:
 		_play_reload_sounds(s)
@@ -482,7 +518,17 @@ func _physics_process(dt: float) -> void:
 	_try_fire()
 	if carry > 0.0 and shots_fired > before:
 		s.cooldown = maxf(0.0, s.cooldown - carry)
-	_fire_buffer = maxf(0.0, _fire_buffer - dt)
+	if _raise <= 0.0:   # the draw does not eat a press
+		_fire_buffer = maxf(0.0, _fire_buffer - dt)
+		_fire_next = maxf(0.0, _fire_next - dt)
+	if _fire_buffer <= 0.0:
+		_fire_buffer = _fire_next
+		_fire_next = 0.0
+	if _reload_ask > 0.0:
+		_reload_ask -= dt
+		if _fire_buffer <= 0.0 and s.burst_left == 0 and not _throw_locked() and s == state():
+			if _start_reload() or not s.can_reload():
+				_reload_ask = 0.0
 	var ads := not _throw_locked() and InputSource.cmd_of(player).held(InputCmd.B.ADS)
 	rig.set_ads(ads, s.def.ads_fov())
 	rig.scope_sens = s.def.scope_sens_scale if s.def.is_scoped() else 1.0
@@ -494,13 +540,18 @@ func _hold_fire(s: WeaponState) -> void:
 	var c := InputSource.cmd_of(player)
 	if not c.live:
 		s.interrupt_burst()
-		_fire_buffer = 0.0
+		_drop_presses()
 	elif s.burst_left > 0 and s.can_fire():
 		_fire_buffer = FIRE_BUFFER
 	if not (c.live and c.held(InputCmd.B.FIRE)):
 		_dry_latched = false
+		_press_in_reload = false
 		return
-	if s.def.auto and s.can_fire():
+	if s.mag == 0 and not s.reloading and s.cooldown <= 0.0 and _raise <= 0.0:
+		# Held on past the last round: reload, or let an automatic gun click once when there is nothing left.
+		if not _start_reload() and s.def.auto and not _dry_latched:
+			_fire_buffer = FIRE_BUFFER
+	elif s.def.auto and s.can_fire() and not _dry_latched:
 		_fire_buffer = FIRE_BUFFER
 
 ## An empty gun hands over to the other one, then to the sidearm.
@@ -513,9 +564,9 @@ func _next_loaded() -> int:
 ## Shoots if a trigger press is buffered and the weapon is ready (called at input time, every physics tick and every frame).
 func _try_fire() -> void:
 	if _throw_locked():
-		_fire_buffer = 0.0
+		_drop_presses()
 		return
-	if _fire_buffer <= 0.0:
+	if _fire_buffer <= 0.0 or _raise > 0.0:
 		return
 	var s := state()
 	if s.reloading and s.cooldown <= _fire_buffer and s.mag + s.cancel_gain() > 0:
@@ -527,18 +578,20 @@ func _try_fire() -> void:
 	if s.try_fire():
 		if starting_burst:
 			burst = 0
-		_fire_buffer = 0.0
+		_fire_buffer = _fire_next
+		_fire_next = 0.0
 		_mag_was_empty = s.mag == 0
 		_shoot(s.def)
 		_publish_ammo()
 	elif s.mag == 0 and not s.reloading:
-		_fire_buffer = 0.0     # empty trigger pull: click, then auto reload if there is reserve
-		if s.def.auto and _dry_latched:
+		_fire_buffer = 0.0     # empty trigger pull: reload, without reserve only a click
+		if _start_reload() or s.def.auto and _dry_latched:
 			return
+		view.on_dry()
 		_dry_latched = true
 		dry_fires += 1
 		_play_snd("dry", s.def, 0.02)
-		if not _start_reload() and _scarce and ScarceAmmo.dry(s):
+		if _scarce and ScarceAmmo.dry(s):
 			_swap(_next_loaded())
 			_dry_latched = true      # the held trigger does not empty the next gun
 
@@ -609,8 +662,8 @@ func _knock_back(def: WeaponDef, origin: Vector3, dir: Vector3, struck: Dictiona
 		var tgt := t as Node3D
 		if tgt == null or not is_instance_valid(tgt) or int(struck[t]) < def.knock_pellets:
 			continue
-		if tgt.has_method("is_dead") and bool(tgt.call("is_dead")):
-			continue
+		if tgt is Rifleman:
+			continue      # bullets never move the living, and the dead have their ragdoll
 		if origin.distance_to(tgt.global_position) > def.knock_range:
 			continue
 		var flat := Vector3(dir.x, 0.0, dir.z).normalized()
@@ -625,7 +678,16 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 	var col: Object = hit["collider"]
 	if col is PhysicalBone3D:
 		EnemyPhysical.hit_corpse(col, hit, dir, def, struck)
-		return hit
+		if not EnemyPhysical.staggers(col):
+			return hit
+		var beyond := _cast_past(q, hit)
+		if beyond.is_empty():
+			return hit
+		hit = beyond
+		col = hit["collider"]
+		if col is PhysicalBone3D:
+			EnemyPhysical.hit_corpse(col, hit, dir, def, struck)
+			return hit
 	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
 		var zone: int = col.zone if col is Hitbox else WeaponDef.Zone.BODY
 		var tags: Array = Launch.player_tags(player)
@@ -644,6 +706,9 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 				"distance": distance, "last_bullet": state().mag == 0}
 		if _survival:
 			Kiln.mark_hit(def, info)
+		if NetProp.forward(col, amount, info):
+			EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
+			return hit
 		if volley != null and tgt != null:
 			volley.add(tgt, col, zone, amount, info)
 		else:
@@ -651,11 +716,33 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 			if _survival and volley == null and info.has("kiln_effect") and is_instance_valid(tgt):
 				KilnHits.after_hit(tgt, info)
 	else:
-		_add_impact(hit["position"], hit["normal"])
+		_add_impact(hit["position"], hit["normal"], volley != null)
 		EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
 	return hit
 
-func _add_impact(pos: Vector3, normal: Vector3) -> void:
+## What the bullet meets behind a dead man who has not fallen yet.
+func _cast_past(q: PhysicsRayQueryParameters3D, hit: Dictionary) -> Dictionary:
+	var out: Array[RID] = []
+	for i in 4:
+		var bone := hit["collider"] as PhysicalBone3D
+		if bone == null or not EnemyPhysical.staggers(bone):
+			return hit
+		for pb in (bone.get_meta(&"hazard_target") as Rifleman).physical.bones:
+			out.append(pb.get_rid())
+		q.exclude = out
+		hit = get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			return hit
+	return {}
+
+## The disc is a real body and sticks out beside a thin mast. Where there are decals they do it alone: they only colour what is
+## there. FxDirector marks the bullet of a shot, the pellets get theirs here.
+func _add_impact(pos: Vector3, normal: Vector3, pellet := false) -> void:
+	var fx := get_node_or_null(^"/root/FxDirector")
+	if fx != null and fx.visuals and fx.decals != null and fx.decals.max_count > 0:
+		if pellet:
+			fx.decals.add("hole", pos + normal * 0.01, normal, 0.12)
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = _impact_mesh
 	mi.material_override = _impact_mat
@@ -679,6 +766,7 @@ func _start_reload() -> bool:
 	var was_empty := s.mag == 0
 	if not s.start_reload():
 		return false
+	_dry_latched = false
 	var n := s.reload_rounds
 	_rl_times.clear()
 	_rl_names.clear()
@@ -703,7 +791,8 @@ func _start_reload() -> bool:
 				events.append(&"insert_round" if sniper else &"insert")
 	for k in plan.size():
 		_rl_times.append(plan[k] + (PumpAnim.BACK_START if s.def.view_style == &"pump" and events[k] == &"close" else 0.0))
-		_rl_names.append(WeaponState.reload_sound(s.def.sound, events[k]))
+		var silent := not was_empty and events[k] == &"close" and s.def.view_style in [&"pump", &"lever"]   # a round is still chambered: no rack
+		_rl_names.append(&"" if silent else WeaponState.reload_sound(s.def.sound, events[k]))
 	if "reload_events" in view:
 		view.set("reload_events", events)
 	view.reload_time = total
@@ -747,7 +836,7 @@ func total_ammo() -> int:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_fire_buffer = 0.0
+		_drop_presses()
 		if not states.is_empty():
 			state().interrupt_burst()
 
@@ -803,14 +892,13 @@ func _apply_cmd_edges() -> void:
 	if not c.live:
 		return
 	if c.pressed(InputCmd.B.FIRE):
-		_fire_buffer = FIRE_BUFFER
-		_try_fire()
+		_press_fire()
 	if c.pressed(InputCmd.B.SWAP_NEXT):
 		_swap((current + 1) % states.size())
 	elif c.pressed(InputCmd.B.SWAP_PREV):
 		_swap((current - 1 + states.size()) % states.size())
 	if c.pressed(InputCmd.B.RELOAD):
-		_start_reload()
+		_ask_reload()
 	if c.slot == 1:
 		_swap(0)
 	elif c.slot >= 2:

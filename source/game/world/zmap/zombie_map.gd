@@ -13,12 +13,18 @@ const Plan := preload("res://game/world/zmap/zmap_data.gd")
 const South := preload("res://game/world/zmap/zmap_south.gd")
 const North := preload("res://game/world/zmap/zmap_north.gd")
 const Fill := preload("res://game/world/zmap/zmap_fill.gd")
+const Stations := preload("res://game/world/zmap/zmap_stations.gd")
+const Dress := preload("res://game/world/zmap/zmap_dress.gd")
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const Lighting := preload("res://game/world/zmap/zmap_lighting.gd")
 const Blockers := preload("res://game/world/zmap/zmap_blockers.gd")
 const WARM := Color("ffd8a1")
 const COOL := Color("c9ddf9")
 const EDGE := 59.0                 ## inner face of the outermost backing walls
 const CELL := 4.0                  ## column size of the collision lookup
+
+## Another set of zones is in the picture, see sees().
+signal view_changed
 
 var _zone: StringName
 var _parts: Node3D                 ## holds everything the geometry check must not read as props
@@ -29,6 +35,9 @@ var _zone_nav := {}                ## zone id -> NavigationRegion3D
 var _door_nav := {}                ## door id -> NavigationRegion3D
 var _lamps: Array[Dictionary] = []
 var _zone_lights := {}             ## zone id -> Node3D
+var _things := {}                  ## zone id -> props that show_from() may leave out
+var _in_view := {}                 ## zone ids in the picture, empty = all of them
+var _dark := {}                    ## zone id -> true during a blackout
 var _fittings := 0
 var _pilasters: Array = []         ## [side, coordinate, from, to] wanted by the shell of the current zone
 var _marks: Array = []             ## [side, coordinate, half width] taken by lettering and windows
@@ -78,8 +87,10 @@ func layout() -> Dictionary:
 	for id: StringName in Plan.TRAPS:
 		var t: Array = Plan.TRAPS[id]
 		var size: Vector3 = t[3]
+		var switch := Plan.trap_switch(id)
 		out.traps.append({"id": id, "zone": t[0], "kind": t[1], "area": AABB(t[2] - Vector3(size.x * 0.5, 0, size.z * 0.5), size),
-			"switch_pos": Plan.on_wall(t[0], t[4], t[5], t[6], 0.04), "switch_yaw": Plan.wall_yaw(t[4])})
+			"switch_pos": switch.pos, "switch_yaw": switch.yaw})
+	out.merge(Stations.layout())
 	return out
 
 func _station(entry: Array, depth: float) -> Dictionary:
@@ -95,9 +106,111 @@ func set_zone_open(id: StringName, open: bool) -> void:
 		return
 	_open[id] = open
 	(_zone_nav[id] as NavigationRegion3D).enabled = open
-	if _zone_lights.has(id) and is_instance_valid(_zone_lights[id]):
-		_zone_lights[id].visible = open
+	_light_up(id)
 	_sync_doors()
+
+func set_zone_dark(id: StringName, dark: bool) -> void:
+	_dark[id] = dark
+	_light_up(id)
+
+func _light_up(id: StringName) -> void:
+	if _zone_lights.has(id) and is_instance_valid(_zone_lights[id]):
+		_zone_lights[id].visible = zone_open(id) and sees(id) and not _dark.get(id, false)
+
+## Leaves out the props and lamps of zones that cannot be in the picture from `eye` (map-local). Walls, roofs, crane, tower and everything
+## that is drawn into the shells always stay, so nothing is missing over a wall. The own zone and the ones behind its doors are always
+## complete. Zones further away count when a straight line from the eye passes every opening on the way. Doors count as open even while they
+## are shut, so buying one changes nothing. Only the local picture is affected: collision, navigation, zombies and sounds never are.
+func show_from(eye: Vector3) -> void:
+	var p := Vector2(eye.x, eye.z)
+	var home := zone_at(p)
+	var view := {}
+	if home != &"" and eye.y < (Plan.ZONES[home][2] if Plan.ZONES[home][3] else 6.5):
+		view[home] = true
+		for o: Array in _ways(home):
+			view[o[0]] = true
+			_look_through(p, o, PackedVector2Array(), view, 0)
+	if view.hash() == _in_view.hash():
+		return
+	_in_view = view
+	for id: StringName in Plan.ZONES:
+		for node in _things[id]:
+			if is_instance_valid(node):
+				node.visible = sees(id)
+		_light_up(id)
+	view_changed.emit()
+
+func show_all() -> void:
+	show_from(Vector3(0, 1000, 0))
+
+## Whether things standing in this zone can be in the picture right now. Stations of the match may hide with it.
+func sees(id: StringName) -> bool:
+	return _in_view.is_empty() or _in_view.has(id)
+
+func zone_at(p: Vector2) -> StringName:
+	for id: StringName in Plan.ZONES:
+		if Plan.rect(id).grow(Plan.GAP * 0.5).has_point(p):
+			return id
+	return &""
+
+static var _way_list := {}
+
+## Openings of a zone: [zone behind, near edge a, near edge b, far edge a, far edge b], half a metre wider than built.
+static func _ways(id: StringName) -> Array:
+	if _way_list.is_empty():
+		for zone: StringName in Plan.ZONES:
+			_way_list[zone] = []
+		var add := func(a: StringName, to: StringName, side: String, at: float, width: float) -> void:
+			var edge: Array[Vector2] = []
+			for depth: float in [0.0, -Plan.GAP]:
+				for e: float in [-1.0, 1.0]:
+					var q := Plan.on_wall(a, side, at + e * (width * 0.5 + 0.5), 0.0, depth)
+					edge.append(Vector2(q.x, q.z))
+			_way_list[a].append([to, edge[0], edge[1], edge[2], edge[3]])
+			_way_list[to].append([a, edge[2], edge[3], edge[0], edge[1]])
+		for d: Array in Plan.DOORS.values():
+			add.call(d[0], d[1], d[2], d[3], Plan.DOOR_W)
+		for i in range(0, Stations.HATCHES.size(), 2):
+			var h: Array = Stations.HATCHES[i]
+			add.call(h[0], Stations.HATCHES[i + 1][0], h[1], h[2], Stations.HATCH_W)
+	return _way_list[id]
+
+## Follows the wedge of sight through one opening into the next zone and on through the openings there.
+static func _look_through(p: Vector2, way: Array, wedge: PackedVector2Array, view: Dictionary, depth: int) -> void:
+	var middle: Vector2 = (way[1] + way[2] + way[3] + way[4]) * 0.25
+	if p.distance_to(middle) > 4.5:            # inside or right at the opening everything beyond it may be seen
+		for k: int in [1, 3]:
+			wedge = _narrow(p, way[k], way[k + 1], wedge)
+			if wedge.is_empty():
+				return
+	view[way[0]] = true
+	if depth < 4:
+		for next: Array in _ways(way[0]):
+			if not next[1].is_equal_approx(way[3]):    # not back through the same hole
+				_look_through(p, next, wedge, view, depth + 1)
+
+## Part of the edge a-b inside the wedge [right, left] seen from p. An empty wedge lets everything through.
+static func _narrow(p: Vector2, a: Vector2, b: Vector2, wedge: PackedVector2Array) -> PackedVector2Array:
+	if (a - p).cross(b - p) < 0.0:
+		var c := a
+		a = b
+		b = c
+	var from := 0.0
+	var to := 1.0
+	if not wedge.is_empty():
+		for side in 2:
+			var ray := wedge[side] - p
+			var fa := ray.cross(a - p) * (1.0 if side == 0 else -1.0)
+			var fb := ray.cross(b - p) * (1.0 if side == 0 else -1.0)
+			if fa < 0.0 and fb < 0.0:
+				return PackedVector2Array()
+			if fa < 0.0:
+				from = maxf(from, fa / (fa - fb))
+			elif fb < 0.0:
+				to = minf(to, fa / (fa - fb))
+		if from >= to:
+			return PackedVector2Array()
+	return PackedVector2Array([a.lerp(b, from), a.lerp(b, to)])
 
 func zone_open(id: StringName) -> bool:
 	return _open.get(id, false)
@@ -108,6 +221,7 @@ func _sync_doors() -> void:
 		if is_instance_valid(region):
 			var d: Array = Plan.DOORS[id]
 			region.enabled = door_node(id) == null and zone_open(d[0]) and zone_open(d[1])
+	_nav_touched()
 
 func _blocker_gone(id: StringName) -> void:
 	_doors.erase(id)
@@ -127,15 +241,30 @@ func _layout() -> void:
 	_ground()
 	for id: StringName in Plan.ZONES:
 		_zone = id
+		var old := {}
+		for node in get_children() + _parts.get_children():
+			old[node] = true
 		_shell(id)
+		for w: Array in Stations.on_walls(id):
+			mark(w[0], w[1], w[2])
 		if id in [&"court", &"canteen", &"street", &"dock", &"hall"]:
 			South.build(self, id)
 		else:
 			North.build(self, id)
 		Fill.build(self, id)
+		Stations.build(self, id)
+		Dress.build(self, id)
+		Ground.build(self, id)
 		_place_pilasters(id)
 		_carve_stations(id)
 		_flush_mesh()
+		_things[id] = []
+		for node in get_children() + _parts.get_children():
+			if node is Node3D and not old.has(node) and node.name != &"Stations" and not String(node.name).begins_with("Shell_"):
+				# In the yards everything that could look over a wall stays in the picture.
+				var top: float = node.position.y + 1.0 if node is Label3D else model_aabb(node).end.y
+				if Plan.ZONES[id][3] or top < 5.2:
+					_things[id].append(node)
 	_zone = &""
 	for id: StringName in Plan.DOORS:
 		_passage(id)
@@ -168,25 +297,27 @@ func _ground() -> void:
 		box(Vector3(0, 0, s * (EDGE + 0.25)), Vector3(EDGE * 2.0 + 1.0, 6.0, 0.5), &"brick_dark")
 		box(Vector3(s * (EDGE + 0.25), 0, 0), Vector3(0.5, 6.0, EDGE * 2.0), &"brick_dark")
 
+## Parts of two roofs came down. The low sun falls through, about one ceiling height further north-west.
+const ROOF_HOLES := {&"hall": Rect2(3.0, 17.5, 7.0, 6.0), &"canteen": Rect2(-23.2, 42.6, 4.6, 3.8)}
 ## Look of the four walls per zone: wall, plinth, dado, trim.
 const LOOK := {
-	&"court": [&"corrugated", &"concrete", &"brick_dark", &"trim"],
+	&"court": [&"wall_sand", &"concrete", &"brick_dark", &"trim"],
 	&"canteen": [&"lab", &"trim", &"paint_green", &"trim_light"],
 	&"street": [&"brick_dark", &"concrete", &"", &"concrete"],
-	&"dock": [&"corrugated", &"concrete", &"hazard_line", &"trim"],
-	&"hall": [&"corrugated", &"concrete", &"panel_blue", &"trim"],
-	&"cold": [&"lab", &"trim_light", &"paint_blue", &"trim_light"],
-	&"shed": [&"corrugated", &"concrete_dark", &"brick_dark", &"trim"],
-	&"rail": [&"concrete", &"concrete_dark", &"", &"trim"],
-	&"power": [&"corrugated", &"concrete", &"paint_green", &"trim"],
-	&"boiler": [&"concrete", &"trim", &"brick_dark", &"trim"],
+	&"dock": [&"wall_teal", &"concrete", &"hazard_line", &"trim"],
+	&"hall": [&"wall_blue", &"concrete", &"paint_ochre", &"trim"],
+	&"cold": [&"wall_ice", &"trim_light", &"paint_blue", &"trim_light"],
+	&"shed": [&"wall_green", &"concrete_dark", &"brick_dark", &"trim"],
+	&"rail": [&"wall_plum", &"concrete_dark", &"", &"trim"],
+	&"power": [&"brick", &"concrete", &"paint_green", &"trim"],
+	&"boiler": [&"wall_dark", &"trim", &"brick_dark", &"trim"],
 }
-const FLOORS := {&"court": &"concrete_dark", &"canteen": &"lab", &"street": &"concrete_dark", &"dock": &"concrete", &"hall": &"concrete",
-	&"cold": &"lab", &"shed": &"concrete", &"rail": &"concrete_dark", &"power": &"concrete", &"boiler": &"concrete"}
+const FLOORS := {&"court": &"tarmac", &"canteen": &"lab", &"street": &"tarmac", &"dock": &"tarmac", &"hall": &"concrete",
+	&"cold": &"lab", &"shed": &"concrete", &"rail": &"tarmac", &"power": &"concrete", &"boiler": &"concrete"}
 
 ## The two rows of houses in the street differ, plaster on the east side and brick on the west side.
 func _look(id: StringName, side: String) -> Array:
-	return [&"concrete", &"concrete_dark", &"", &"trim_light"] if id == &"street" and side in ["E", "N"] else LOOK[id]
+	return [&"wall_rose", &"concrete_dark", &"", &"trim_light"] if id == &"street" and side in ["E", "N"] else LOOK[id]
 
 func _span(side: String, along: float, height: float, depth: float) -> Vector3:
 	return Vector3(along, height, depth) if side in ["N", "S"] else Vector3(depth, height, along)
@@ -200,6 +331,9 @@ func openings(zone: StringName, side: String) -> Array:
 	for w: Array in Plan.WINDOWS:
 		if w[0] == zone and w[1] == side:
 			out.append({"c": w[2], "w": Plan.WINDOW_W, "low": w[3] + Plan.SILL, "top": w[3] + Plan.WINDOW_TOP, "y": w[3]})
+	for t: Array in Stations.HATCHES:
+		if t[0] == zone and t[1] == side:
+			out.append({"c": t[2], "w": Stations.HATCH_W, "low": t[3], "top": t[4], "hatch": true})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.c < b.c)
 	return out
 
@@ -213,7 +347,23 @@ func _shell(id: StringName) -> void:
 	else:
 		floor_(r.position.x, r.end.x, r.position.y, r.end.y, 0.0, fl, 0.6)
 	if spec[3]:
-		box(Vector3(r.get_center().x, h, r.get_center().y), Vector3(r.size.x + 1.0, 0.4, r.size.y + 1.0), &"concrete" if h < 7.0 else &"corrugated")
+		var roof := Rect2(r.position - Vector2.ONE * 0.5, r.size + Vector2.ONE)
+		var mat: StringName = &"ceiling_dark" if h < 7.0 else &"roof_dark"
+		if ROOF_HOLES.has(id):
+			var hole: Rect2 = ROOF_HOLES[id]
+			for part: Array in [[roof.position.x, hole.position.x, roof.position.y, roof.end.y], [hole.end.x, roof.end.x, roof.position.y, roof.end.y],
+					[hole.position.x, hole.end.x, roof.position.y, hole.position.y], [hole.position.x, hole.end.x, hole.end.y, roof.end.y]]:
+				box(Vector3((part[0] + part[1]) * 0.5, h, (part[2] + part[3]) * 0.5), Vector3(part[1] - part[0], 0.4, part[3] - part[2]), mat)
+			_clip_box(Vector3(hole.get_center().x, h + 0.2, hole.get_center().y), Vector3(hole.size.x, 0.4, hole.size.y))
+			# Torn rim: sheets and battens hang into the room.
+			for k in 14:
+				var side_ := k % 4
+				var u := fposmod(k * 0.37, 1.0)
+				var at := Vector3(lerpf(hole.position.x, hole.end.x, u) if side_ < 2 else (hole.position.x if side_ == 2 else hole.end.x), h - 0.12,
+					(hole.position.y if side_ == 0 else hole.end.y) if side_ < 2 else lerpf(hole.position.y, hole.end.y, u))
+				vboxc(at, Vector3(0.5 + 0.3 * (k % 3), 0.05, 0.22), mat if k % 3 else &"wood", Basis(Vector3(0.4, 1, 0.3).normalized(), k * 1.3) * Basis(Vector3.BACK, 0.5))
+		else:
+			box(Vector3(r.get_center().x, h, r.get_center().y), Vector3(roof.size.x, 0.4, roof.size.y), mat)
 	for side: String in ["N", "S", "W", "E"]:
 		var mats := _look(id, side)
 		var lo := (r.position.x - 0.5) if side in ["N", "S"] else r.position.y
@@ -279,8 +429,11 @@ func _near_station(id: StringName, side: String, s: float) -> bool:
 		for e: Array in list:
 			if e[0] == id and e[1] == side and absf(float(e[2]) - s) < 1.6:
 				return true
+	for w: Array in Stations.on_walls(id):
+		if w[0] == side and absf(float(w[1]) - s) < w[2]:
+			return true
 	for t: Array in Plan.TRAPS.values():
-		if t[0] == id and t[4] == side and absf(float(t[5]) - s) < 0.9:
+		if t[0] == id and t[4] is String and t[4] == side and absf(float(t[5]) - s) < 0.9:
 			return true
 	return false
 
@@ -297,6 +450,9 @@ func _opening(id: StringName, side: String, o: Dictionary, h: float, mats: Array
 		_door_sign(id, side, o)
 		return
 	box(Plan.on_wall(id, side, o.c, 0, -0.25), _span(side, w, o.low, 0.5), mats[0])
+	if o.has("hatch"):
+		_hatch(id, side, o, mats)
+		return
 	vbox(Plan.on_wall(id, side, o.c, o.low - 0.05, -0.2), _span(side, w + 0.3, 0.09, 0.66), &"concrete")
 	_clip_box(Plan.on_wall(id, side, o.c, (o.low + o.top) * 0.5, -0.25), _span(side, w, o.top - o.low, 0.4))
 	# The pocket behind it: fenced, roofed and backlit, so silhouettes read against it.
@@ -308,6 +464,24 @@ func _opening(id: StringName, side: String, o: Dictionary, h: float, mats: Array
 	box(Plan.on_wall(id, side, o.c, y + 3.7, -2.0), _span(side, 4.1, 0.14, 2.98), &"trim")
 	vbox(Plan.on_wall(id, side, o.c, y + 2.4, -3.44), _span(side, 1.5, 0.12, 0.08), &"lamp_cool_dim")
 	lamp(Plan.on_wall(id, side, o.c, y + 2.5, -2.5), 3.4, 1.2, Color("c9ddf9"))
+
+## High opening for a zip line. Shots pass, bodies only on the cable.
+func _hatch(id: StringName, side: String, o: Dictionary, mats: Array) -> void:
+	var w: float = o.w
+	var tall_: float = o.top - o.low
+	vbox(Plan.on_wall(id, side, o.c, 0, 0.035), _span(side, w + 0.24, 0.34, 0.07), mats[1])
+	if mats[2] != &"" and mats[2] != &"hazard_line":
+		vbox(Plan.on_wall(id, side, o.c, 0.34, 0.015), _span(side, w + 0.24, 1.0, 0.03), mats[2])
+		vbox(Plan.on_wall(id, side, o.c, 1.34, 0.03), _span(side, w + 0.24, 0.09, 0.06), mats[3])
+	elif mats[2] == &"hazard_line":
+		vbox(Plan.on_wall(id, side, o.c, 1.15, 0.015), _span(side, w + 0.24, 0.2, 0.03), &"trim_light")
+	vbox(Plan.on_wall(id, side, o.c, o.low - 0.1, -0.16), _span(side, w + 0.36, 0.14, 0.7), &"crane_yellow")
+	_clip_box(Plan.on_wall(id, side, o.c, o.low + tall_ * 0.5, -0.25), _span(side, w, tall_, 0.4))
+	# Half of the sleeve through the strip, the other wall brings the rest.
+	for e: float in [-1.0, 1.0]:
+		box(Plan.on_wall(id, side, o.c + e * (w * 0.5 + 0.08), o.low, -1.25), _span(side, 0.16, tall_, 1.5), &"corrugated")
+	for y: float in [o.low - 0.16, o.top]:
+		box(Plan.on_wall(id, side, o.c, y, -1.25), _span(side, w + 0.32, 0.16, 1.5), &"trim")
 
 func _door_sign(id: StringName, side: String, o: Dictionary) -> void:
 	var d: Array = Plan.DOORS[o.door]
@@ -362,6 +536,25 @@ func lamp(pos: Vector3, reach: float, energy: float, tint: Color) -> void:
 func flood(pos: Vector3, target: Vector3, reach: float, energy: float, tint: Color, angle := 48.0) -> void:
 	_lamps.append({"zone": _zone, "pos": pos, "target": target, "range": reach, "energy": energy, "color": tint, "angle": angle})
 
+## The key light of a room: a bright high window and its panes, thrown across floor and machines. Shadows on High and Ultra.
+func shaft(side: String, s: float, y: float, target: Vector3, reach: float, angle := 55.0) -> void:
+	mark(side, s, 2.6)
+	vboxc(Plan.on_wall(_zone, side, s, y, 0.05), _span(side, 5.0, 1.24, 0.1), &"trim")
+	for w in 3:
+		for x in 3:
+			for row in 2:
+				var dark := (w * 5 + x * 3 + row) % 11 == 4
+				vboxc(Plan.on_wall(_zone, side, s - 1.62 + w * 1.62 + (x - 1) * 0.5, y + 0.28 - row * 0.56, 0.11), _span(side, 0.42, 0.48, 0.04), &"wood" if dark else &"pane_sun")
+	var pos := Plan.on_wall(_zone, side, s, y, 0.4)
+	_lamps.append({"zone": _zone, "pos": pos, "target": target, "range": reach, "energy": 1.0, "color": Color.WHITE, "angle": angle, "panes": true})
+
+## Red emergency lamp on a wall, pulsing.
+func beacon(side: String, s: float, y: float, reach := 7.0, energy := 2.6) -> void:
+	mark(side, s, 0.3)
+	vboxc(Plan.on_wall(_zone, side, s, y, 0.08), _span(side, 0.34, 0.24, 0.16), &"trim")
+	vboxc(Plan.on_wall(_zone, side, s, y, 0.2), _span(side, 0.24, 0.16, 0.12), &"lamp_red")
+	_lamps.append({"zone": _zone, "pos": Plan.on_wall(_zone, side, s, y - 0.1, 0.9), "range": reach, "energy": energy / Lighting.LAMPS[_zone][0], "color": Color("ff4a36"), "beat": &"pulse"})
+
 ## House style: warm and cool fittings take turns, no room sits in one hue.
 func _next_warm() -> bool:
 	_fittings += 1
@@ -387,12 +580,14 @@ func pendant(p: Vector3, ceiling: float, reach: float, energy: float) -> void:
 	lamp(p + Vector3.DOWN * 0.35, reach, energy, WARM if warm else COOL)
 
 ## Ceiling tube fitting along x or z.
-func tube(p: Vector3, length: float, along_x: bool, reach: float, energy: float) -> void:
+func tube(p: Vector3, length: float, along_x: bool, reach: float, energy: float, failing := false) -> void:
 	var warm := _next_warm()
 	var s := Vector3(length, 0.09, 0.3) if along_x else Vector3(0.3, 0.09, length)
 	vboxc(p + Vector3.UP * 0.06, s, &"trim_light")
-	vboxc(p - Vector3.UP * 0.02, s * Vector3(0.94, 0.8, 0.94) - (Vector3(0, 0, 0.1) if along_x else Vector3(0.1, 0, 0)), &"lamp_warm" if warm else &"lamp_white")
+	vboxc(p - Vector3.UP * 0.02, s * Vector3(0.94, 0.8, 0.94) - (Vector3(0, 0, 0.1) if along_x else Vector3(0.1, 0, 0)), &"lamp_dim" if failing else (&"lamp_warm" if warm else &"lamp_white"))
 	lamp(p + Vector3.DOWN * 0.4, reach, energy, WARM if warm else COOL)
+	if failing:
+		_lamps[-1].beat = &"fail"
 
 ## Yard mast with two heads. One shadowed flood plus a soft fill.
 func mast(p: Vector3, h: float, target: Vector3, reach: float, energy: float, tint: Color) -> void:
@@ -485,6 +680,15 @@ func nav_block(base: Vector3, size: Vector3) -> void:
 
 func _carve_stations(id: StringName) -> void:
 	for t: Array in Plan.TRAPS.values():
+		if t[0] == id and t[4] is Vector3:
+			# Post for a switch that has no wall near its trap, with a small lamp on top so it is found from afar.
+			var turn := Basis(Vector3.UP, t[5])
+			tall(t[4], Vector3(0.5, 2.05, 0.24))
+			no_perch(t[4] + turn * Vector3(0, 2.1, 0.08), 0.72, 0.48)
+			vbox(t[4], Vector3(0.7, 0.12, 0.4), &"concrete", t[5])
+			vbox(t[4], Vector3(0.5, 2.0, 0.2), &"trim", t[5])
+			vboxc(t[4] + turn * Vector3(0, 2.06, 0.08), Vector3(0.7, 0.08, 0.46), &"trim", turn)
+			vboxc(t[4] + turn * Vector3(0, 2.0, 0.14), Vector3(0.42, 0.05, 0.14), &"lamp_warm", turn)
 		if t[0] == id and t[1] == &"press":
 			# Posts of the two crusher frames that survival_site.gd puts here.
 			for post: Vector2 in [Vector2(-2.855, 0.4), Vector2(0, 0.7), Vector2(2.855, 0.4)]:
@@ -551,6 +755,28 @@ func _blockers(a: AABB, ignore: Array, tol := 0.1) -> Array:
 	return out
 
 # ---- navigation -----------------------------------------------------------------------------------------------------
+# The server builds navigation in the background and loses a change that arrives while it is still building: the closest point is
+# found on the new region, but no way leads into it until something changes again (Godot 4.8, several doors opened close together).
+# Building in the same tick would cost 16 ms per door, so every region is reported once more after the last change, twice to be sure.
+const NAV_REPEAT_MS: Array[int] = [200, 600]
+var _nav_changed := 0
+var _nav_repeats := 2
+
+func _nav_touched() -> void:
+	_nav_changed = Time.get_ticks_msec()
+	_nav_repeats = 0
+	set_physics_process(true)
+
+func _physics_process(_dt: float) -> void:
+	if _nav_repeats >= NAV_REPEAT_MS.size():
+		set_physics_process(false)
+	elif Time.get_ticks_msec() - _nav_changed >= NAV_REPEAT_MS[_nav_repeats]:
+		_nav_repeats += 1
+		for region: NavigationRegion3D in _zone_nav.values() + _door_nav.values():
+			if region.enabled:
+				region.enabled = false
+				region.enabled = true
+
 func nav_region(id: StringName) -> NavigationRegion3D:
 	return _zone_nav.get(id, _door_nav.get(id))
 
@@ -674,13 +900,21 @@ func _build_extra_dynamic() -> void:
 			omni.omni_range = s.range
 			l = omni
 		l.position = s.pos
-		l.light_energy = s.energy
-		l.light_color = s.color
+		# Each zone has its own pair of lamp colours and one strong key, see zmap_lighting.gd.
+		var look: Array = Lighting.LAMPS[s.zone]
+		l.light_energy = s.energy * (look[4] if s.has("panes") else (1.0 if s.has("target") else look[0]))
+		l.light_color = look[3] if s.has("panes") else (look[1] if s.color == WARM else (look[2] if s.color == COOL else s.color))
+		if s.has("panes"):
+			l.light_projector = Lighting.panes()
+		l.shadow_blur = Lighting.EDGE
+		if s.has("beat"):
+			l.set_meta(&"beat", s.beat)      # Lighting drives it: tubes that fail, emergency lamps that pulse
+			l.add_to_group(&"zmap_beat")
 		l.light_specular = 0.35
 		l.shadow_enabled = s.has("target")      # PostFx turns it off again on Low
 		l.distance_fade_enabled = true
-		l.distance_fade_begin = 48.0
-		l.distance_fade_length = 14.0
+		l.distance_fade_begin = 48.0 if s.has("target") else 30.0
+		l.distance_fade_length = 12.0
 		l.distance_fade_shadow = 34.0
 		_zone_lights[s.zone].add_child(l)
 

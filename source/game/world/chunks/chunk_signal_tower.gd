@@ -1,6 +1,10 @@
 extends ChunkLvl
 ## An elevated dispatch cabin overlooks a diagonal retaining wall. A second
 ## approach climbs the west arcade and crosses above the tram alignment.
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Transit := preload("res://game/world/chunks/chunk_tram_depot.gd")
 const L := 50.0
 const LEDGE := 3.4
@@ -50,6 +54,33 @@ func _layout() -> void:
 	alt("west arcade")
 	alt("inclined crossing")
 	alt("rear fire escape")
+	var kit := HallKit.new(self)
+	kit.put(&"post", Vector3(-3.4, 0, -33.6))
+	# The signal box is on strike: a camp on the tracks, fires, placards, the banner over the street.
+	var town := Town.new(self)
+	town.shelter(Vector3(-4.6, 0, -16.4), 0.35, 3.8, 5.2)
+	town.shelter(Vector3(5.6, 0, -40.0), -0.3, 3.8, 5.2)
+	town.fire_drum(Vector3(-0.6, 0, -13.2))
+	Ground.old_street(self, [[2.4, -5.6, 4.6, 2.8, 0.3], [-5.0, -8.0, 4.0, 2.2, 1.3], [6.8, -27.4, 4.8, 2.6, 0.2], [-3.2, -43.6, 5.0, 2.4, 0.9], [-7.4, -29.0, 3.4, 2.2, 1.5]])
+	_leaflets(Vector3(0.6, 0, -8.6))
+	town.fire_drum(Vector3(3.2, 0, -34.6))
+	town.noodle_cart(Vector3(4.6, 0, -9.8), -0.6, &"paint_ochre")
+	for i in 9:
+		town.placard(Vector3(-2.2 + 0.7 * sin(i * 2.0) + (6.0 if i > 5 else 0.0), 0, -10.6 - i * 0.5 - (22.0 if i > 5 else 0.0)), 0.5 * sin(i * 1.7), 0.12 * sin(i * 2.3), [&"paint_white", &"paint_red", &"paint_white", &"paint_ochre"][i % 4])
+	HallKit.banner(self, Vector3(0, 6.2, -20.0), 7.0, 1.3, &"paint_red")
+	HallKit.garland(self, Vector3(-15.4, 6.6, -20.0), Vector3(-3.5, 6.2, -20.0), 0.2)
+	HallKit.garland(self, Vector3(3.5, 6.2, -20.0), Vector3(15.4, 6.6, -20.0), 0.2)
+	kit.put(&"seat", Vector3(-11.8, 0, -32.0), PI * 0.5, false)
+	kit.put(&"newsbox", Vector3(-11.9, 0, -18.0), PI * 0.5, false)
+	HallKit.garland(self, Vector3(-15.4, 6.8, -10.5), Vector3(15.0, 6.6, -12.5), 1.2, &"cable", 1.7)
+	HallKit.garland(self, Vector3(-15.4, 6.8, -39.0), Vector3(15.0, 6.6, -41.0), 1.2, &"cable", 1.7)
+	HallFill.run(self, {"walls": false, "tags": "street", "islands": 2, "way": 1.6, "skip": [&"stall", &"skip", &"lathe"],
+		"island_ids": [&"sandbags", &"crates", &"barricade", &"tarp", &"bricks"]})
+
+## Leaflets of the strike, trodden into the street.
+func _leaflets(p: Vector3) -> void:
+	Ground.papers(self, p, 3.4, 16, [&"paint_white", &"paint_red", &"panel_sand"])
+	Ground.papers(self, p + Vector3(2.0, 0, -26.0), 2.8, 12, [&"paint_white", &"paint_red"])
 
 func _arcade() -> void:
 	floor_(-12.5, -6.5, -36, -14, LEDGE, &"concrete", 0.42)

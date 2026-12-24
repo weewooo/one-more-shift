@@ -18,6 +18,7 @@ const CRATE := preload("res://assets/models/env/containers/military_crate.glb")
 static var _case_mesh: Mesh
 static var _finish: ShaderMaterial
 var _case: MeshInstance3D
+var _at := Vector3.INF             ## set by make(), the world is there only after entering the tree
 
 ## Equal fractions of a useful supply count equally across magazine sizes.
 ## Automatic and burst weapons spend rounds faster than single-shot weapons.
@@ -82,10 +83,7 @@ static func _pressure(player: Node3D) -> float:
 	return count / 4.0
 
 static func _solo_director(tree: SceneTree) -> bool:
-	if tree.has_meta(&"oms_survival"):
-		return false
-	var net := tree.root.get_node_or_null("Net")
-	return net == null or not net.in_session()
+	return not tree.has_meta(&"oms_survival")
 
 static func begin_survival(holder: Node) -> void:
 	for state: WeaponState in holder.states:
@@ -119,6 +117,32 @@ static func should_spawn(player: Node, role: StringName, point: Vector3, roll: f
 	var chance := drop_chance(holder.states, role, nearby, pressure, recent_weight(holder))
 	return chance >= 1.0 or roll < chance
 
+## Lays a case down. For two there is one, seen by both: the host decides who gets it.
+static func lay(at: Vector3, parent: Node) -> void:
+	if NetShare.online():
+		NetShare.spawn(&"ammo_case", {"at": at + NetShare.hub.origin()}, parent.get_tree().current_scene)
+		return
+	var drop := AmmoDrop.new()
+	drop.name = "AmmoDrop"
+	parent.add_child(drop)
+	drop.global_position = at
+
+## Maker for NetShare, runs on both PCs.
+static func make(data: Dictionary) -> Node:
+	if not data.get("at") is Vector3 or not (data["at"] as Vector3).is_finite():
+		return null
+	var drop := AmmoDrop.new()
+	drop.name = "AmmoDrop"
+	drop._at = (data["at"] as Vector3) - NetShare.hub.origin()
+	return drop
+
+## Guest: the host took it away. Beside it means: this player got it.
+func net_end() -> void:
+	var me := NetShare.player(NetShare.seat()) as Node3D
+	if age < lifetime - 0.5 and me != null and me.global_position.distance_to(global_position) < radius + 1.2:
+		Sfx.play(&"revolver_cock", 0.03)
+	queue_free()
+
 ## Pure: adds `mags` magazines to each weapon's reserve (capped). True if anything changed.
 static func give(states: Array[WeaponState], mags: float) -> bool:
 	var changed := false
@@ -130,6 +154,8 @@ static func give(states: Array[WeaponState], mags: float) -> bool:
 
 func _ready() -> void:
 	add_to_group(&"ammo_drop")
+	if _at.is_finite():
+		global_position = _at
 	if _case_mesh == null:
 		# Reuse only the visible surface. The prop's convex hull would stop the player and bullets.
 		var crate := CRATE.instantiate()
@@ -166,14 +192,17 @@ func _physics_process(dt: float) -> void:
 	if age >= lifetime:
 		queue_free()
 		return
-	for p in get_tree().get_nodes_in_group(&"player"):
+	if NetShare.guest():
+		return
+	for p in NetShare.players(get_tree()):
 		var pl := p as Node3D   # duck-typed (no Player reference: keeps this script headless-loadable)
-		if pl == null or collected:
+		if pl == null or collected or NetShare.down(pl):
 			continue
 		var flat := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z)
 		if flat.length() < radius and absf(pl.global_position.y - global_position.y) < 2.2 and pl.get("weapon_holder").add_ammo(MAGS_PER_DROP):
 			collected = true
 			if _solo_director(get_tree()):
 				_remember(pl.get("weapon_holder"))
-			Sfx.play(&"revolver_cock", 0.03)
+			if NetShare.seat_of(pl) == NetShare.seat():
+				Sfx.play(&"revolver_cock", 0.03)
 			queue_free()

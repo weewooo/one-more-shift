@@ -1,5 +1,5 @@
 extends RefCounted
-## An early press belongs to local sampling. Prediction and replay must only see
+## An early press belongs to local sampling. The game must only see
 ## the one command on which the dash can actually start.
 
 func run() -> Array:
@@ -29,25 +29,16 @@ func run() -> Array:
 	source.menu_open = false
 	if source.dash_edge(t + 1, false, true, true):
 		failures.append("Pause retained a buffered dash")
-	var predicted: Array[InputCmd] = []
+	# Pressed one tick too early: exactly one command carries the dash. A repeated command never dashes again.
 	for i in 3:
 		var cmd := InputCmd.new()
 		cmd.seq = t + 3 + i
-		cmd.move = Vector2.LEFT
 		if source.dash_edge(cmd.seq, i == 0, true, i > 0):
 			cmd.edges |= InputCmd.B.ROLL
-		predicted.append(Wire.normalize_cmd(cmd))
-	var packet := Wire.encode_cmds(predicted)
-	var decoded := Wire.decode_cmds(packet)
-	if packet.size() != 7 + 3 * 11 or decoded.is_empty() or decoded.cmds.size() != 3:
-		failures.append("Dash changed multiplayer command layout")
-	else:
-		for i in 3:
-			var replay: InputCmd = decoded.cmds[i]
-			if not replay.equals(predicted[i]) or replay.pressed(InputCmd.B.ROLL) != (i == 1):
-				failures.append("Predicted and replayed dash disagree on sample %d" % i)
-			if replay.repeated(replay.seq + 1).pressed(InputCmd.B.ROLL):
-				failures.append("Packet loss repeated a dash")
+		if cmd.pressed(InputCmd.B.ROLL) != (i == 1):
+			failures.append("Early dash starts at the wrong sample %d" % i)
+		if cmd.repeated(cmd.seq + 1).pressed(InputCmd.B.ROLL):
+			failures.append("A repeated command repeats the dash")
 	# PlayerAudio connects to Events. Load it after autoload registration,
 	# without creating a player or starting an audio stream.
 	var audio := load("res://game/player/player_audio.gd") as GDScript

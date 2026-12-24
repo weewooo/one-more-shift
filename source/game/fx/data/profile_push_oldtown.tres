@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_oldtown"
+base_biome = &"street"
+rooms = Array[StringName]([&"old_town", &"street_courtyard"])
+ambient_tint = Color(0.95, 0.95, 1.28, 1)
+fog_density = 0.0045
+fog_color = Color(0.6039, 0.5725, 0.7216, 1)
+fog_energy = 1.35
+ambient_gain = 1.9
+vol_density = 0.0026
+sky_top = Color(0.3647, 0.3922, 0.6000, 1)
+sky_horizon = Color(0.9412, 0.8235, 0.7412, 1)
+sky_ground = Color(0.3529, 0.3333, 0.4392, 1)

@@ -29,6 +29,7 @@ static func stock(id: StringName) -> WeaponDef:
 		return null
 	var gun := template.duplicate(true) as WeaponDef
 	gun.set_meta(TIER, 0)
+	gun.reserve_max = preload("res://game/modes/survival_rules.gd").TUNE.reserves.get(id, gun.reserve_max)
 	return gun
 
 static func tier(gun: WeaponDef) -> int:

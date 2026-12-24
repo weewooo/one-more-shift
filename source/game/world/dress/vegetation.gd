@@ -132,20 +132,9 @@ func _in_keep(p: Vector3) -> bool:
 			return true
 	return false
 
-## Floor test for p (feet at p.y): not inside any collision box 0.12 m up, and some box under it within 0.1 m. One pass.
+## Floor test for p (feet at p.y): not inside any collision box 0.12 m up, and some box under it within 0.1 m.
 func _grounded(p: Vector3) -> bool:
-	var floor_ok := false
-	for col in c._cols:
-		var xf: Transform3D = col[0]
-		var h: Vector3 = col[1]
-		var up: Vector3 = xf * Vector3(p.x, p.y + 0.12, p.z)
-		if absf(up.x) <= h.x and absf(up.y) <= h.y and absf(up.z) <= h.z:
-			return false
-		if not floor_ok:
-			var dn: Vector3 = xf * Vector3(p.x, p.y - 0.1, p.z)
-			if absf(dn.x) <= h.x and absf(dn.y) <= h.y and absf(dn.z) <= h.z:
-				floor_ok = true
-	return floor_ok
+	return not c._solid_at(p + Vector3(0, 0.12, 0)) and c._solid_at(p - Vector3(0, 0.1, 0))
 
 func _put(kind: StringName, p: Vector3, scale_mul := 1.0, basis_override = null, check := true) -> bool:
 	if not enabled:
@@ -278,6 +267,14 @@ func finish() -> void:
 		root.add_child(mi)
 	c.add_child(root)
 	_batches.clear()
+
+static func paths() -> Array:
+	var out := {}
+	for k in KINDS:
+		var path := "%s%s/%s_1k.gltf" % [ROOT, KINDS[k]["id"], KINDS[k]["id"]]
+		if ResourceLoader.exists(path):
+			out[path] = true
+	return out.keys()
 
 ## Loads every vegetation asset up front (call from a warm-up step so the first outdoor chunk does not parse glTF mid-game).
 static func warm() -> void:

@@ -160,8 +160,8 @@ func scan_scene(scene: Node) -> void:
 		_flicker_targets.append({"node": n, "base": (n as Light3D).light_energy})
 	for n in scene.get_tree().get_nodes_in_group(&"hanging_fixtures"):
 		for c in n.get_children():
-			if c is MeshInstance3D and (c as MeshInstance3D).mesh and (c as MeshInstance3D).mesh.material is StandardMaterial3D:
-				var m := (c as MeshInstance3D).mesh.material as StandardMaterial3D
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is PrimitiveMesh and ((c as MeshInstance3D).mesh as PrimitiveMesh).material is StandardMaterial3D:
+				var m := ((c as MeshInstance3D).mesh as PrimitiveMesh).material as StandardMaterial3D
 				if m.emission_enabled:
 					_flicker_targets.append({"node": c, "material": m, "base": m.emission_energy_multiplier})
 

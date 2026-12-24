@@ -12,7 +12,7 @@ func _shot(id: String) -> void:
 	await RenderingServer.frame_post_draw
 	var frame := get_viewport().get_texture().get_image()
 	frame.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
-	assert(frame.save_png("res://captures/qa-shots/T3.3x-room-%s.png" % id) == OK)
+	assert(frame.save_png("res://docs/reports/qa-shots/T3.3x-room-%s.png" % id) == OK)
 
 func _run() -> void:
 	var tree := get_tree()
@@ -30,7 +30,12 @@ func _run() -> void:
 			var pref := bool(GameSettings.get_value(&"post_processing"))
 			for enabled in [false, true, pref]:
 				GameSettings.set_value(&"post_processing", enabled, false)
-				assert(env.glow_enabled == enabled and env.ssao_enabled == enabled and env.fog_enabled == enabled)
+				# FxDirector gathers all changed keys of one frame and rebuilds once, deferred.
+				await tree.process_frame
+				await tree.process_frame
+				if DisplayServer.get_name() == "headless":
+					continue          # without a screen FxDirector builds no picture, only the switch itself is tried
+				assert(env.glow_enabled == enabled and env.ssao_enabled == enabled and env.fog_enabled == enabled, "post_processing=%s: glow %s ssao %s fog %s" % [enabled, env.glow_enabled, env.ssao_enabled, env.fog_enabled])
 			var lamp: Node3D = tree.get_nodes_in_group("hanging_fixtures").filter(func(n: Node) -> bool: return n is SwingingFixture)[0]
 			lamp.blast(lamp.global_position + Vector3(1, -12, 0))
 			await U.wait(self, 5)

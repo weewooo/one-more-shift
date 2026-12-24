@@ -20,11 +20,11 @@
     "Reduce flashes in Options under Crosshair and HUD.",
     "Adjust camera motion separately from aim sensitivity in Options.",
     "Select Progression on the main menu to see the requirements for weapon upgrades.",
-    "Use the workbench in Loadout to compare attachments before equipping them.",
+    "Compare sights and attachments in Loadout before you equip them.",
     "Choose the Laptop preset under Graphics to reduce the rendering load.",
     "If you cannot see a new display mode, wait ten seconds for the previous one to return.",
     "Find the game credits and network privacy details in Options under About.",
-    "Use the Route editor under Play to choose three stops for an Endless run."
+    "Build your own map or a route of three halls in the Route editor under Play."
   ],
   "combat": [
     "Pull a rifleman out of cover with {grapple}, then send him flying with {kick}.",
@@ -62,20 +62,21 @@
   "zombie": [
     "The Gale P9 is semi-automatic. Tap {fire} once per shot.",
     "Watch the windows. Zombies climb through the openings into the yard.",
-    "Stand close to a chalk weapon and aim at it. Hold {weapon_pickup} to buy it.",
-    "Aim at chalk bullets and hold {weapon_pickup} to refill the weapon in your hands.",
-    "Look for chalk bullets when ammo runs low. Aim at the mark up close to see the price.",
-    "Keep enough points to open a new room before the next wave.",
+    "Stand close to a gun on the wall and aim at it. Hold {weapon_pickup} to buy it.",
+    "You can only refill a gun at the wall that sells it. Hold {weapon_pickup} there with the gun on you.",
+    "Look for a wall that sells the gun in your hands when ammo runs low. Refitted guns cost more to refill.",
+    "Keep enough points to open the next door before the round gets too full.",
     "Face a broken window up close and hold {weapon_pickup} to replace its boards. Repairs delay the next breach.",
-    "At the salvage machine, hold {weapon_pickup} to draw. Release and hold again to claim the weapon before time runs out.",
-    "At the Foundry forge, hold {weapon_pickup} to overclock your equipped weapon. Tier 1 costs 2500 points and Tier 2 costs 5000.",
-    "Look for the Rivet Arc on the east gallery and the Furnace 8 below the west gallery.",
+    "Hold {weapon_pickup} at the supply crate to draw a random gun. Release and hold again to take it within ten seconds.",
+    "Switch the power on in the Power House. Most perks, the traps and the refit press need it.",
+    "The Rivet Arc and the Furnace 8 only come out of the supply crate.",
+    "Take your favourite gun to the refit press in the Boiler Vault. It comes back hitting much harder.",
     "Jump over the Bloom Tyrant’s shockwave with {jump}, or move behind solid cover."
   ],
   "private session": [
     "Share your invitation code only with people you trust.",
     "Your partner can see your display name. Direct connections may reveal your IP address.",
-    "Private Training is for movement practice. Choose a duel for live fire.",
-    "In Endless co-op, both players must reach the exit to continue."
+    "Is your friend down? Stand close and hold {weapon_pickup} to help them up.",
+    "Pick another mode in the room at any time. The code stays the same."
   ]
 }

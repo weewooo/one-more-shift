@@ -145,7 +145,7 @@ func start(player: Node3D) -> void:
 	_player = player
 	_base_motion = player.locomotion.tuning
 	if survival:
-		solo = Solo.new()
+		solo = load("res://game/net/modes/zombie_crew.gd").new() if NetShare.online() else Solo.new()
 		solo.name = "ZombieSolo"
 		add_child(solo)
 		room_id = &"zombie"
@@ -324,6 +324,10 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 	_classic_kill(info)
 	if info.get("source") == "hazard" or info.has("hazard_id"):
 		mods.trap_reward()
+	roll_kit(target)
+
+## A medkit for the player of this PC. For two each one rolls for himself.
+func roll_kit(target: Node) -> void:
 	if kills >= _quota or not is_instance_valid(_player):
 		return
 	var hp: Damageable = _player.health.damageable

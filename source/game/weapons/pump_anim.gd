@@ -1,7 +1,7 @@
 class_name PumpAnim
 extends ViewAnim
 ## Pump shotgun parts: the forend slides back and forward after every shot (racks the next shell); trigger twitches.
-## A reload ends with one extra rack at the close slot.
+## The reload of an empty gun ends with one extra rack at the close slot.
 
 const TRAVEL := 0.13          ## model-space metres the forend slides rearward
 const BACK_START := 0.185      ## seconds after the shot
@@ -32,9 +32,10 @@ func on_fire() -> void:
 	_trig = 1.0
 	_racked_sound = false
 
-func begin_reload(_n: int, _mag_before: int, _total: float, times: Array[float]) -> void:
+## Only an empty gun has to be racked, otherwise a shell is still in the chamber.
+func begin_reload(_n: int, mag_before: int, _total: float, times: Array[float]) -> void:
 	_plan = times
-	_rack_done = false
+	_rack_done = mag_before > 0
 
 ## 0..1..0 slide profile over a rack of `BACK_START .. FWD_END`.
 static func slide(t: float) -> float:

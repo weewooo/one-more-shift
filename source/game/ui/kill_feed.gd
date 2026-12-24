@@ -23,7 +23,7 @@ func _ready() -> void:
 	Events.killed.connect(_on_killed)
 
 func _on_killed(target: Node, info: Dictionary) -> void:
-	if target == null or target.is_in_group(&"player"):
+	if target == null or target.is_in_group(&"player") or not NetShare.mine(info):
 		return
 	push(describe(target, info))
 

@@ -6,7 +6,7 @@ func _scan(dir: String, hits: Array, rx: RegEx) -> void:
 		if not sub.begins_with("."):
 			_scan(dir + "/" + sub, hits, rx)
 	for f in DirAccess.get_files_at(dir):
-		if f.ends_with(".gd") and f != "test_local_time.gd":
+		if f.ends_with(".gd") and f not in ["test_local_time.gd", "loading_stills.gd"]:   # the still tool freezes grass and fog for one picture
 			var fa := FileAccess.open(dir + "/" + f, FileAccess.READ)
 			var n := 0
 			while not fa.eof_reached():

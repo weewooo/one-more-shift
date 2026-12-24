@@ -7,12 +7,13 @@ static var _scene_cache := {}
 static var _cache_lock := Mutex.new()
 
 ## Pin models and materials on the main thread before worker builds or dynamic attachment.
+static func hazard_paths() -> Array:
+	return (HAZARD_SCENES.values() + [FuseCabinet.MODEL, HvFence.MODEL, WallFan.MODEL, HydraulicPress.MODEL, DropEdge.MODEL] + TrapHazard.models()).filter(func(p: String) -> bool: return ResourceLoader.exists(p))
+
 static func warm_hazards() -> void:
 	HazardMats.keys()
-	for path in HAZARD_SCENES.values():
+	for path in hazard_paths():
 		_scene(path)
-	for model in [FuseCabinet.MODEL, HvFence.MODEL, WallFan.MODEL, HydraulicPress.MODEL, DropEdge.MODEL] + TrapHazard.models():
-		_scene(model)
 
 static func _scene(path: String) -> PackedScene:
 	_cache_lock.lock()
@@ -50,7 +51,7 @@ func _road_barrier(pos: Vector3, turn: Basis, s: float) -> void:
 			vpipe(pos + turn * Vector3(x + dx, 1.05, 0) * s, pos + turn * Vector3(x + dx, 1.105, 0) * s, 0.012, &"steel", 6)
 		vpipe(pos + turn * Vector3(x - 0.045, 1.103, 0) * s, pos + turn * Vector3(x + 0.045, 1.103, 0) * s, 0.012, &"steel", 6)
 
-## Only the steel stops shots. The gaps are smaller than a player capsule.
+## Only the rails stop shots. The gaps are smaller than a player capsule, the posts are drawn only.
 func railing(a: Vector3, b: Vector3, collide := true) -> void:
 	var d := b - a
 	if d.cross(Vector3.UP).is_zero_approx():
@@ -63,8 +64,6 @@ func railing(a: Vector3, b: Vector3, collide := true) -> void:
 	for k in n + 1:
 		var p := a.lerp(b, float(k) / n)
 		vbar(p, p + top, 0.05, &"steel", 0.05)
-		if collide:
-			colbox(p, Vector3(0.05, 1.05, 0.05))
 	if collide:
 		var mid := (a + b) * 0.5
 		var frame := Basis.looking_at(d, Vector3.UP)

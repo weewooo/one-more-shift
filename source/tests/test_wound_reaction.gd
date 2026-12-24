@@ -33,18 +33,23 @@ func run_rig(parent: Node) -> Array:
 	var wrist := sk.find_bone("mixamorig_LeftHand")
 	var chest := sk.find_bone("mixamorig_Spine2")
 	for bone in ["Hips", "RightArm"]:
-		actor.look.clear_wounds()
+		actor.hit_react.reset()
 		var hit: Hitbox = sk.get_node("Hit%s/Hitbox" % bone)
 		hit.apply_hit(1.0, {"dir": Vector3.RIGHT, "point": hit.global_position})
-		actor.look.step(0.35)
+		# In the air or far away there is no physical body: the pose layer alone brings the free hand to the wound.
+		for k in 5:
+			actor.hit_react.step(0.06)
 		var before := sk.get_bone_global_pose(wrist).origin
-		actor.look.guard_wound(0.0)
+		actor.hit_react.apply(sk)
+		actor.hit_react.apply_arms(sk, true)
 		var after := sk.get_bone_global_pose(wrist).origin
-		if not after.is_finite() or after.distance_to(before) < 0.02 or after.distance_to(sk.get_bone_global_pose(chest).origin) > 0.4:
-			failures.append("support hand failed to brace %s" % bone)
-		actor.look.step(0.85)
-		if actor.look._guard_weight() != 0.0:
-			failures.append("guard did not release")
+		if not after.is_finite() or after.distance_to(before) < 0.02 or after.distance_to(sk.get_bone_global_pose(chest).origin) > 0.6:
+			failures.append("support hand failed to answer a hit at %s" % bone)
+		actor.anim.advance(0.0)
+		for k in 40:
+			actor.hit_react.step(0.06)
+		if actor.hit_react.active():
+			failures.append("the reaction did not end")
 	var leg: Hitbox = sk.get_node("HitLeftLeg/Hitbox")
 	actor._stun = 0.0
 	leg.apply_hit(1.0, {"dir": Vector3.RIGHT, "point": leg.global_position})

@@ -36,27 +36,22 @@ func run() -> Array:
 	# --- reload choreography: neutral before / after, rolled while loading, muzzle up while ejecting (revolver)
 	var m := load("res://game/anim/profiles/revolver.tres") as ViewMotion
 	var plan: Array[float] = [0.0, 0.45, 0.72, 0.99, 1.26, 1.53, 1.85]
-	var before: Array = ViewChoreo.revolver_reload(-0.1, plan, m)
-	var after: Array = ViewChoreo.revolver_reload(2.4, plan, m)
-	if (before[1] as Vector3).length() > 0.01 or (after[1] as Vector3).length() > 0.01:
+	var moves := ReloadMoves.make(&"revolver", &"revolver", plan, 2.2, 5, 1)
+	if (moves.gun_at(-0.1)[1] as Vector3).length() > 0.01 or (moves.gun_at(2.4)[1] as Vector3).length() > 0.01:
 		f.append("reload pose must be neutral outside the reload")
-	var during: Vector3 = ViewChoreo.revolver_reload(0.9, plan, m)[1]
-	if during.z > m.reload_roll * 0.8:
-		f.append("revolver must be rolled while loading (roll %.1f)" % during.z)
-	var eject: Vector3 = ViewChoreo.revolver_reload(0.3, plan, m)[1]
-	if eject.x < m.eject_pitch * 0.6:
-		f.append("revolver muzzle must point up to dump the empties (pitch %.1f)" % eject.x)
+	if (moves.gun_at(0.9)[1] as Vector3).z > -15.0:
+		f.append("revolver must be rolled while loading (%s)" % [moves.gun_at(0.9)])
+	if (moves.gun_at(0.25)[1] as Vector3).x < 35.0:
+		f.append("revolver muzzle must point up to dump the empties (%s)" % [moves.gun_at(0.25)])
 	var evs := ViewChoreo.events_between(plan, 0.4, 1.0)
 	if evs.size() != 3 or evs[0][0] != "insert":
 		f.append("expected three insert events between 0.4 and 1.0 s, got %s" % [evs])
 	if ViewChoreo.events_between(plan, 1.8, 1.9) != [["close", 6]]:
 		f.append("close event missing")
-	# support hand: at the weapon during inserts, at the pouch between them, home before / after
-	var at_insert := ViewChoreo.reload_hand(0.72, plan)
-	var between := ViewChoreo.reload_hand(0.855, plan)
-	if at_insert.y < 0.9 or between.y > 0.3 or between.z < 0.5:
-		f.append("support hand insert/fetch rhythm wrong: %s / %s" % [at_insert, between])
-	if ViewChoreo.reload_hand(-1.0, plan) != Vector3.ZERO or ViewChoreo.reload_hand(2.4, plan).x > 0.01:
+	# support hand: the round is home at every insert, away from the gun between them
+	if not moves.mag_at(0.72).origin.is_zero_approx() or moves.mag_at(0.845).origin.length() < 0.04 or moves.mag_shown(0.75):
+		f.append("support hand insert rhythm wrong: %s / %s" % [moves.mag_at(0.72), moves.mag_at(0.845)])
+	if moves.hand(true, 0.0)[0] != &"hold_l" or moves.hand(true, 2.4)[1] != &"hold_l":
 		f.append("support hand must be home outside the reload")
 	# draw: lowered at 1, neutral at 0; kick: chambers before the strike, overshoots, returns
 	if (ViewChoreo.draw_pose(0.0, m)[0] as Vector3).length() > 0.001 or (ViewChoreo.draw_pose(1.0, m)[0] as Vector3).y > -0.1:

@@ -15,6 +15,7 @@ const KINDS := {
 	&"concrete_floor": ["concrete_floor", 2.0, "5f6b66", "7f8a88", {"layout_mode": 1}],
 	&"concrete_wall": ["concrete_wall", 3.0, "5f6b66", "7f8a88", {"alt_step": Vector2(0.5, 0.5)}],
 	&"asphalt": ["asphalt", 4.0, "22282b", "4a5052", {"alt_step": Vector2(0.5, 0.37)}],
+	&"tarmac": ["tarmac", 4.0, "22282b", "565a5b", {"layout_mode": 1, "slab_tone": 0.0}],
 	&"brick": ["brick", 1.5, "8d887e", "956d5d", {"layout_mode": 3, "parts": 12.0}],
 	&"plaster": ["plaster", 2.0, "8c7f70", "a9b0a4", {}],
 	&"corrugated": ["corrugated", 2.0, "806e62", "788e90", {"alt_step": Vector2(0.375, 0.0)}],
@@ -39,7 +40,7 @@ const KINDS := {
 	&"tiles": ["tiles", 1.0, "6f7a78", "9cab99", {"layout_mode": 1, "wall": &"plaster"}],
 }
 ## Kinds that lie on the ground in the QA stage.
-const GROUNDS := [&"concrete_floor", &"asphalt", &"soil", &"forest_floor", &"gravel", &"grass", &"roof_felt", &"tiles"]
+const GROUNDS := [&"tarmac", &"concrete_floor", &"asphalt", &"soil", &"forest_floor", &"gravel", &"grass", &"roof_felt", &"tiles"]
 
 static var _cache := {}
 static var _hard := {}

@@ -2,6 +2,9 @@ extends ChunkLvl
 ## Rail transfer yard. The inspection trench passes beneath a ground crossing
 ## and the signal bridge. The west brick wall has an uninterrupted run-up.
 
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Town := preload("res://game/world/chunks/kit_town.gd")
+const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DB := preload("res://game/world/chunks/dress_b.gd")
 const DC := preload("res://game/world/chunks/dress_c.gd")
 const L := 52.0
@@ -26,7 +29,7 @@ func _layout() -> void:
 	_signal_bridge()
 	_crane()
 	_freight()
-	for p in [Vector3(-1, 0, -12), Vector3(3, 0, -23), Vector3(-10, 0, -31), Vector3(1, 0, -42)]:
+	for p in [Vector3(-1, 0, -12), Vector3(3.4, 0, -23.6), Vector3(-10, 0, -31), Vector3(1, 0, -42)]:
 		slot(p, &"ground")
 	slot(Vector3(-5, PIT, -26), &"flank")
 	slot(Vector3(-8, DECK, -26), &"elevated")
@@ -35,6 +38,15 @@ func _layout() -> void:
 	alt("signal_bridge")
 	alt("west_wall")
 	barrel(Vector3(-8.1, 0, -36))
+	# Tram wash: the portal straddles the road to the depot, the floor never dries.
+	var kit := HallKit.new(self)
+	var town := Town.new(self)
+	town.wash_portal(Vector3(0.6, 0, -18.4), 0.0)
+	kit.put(&"post", Vector3(1.4, 0, -30.4))
+	HallKit.garland(self, Vector3(-15.4, 6.4, -9), Vector3(15.4, 6.0, -13), 1.3)
+	# The run along the west wall and both ramps into the trench stay clear.
+	HallFill.run(self, {"tags": "freight works", "shut": [Rect2(-16, -49.5, 2.6, 47)], "keep": [Rect2(-7, -48, 4, 45)], "islands": 5, "way": 1.6, "skip": [&"lathe", &"desk", &"lockers"],
+		"island_ids": [&"crates", &"sandbags", &"reel", &"barricade"]})
 	barrel(Vector3(6, 0, -12))
 	reverb(Vector3(0, 4, -26), Vector3(32, 16, L), &"outdoor")
 

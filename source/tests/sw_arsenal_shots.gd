@@ -2,7 +2,7 @@ extends Node
 ## Silent tools/bg.ps1 capture at --fixed-fps 60 --resolution 2560x1440.
 ## ARSENAL_STAGE=before reproduces the former empty-mag animation clock.
 
-const OUT := "res://captures/SWARM/arsenal"
+const OUT := "res://docs/reports/SWARM/arsenal"
 var before := OS.get_environment("ARSENAL_STAGE") == "before"
 var cubic := OS.get_environment("ARSENAL_STAGE") == "cubic"
 var final_pass := cubic or OS.get_environment("ARSENAL_STAGE") == "final"
@@ -24,6 +24,7 @@ func _shot(label: String) -> void:
 	print("ARSENAL ", file, " ", frame.get_size())
 
 func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	seed(72)
 	Loadout.reset(false)
 	Loadout.set_slots(&"smg", &"ar")
@@ -72,11 +73,9 @@ func _ready() -> void:
 			h.view.reload_time = s.def.reload_time
 		var mechanism := h.view.anim as MagAnim
 		var hand := h.view.arms.left
-		var palm := Vector3(0.03, 0.0, -0.02)
 		if final_pass:
 			await _frames(roundi((s.def.reload_time * WeaponState.MAG_IN_FRAC - 0.23) * 60))
-			var grip := mechanism.mag.to_global(mechanism.grip_point())
-			var gap := hand.to_global(palm).distance_to(grip)
+			var gap: float = hand.position.distance_to(h.view.arms.grip(&"mag")[0].origin)
 			print("ARSENAL ", s.def.id, " magazine gap mm=", snappedf(gap * 1000.0, 0.1))
 			if gap > 0.015 or not mechanism.mag.visible:
 				failed = true
@@ -87,7 +86,7 @@ func _ready() -> void:
 			printerr("ARSENAL charging handle did not move for ", s.def.id)
 			failed = true
 		if final_pass and mechanism.handle != null:
-			var gap := hand.to_global(palm).distance_to(mechanism.handle.global_position)
+			var gap: float = hand.position.distance_to(h.view.arms.grip(&"handle")[0].origin)
 			print("ARSENAL ", s.def.id, " handle gap mm=", snappedf(gap * 1000.0, 0.1))
 			if gap > 0.008:
 				failed = true

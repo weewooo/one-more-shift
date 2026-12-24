@@ -122,6 +122,8 @@ static func add_velocity(n: Node, dv: Vector3) -> void:
 		return
 	for part in _bodies(n, root):
 		part.linear_velocity += dv * _body_scale(n, root)
+	if _copy(n) != null:
+		_copy(n).held()
 
 const TORSO := ["Hips", "Spine", "Spine1", "Spine2"]
 
@@ -162,6 +164,8 @@ static func can_chain(tags: Array) -> bool:
 ## Physical bones collide with scenery only. Sweep the fast torso against
 ## standing enemies too. The first solid surface blocks the transfer.
 static func try_domino(source: Rifleman, hips: PhysicalBone3D, scale: float, dt: float) -> void:
+	if source.puppet != null:
+		return               # the host decides whom a thrown body takes along
 	var tags := source.launch_tags
 	if not can_chain(tags):
 		return
@@ -228,6 +232,8 @@ static func _repeats_action(history: Array, action: String) -> bool:
 
 ## Launch a target: Launchable API, or a plain RigidBody3D.
 static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
+	if n.has_meta(&"net_by"):
+		n.remove_meta(&"net_by")
 	# A fresh impulse owns the flight. A pending lash must not reapply the previous velocity.
 	if n is Node3D and n.is_inside_tree():
 		for player in players(n.get_tree()):
@@ -237,6 +243,9 @@ static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
 			var magnet: Variant = player.get("magnet")
 			if magnet != null:
 				magnet.forget(n)
+	if _copy(n) != null:
+		_copy(n).launched(vel, info)
+		return
 	if n.has_method("launch"):
 		var action := str(info.get("source", ""))
 		var repeated := action in IMPULSES and _repeats_action(_flight_tags(n), action)
@@ -248,16 +257,22 @@ static func launch(n: Node, vel: Vector3, info: Dictionary) -> void:
 		n.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
 
 static func suspend(n: Node, duration: float) -> void:
+	if _copy(n) != null:
+		_copy(n).slowed(&"suspend", 1.0, duration)
 	if n.has_method("suspend"):
 		n.call("suspend", duration)
 
 ## Per-target slow motion on the target's own LocalTime (no-op when it has none).
 static func slowmo(n: Node, id: StringName, s: float, duration: float) -> void:
+	if _copy(n) != null:
+		_copy(n).slowed(id, s, duration)
 	var lt: Variant = n.get("local_time")
 	if lt is LocalTime:
 		lt.push(id, s, duration)
 
 static func clear_slowmo(n: Node, id: StringName) -> void:
+	if _copy(n) != null:
+		_copy(n).slowed(id, 1.0, -1.0)
 	var lt: Variant = n.get("local_time")
 	if lt is LocalTime:
 		lt.clear(id)
@@ -296,6 +311,10 @@ static func merge_tags(a: Array, b: Array) -> Array:
 			# Merging that trajectory twice must never invent another impulse.
 			out.append(t)
 	return out
+
+## Guest in a network session: `n` is only a copy of the host's enemy. What this player does to it is reported there.
+static func _copy(n: Node) -> RefCounted:
+	return n.puppet if n is Rifleman else null
 
 ## Everybody who can throw something here: the local player and, on a host, the simulated partner.
 static func players(tree: SceneTree) -> Array[Node]:

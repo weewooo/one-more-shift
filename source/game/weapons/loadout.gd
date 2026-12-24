@@ -1,13 +1,13 @@
 class_name Loadout
 extends RefCounted
-## Two-slot loadout chosen before a run and the optic each weapon uses.
+## Two-slot loadout chosen before a run, with the sight, parts and skin of every gun.
 ## Persisted in user://loadout.cfg so a restart (and the next launch) keeps the choice. Pure data, no nodes.
 ## WeaponHolder builds its slots from `defs()` when the player scene does not set them explicitly.
 
 const SafeConfig := preload("res://game/core/safe_config.gd")
 const PATH := "user://loadout.cfg"
 const WEAPONS: Array[StringName] = [&"revolver", &"smg", &"ar", &"pump", &"sniper", &"carbine", &"dmr", &"lmg"]
-## Found on the way, on enemies and on zombie walls. Not in the start menu yet, so neither saves nor the workbench know them.
+## Also found on the way, on enemies and on zombie walls. They have fixed sights and no mounts, so a save only knows their skin.
 const FIELD: Array[StringName] = [&"midge", &"splitter", &"ridgeback"]
 ## Optics each weapon supports (first = default). iron = the gun's own sights; scope = magnified sniper scope.
 const OPTICS := {
@@ -22,6 +22,13 @@ const OPTICS := {
 }
 const OPTIC_NAMES := {&"iron": "Iron sights", &"red_dot": "Red dot", &"scope": "Scope", &"holo": "Holographic"}
 const DEFAULT_SLOTS: Array[StringName] = [&"revolver", &"pump"]
+## The loadout screen always shows this many profiles. Older saves may hold more, those stay.
+const PLACES := 5
+## Only guns that everybody owns from the start.
+const STARTERS := [["Assault", &"ar", &"smg"], ["Precision", &"carbine", &"revolver"], ["Close range", &"pump", &"smg"],
+	["All-round", &"ar", &"pump"], ["Runner", &"smg", &"revolver"]]
+const SKIN_DIR := "res://game/data/weapon_skins/"
+const SAVE_VERSION := 2     ## 2 = skins, and the found guns may be in a slot
 
 const Progress := preload("res://game/progress/attachment_progress.gd")
 const NAME_LIMIT := 24
@@ -32,6 +39,8 @@ static var _active := "Standard"
 static var _read_only := false
 static var _slots: Array[StringName] = []
 static var _optics := {}
+static var _skins := {}                 ## weapon id -> skin id, stock guns are missing
+static var _skin_list: Array[WeaponSkin] = []
 static var _loaded := false
 
 ## Guns that can lie on the ground and be carried.
@@ -44,10 +53,43 @@ static func def_path(id: StringName) -> String:
 ## Weapons whose def file exists (lets the menu hide a weapon that is not built yet).
 static func available() -> Array[StringName]:
 	var out: Array[StringName] = []
-	for id in WEAPONS:
+	for id in WEAPONS + FIELD:
 		if ResourceLoader.exists(def_path(id)):
 			out.append(id)
 	return out
+
+## Every finished skin, quiet ones first. A new file in the folder is a new skin.
+static func skins() -> Array[WeaponSkin]:
+	if _skin_list.is_empty():
+		for file in ResourceLoader.list_directory(SKIN_DIR):
+			var skin := load(SKIN_DIR + file) as WeaponSkin
+			if skin != null:
+				_skin_list.append(skin)
+		_skin_list.sort_custom(func(a: WeaponSkin, b: WeaponSkin) -> bool:
+			return a.rarity < b.rarity if a.rarity != b.rarity else String(a.id) < String(b.id))
+	return _skin_list
+
+static func skin_named(skin: StringName) -> WeaponSkin:
+	for entry in skins():
+		if entry.id == skin:
+			return entry
+	return null
+
+## Skin the player chose for this gun, null = stock look.
+static func skin_of(id: StringName) -> WeaponSkin:
+	_ensure()
+	return skin_named(_skins[id]) if _skins.has(id) else null
+
+## An empty skin id is the stock look.
+static func set_skin(id: StringName, skin: StringName) -> bool:
+	_ensure()
+	if not id in available() or (skin != &"" and skin_named(skin) == null):
+		return false
+	if skin == &"":
+		_skins.erase(id)
+	else:
+		_skins[id] = skin
+	return true
 
 static func optics_for(id: StringName) -> Array:
 	return OPTICS.get(id, [&"iron"])
@@ -58,13 +100,20 @@ static func _ensure() -> void:
 	_loaded = true
 	_slots = DEFAULT_SLOTS.duplicate()
 	_optics = {}
+	_skins = {}
 	var cf := ConfigFile.new()
 	var error := SafeConfig.read(_path, cf, _validate_save)
 	if error != OK:
 		_read_only = error != ERR_FILE_NOT_FOUND
 		return
 	if cf.has_section("profiles"):
-		_profiles = cf.get_value("profiles", "items")
+		# The file sorts names by letter, the row on the screen keeps its own order.
+		var items: Dictionary = cf.get_value("profiles", "items")
+		var order: Variant = cf.get_value("profiles", "order", [])
+		_profiles = {}
+		for title: Variant in (order if order is Array else []) + items.keys():
+			if items.has(title):
+				_profiles[title] = items[title]
 		_active = cf.get_value("profiles", "selected")
 		_apply(_profiles[_active])
 		# The equipment sidecar may still describe a newer profile generation.
@@ -121,7 +170,7 @@ static func _validate_save(cf: ConfigFile) -> Error:
 	var version: Variant = cf.get_value("profiles", "version", 0)
 	if not version is int or version < 1:
 		return ERR_FILE_CORRUPT
-	if version > 1:
+	if version > SAVE_VERSION:
 		return ERR_UNAVAILABLE
 	var data: Variant = cf.get_value("profiles", "items", {})
 	var selected: Variant = cf.get_value("profiles", "selected", "")
@@ -149,6 +198,14 @@ static func _valid_profile(data: Variant) -> bool:
 	for id in WEAPONS:
 		if str(data.optics.get(id, "")) not in optics_for(id) or not data.parts.get(id) is Array:
 			return false
+	var worn := {}
+	var saved: Variant = data.get("skins", {})
+	if saved is Dictionary:
+		for id in saved:
+			# A skin or gun this build does not know falls back to the stock look.
+			if StringName(str(id)) in available() and skin_named(StringName(str(saved[id]))) != null:
+				worn[StringName(str(id))] = StringName(str(saved[id]))
+	data.skins = worn
 	return true
 
 static func _well_formed(title: String) -> bool:
@@ -169,7 +226,8 @@ static func _progress() -> ConfigFile:
 	return cfg if not FileAccess.file_exists(_progress_path) or cfg.load(_progress_path) == OK else null
 
 static func snapshot(defaults := false) -> Dictionary:
-	var data := {"slots": DEFAULT_SLOTS.duplicate() if defaults else slots(), "optics": {}, "parts": {}}
+	var data := {"slots": DEFAULT_SLOTS.duplicate() if defaults else slots(), "optics": {}, "parts": {},
+		"skins": {} if defaults else _skins.duplicate()}
 	var cfg := _progress()
 	for id in WEAPONS:
 		data.optics[id] = optics_for(id)[0] if defaults else optic_of(id)
@@ -180,6 +238,7 @@ static func snapshot(defaults := false) -> Dictionary:
 static func _apply(data: Dictionary) -> void:
 	_slots.assign(data.slots)
 	_optics = data.optics.duplicate()
+	_skins = data.skins.duplicate()
 
 ## Only replace equipment. Unlock counters stay in the shared progression file.
 static func restore_parts(parts: Dictionary) -> bool:
@@ -212,9 +271,10 @@ static func _commit(items: Dictionary, title: String) -> bool:
 		return false
 	var data: Dictionary = items[title]
 	var cf := ConfigFile.new()
-	cf.set_value("profiles", "version", 1)
+	cf.set_value("profiles", "version", SAVE_VERSION)
 	cf.set_value("profiles", "selected", title)
 	cf.set_value("profiles", "items", items)
+	cf.set_value("profiles", "order", items.keys())
 	cf.set_value("loadout", "slot_1", String(data.slots[0]))
 	cf.set_value("loadout", "slot_2", String(data.slots[1]))
 	for id in WEAPONS:
@@ -250,10 +310,27 @@ static func rename_profile(title: String) -> bool:
 	title = title.strip_edges()
 	if not valid_name(title, _active):
 		return false
-	var items := _profiles.duplicate()
-	items.erase(_active)
-	items[title] = snapshot()
+	var items := {}   # rebuilt in order, so the profile keeps its place in the row
+	for name: String in _profiles:
+		if name == _active:
+			items[title] = snapshot()
+		else:
+			items[name] = _profiles[name]
 	return _commit(items, title)
+
+## Fills the free places with ready-made pairs. Sights, parts and skins are copied from the active profile.
+static func fill_places() -> bool:
+	profile_names()
+	var items := _profiles.duplicate()
+	for starter: Array in STARTERS:
+		if items.size() >= PLACES:
+			break
+		if not valid_name(starter[0]) or not is_valid_pair(starter[1], starter[2]):
+			continue
+		var data := snapshot()
+		data.slots = [starter[1], starter[2]]
+		items[starter[0]] = data
+	return items.size() == _profiles.size() or _commit(items, _active)
 
 static func select_profile(title: String) -> bool:
 	profile_names()
@@ -280,11 +357,12 @@ static func reset(from_disk := true) -> void:
 	_loaded = not from_disk
 	_slots = DEFAULT_SLOTS.duplicate()
 	_optics = {}
+	_skins = {}
 
 ## Fresh WeaponDef copies for the two slots, each with its chosen optic applied.
 static func defs() -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
-	for id in slots():
+	for id in UnlockShop.playable(slots()):
 		out.append(def_for(id))
 	return out
 
