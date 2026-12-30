@@ -174,6 +174,7 @@ func _ready() -> void:
 
 func open(run_seen: Dictionary) -> void:
 	visible = true
+	UiStyle.arrive(self)
 	var set := load(SkillshotScorer.SET_PATH) as SkillshotSet
 	if set == null:
 		return

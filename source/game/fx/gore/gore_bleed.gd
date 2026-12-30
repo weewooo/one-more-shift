@@ -8,6 +8,7 @@ const Trails := preload("res://game/fx/blood_trails.gd")
 const CRAWLERS := 8
 var _spurts: Array[Dictionary] = []
 var _crawlers: Array[Dictionary] = []
+var _leaks: Array[Dictionary] = []
 
 static func of(context: Node) -> Node:
 	var parent := context.get_parent()
@@ -47,6 +48,49 @@ static func artery(context: Node, mark: Node3D, beats: int, force := 1.0) -> boo
 			"host": weakref(context), "dead": 0.0, "beats": beats, "open": 0.0, "drip": 0.0, "traced": 0, "near": false, "flow": 0.0})
 	pool.set_physics_process(true)
 	return true
+
+## A wounded body that goes on: a few drops fall out of the wound where it is at that moment, and spots mark his way. A new hit starts it again.
+static func leak(context: Node3D, view: Node, zone: StringName) -> void:
+	var pool := of(context)
+	if pool == null or FxQuality.gore() < Profile.THRESHOLD:
+		return
+	for l in pool._leaks:
+		if (l.view as WeakRef).get_ref() == view:
+			l.zone = zone
+			l.age = 0.0
+			l.step = 0
+			return
+	while pool._leaks.size() >= TUNE.leaks:
+		pool._leaks.pop_front()
+	pool._leaks.append({"host": weakref(context), "view": weakref(view), "zone": zone, "age": 0.0, "step": 0, "last": Vector3.INF})
+	pool.set_physics_process(true)
+
+func _leak(liquid: DecalPool.Liquid, dt: float) -> void:
+	for i in range(_leaks.size() - 1, -1, -1):
+		var l := _leaks[i]
+		var host := (l.host as WeakRef).get_ref() as Node3D
+		var view := (l.view as WeakRef).get_ref() as Node
+		if host == null or view == null or not host.is_inside_tree() or l.step >= TUNE.leak_times.size() or _dead(host):
+			_leaks.remove_at(i)
+			continue
+		l.age += dt
+		if l.age < TUNE.leak_times[l.step]:
+			continue
+		l.step += 1
+		var from: Vector3 = view.hole_point(l.zone)
+		if not from.is_finite():
+			continue
+		var land := liquid.trace(from, Vector3.DOWN * 0.1)
+		if not land.solid:
+			continue
+		liquid.drip(from, land)
+		liquid.drip(from + Vector3(0.02, 0.05, 0.01), land)
+		var last: Vector3 = l.last
+		if last.is_finite() and last.distance_to(land.at) < TUNE.leak_step:
+			continue
+		var way: Vector3 = land.at - last if last.is_finite() else Vector3.ZERO
+		l.last = land.at
+		liquid.splash(land.at, land.normal, randf_range(0.26, 0.40) * (1.0 - 0.07 * l.step), way.limit_length(1.0) * 0.8 + Vector3.DOWN, land.time)
 
 static func _dead(host: Node) -> bool:
 	return host.is_dead() if host.has_method(&"is_dead") else float(host.get("health") if host.get("health") != null else 1.0) <= 0.0
@@ -102,6 +146,7 @@ func _physics_process(dt: float) -> void:
 	if fx == null or not fx.visuals or fx.impacts == null or FxQuality.gore() < Profile.THRESHOLD:
 		_spurts.clear()
 		_crawlers.clear()
+		_leaks.clear()
 		set_physics_process(false)
 		return
 	for i in range(_spurts.size() - 1, -1, -1):
@@ -133,6 +178,8 @@ func _physics_process(dt: float) -> void:
 			s.land = fx.impacts.burst(from, dir, &"limb", strength, {}, s.count)
 		else:
 			fx.impacts.burst(from, dir, &"limb", strength * 0.8, s.land, s.count)
+	if not _leaks.is_empty():
+		_leak(fx.impacts.decals.liquid, dt)
 	var rays := 2
 	for i in range(_crawlers.size() - 1, -1, -1):
 		var c := _crawlers[i]
@@ -147,5 +194,5 @@ func _physics_process(dt: float) -> void:
 		c.last = src.global_position
 		if travel.length() < 2.0:
 			Trails.drag(src, fx.decals, c, travel)
-	if _spurts.is_empty() and _crawlers.is_empty():
+	if _spurts.is_empty() and _crawlers.is_empty() and _leaks.is_empty():
 		set_physics_process(false)

@@ -28,6 +28,8 @@ func _ready() -> void:
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, PI * 0.5 * (i % 2)), Vector3(0, -0.1 - i * 0.16, 0)))
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
+		if ChunkBase.tracing:
+			node.set_meta(&"boxes", range(links).map(func(i: int) -> Transform3D: return Transform3D(Basis(Vector3.UP, PI * 0.5 * (i % 2)), Vector3(0, -0.1 - i * 0.16, 0))))
 		add_child(node)
 		_part(Vector3(0, -length - 0.1, 0), Vector3(0.22, 0.2, 0.22), steel)   # load block
 	else:

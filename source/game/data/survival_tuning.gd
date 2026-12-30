@@ -25,8 +25,15 @@ extends Resource
 
 @export_group("Match rounds")
 @export var start_points := 500
-@export var first_rest := 6.0
-@export var round_rest := 9.0
+@export var first_rest := 8.0
+@export var round_rest := 9.0                                ## pause after rounds 1 and 2 ...
+@export var long_rest := 14.0                                ## ... after round 3 and later: time for the crate and a wall ...
+@export var boss_rest := 18.0                                ## ... after a Tyrant
+@export var rest_last := 3.0                                 ## the last seconds of a pause, one signal lamp each. An early start still runs through them
+@export var ready_hold := 0.6                                ## s of holding the key for an early start, everybody has to
+@export var last_kill_pace := 0.45                           ## own time of the last zombie of a round, alone only
+@export var last_kill_seconds := 0.35
+@export var straggler_first := 6                             ## before this round the last ones keep their pace, a player may take his time
 @export var round_counts: Array[int] = [6, 8, 12, 16, 20]   ## rounds 1..5, solo
 @export var round_growth := 3.0                              ## more per round afterwards
 @export var round_limit := 96
@@ -142,6 +149,56 @@ extends Resource
 @export var job_pay_most := 500
 @export var job_pay_step := 10                               ## more per round
 @export var job_mark_reach := 2.2
+@export var job_seconds := 150.0                             ## then an unfinished job is off, whatever the round does
+@export var job_run_seconds := 60.0                          ## the same for running to the marks
+
+@export_group("Match tasks")
+@export var slow_step := 0.1                                 ## s between two steps of everything that needs no exact moment
+
+@export_group("Match zone events")
+@export var event_every := 4
+@export var event_delay := 8.0                               ## s after the start of the round, once the job is known
+@export var event_warning := 10.0
+@export var event_seconds := 40.0
+@export var gas_step := 0.5
+@export var gas_damage := 5.0                                ## per step: ten seconds for a healthy player
+@export var gas_burn := 450.0                                ## to every zombie in it when a grenade lights it
+@export var gas_burn_player := 45.0
+@export var blackout_gap := 0.6                              ## arrivals while somebody stays in the dark
+
+@export_group("Match zip lines")
+@export var zip_speed := 13.0
+@export var zip_start := 0.45                                ## s until full speed
+@export var zip_brake := 0.45                                ## s of braking before the end
+@export var zip_pause := 30.0                                ## s after a ride
+@export var zip_hang := 2.1                                  ## m from the cable down to the feet
+
+@export_group("Match special zombies")
+@export var crawler_first := 0                               ## one pack per round from here on, meant is 6. 0 = none: they come once the dead have voices (decided 2026-12-29)
+@export var crawler_pack := Vector2i(3, 6)
+@export var crawler_wait := 12.0                             ## s the pack waits at most until there is room for all of it
+@export var crawler_health := 0.5
+@export var crawler_speed := Vector2(3.2, 4.0)
+@export var crawler_claw := 0.6
+@export var bloater_first := 8
+@export var bloater_most := 4
+@export var bloater_health := 2.0
+@export var bloater_speed := Vector2(1.5, 2.0)
+@export var burst_delay := 0.5
+@export var burst_radius := 3.0
+@export var burst_player := 40.0
+@export var burst_zombie := 150.0
+@export var screamer_first := 12
+@export var screamer_most := 3
+@export var screamer_speed := Vector2(2.8, 3.4)
+@export var scream_range := 15.0                             ## m to a player
+@export var scream_windup := 1.1
+@export var scream_pause := 9.0
+@export var scream_choke := 3.0                              ## s until the next try after a hit shut the collar
+@export var scream_daze := 0.65
+@export var scream_reach := 12.0
+@export var scream_seconds := 6.0
+@export var scream_factor := 1.33
 
 @export_group("Match power-ups")
 @export var drop_chance := 0.02

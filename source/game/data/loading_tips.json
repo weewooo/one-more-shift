@@ -15,16 +15,16 @@
   ],
   "interface": [
     "Choose Play and then Training to try your weapons on moving targets.",
-    "Open Options and select Controls to change keyboard, mouse or controller bindings.",
-    "Open Crosshair and HUD in Options to preview a new reticle before playing.",
-    "Reduce flashes in Options under Crosshair and HUD.",
-    "Adjust camera motion separately from aim sensitivity in Options.",
+    "Open Keys in Options to change what every key and controller button does.",
+    "Options, page Game, shows a new crosshair before you play with it.",
+    "Switch on Flash reduction in Options, page Game, if bright flashes bother you.",
+    "Motion effects in Options, page Picture, sets how much the view sways and shakes.",
     "Select Progression on the main menu to see the requirements for weapon upgrades.",
     "Compare sights and attachments in Loadout before you equip them.",
-    "Choose the Laptop preset under Graphics to reduce the rendering load.",
+    "On a laptop, choose the quality Laptop in Options, page Picture, for more frames.",
     "If you cannot see a new display mode, wait ten seconds for the previous one to return.",
-    "Find the game credits and network privacy details in Options under About.",
-    "Build your own map or a route of three halls in the Route editor under Play."
+    "Credits and network privacy are at the end of the page Game in Options.",
+    "Build your own map or a route of three halls in the route editor under Play."
   ],
   "combat": [
     "Pull a rifleman out of cover with {grapple}, then send him flying with {kick}.",
@@ -39,7 +39,7 @@
     "Hunters give no points and drop nothing. Walk on and they lose you.",
     "Walk over a gun of a type you carry to take its rounds.",
     "Out of rounds? Hold {weapon_pickup} on a dropped gun to swap.",
-    "The pistol on {weapon_3} never runs out."
+    "Both guns empty? Follow the marker to the nearest loaded gun."
   ],
   "endless": [
     "Look up before crossing open ground. A catwalk can give you a second route.",
@@ -68,7 +68,7 @@
     "Keep enough points to open the next door before the round gets too full.",
     "Face a broken window up close and hold {weapon_pickup} to replace its boards. Repairs delay the next breach.",
     "Hold {weapon_pickup} at the supply crate to draw a random gun. Release and hold again to take it within ten seconds.",
-    "Switch the power on in the Power House. Most perks, the traps and the refit press need it.",
+    "Most perks and the refit press need the power from the Power House. A breaker in the Canteen runs the traps without it.",
     "The Rivet Arc and the Furnace 8 only come out of the supply crate.",
     "Take your favourite gun to the refit press in the Boiler Vault. It comes back hitting much harder.",
     "Jump over the Bloom Tyrant’s shockwave with {jump}, or move behind solid cover."
@@ -77,6 +77,6 @@
     "Share your invitation code only with people you trust.",
     "Your partner can see your display name. Direct connections may reveal your IP address.",
     "Is your friend down? Stand close and hold {weapon_pickup} to help them up.",
-    "Pick another mode in the room at any time. The code stays the same."
+    "The host can pick another mode in the room at any time. The code stays the same."
   ]
 }

@@ -20,6 +20,7 @@ func _ready() -> void:
 	var tun := load("res://game/data/default_combat.tres") as CombatTuning
 	tun.dead_fade_after = 1.5
 	_check(Engine.time_scale == 1.0, "Engine.time_scale must stay 1.0")
+	await _old_place(player, room)
 	await _lash(player, room, rec, tun)
 	await _kick(player, room, rec)
 	await _slide_kick(player, room, rec)
@@ -33,6 +34,31 @@ func _ready() -> void:
 		for m in fails:
 			printerr("SMOKE COMBAT FAIL " + m)
 		get_node("/root/AudioDirector").quit_game(1)
+
+## His parked limbs lie at the player's feet, he stands 16 m away and is hooked: they start at him, the player stays where he is.
+func _old_place(player: Player, room: Node) -> void:
+	var d := room.get_node("Dummy1") as TargetDummy
+	U.place(player, Vector3(2, 0.1, 0))
+	d.launch(Vector3.ZERO)
+	await U.wait(self, 10)
+	d._respawn()
+	for p in d._parts:
+		p.global_position = player.global_position + Vector3(0.0, 0.05, 0.0)
+	await U.wait(self, 10)
+	var from := player.global_position
+	d.launch(Vector3(0, 4.5, 44.0))
+	var off := 0.0
+	for p in d._parts:
+		var at: Transform3D = PhysicsServer3D.body_get_state(p.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
+		off = maxf(off, at.origin.distance_to(d.global_position))
+	_check(off < 2.5, "limbs switched on %.1f m away from the dummy" % off)
+	var moved := 0.0
+	for i in 6:
+		await U.wait(self, 1)
+		moved = maxf(moved, player.global_position.distance_to(from))
+	_check(moved < 0.02, "a dummy hooked 16 m away shoved the player %.2f m" % moved)
+	d._respawn()
+	await U.wait(self, 10)
 
 func _lash(player: Player, room: Node, rec: U.Rec, tun: CombatTuning) -> void:
 	var d := room.get_node("Dummy1") as TargetDummy
@@ -162,8 +188,11 @@ func _simultaneous(player: Player, room: Node, tun: CombatTuning) -> void:
 	var b := room.get_node("Dummy2") as TargetDummy
 	var c := room.get_node("Dummy0") as TargetDummy
 	for x in [a, b, c]:
-		if x.mode != TargetDummy.Mode.STAND:
-			await U.seconds(self, 3.0)
+		for i in 1200:                    # getting up takes as long as the fall was wild
+			if x.mode == TargetDummy.Mode.STAND:
+				break
+			await get_tree().physics_frame
+		_check(x.mode == TargetDummy.Mode.STAND, "%s never stood up again" % x.name)
 	U.place(player, Vector3(2, 0.1, 0))
 	await U.wait(self, 10)
 	U.aim(player, a.aim_point())
@@ -175,10 +204,11 @@ func _simultaneous(player: Player, room: Node, tun: CombatTuning) -> void:
 	await U.wait(self, 3)
 	U.aim(player, b.aim_point())
 	player.kick.cooldown = 0.0
-	player.kick.try_kick()
+	var struck := player.kick.try_kick()
+	var stood := b.mode
 	await U.seconds(self, 0.35)
 	_check(a.is_suspended() and absf(a.local_time.scale - tun.lash_hold_scale) < 0.03, "A keeps its own lash time (%.2f)" % a.local_time.scale)
-	_check(b.local_time.has_effect(&"kick") and absf(b.local_time.scale - tun.kick_slow_scale) < 0.03, "B has the kick time (%.2f)" % b.local_time.scale)
+	_check(b.local_time.has_effect(&"kick") and absf(b.local_time.scale - tun.kick_slow_scale) < 0.03, "B has the kick time (%.2f, kick met %s, mode before %d, now %d, at %s)" % [b.local_time.scale, struck, stood, b.mode, b.global_position])
 	_check(c.local_time.scale == 1.0 and not c.local_time.is_slowed(), "untouched C stays at 1.0")
 	_check(a.local_time != b.local_time, "separate clocks")
 	await U.seconds(self, 7.0)

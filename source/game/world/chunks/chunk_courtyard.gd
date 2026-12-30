@@ -131,8 +131,8 @@ func _layout() -> void:
 	slot(Vector3(-17, 4, -8.5), &"flank")
 	slot(Vector3(17, 8, -18.5), &"flank")
 	slot(Vector3(-17, 0, -28.5), &"flank")
-	barrel(Vector3(7.5, 0, -3.0))
-	barrel(Vector3(-6.0, BY, -24.0))
+	barrel(Vector3(7.5, 0, -3.0), &"gas")
+	barrel(Vector3(-6.0, BY, -24.0), &"gas")
 	HallKit.garland(self, Vector3(-9.0, 7.2, -10), Vector3(9.0, 7.4, -13), 1.0, &"cable", 1.4)
 	HallKit.garland(self, Vector3(-9.0, 7.4, -20), Vector3(9.0, 7.2, -23), 1.0, &"cable", 1.4)
 	# Tenants' yard on a wedding day: the table is laid, the washing was forgotten on the lines.
@@ -141,10 +141,11 @@ func _layout() -> void:
 	town.flower_arch(Vector3(-4.8, 0, -15.0), 0.4)
 	town.pigeon_loft(Vector3(-5.3, 0, -22.8), 0.7)
 	# Through the gate drove the bridal car: confetti, tin cans, lanterns, and the chairs that did not fit in the yard.
-	town.lanterns(Vector3(-6.4, 3.7, -29.0), Vector3(6.4, 3.7, -31.0), 0.7, 7)
+	town.lanterns(Vector3(-6.4, 4.2, -29.0), Vector3(6.4, 3.7, -31.0), 0.7, 7)
 	town.lanterns(Vector3(-6.4, 3.7, -35.0), Vector3(6.4, 3.7, -37.0), 0.7, 7)
-	Ground.repair(self, Vector3(-1.4, 0, -29.6), 5.2, 2.8, 1.45)
-	Ground.repair(self, Vector3(2.6, 0, -41.0), 6.0, 3.0, 0.2)
+	if not bare:
+		Ground.repair(self, Vector3(-1.4, 0, -29.6), 5.2, 2.8, 1.45, &"asphalt_patch")
+		Ground.repair(self, Vector3(2.6, 0, -41.0), 6.0, 3.0, 0.2, &"asphalt_patch")
 	Ground.tracks(self, Vector3(1.4, 0, -27.0), Vector3(-1.6, 0, -38.0), Vector3(0.6, 0, -49.0), 1.7, 0.26, &"tar")
 	Ground.crack(self, Vector3(-3.4, 0, -44.0), 0.5, 5.0)
 	for at: Array in [[0.0, -28.4, 3.2], [1.0, -34.4, 2.8], [-1.2, -16.6, 3.0]]:
@@ -178,7 +179,8 @@ func _approach() -> void:
 		vboxc(start + Vector3.UP * 0.006, Vector3(7.7, 0.01, 0.023), &"trim")
 	for x in [-3.92, 3.92]:
 		box(Vector3(x, -0.27, -9), Vector3(0.18, 0.5, 10), &"concrete_dark")
-	ChunkDress.puddle(self, -1.73, -5.95, 2.8, 0.67, -0.16)
+	if not bare:
+		ChunkDress.puddle(self, -1.73, -5.95, 2.8, 0.67, -0.16)
 	vbox(Vector3(-2.87, -0.159, -5.93), Vector3(0.84, 0.014, 0.57), &"trim")
 	for k in 7:
 		vbox(Vector3(-3.2 + k * 0.11, -0.145, -5.93), Vector3(0.045, 0.012, 0.49), &"steel_light")
@@ -322,7 +324,7 @@ func _room(s: float, y0: float, zc: float, za: float, zb: float, idx: int, face:
 			for dz in [-1.49, 1.49]:
 				vbox(base + Vector3(0, 0, dz), Vector3(0.7, 0.83, 0.11), &"trim")
 			prop(P_CHEST, base + Vector3(0, 0.93, -0.75), yaw)
-			ChunkDress.cable_tray(self, Vector3(s * (face + 0.85), y0 + 3.2, zb + 0.4), Vector3(s * (face + 0.85), y0 + 3.2, za - 0.4), 0.3, Vector3.UP * 0.4)
+			ChunkDress.cable_tray(self, Vector3(s * (face + 0.85), y0 + 3.42, zb + 0.4), Vector3(s * (face + 0.85), y0 + 3.42, za - 0.4), 0.3, Vector3.UP * 0.18)
 		_:
 			_pc(P_CABW, base + Vector3(0, 0, -0.95), Vector3(0.43, 1.12, 0.92), yaw)
 			for dz in [-1.12, -0.82]:
@@ -379,8 +381,8 @@ func _gatehouse() -> void:
 	vbox(Vector3(0, 6.45, -25.81), Vector3(2.4, 0.3, 0.04), &"paint_white")
 	hazard_scene(&"live_wire", Vector3(4.7, 0, -31.0), -PI * 0.5)
 	_pc(P_BARRIER, Vector3(-2.2, 0, -34.5), Vector3(1.57, 1.11, 0.44), PI)
-	prop(P_SEC, Vector3(-4.78, 4.2, -29.0), PI * 0.5)
-	prop(P_SEC, Vector3(4.78, 4.2, -35.0), -PI * 0.5)
+	prop(P_SEC, Vector3(-5.0, 4.2, -29.0), PI * 0.5)
+	prop(P_SEC, Vector3(5.0, 4.2, -35.0), -PI * 0.5)
 	light(Vector3(0, 5.0, -31.0), 12.0, 1.6, Color(1.0, 0.8, 0.55))
 	ChunkDress.window(self, Vector3(-6.5, 4.8, -26.0), 1.6, 1.3, Vector3.BACK, false)
 	hazard_scene(&"void", Vector3(-WALK, 8.0, -26.0), PI * 0.5)
@@ -449,12 +451,12 @@ func _repair_shop() -> void:
 		vbar(bench + Vector3(dx, 0.4, -0.33), bench + Vector3(dx, 0.88, 0.31), 0.06, &"steel")
 	ChunkDress.bevel_box(self, bench + Vector3(0, 1.71, -0.52), Vector3(3.28, 1.26, 0.12), &"panel_blue")
 	for i in 5:
-		var at := bench + Vector3(0.16 + i * 0.23, 1.99, -0.4)
+		var at := bench + Vector3(0.16 + i * 0.23, 1.99, -0.44)
 		vbar(at, at + Vector3.DOWN * (0.25 + i * 0.06), 0.048, &"trim_light")
 		vpipe(at, at + Vector3.BACK * 0.06, 0.075, &"steel_light", 6)
 	ChunkDress.kit_uniform(self, &"tool_chest", bench + Vector3(-0.82, 0.98, 0), 1.0)
 	prop_cover(Vector3(12.8, 0, -47.8), &"tool_cart", Vector3(1.27, 0.97, 0.75))
-	ChunkDress.cage_light(self, bench + Vector3(0, 2.63, -0.45))
+	ChunkDress.cage_light(self, bench + Vector3(0, 2.63, -0.475))
 	light(bench + Vector3(0, 2.43, 0.42), 5.5, 1.7)
 	# Recess the road exit between the canopy and the planted cut wall.
 	for side in [-1.0, 1.0]:
@@ -503,11 +505,11 @@ func _basement() -> void:
 	hazard_scene(&"electric_closed", Vector3(-WX + 0.28, BY, -20.0), PI * 0.5)
 	for lx in [-4.0, 0.0, 4.0]:
 		for lz in [-17.0, -23.0]:
-			vbox(Vector3(lx, -0.85, lz), Vector3(1.6, 0.05, 0.2), &"lamp_white")
+			vbox(Vector3(lx, -0.45, lz), Vector3(1.6, 0.05, 0.2), &"lamp_white")
 	light(Vector3(-3.5, -1.5, -20.0), 9.0, 1.7, Color(0.9, 0.95, 1.0))
 	light(Vector3(3.5, -1.5, -20.0), 9.0, 1.7, Color(0.9, 0.95, 1.0))
 	ChunkDress.pipe_run(self, Vector3(-7.4, -1.2, -25.6), Vector3(7.4, -1.2, -25.6), 0.09, &"steel_light", 2.6, Vector3.UP * 0.8)
-	ChunkDress.pipe_run(self, Vector3(-7.4, -1.7, -14.8), Vector3(-1.5, -1.7, -14.8), 0.06, &"steel_light", 2.6, Vector3.UP * 1.3)
+	ChunkDress.pipe_run(self, Vector3(-7.4, -0.95, -14.8), Vector3(-1.5, -0.95, -14.8), 0.06, &"steel_light", 2.6, Vector3.UP * 0.55)
 	vbox(Vector3(0, BY, -14.6), Vector3(16.0, 0.01, 0.12), &"paint_yellow")
 	for sx in [-1.0, 1.0]:
 		vbox(Vector3(sx * 5.5, 3.6 + BY - 0.1, -13.8), Vector3(3.6, 0.12, 0.1), &"hazard")
@@ -554,7 +556,8 @@ func _court_dress() -> void:
 	Vehicle.place(self, vp, 0.0, &"paint_blue", 2)
 	# Leave the ramp approaches and view through the gate open. Both trees flank the central cover.
 	var veg := Vegetation.new(self)
-	_planter(veg, Vector3(0, 0, -18.0), 3.2, 3.2, 0.7)
+	if not bare:
+		_planter(veg, Vector3(0, 0, -18.0), 3.2, 3.2, 0.7)
 	_planter(veg, Vector3(-5.8, 0, -16.3), 2.2, 2.2, 0.8)
 	_planter(veg, Vector3(5.8, 0, -23.0), 2.2, 2.2, 0.8)
 	veg.tree(Vector3(-5.8, 0.75, -16.3), 4.6)
@@ -562,7 +565,7 @@ func _court_dress() -> void:
 	veg.tree(Vector3(-5.22, 0.75, -15.85), 2.8)
 	veg.tree(Vector3(5.14, 0.75, -23.32), 2.5)
 	for sx in [-1.0, 1.0]:
-		_planter(veg, Vector3(sx * 3.2, 0, -2.2), 1.2, 2.6, 0.8)
+		_planter(veg, Vector3(sx * 3.7, 0, -2.2), 1.2, 2.6, 0.8)
 		veg.line(Vector3(sx * 3.61, -0.16, -5.55), Vector3(sx * 3.61, -0.16, -6.31), 5, 0.12, Vegetation.GROUND)
 		veg.line(Vector3(sx * 3.67, 0, -12.3), Vector3(sx * 3.67, 0, -13.94), 7, 0.13, Vegetation.GROUND)
 		veg.line(Vector3(sx * 4.68, 0, -33.2), Vector3(sx * 4.68, 0, -37.82), 9, 0.14, Vegetation.GROUND)
@@ -577,11 +580,12 @@ func _court_dress() -> void:
 	veg.finish()
 	_bench(Vector3(-2.25, 0.18, -9.14), 0.0)
 	_bench(Vector3(2.45, 0.18, -8.8), 0.0)
-	_bench(Vector3(3.4, 0, -18.0), PI * 0.5)
-	_bench(Vector3(-3.4, 0, -18.0), -PI * 0.5)
+	if not bare:
+		_bench(Vector3(3.4, 0, -18.0), PI * 0.5)
+		_bench(Vector3(-3.4, 0, -18.0), -PI * 0.5)
 	prop(P_HYDRANT, Vector3(7.52, 0, -6.0))
 	prop(P_CAN, Vector3(-7.45, 0, -24.4))
-	prop(P_BAG, Vector3(-7.45, 0, -25.2), 0.8)
+	prop(P_BAG, Vector3(-7.75, 0, -25.0), 0.8)
 	colbox(Vector3(-7.45, 0, -24.4), Vector3(0.8, 0.9, 0.6))
 	# street lamps / garland poles with grapple anchors
 	for sx in [-1.0, 1.0]:
@@ -599,7 +603,7 @@ func _court_dress() -> void:
 		var b := pa.lerp(pb, t1) - Vector3(0, 1.2 * sin(PI * t1), 0)
 		vbar(a, b, 0.03, &"cable")
 		if k % 2 == 1:
-			vboxc(a - Vector3(0, 0.12, 0), Vector3(0.12, 0.14, 0.12), &"lamp_warm")
+			vboxc(a - Vector3(0, 0.08, 0), Vector3(0.12, 0.14, 0.12), &"lamp_warm")
 	light(Vector3(-3.0, 6.0, -15.0), 12.0, 1.8, Color(1.0, 0.8, 0.55))
 	light(Vector3(3.0, 6.0, -15.0), 12.0, 1.8, Color(1.0, 0.8, 0.55))
 	anchor(Vector3(0, 8.8, -31.0))

@@ -76,6 +76,8 @@ func run() -> Array:
 	var g := PushScorer.new(t)
 	if not PushMeter.goal_line(g).begins_with("HALL 01"):
 		f.append("goal line at x1 names the hall")
+	if not PushMeter.goal_line(g).contains("hall 02") or PushMeter.goal_line(g).contains("Kill"):
+		f.append("goal line at x1 has to name the next hall and must not promise points for any kill")
 	g.add_points(10)
 	if not PushMeter.goal_line(g).contains("x1.1"):
 		f.append("goal line while holding names the multiplier: " + PushMeter.goal_line(g))

@@ -52,7 +52,7 @@ func _gap_edges(z_gap1: float, ramp_x: float) -> void:
 
 ## Gravel/bitumen membrane drawn 2 cm over a deck top (visual only, the collision top stays at y).
 func _membrane(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
-	vbox(Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5), Vector3(x1 - x0, 0.02, z1 - z0), &"roof_gravel")
+	vbox(Vector3((x0 + x1) * 0.5, y - 0.004, (z0 + z1) * 0.5), Vector3(x1 - x0, 0.024, z1 - z0), &"roof_gravel")      # its underside clear of what stands on the deck
 
 func _chimney(base: Vector3, size: Vector3) -> void:
 	var top := base + Vector3(0, size.y, 0)
@@ -150,10 +150,10 @@ func _descent() -> void:
 	box(Vector3(0, -10.5, -23.75), Vector3(8, 0.5, 0.5), &"concrete_dark")
 	stairs(Vector3(0, 0, -6.5), Vector3(0, -10, -22.0), 3.0, &"steel_light")
 	wall_z(-23.75, -4, 4, -10.0, 2.5, [0.0], &"concrete")
-	cover_col(Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6))
-	HVAC.unit(self, Vector3(-1.8, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
-	cover_col(Vector3(2.0, 0, -1.5), Vector3(1.4, 1.0, 1.4))
-	DC.crate(self, Vector3(2.0, 0, -1.5), Vector3(1.4, 1.0, 1.4), true)
+	cover_col(Vector3(-2.05, 0, -3), Vector3(1.6, 1.2, 1.6))
+	HVAC.unit(self, Vector3(-2.05, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
+	cover_col(Vector3(2.15, 0, -1.5), Vector3(1.4, 1.0, 1.4))
+	DC.crate(self, Vector3(2.15, 0, -1.5), Vector3(1.4, 1.0, 1.4), true)
 	DC.deck_wear(self, -3.5, 3.5, -6.5, 0, 0, 2.0)
 	DC.dish(self, Vector3(-3.0, 0, -5.4), 0.4, 0.42)
 	DC.deck_cable(self, Vector3(-1.0, 0.02, -3.0), Vector3(-1.0, 0.02, -5.8))
@@ -356,7 +356,7 @@ func _run(b: bool) -> void:
 		life.glasshouse(Vector3(6.6, 0, wing_start - 1.0), 0.0)
 		life.hives(Vector3(-7.9, 0, z_gap1 - 5.0), 0.5)
 	HallKit.garland(self, Vector3(-8.8, 4.6, z_gap1 - 1.0), Vector3(6.6, 4.4, zc), 0.8, &"cable", 1.3)
-	HallFill.run(self, {"pieces": false, "walls": false, "islands": 2, "way": 1.5, "floor": 0.8,
+	HallFill.run(self, {"tags": "roof", "pieces": false, "walls": false, "islands": 2, "way": 1.5, "floor": 0.8,
 		"island_ids": [&"tarp", &"crates", &"sandbags", &"bricks", &"reel"]})
 
 ## The lower terrace can be reached from both sides of the plank. Point back to the

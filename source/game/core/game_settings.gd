@@ -36,6 +36,7 @@ const DEFAULTS := {
 	&"tilt_scale": 1.0,         ## slide / wallrun / strafe camera roll (x motion_scale)
 	&"shake_scale": 1.0,        ## screen shake from impacts and explosions (x motion_scale)
 	&"fov_kick_scale": 1.0,     ## FOV kick while sprinting / speeding (x motion_scale)
+	&"kill_freeze": true,       ## stop moment on the own death and on special kills (fx/juice_stop.gd, x motion_scale)
 	&"speed_fov": true,         ## FOV kick with speed on/off
 	&"hazard_magnet": 2,        ## 0 off, 1 low, 2 normal, 3 high: kicked and hooked enemies curve into nearby hazards
 	&"hook_assist": 2,          ## 0 off, 1 low, 2 normal, 3 high: the hook grabs what the crosshair just missed
@@ -51,6 +52,7 @@ const DEFAULTS := {
 	&"sprint_toggle": true,
 	&"ads_toggle": false,
 	&"crouch_toggle": true,
+	&"hook_hold_toggle": false,   # hold on the hook: false = as long as the key is down, true = until the next press
 	&"auto_sprint": false,      ## sprint whenever moving forward without holding the key
 	# crosshair editor
 	&"crosshair_style": 0,      ## 0 cross, 1 dot, 2 circle, 3 T, 4 cross + dot, 5 off
@@ -193,10 +195,10 @@ const PRESETS := {
 const CATEGORIES := {
 	&"difficulty": [&"difficulty_density", &"difficulty_accuracy", &"difficulty_speed", &"difficulty_aggression",
 		&"difficulty_damage", &"difficulty_regen", &"difficulty_ammo"],
-	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"auto_sprint", &"hazard_magnet", &"hook_assist", &"hints"],
+	&"controls": [&"sprint_toggle", &"ads_toggle", &"crouch_toggle", &"hook_hold_toggle", &"auto_sprint", &"hazard_magnet", &"hook_assist", &"hints"],
 	&"camera": [&"sensitivity", &"ads_sensitivity", &"invert_y", &"fov", &"viewmodel_fov", &"motion_scale", &"bob_scale", &"tilt_scale",
 		&"scope_sensitivity", &"pad_scope_sensitivity", &"pad_vibration", &"unbuffered_mouse",
-		&"shake_scale", &"fov_kick_scale", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
+		&"shake_scale", &"fov_kick_scale", &"kill_freeze", &"speed_fov", &"aim_assist", &"aim_assist_strength", &"pad_curve_mode",
 		&"pad_sensitivity", &"pad_ads_sensitivity", &"pad_deadzone", &"pad_move_deadzone", &"aim_assist_pad"],
 	&"hud": [&"crosshair_style", &"crosshair_size", &"crosshair_gap", &"crosshair_thickness", &"crosshair_opacity", &"crosshair_outline",
 		&"name_tags", &"name_tag_size",

@@ -8,13 +8,13 @@ extends Resource
 @export_group("Sling and magnet")
 @export var magnet_mult := 1.0             ## on top of the player's magnet setting, 0 = no magnet
 @export var hook_assist_mult := 1.0        ## on top of the player's hook assist setting, 0 = exact aim only
-@export var sling_hold_time := 4.0         ## s an enemy stays on the line, then he is thrown
+@export var sling_hold_time := 6.0         ## s a soldier can be held on the hook, then he tears himself free
 @export var sling_cooldown := 1.0          ## s until the hook can grab again after a throw
 @export var sling_speed_mult := 1.0
 @export var throw_hits := 1                ## enemies one thrown body can knock over (0 or 1)
 @export_group("Strong enemies")
 @export var strong_health := 0.0           ## max_health from which an enemy counts as strong, 0 = nobody
-@export var strong_can_hang := true        ## false: holding the key only pulls a strong enemy, he never hangs on the line
+@export var strong_can_hang := true        ## false: holding the key only pulls a strong enemy, he is never held
 @export var strong_magnet := true          ## false: hazards do not attract strong enemies
 @export_range(0.0, 1.0) var strong_hazard_damage := 1.0   ## share of max_health one hazard contact takes, 1 = kill
 @export var strong_hazard_gap := 1.2       ## s until the next hazard contact can hurt the same strong enemy

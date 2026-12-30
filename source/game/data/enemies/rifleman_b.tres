@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-display_name = "Rifleman (gas mask)"
+display_name = "Rifleman"
 model_path = "res://assets/characters/mercenary_b.glb"
 accuracy = 0.4
 aggression = 0.7

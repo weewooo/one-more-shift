@@ -60,6 +60,12 @@ extends Resource
 @export var duck_attack := 0.03
 @export var duck_hold := 0.3
 @export var duck_release := 1.4
+# Own hits under the own gun. Light guns leave room by themselves, the values count for the heaviest ones (hit_impulse 1.8 and more).
+@export var hit_delay := 0.045               ## s from the shot to the sound of the hit: the crack of the gun goes first
+@export var hit_gap_db := -9.0               ## the weapon bus gives way for it
+@export var hit_gap_hold := 0.13
+@export var hit_heavy_db := 6.0              ## a big bullet also lands harder
+@export var own_impact_delay := 0.045        ## the same for own shots into walls, plus the way there
 @export var lowpass_hp := 0.4                ## health fraction below which the mix muffles
 @export var lowpass_closed_hz := 1100.0
 @export var lowpass_open_hz := 20500.0

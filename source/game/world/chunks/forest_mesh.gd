@@ -114,7 +114,8 @@ func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int, reach := 1.0, ri
 		prev = edge
 
 ## Irregular granite blocks with a sloping sod cap. Pebbles below boot height are visual only.
-func boulder(p: Vector3, radii: Vector3, grass := true) -> void:
+## `sink`: how much further the foot goes down, for a stone on a slope whose exact height nobody knows.
+func boulder(p: Vector3, radii: Vector3, grass := true, sink := 0.0) -> void:
 	var large := radii.y > 0.12
 	var body := radii.y > 0.3               # a stone below the knee stopped a runner dead and gave no cover
 	var yaw := rng.randf_range(-PI, PI)
@@ -125,7 +126,7 @@ func boulder(p: Vector3, radii: Vector3, grass := true) -> void:
 	for i in n:
 		var t := yaw + TAU * i / n
 		var r := Vector3(cos(t), 0, sin(t)) * radii
-		foot.append(p + r * rng.randf_range(0.93, 1.04) - Vector3.UP * radii.y * 0.15)
+		foot.append(p + r * rng.randf_range(0.93, 1.04) - Vector3.UP * (radii.y * 0.15 + sink))
 		crown.append(p + r * rng.randf_range(0.46, 0.83) + Vector3.UP * radii.y * rng.randf_range(0.52, 0.91))
 	for i in n:
 		var j := (i + 1) % n

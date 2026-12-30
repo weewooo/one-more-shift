@@ -227,10 +227,10 @@ func _build_notes(surface: Control, updates: UpdateCheck) -> void:
 	column.add_child(UiStyle.masthead("PATCH NOTES", 32))
 	var schedule := "Checks once per session and on request." if UpdateCheck.automatic() else "Checks only when you select Check releases."
 	for item in [
-		["HITS AND WOUNDS", "Enemies stagger, fall and get up again. Badly wounded ones limp or crawl. New blood."],
-		["ZOMBIE AND PUSH", "Zombie: new look, they surround you, more points and ammo. Push: new halls, desert and canyon, faster start."],
-		["GUNS", "New hands and reloads. One loadout screen, guns and skins to unlock with wages or challenges."],
-		["WITH A FRIEND", "The same game as alone, plus 1 v 1. Both need this version. Your friend sees your display name and may see your IP address."],
+		["ZOMBIE", "Blackouts, burning gas, special zombies, jobs, zip lines and a shift report."],
+		["ENEMIES", "Hold the hook on an enemy to lift, steer and throw him. They fall and get up properly. New blood."],
+		["GUNS AND HALLS", "New hands on all 15 guns, new shot and reload sounds. Rebuilt halls, green lights at every way out."],
+		["WITH A FRIEND", "The 1 v 1 duel is reworked. Both need this version. Your friend sees your display name and may see your IP address."],
 		["PUBLIC RELEASES", schedule + " GitHub receives your IP address. On installed Windows builds, Update downloads the installer, checks it and restarts the game. View release opens GitHub."]
 	]:
 		column.add_child(UiStyle.heading(item[0], 24, UiStyle.TEXT))
@@ -280,7 +280,7 @@ func _build_modes(net: Node) -> void:
 	if ArenaUnlock.is_arena_unlocked():
 		picker.add_mode("arena", "Arena", "Solo   /   Upgrades", "Clear waves of enemies and choose upgrades between fights.", play)
 	if ResourceLoader.exists("res://game/modes/survival_rules.gd"):
-		picker.add_mode("survival", "Zombie", "Solo   /   Calder Freight", "Survive round after round. Kills pay for doors, weapons and perks. Find the power, then the refit press.", _start_survival)
+		picker.add_mode("survival", "Zombie", "Solo   /   Calder Freight", "Survive round after round. Kills pay for doors, guns and perks. Find the power, then the refit press.", _start_survival)
 	picker.add_mode("training", "Training", "Solo   /   Practice", "Test your loadout on the range. Practice wallruns, swings and shots on moving targets.", play_training)
 	if ResourceLoader.exists(EDITOR):
 		picker.add_mode("route", "Route editor", "Solo   /   Custom route", "Build a map of your own on the grid, or put three halls in a row.", _open_editor)
@@ -404,6 +404,7 @@ func _update_difficulty() -> void:
 func _menu_back() -> void:
 	_update_difficulty()
 	_menu.visible = true
+	UiStyle.arrive(_menu)
 	version_label.visible = true
 	var target := _return_focus if is_instance_valid(_return_focus) else play_button
 	target.grab_focus.call_deferred()

@@ -32,6 +32,9 @@ var wound_at := Vector3.ZERO    ## in that bone's space
 var side := 1.0                 ## struck side: 1 right, -1 left
 var driven := false             ## struggle.gd writes the channels, no clip runs
 var strain := 0.0               ## 0..1 how much he has taken in the last moments
+var shaken := 0.0               ## 1..0 on his feet again, but not himself yet: bent, slow, no aim
+var _left := 0.0                ## s of that
+var _span := 1.0
 var _from: Array[Vector3] = []
 var _keys: Array = []           ## [[time, channels], ...]
 var _t := 9.0
@@ -71,19 +74,51 @@ func reset() -> void:
 	_since = 9.0
 	strain = 0.0
 	stretch = 1.0
+	shaken = 0.0
+	_left = 0.0
 	driven = false
 	wound = -1
 	_lift = [0.0, 0.0]
+
+## The body is his own again, only the wound is remembered: the hand goes there once he stands.
+func let_go() -> void:
+	var was := [wound, wound_at, side]
+	reset()
+	wound = was[0]
+	wound_at = was[1]
+	side = was[2]
 
 func active() -> bool:
 	return driven or not _keys.is_empty()
 
 ## Share of its own walking speed the body keeps right now: he stumbles on, folded.
 func pace() -> float:
-	return 1.0 - (0.4 if infected else 0.6) * upset() / heavy
+	return 1.0 - maxf((0.4 if infected else 0.6) * upset(), (0.25 if infected else 0.65) * shaken) / heavy
 
 func weaken() -> void:
 	strain = minf(1.0, strain + 0.25)
+
+## He has caught himself or got up. For `seconds` he is still bent over the wound, straightens up unevenly and takes his time with the gun.
+func shake(seconds: float, much: float) -> void:
+	_from = _none()
+	_keys = []
+	_since = 0.0
+	_t = 0.0
+	driven = false
+	var hand := hand_for() if wound >= 0 and not infected else -1
+	var amount := much * _luck.randf_range(0.8, 1.2) / heavy * (0.75 if infected else 1.0)
+	var lean := _luck.randf_range(-1.0, 1.0)
+	for k in Poses.AFTER.size():
+		var goal := _place(Poses.AFTER[k].slice(1), side, amount)
+		goal[HIPS].z += lean * 0.05 * amount * float(1 - k)
+		goal[CHEST].y += lean * 0.10 * amount * float(1 - k)
+		if hand >= 0:
+			goal[L_ARM + hand * 2] = Vector3(0.0, [0.9, 0.75, 0.0][k], 0.0)
+		_keys.append([float(Poses.AFTER[k][0]) * seconds, goal])
+	_from = (_keys[0][1] as Array[Vector3]).duplicate()      # at once: hit_after.gd carries him there from where he was
+	_left = seconds
+	_span = maxf(seconds, 0.01)
+	shaken = 1.0
 
 ## 0..1 how much the body belongs to the pain instead of the aim.
 func upset() -> float:
@@ -127,6 +162,9 @@ func strike(sk: Skeleton3D, bone: String, point: Vector3, dir: Vector3, push: fl
 		_t = 0.02
 		return
 	play(Poses.of(EnemyLook.region_of(bone), bone, way.z < -0.45), amount)
+	_left = _keys[-1][0]
+	_span = _left
+	shaken = 1.0
 
 ## Starts a clip from the pose he is in.
 func play(clip: Array, amount: float) -> void:
@@ -185,6 +223,9 @@ static func _place(key: Array, s: float, amount: float) -> Array[Vector3]:
 	return out
 
 func step(dt: float) -> void:
+	if _left > 0.0:
+		_left = maxf(0.0, _left - dt)
+		shaken = smoothstep(0.0, 0.8, _left / _span)
 	if _keys.is_empty() or dt <= 0.0:
 		strain = maxf(0.0, strain - dt * 0.7)
 		return
@@ -284,7 +325,7 @@ func apply_arms(sk: Skeleton3D, gun := false) -> void:
 			# The palm lies on the wound, fingers across the body, the wrist beside it.
 			var across := frame * Vector3(-o, 0.25, 0)
 			goal = goal.lerp(at + frame * Vector3(o * 0.075, -0.01, -0.03) , share.y / w)
-			wrist = wrist.slerp(Basis(Quaternion(wrist.y, across.normalized())) * wrist, share.y / w)
+			wrist = wrist.slerp(Basis(Quaternion(wrist.y, across.normalized())) * wrist, share.y)      # not share.y / w: the palm must turn back while the hand leaves
 		goal = hand.origin.lerp(goal, w)
 		var pole := shoulder + frame * Vector3(o * 0.22, -0.2, 0.12)
 		var from := shoulder.distance_to(elbow)

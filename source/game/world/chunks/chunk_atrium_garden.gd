@@ -75,7 +75,7 @@ func _irrigation(side: float) -> void:
 		vbox(Vector3(side * 0.25, 0.003, z), Vector3(0.105, 0.009, 0.65), &"paint_white", side * 0.9)
 	for z: float in [-14, -21, -28]:
 		vboxc(Vector3(side * 8.44, 3.80, z), Vector3(0.15, 0.18, 5.85), &"paint_yellow")
-		vboxc(Vector3(side * 8.40, 3.50, z), Vector3(0.18, 0.11, 3.7), &"lamp_dim")
+		vboxc(Vector3(side * 8.40, 3.66, z), Vector3(0.18, 0.11, 3.7), &"lamp_dim")
 		vboxc(Vector3(side * 9.0, 4.005, z), Vector3(0.08, 0.01, 5.85), &"paint_yellow")
 	# Paired brass risers terminate at the irrigation bridge supply.
 	var feed := Vector3(8.40 * side, 0, -21)

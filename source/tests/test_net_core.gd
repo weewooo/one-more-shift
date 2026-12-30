@@ -41,6 +41,8 @@ func _codes() -> void:
 	check(find.call("hello friend, please join") == "" and find.call("") == "" and find.call("ABC10O") == "", "no code")
 	var clean: Dictionary = preload("res://game/net/net_text.gd").clean_result({"title": "x".repeat(200), "rows": [["a", 1, 2], "bad", ["b"]] + range(40).map(func(i: int) -> Array: return [i, i, i])})
 	check(clean.title.length() == 48 and clean.rows.size() == 10 and clean.rows[0] == ["a", "1", "2"], "result is cut: %s" % clean.rows.size())
+	var duel: Dictionary = preload("res://game/net/net_text.gd").clean_result({"title": "A", "winner": 1, "rounds": "01x1", "rows": []})
+	check(duel.get("winner") == 1 and duel.get("rounds") == "011" and not clean.has("winner"), "winner and rounds of a duel: %s" % duel)
 	check(NetLink.version_text("0.5.0", "0.6.0").contains("0.6.0") and NetLink.version_text("0.5.0", "11").contains("older"), "version text")
 
 func _clock() -> void:

@@ -55,6 +55,13 @@ const BACK := [
 	[1.3, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z],
 ]
 
+## After he has caught himself or got up, times as a share of the whole: bent over, then half way up and leaning to the other side, then straight.
+const AFTER := [
+	[0.08, Vector3(8, 4, 4), Vector3(11, 5, 4), Vector3(9, 7, 4), Vector3(8, 0, 0), Vector3(12, 4, 2), Vector3(1, 7, 2), Z, Z, Vector3(8, 6, 0), Z, Z, Z, Z],
+	[0.5, Vector3(5, -2, -2), Vector3(7, -3, -2), Vector3(6, -4, -2), Vector3(5, 0, 0), Vector3(7, -4, -1), Vector3(-1, 4, 1), Z, Z, Vector3(5, 5, 0), Z, Z, Z, Z],
+	[1.0, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z, Z],
+]
+
 ## 0 = the struck part is on the left arm, 1 = right arm, -1 = anywhere else.
 static func name_of(bone: int, _trunk: Array, arms: Array, _legs: Array) -> int:
 	for s in 2:

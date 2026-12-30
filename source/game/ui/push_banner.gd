@@ -1,7 +1,9 @@
 extends CanvasLayer
-## Short messages of the straight Push chain: sector and theme at its first door, elite halls, the countdown of the
-## hunters. One plate under the score meter, never two at once.
+## Short messages of the straight Push chain: sector and theme at its first door, elite halls, the gun locker, the hall
+## without light, the countdown of the hunters. One plate under the score meter, never two at once.
 
+const Juice := preload("res://game/fx/juice.gd")
+const Sound := preload("res://game/fx/juice_sound.gd")
 const SHOW := 4.2
 const FADE := 0.35
 
@@ -12,6 +14,9 @@ var _text := ""
 var _tint := Color.WHITE
 var _left := 0.0
 var _age := 0.0
+var _room := -1                ## room the player stands in
+var _waiting := ""             ## "locker" or "dark": said as soon as the plate is free, while he is still there
+var _told := -1                ## room whose locker or darkness another line has already named
 
 func _ready() -> void:
 	layer = 1
@@ -25,11 +30,43 @@ func _ready() -> void:
 func listen(enc: PushEncounters) -> void:
 	_enc = enc
 	enc.sector_entered.connect(func(n: int, theme: String, text: String) -> void:
-		show_line("SECTOR %d   /   %s" % [n, theme], text, UiStyle.ACCENT))
+		show_line("SECTOR %d   /   %s" % [n, theme], text + _also(&"locker", "   Gun locker here: take one of two."), UiStyle.ACCENT))
 	enc.elite_entered.connect(func(hall: int) -> void:
-		show_line("HALL %02d   /   ELITE" % hall, "Take out the brute for the bounty.", UiStyle.DANGER))
+		show_line("HALL %02d   /   ELITE" % hall, "Take out the brute for the bounty." + _also(&"blackout", "   The lights go out."), UiStyle.DANGER))
 	enc.hunters_arrived.connect(func(group: int) -> void:
 		show_line("HUNTERS", "They come through the door behind you. Move on to lose them." if group == 1 else "Three more behind you.", UiStyle.DANGER, 2.8))
+
+## Two things at one door share the line: a sprint through the locker room is shorter than the sector message.
+func _also(what: StringName, text: String) -> String:
+	var idx: int = _enc.streamer.cur
+	var info: Array = _enc.route().info
+	if idx < 0 or idx >= info.size() or not info[idx][what]:
+		return ""
+	_told = idx
+	return text
+
+## Read from the rooms and not from the host, so both players get it in the room they stand in.
+func _look_around() -> void:
+	if not is_instance_valid(_enc) or not is_instance_valid(_enc.streamer) or _enc.streamer.gen == null:
+		return
+	var idx: int = _enc.streamer.cur
+	var info: Array = _enc.route().info
+	if idx != _room and idx >= 0 and idx < info.size():
+		_waiting = "" if idx < _room else ("locker" if info[idx].locker else ("dark" if info[idx].blackout else ""))
+		_room = idx
+	if _told == _room:
+		_waiting = ""
+	if _waiting == "" or _left > 0.0:
+		return
+	if _waiting == "dark":
+		show_line("LIGHTS OUT", "Your lamp comes on by itself.", UiStyle.DANGER, 2.8)
+	else:
+		var box: Node = _enc.fixtures.lockers.get(idx) if _enc.fixtures != null else null
+		if box == null:
+			return                              # it is still being built
+		if not box.used:
+			show_line("GUN LOCKER", "Take one of the two guns.", UiStyle.ACCENT, 2.8)
+	_waiting = ""
 
 func show_line(title: String, text: String, tint: Color, seconds := SHOW) -> void:
 	_title = title
@@ -37,6 +74,17 @@ func show_line(title: String, text: String, tint: Color, seconds := SHOW) -> voi
 	_tint = tint
 	_left = seconds
 	_age = 0.0
+	if not Juice.on(&"hall"):
+		return
+	if tint == UiStyle.DANGER:                 # a threat: the gate falls twice
+		Sound.play(&"juice_gate_strike")
+		Sound.play(&"juice_gate_strike", 0.88, -4.0, 0.12)
+		Juice.pad(&"threat")
+	else:
+		Sound.play(&"juice_press_lock", 1.0, -1.0)
+		if title.begins_with("SECTOR"):
+			Sound.play(&"juice_hall_bell", 0.85, -5.0, 0.095)
+		Juice.pad(&"sector")
 
 ## Seconds until the first group, or -1 when nothing has to be shown.
 func countdown() -> float:
@@ -48,6 +96,7 @@ func countdown() -> float:
 func _process(dt: float) -> void:
 	_age += dt
 	_left = maxf(0.0, _left - dt)
+	_look_around()
 	_ctl.queue_redraw()
 
 func _paint() -> void:
@@ -60,6 +109,9 @@ func _paint() -> void:
 		var small := maxi(12, roundi(19 * k))
 		var pad := 16.0 * k
 		var w := maxf(UiStyle.text_width(_title, big, UiStyle.head_font()), UiStyle.text_width(_text, small)) + 2.0 * pad
+		if Juice.on(&"hall") and not HudFeedback.reduced():
+			top -= Juice.PLATE_SLIDE * k * Juice.motion() * (1.0 - Juice.out(_age / Juice.PLATE_TIME))
+			a = minf(clampf(_age / 0.06, 0.0, 1.0), clampf(_left / FADE, 0.0, 1.0))
 		var r := Rect2((_ctl.size.x - w) * 0.5, top, w, big + small + 1.7 * pad)
 		_ctl.modulate.a = a
 		UiStyle.hud_plate(_ctl, r, k, 1.0, _tint)

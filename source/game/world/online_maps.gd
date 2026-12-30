@@ -8,7 +8,8 @@ const FREIGHT := 1
 const TURBINE := 2
 const SKYBRIDGE := 3
 const RELAY := 4
-const IDS := {FREIGHT: &"freight_yard", TURBINE: &"turbine_bay", SKYBRIDGE: &"skybridge", RELAY: &"relay_court"}
+const RING := 5             ## what the option "map": 0 means in a duel. The range itself stays for Training.
+const IDS := {FREIGHT: &"freight_yard", TURBINE: &"turbine_bay", SKYBRIDGE: &"skybridge", RELAY: &"relay_court", RING: &"last_count"}
 const TITLES := {&"freight_yard": "FREIGHT", &"turbine_bay": "TURBINE", &"skybridge": "SKYBRIDGE", &"relay_court": "RELAY COURT"}
 
 static func build(room: Node3D, map_id: int) -> void:
@@ -26,7 +27,7 @@ static func build(room: Node3D, map_id: int) -> void:
 	shell._shell(40.0, 40.0, 8.0)
 	shell._flush(room)
 	shell.free()
-	var layout := (load("res://game/world/online_maps.gd") as GDScript).new() as ChunkBase
+	var layout := (load("res://game/world/duel_ring.gd" if map_id == RING else "res://game/world/online_maps.gd") as GDScript).new() as ChunkBase
 	layout.name = "OnlineMap"
 	layout.chunk_id = IDS[map_id]
 	layout.build_static()
@@ -138,7 +139,7 @@ func _turbine(s: float) -> void:
 		ramp(Vector3(12 * s, 0, 11 * end), Vector3(12 * s, 2.6, 3 * end), 4, &"steel_light")
 		_kit_cover(&"tool_chest", Vector3(7.5 * s, 0, 8 * end), Vector3(1.55, 1, 0.85))
 		_kit_cover(&"pallet_boxes", Vector3(16 * s, 0, 5.5 * end), Vector3(1.65, 1.5, 1.3))
-	_kit_cover(&"electrical_cabinet_wide", Vector3(13 * s, 2.6, 0), Vector3(1.5, 1.85, 0.75))
+	_kit_cover(&"electrical_cabinet_wide", Vector3(13 * s, 2.603, 0), Vector3(1.5, 1.85, 0.75))
 	_gantry(6 * s, 8.5, 8)
 
 # Keep the Endless garden bridge and its planting kit in their authored coordinates.

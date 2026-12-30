@@ -57,6 +57,11 @@ static func wave_amp(since_arrival: float, dist: float, strength := 1.0) -> floa
 	var kick := 1.0 + 1.5 * clampf(1.0 - since_arrival / CRACK_TIME, 0.0, 1.0)
 	return minf(0.35, 0.009 * strength * minf(dist, 20.0) ** 0.7 * kick) * exp(-since_arrival * WAVE_DECAY)
 
+## Amplitude (m) of a taut rope with somebody on it: a hum with the speed, a hard tremble before he is free. Independent of the
+## motion option on purpose, it is the warning.
+static func tremble(speed: float, strain: float) -> float:
+	return 0.003 * clampf((speed - 12.0) / 12.0, 0.0, 1.0) + (0.0 if strain <= 0.0 else lerpf(0.004, 0.018, strain) + (0.012 if strain > 0.83 else 0.0))
+
 ## Offset vector at fraction f. side/up span the plane perpendicular to the rope. Zero at both pinned ends.
 static func wave_offset(f: float, since_arrival: float, amp: float, side: Vector3, up: Vector3) -> Vector3:
 	if amp <= 0.0:

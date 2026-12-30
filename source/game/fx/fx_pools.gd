@@ -90,6 +90,11 @@ func emit(kind: String, pos: Vector3, normal := Vector3.UP, size := 1.0) -> GPUP
 	var x := up.cross(side).normalized()
 	var z := x.cross(up).normalized()
 	p.transform = Transform3D(Basis(x, up, z).scaled(Vector3.ONE * size), pos)
+	if kind == "dust":              # a slot keeps what the last bullet at a close wall set (ImpactFx._dust)
+		p.amount_ratio = 1.0
+		p.speed_scale = 1.0
+		p.process_material.scale_min = tuning.dust_size * 0.18
+		p.process_material.scale_max = tuning.dust_size * 0.5
 	p.visible = true
 	p.restart()
 	p.emitting = true

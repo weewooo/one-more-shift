@@ -35,7 +35,7 @@ func _market() -> void:
 	var town := Town.new(self)
 	var kit := HallKit.new(self)
 	town.neon(Vector3(0, 4.3, -7.2), 0.0, _ytop - 0.4)
-	town.noodle_cart(Vector3(-6.4, 0, -2.4), -0.5, &"paint_red")
+	town.noodle_cart(Vector3(-5.2, 0, -2.4), -0.5, &"paint_red")
 	town.noodle_cart(Vector3(-2.9, 0, -9.0), PI * 0.5, &"paint_blue")
 	kit.put(&"stall", Vector3(-2.9, 0, -12.6), PI * 0.5)
 	kit.put(&"stall", Vector3(2.95, 0, -16.4), -PI * 0.5)
@@ -311,7 +311,7 @@ func _layout() -> void:
 		for i in 20:
 			vbox(Vector3(x - 1.14 + i * 0.12, 0.012, -5.3), Vector3(0.055, 0.008, 0.25), &"steel")
 		ChunkDress.stain(self, x, -4.6, 2.2, 1.2)
-	for az in [-7.8, -12.0]:
+	for az: float in [] if bare else [-7.8, -12.0]:
 		var tip := Vector3(0, 0.012, az - 1.0)
 		vbox(Vector3(0, 0, az), Vector3(0.20, 0.014, 1.94), &"paint_white")
 		for side in [-1.0, 1.0]:
@@ -389,7 +389,7 @@ func _layout() -> void:
 		slot(Vector3(8.5, _sy(ZC, YU, ZD, 0.0, -33.25), -33.25), &"elevated")
 	slot(Vector3(0, ex_y, -L + 1.8), &"entrance")
 	_market()
-	HallFill.run(self, {"only": [&"bins", &"bikes", &"cartons", &"vending", &"crates"],
+	HallFill.run(self, {"tags": "street", "only": [&"bins", &"bikes", &"cartons", &"vending", &"crates"],
 		"islands": 3, "way": 1.6, "levels": [0.0, YL, YU], "island_ids": [&"sandbags", &"barricade", &"cartons"]})
 	reverb(Vector3(0, 2, -L * 0.5), Vector3(28, 12, L), &"hall")
 
@@ -430,6 +430,15 @@ func _inspection_bay(y: float) -> void:
 	light(lift + Vector3(1.0, 2.72, 0.35), 10.0, 1.65)
 	# Light the waiting van from the inspection lane on either exit elevation.
 	light(Vector3(1.8, y + 3.35, -47.3), 10.5, 2.3, Color(0.86, 0.93, 1.0))
+	if not bare:
+		_test_screen(y)
+	ChunkDress.bay_window_cool(self, Vector3(WX, y + 2.12, -48), 5.2, 1.38, Vector3.LEFT, 2)
+	ChunkDress.stain(self, lift.x, -44.5, 2.6, 1.5, y, true)
+	slot(Vector3(-3.55, y, -48.6), &"flank")
+	slot(Vector3(4.5, y, -48.0), &"ground")
+
+## Angled screen of the brake test and the tool cart before it.
+func _test_screen(y: float) -> void:
 	var panel := Transform3D(Basis(Vector3.UP, PI / 6), Vector3(10.3, y, -47.6))
 	boxx(panel.translated_local(Vector3(0, 1.4, 0)), Vector3(0.32, 2.8, 6.4), &"panel_green")
 	for z in [-3.1, 0.0, 3.1]:
@@ -439,10 +448,6 @@ func _inspection_bay(y: float) -> void:
 		vboxc(panel * Vector3(-0.26, 1.65, z), Vector3(0.04, 0.67, 1.6), &"glass_dark", panel.basis)
 		vboxc(panel * Vector3(-0.22, 2.38, z), Vector3(0.14, 0.07, 2.2), &"lamp_cool_dim", panel.basis)
 	prop_cover(Vector3(4.65, y, -49.5), &"tool_cart", Vector3(1.45, 1.1, 0.88))
-	ChunkDress.bay_window_cool(self, Vector3(WX, y + 2.12, -48), 5.2, 1.38, Vector3.LEFT, 2)
-	ChunkDress.stain(self, lift.x, -44.5, 2.6, 1.5, y, true)
-	slot(Vector3(-3.55, y, -48.6), &"flank")
-	slot(Vector3(4.5, y, -48.0), &"ground")
 
 ## Maintenance access crosses above the down ramp. The outer wall and existing pier support the cantilever.
 func _service_bridge() -> void:
@@ -494,18 +499,18 @@ func _booth() -> void:
 		box(Vector3(-8.5, 0, dz), Vector3(0.62, 3.5, 0.2), &"steel", false, false)
 	box(Vector3(-8.5, 3.5, -3.0), Vector3(0.62, 0.2, 3.4), &"steel")
 	# counter along the west wall + register + stool
-	cover_col(Vector3(-12.6, 0, -3.0), Vector3(1.0, 1.05, 3.6))
-	vbox(Vector3(-12.6, 0, -3.0), Vector3(1.0, 1.05, 3.6), &"wood")
-	vbox(Vector3(-12.6, 1.05, -3.0), Vector3(1.1, 0.06, 3.7), &"steel_light")
+	cover_col(Vector3(-12.82, 0, -3.0), Vector3(0.88, 1.05, 3.6))
+	vbox(Vector3(-12.82, 0, -3.0), Vector3(0.84, 1.05, 3.6), &"wood")
+	vbox(Vector3(-12.82, 1.05, -3.0), Vector3(0.88, 0.06, 3.7), &"steel_light")
 	vbox(Vector3(-12.7, 1.1, -2.2), Vector3(0.45, 0.32, 0.4), &"cable")
-	vboxc(Vector3(-12.7, 1.62, -2.2), Vector3(0.42, 0.3, 0.04), &"glass_dark")
+	vboxc(Vector3(-12.7, 1.56, -2.2), Vector3(0.42, 0.3, 0.04), &"glass_dark")
 	vbox(Vector3(-11.3, 0, -3.8), Vector3(0.1, 0.5, 0.1), &"steel")
 	vbox(Vector3(-11.3, 0.5, -3.8), Vector3(0.44, 0.07, 0.44), &"paint_red")
 	# booth wall strip lamp + notice board
 	vbox(Vector3(-13.2, 1.5, -1.0), Vector3(0.06, 0.8, 1.2), &"paint_blue")
 	vbox(Vector3(-13.2, 3.2, -3.0), Vector3(0.05, 0.1, 2.4), &"lamp_white")
 	light(Vector3(-11.0, 3.6, -3.0), 8.0, 1.4)
-	prop("res://assets/models/env/industrial/tool_chest.glb", Vector3(-12.7, 1.08, -4.7), 0.0)
+	prop("res://assets/models/env/industrial/tool_chest.glb", Vector3(-12.85, 1.11, -4.5), 0.0)
 	prop("res://assets/models/env/industrial/electrical_cabinet_wide.glb", Vector3(-10.0, 0, -0.75), 0.0)
 	colbox(Vector3(-10.0, 0, -0.75), Vector3(0.92, 1.12, 0.43))
 
@@ -583,20 +588,26 @@ func _pipes() -> void:
 
 ## Repeat a single green wayfinding code from the first split to the actual door.
 func _exit_markings(y: float) -> void:
+	if bare:                                                       # the place has its own sign over the way out
+		return
 	for s: float in [-1, 1]:
 		vbox(Vector3(1.82*s, y, -53.17), Vector3(0.10, 3.64, 0.095), &"lamp_green")
 		for i in 2:
-			var nose := Vector3(s*(2.18 + i*1.05), y+2.25, -53.29)
+			var nose := Vector3(s*(2.18 + i*1.05), y+2.25, -53.42)
 			for arm: float in [-1, 1]:
 				vbar(nose, nose + Vector3(s*0.68,arm*0.58,0),0.17,&"lamp_green")
 		for z: float in [-14.8, -20.6, -25.3, -43.0, -49.3]:
 			var tip := Vector3(0, (y if z < -40 else 0.0)+0.029, z)
 			vbar(tip,tip + Vector3(s*0.84,0,0.86),0.17,&"lamp_green",0.018)
 	vbox(Vector3(0,y+3.65,-53.18),Vector3(3.75,0.12,0.10),&"lamp_green")
+	# Board of the EXIT letters half way, on two rods.
+	vboxc(Vector3(0, 4.68, -26.05), Vector3(4.1 if _climb else 1.9, 1.05, 0.05), &"trim")
+	for dx: float in [-0.7, 0.7]:
+		drop(Vector3(dx, 5.19, -26.05), 4.0, 0.03, &"steel")
 	light(Vector3(0,y+3.25,-51.8),6.5,1.45,Color("79ffce"))
 
 func _build_extra_dynamic() -> void:
-	for z: float in [-26, -53.04]:
+	for z: float in [] if bare else [-26, -53.04]:
 		var sign := Label3D.new()
 		sign.text = "EXIT   /   UP" if _climb and z > -30 else "EXIT"
 		sign.font_size = 82

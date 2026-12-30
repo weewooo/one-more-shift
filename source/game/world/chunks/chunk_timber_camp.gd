@@ -94,7 +94,7 @@ func _gate(z: float, into: float) -> void:
 		land.cliff(Vector3(s * 3.4, 0, z), Vector3(s * W, 0, z), Vector3(0, 0, into), 6, 0.9, 0.5, 1)
 	box(Vector3(0, 5.2, z + into * 1.3), Vector3(6.8, 0.5, 2.2), &"concrete")
 	vbox(Vector3(0, 5.7, z + into * 1.3), Vector3(7.0, 0.12, 2.4), &"moss_dark")
-	vbox(Vector3(0, 4.6, z + into * 1.0), Vector3(0.9, 0.16, 0.3), &"trim")
+	vbox(Vector3(0, 4.6, z + into * 1.0), Vector3(0.9, 0.62, 0.3), &"trim")
 	vbox(Vector3(0, 4.52, z + into * 1.0), Vector3(0.7, 0.08, 0.22), &"lamp_warm")
 	light(Vector3(0, 3.9, z + into * 2.0), 8.0, 2.2, Color("ffcc99"))
 
@@ -117,16 +117,17 @@ func _bridge() -> void:
 	var n := 28
 	for i in n:
 		var z := NEAR + 0.2 - i * (NEAR - FAR + 0.4) / (n - 1)
-		HallKit._beam(self, Vector3(0.06 * sin(i * 2.7), -0.045 + 0.012 * sin(i * 5.0), z), Vector3(3.3 + 0.24 * sin(i * 3.1), 0.09, 0.35), &"wood")
+		HallKit._beam(self, Vector3(0.06 * sin(i * 2.7), -0.057 + 0.008 * sin(i * 5.0), z), Vector3(3.3 + 0.24 * sin(i * 3.1), 0.09, 0.35), &"wood")
 	for s: float in [-1.0, 1.0]:
 		for i in 6:
 			var z := NEAR + 0.3 - i * 2.12
 			vbar(Vector3(s * 1.62, -0.1, z), Vector3(s * 1.68, 1.0, z), 0.13, &"earth_dark")
 		vbar(Vector3(s * 1.66, 0.95, NEAR + 0.5), Vector3(s * 1.66, 0.95, FAR - 0.5), 0.1, &"wood")
+		vbar(Vector3(s * 1.2, -0.13, NEAR + 0.5), Vector3(s * 1.2, -0.13, FAR - 0.5), 0.12, &"earth_dark")       # the trunks the planks lie on
 		colbox(Vector3(s * 1.66, 0.88, (NEAR + FAR) * 0.5), Vector3(0.1, 0.14, NEAR - FAR + 0.8))
 	anchor(Vector3(0, 5.2, -26.0))
 	# A dead spruce lies across the cut: the swing point hangs from it.
-	vpipe(Vector3(-W + 2.0, 6.6, -24.1), Vector3(W - 3.0, 5.0, -27.5), 0.27, &"earth_dark", 9)
+	vpipe(Vector3(-W - 1.0, 6.77, -23.8), Vector3(W + 0.8, 4.82, -27.9), 0.27, &"earth_dark", 9)
 	for i in 9:
 		var p := Vector3(-W + 2.0, 6.6, -24.1).lerp(Vector3(W - 3.0, 5.0, -27.5), 0.14 + i * 0.09)
 		vbar(p, p + Vector3(0.3, 0.9 if i % 2 else -0.8, 0.5 * sin(i * 2.0)), 0.07, &"earth_dark")
@@ -167,7 +168,7 @@ func _shed() -> void:
 	floor_(-8.2, -6.1, -39.6, -36.6, DECK, &"wood", 0.22)
 	box(Vector3(-6.35, 0, -36.9), Vector3(0.3, DECK - 0.22, 0.3), &"wood")
 	box(Vector3(-6.35, 0, -39.3), Vector3(0.3, DECK - 0.22, 0.3), &"wood")
-	railing(Vector3(x1 + 0.05, DECK, z0 + 0.1), Vector3(x1 + 0.05, DECK, -39.7))
+	railing(Vector3(x1 - 0.02, DECK, z0 + 0.1), Vector3(x1 - 0.02, DECK, -39.7))
 	# Plank walk: from the shed across the road to the ledge.
 	floor_(-6.1, 10.0, -39.1, -37.1, DECK, &"wood", 0.18)
 	for i in 5:
@@ -176,11 +177,11 @@ func _shed() -> void:
 			continue
 		for z: float in [-38.9, -37.3]:
 			box(Vector3(x, 0, z), Vector3(0.24, DECK - 0.18, 0.24), &"earth_dark")
-		vbar(Vector3(x, 0.4, -38.9), Vector3(x, DECK - 0.4, -37.3), 0.1, &"wood")
+		vbar(Vector3(x, 0.3, -38.98), Vector3(x, DECK - 0.35, -37.2), 0.1, &"wood")
 	railing(Vector3(-6.0, DECK, -39.05), Vector3(10.0, DECK, -39.05))
 	railing(Vector3(-6.0, DECK, -37.15), Vector3(10.0, DECK, -37.15))
 	light(Vector3(-12.7, 3.0, -40.2), 8.5, 2.2, Color("ffc27e"))
-	vbar(Vector3(-12.7, DECK - 0.25, -40.2), Vector3(-12.7, 3.05, -40.2), 0.03, &"cable")
+	vbar(Vector3(-12.7, DECK - 0.15, -40.2), Vector3(-12.7, 3.03, -40.2), 0.03, &"cable")
 	vbox(Vector3(-12.7, 2.8, -40.2), Vector3(0.2, 0.26, 0.2), &"lamp_warm")
 
 ## Rock ledge on the right, reached by a ramp from the road and by the plank walk.
@@ -213,10 +214,10 @@ func _camp() -> void:
 	k.put(&"tarp", Vector3(-11.8, DECK, -44.2), 0.0)
 	k.put(&"drums", Vector3(-14.8, DECK, -37.0), 0.2)
 	k.put(&"tarp", Vector3(6.6, 0, -47.4), 0.3)
-	k.put(&"bench", Vector3(15.8, 0, -18.4), -PI * 0.5, false)
-	for p: Array in [[&"planks", -4.4, -13.0, 0.4], [&"planks", -11.6, -34.4, 1.2], [&"cans", 9.9, -11.4, 0.0], [&"papers", -13.4, -41.0, 0.3]]:
+	k.put(&"timber", Vector3(15.6, 0, -18.4), -PI * 0.5, false)
+	for p: Array in [[&"planks", -4.4, -13.0, 0.4], [&"planks", -11.6, -34.4, 1.2], [&"floor_firewood", 9.9, -11.4, 0.0], [&"floor_leaves", -7.4, -11.6, 0.3], [&"floor_leaves", 9.6, -14.6, 1.9]]:
 		k.at(Vector3(p[1], 0.01, p[2]), p[3])
-		k.call(p[0])
+		k.draw(p[0])
 	# Chopping block with the axe still in it.
 	k.at(Vector3(5.4, 0, -9.0))
 	k.cyl(0, 0, 0, 0.34, 0.5, &"log", 9, 0.31)
@@ -224,7 +225,7 @@ func _camp() -> void:
 	k.bar(Vector3(0.02, 0.56, 0), Vector3(0.55, 1.05, 0.1), 0.045, &"wood")
 	k.b(0.0, 0.5, 0, 0.07, 0.16, 0.24, &"steel_light")
 	for i in 7:
-		k.bar(Vector3(0.6 + 0.12 * sin(i * 3.0), 0.05 + 0.08 * (i % 2), 0.5 - i * 0.16), Vector3(1.1 + 0.1 * cos(i * 2.0), 0.05 + 0.08 * (i % 2), 0.62 - i * 0.17), 0.12, &"wood")
+		k.bar(Vector3(0.6 + 0.12 * sin(i * 3.0), 0.05 + 0.03 * (i % 2), 0.5 - i * 0.16), Vector3(1.1 + 0.1 * cos(i * 2.0), 0.05 + 0.03 * (i % 2), 0.62 - i * 0.17), 0.12, &"wood")
 	HallKit.garland(self, Vector3(8.6, 4.6, -5.6), Vector3(16.0, 4.4, -17.4), 0.8, &"cable", 1.4)
 
 func _trees() -> void:
@@ -241,13 +242,15 @@ func _trees() -> void:
 		land.boulder(Vector3(t[0], 0, t[1]), Vector3(t[2], t[2] * 0.95, t[2] * 1.1))
 
 func _fights() -> void:
-	k.put(&"post", Vector3(-1.9, 0, -17.4))
-	k.put(&"barricade", Vector3(2.4, 0, -33.6))
-	k.put(&"sandbags", Vector3(-2.7, 0, -34.8))
+	if not bare:
+		k.put(&"post", Vector3(-1.9, 0, -17.4))
+	if not bare:
+		k.put(&"barricade", Vector3(2.4, 0, -33.6))
+		k.put(&"sandbags", Vector3(-2.7, 0, -34.8))
 	hazard_scene(&"saw_bench", Vector3(-12.8, 0, -39.2), PI * 0.5)
 	hazard_scene(&"rebar", Vector3(5.2, 0, -35.0), PI)
-	barrel(Vector3(3.2, 0, -19.6))
-	barrel(Vector3(-6.0, 0, -42.0))
+	barrel(Vector3(3.2, 0, -19.6), &"gas")
+	barrel(Vector3(-6.0, 0, -42.0), &"gas")
 	for p: Vector3 in [Vector3(-1.8, 0, -19.4), Vector3(4.0, 0, -16.6), Vector3(-6.4, 0, -14.4), Vector3(1.8, 0, -35.3), Vector3(-3.4, 0, -36.6), Vector3(2.8, 0, -41.4)]:
 		slot(p)
 	slot(Vector3(12.0, 0, -18.0), &"flank")

@@ -2,6 +2,10 @@ class_name Player
 extends CharacterBody3D
 ## Thin wiring: locomotion, camera rig, weapon holder and health are separate state owners.
 
+## Only bodies on this layer (besides their own) carry him along, like the ram of the press. Godot takes everything under his feet for a
+## lift: a limb, crate or enemy flying off at 40 m/s threw him just as far. A new lift or train needs this layer too.
+const PLATFORM_LAYER := 1 << 7
+
 @onready var locomotion: Locomotion = $Locomotion
 @onready var camera_rig: CameraRig = $CameraRig
 @onready var health: PlayerHealth = $PlayerHealth
@@ -24,6 +28,7 @@ var net_role := 0           ## 0 offline, 1 predicted local player, 2 host-side 
 
 func _ready() -> void:
 	add_to_group(&"player")
+	platform_floor_layers = PLATFORM_LAYER
 	if input == null:
 		input = LocalInputSource.new(camera_rig)
 	locomotion.grapple = grapple
@@ -57,6 +62,12 @@ func _ready() -> void:
 	kick.punch = punch
 	lash.magnet = magnet
 	lash.punch = punch
+	if net_role != 2:
+		var weight := LashFeel.new()
+		weight.lash = lash
+		weight.player = self
+		weight.rig = camera_rig
+		add_child(weight)
 	add_child(kick)
 	locomotion.landed.connect(kick.leg.land)
 	locomotion.landed.connect(_on_landed)
@@ -172,7 +183,7 @@ func _dead_tick(delta: float) -> void:
 func _revive() -> void:
 	dead = false
 	for n: Node in [weapon_holder, lash, kick, grenade, grapple]:
-		if n != null:
+		if n != null and not n.has_meta(&"mode_off"):
 			n.process_mode = Node.PROCESS_MODE_INHERIT
 	camera_rig.end_death()
 

@@ -51,7 +51,7 @@ func _layout() -> void:
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(W * 2.0, 14, L), &"outdoor")
 	alt("loading terrace")
 	alt("rail cut")
-	HallFill.run(self, {"pieces": false, "walls": false, "islands": 3, "way": 1.7, "floor": 0.4,
+	HallFill.run(self, {"tags": "quarry", "pieces": false, "walls": false, "islands": 3, "way": 1.7, "floor": 0.4,
 		"island_ids": [&"sandbags", &"crates", &"timber"]})
 
 # ---- rock -----------------------------------------------------------------------------------------------------------
@@ -76,6 +76,7 @@ func _portal(x: float, z: float, into: float) -> void:
 	colbox(Vector3(x, 5.4, wall), Vector3(6.8, 8.6, 0.5))
 	k.at(Vector3(x, 0, z + into * 2.5))
 	k.b(0, 4.02, 0, 0.8, 0.14, 0.3, &"trim", 0.0, true)
+	k.b(0, 4.1, -1.1, 0.1, 0.06, 2.4, &"trim", 0.0, true)               # arm back to the timbers
 	k.b(0, 3.95, 0, 0.64, 0.07, 0.22, &"lamp_warm", 0.0, true)
 	light(Vector3(x, 3.6, z + into * 2.7), 9.0, 2.6, WARM)
 
@@ -147,6 +148,10 @@ func _terrace() -> void:
 		for z: float in [-1.3, 1.3]:
 			k.b(x, 0, z, 0.26, 2.3, 0.26, &"trim")
 	k.taper(0, 2.2, 0, 1.5, 1.4, 3.8, 3.4, 2.3, &"crane_worn", 0.0, true)
+	for z: float in [-0.78, 0.78]:                                       # the hopper sits in a frame on the four posts
+		k.b(0, 2.188, z, 3.3, 0.232, 0.2, &"trim", 0.0, true)
+	for x: float in [-1.5, 1.5]:
+		k.b(x, 2.22, 0, 0.22, 0.2, 2.9, &"trim", 0.0, true)
 	k.b(0, 4.45, 1.72, 4.0, 0.2, 0.16, &"trim", 0.0, true)
 	k.b(0, 4.45, -1.72, 4.0, 0.2, 0.16, &"trim", 0.0, true)
 	k.taper(0, 4.4, 0, 3.5, 3.1, 1.2, 0.8, 0.8, &"sandstone_dark")
@@ -228,6 +233,10 @@ func _tower() -> void:
 		var a := i * TAU / 10.0
 		var b := (i + 1) * TAU / 10.0
 		var hub := p + Vector3(0, 8.9, 0)
+		if i < 2:                                                      # bearings on both sides carry the wheel
+			var s := i * 2.0 - 1.0
+			vbar(p + Vector3(s * 0.32, 7.75, 0), hub + Vector3(s * 0.32, 0.08, 0), 0.15, &"crane_worn")
+			vbar(hub, hub + Vector3(s * 0.36, 0, 0), 0.1, &"trim")
 		vbar(hub + Vector3(0, sin(a), cos(a)) * 1.05, hub + Vector3(0, sin(b), cos(b)) * 1.05, 0.12, &"trim")
 		if i % 2:
 			vbar(hub, hub + Vector3(0, sin(a), cos(a)) * 1.05, 0.06, &"trim")

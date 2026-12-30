@@ -7,6 +7,8 @@ extends Node
 
 const FLIGHT_TAGS := ["kick", "slide_kick", "lash", "sling"]
 const Mark := preload("res://game/fx/kill_mark.gd")
+const Juice := preload("res://game/fx/juice.gd")
+const Sound := preload("res://game/fx/juice_sound.gd")
 
 var player: CharacterBody3D
 var rig: CameraRig
@@ -15,7 +17,15 @@ var kicks := 0          ## tests
 var hazard_kills := 0
 var gun_kills := 0
 var net_slot := 0       ## this player's slot in a two-player match
+var streak := 0         ## own kills within Juice.MULTI_WINDOW
+var last_kind := &""    ## tests: how the last own kill was shown
 var _mark: Mark
+var _body: Node         ## fx/juice_body.gd
+var _kills: Array[float] = []
+var _clock := 0.0
+var _heard := -1.0      ## when the last kill sounded, and how strong it was
+var _heard_rank := -1
+var _own_blasts: Array = []      ## [[point, time]] barrels this player shot
 
 func _t() -> CombatTuning:
 	if tuning == null:
@@ -29,6 +39,8 @@ func _ready() -> void:
 		events.hit.connect(_on_hit)
 		events.shot_fired.connect(_on_shot)
 	_watch.call_deferred()
+	_body = (load("res://game/fx/juice_body.gd") as GDScript).new()
+	add_child(_body)
 	if DisplayServer.get_name() != "headless":
 		_mark = Mark.new()
 		add_child(_mark)
@@ -81,6 +93,8 @@ func _on_hit(target: Node, info: Dictionary) -> void:
 	if info.has("net_actor") and int(info["net_actor"]) != net_slot:
 		return
 	hits += 1
+	if info.get("lethal", false) and target is ExplosiveBarrel:
+		_own_blasts.append([(target as Node3D).global_position, _clock])
 	if part(info) == &"limb" and _mark != null:
 		_mark.show_limb()
 	if info.get("lethal", false):
@@ -117,6 +131,7 @@ func _wall(gun: WeaponDef) -> void:
 	var near := 1.0 - smoothstep(2.0, 9.0, at.distance_to(rig.global_position))
 	if near <= 0.0:
 		return
+	near *= preload("res://game/fx/impact_fx.gd").close_share(at.distance_to(rig.global_position))
 	_fx("dust", at, hit["normal"], 0.45 * gun.hit_impulse * near)
 	if gun.hit_impulse >= 1.5:
 		_fx("spark", at, hit["normal"], 0.7 * gun.hit_impulse * near)
@@ -124,6 +139,7 @@ func _wall(gun: WeaponDef) -> void:
 ## Boot on body. `strong` = overdrive or super kick.
 func kick_contact(targets: Array, direction: Vector3, strong := false) -> void:
 	kicks += 1
+	Juice.pad(&"kick")
 	var t := _t()
 	var gain := 1.3 if strong else 1.0
 	for n in targets:
@@ -163,17 +179,93 @@ func _on_killed(target: Node, info: Dictionary) -> void:
 		return
 	if not NetShare.mine(info):
 		return   # the partner's kill
+	var living := Juice.living(target)
 	if caused_by_player(info):
 		_hazard_kill(target, info)
-	elif info.get("player_shot", false):
+	elif info.get("player_shot", false) and (living or not Juice.on(&"kill")):
 		_gun_kill(target, info)
+	elif living and own_kill(info) and Juice.on(&"kill"):
+		_confirm(&"own")
+	else:
+		return
+	if living:
+		_count()
+		_stand(target, info)
+
+func _physics_process(dt: float) -> void:
+	_clock += dt
+
+## No bullet and no trap, but still this player's doing: his boot, hook or grenade, or a barrel he shot.
+func own_kill(info: Dictionary) -> bool:
+	if str(info.get("source", "")) in ["enemy", "team", "trap", "bleed"]:
+		return false
+	if str(info.get("source", "")) in Juice.OWN_SOURCES:
+		return true
+	for tag in info.get("tags", []):
+		if str(tag) in Juice.OWN_TAGS:
+			return true
+	if info.get("blast_origin") is Vector3:
+		_own_blasts = _own_blasts.filter(func(b: Array) -> bool: return _clock - b[1] < 0.5)
+		return _own_blasts.any(func(b: Array) -> bool: return (b[0] as Vector3).distance_to(info["blast_origin"]) < 1.5)
+	return false
+
+## What dies in a special way stands still for a moment. A normal kill does not.
+func _stand(target: Node, info: Dictionary) -> void:
+	if _body.stop == null:
+		return
+	var gun := info.get("weapon") as WeaponDef if info.get("player_shot", false) else null
+	var kind := &""
+	if target is Rifleman and (target as Rifleman).config.role == &"infected_elite":
+		kind = &"boss"
+	elif streak > 1:
+		kind = &"multi"
+	elif gun == null:
+		kind = &"own"
+	elif info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD:
+		kind = &"head"
+	elif gun.hit_impulse >= _t().heavy_impulse:
+		kind = &"heavy"
+	if kind != &"":
+		_body.stop.kill(target, kind, gun != null and gun.auto)
+
+## The answer to one kill: cross, sound, controller. Several at once are one answer, the strongest.
+func _confirm(kind: StringName) -> void:
+	last_kind = kind
+	if _mark != null:
+		_mark.show_cross(kind)
+	if _clock - _heard < Juice.SAME and Juice.RANK[kind] <= _heard_rank:
+		return
+	_heard = _clock
+	_heard_rank = Juice.RANK[kind]
+	var d: Dictionary = Juice.KILL[kind]
+	Sound.play(&"kill_confirm", d.pitch, d.db)
+	Sound.play(&"kill_thump", 1.0, d.low - 2.0, 0.022)
+	Juice.pad(kind)
+
+## Kills in a row: the word under the kill feed and a ratchet one tooth higher each time.
+func _count() -> void:
+	_kills = _kills.filter(func(at: float) -> bool: return _clock - at <= Juice.MULTI_WINDOW)
+	_kills.append(_clock)
+	streak = _kills.size()
+	var from := Juice.MULTI_HORDE if get_tree().has_meta(&"oms_survival") else 2
+	if streak < from or not Juice.on(&"multi"):
+		return
+	get_tree().call_group(&"kill_feed", &"show_streak", streak)
+	var step := mini(streak, 4)
+	var d: Dictionary = Juice.MULTI[step]
+	Sound.drop(&"juice_ratchet")
+	Sound.play(&"juice_ratchet", d.pitch, d.db if streak <= 4 else -1.0, Juice.MULTI_AT)
+	if streak == 4:
+		Sound.play(&"juice_press_lock", 1.0, -1.0, 0.135)
+	Juice.pad(StringName("multi%d" % step))
 
 func _hazard_kill(target: Node, info: Dictionary) -> void:
 	hazard_kills += 1
 	var t := _t()
 	var at: Vector3 = info.get("point", player.global_position)
 	var near := 1.0 - smoothstep(t.punch_range * 0.3, t.punch_range, at.distance_to(player.global_position))
-	Launch.hit_stop.call_deferred(target, t.hazard_hit_stop, t.hit_stop_scale)
+	if not Juice.on(&"stop"):
+		Launch.hit_stop.call_deferred(target, t.hazard_hit_stop, t.hit_stop_scale)
 	if near > 0.0:
 		rig.add_shake(t.hazard_shake * near)
 		rig.impact(t.hazard_view * near, t.hazard_fov * near, t.view_spring)
@@ -182,6 +274,9 @@ func _hazard_kill(target: Node, info: Dictionary) -> void:
 	_fx("dust", at, normal, 0.7)
 	Sfx.play_at(target as Node3D, at, &"trap_kill_slam", &"", 0.05, 0.0)
 	Sfx.play(&"trap_kill_sub", 0.03, lerpf(-10.0, 0.0, near))
+	if Juice.on(&"kill"):
+		_confirm(&"own")
+		return
 	Sfx.play(&"kill_confirm", 0.0)
 	if _mark != null:
 		_mark.show_kill(true)
@@ -192,10 +287,13 @@ func _gun_kill(target: Node, info: Dictionary) -> void:
 	var gun := info.get("weapon") as WeaponDef
 	var power := gun.hit_impulse if gun != null else 1.0
 	var head: bool = info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD
-	if head or power >= t.heavy_impulse:
+	if (head or power >= t.heavy_impulse) and not Juice.on(&"stop"):
 		Launch.hit_stop.call_deferred(target, t.kill_hit_stop, t.hit_stop_scale)
 	rig.add_shake(t.kill_shake * clampf(power, 0.6, 1.6))
 	rig.impact(Vector3.ZERO, t.kill_fov * clampf(power, 0.6, 1.6), t.view_spring)
+	if Juice.on(&"kill"):
+		_confirm(&"head" if head else &"body")     # the skull itself sounds with the hit (player_audio.gd)
+		return
 	Sfx.play(&"kill_confirm", 0.0)
 	if head:
 		Sfx.play(&"kill_crack", 0.03)

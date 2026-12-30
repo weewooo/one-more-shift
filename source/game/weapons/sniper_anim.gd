@@ -89,10 +89,10 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 		var phase := _since_shot / fire_interval
 		var grip := smooth(0.08, 0.18, phase) * (1.0 - smooth(0.80, 0.92, phase))
 		_hand = maxf(grip, _hand - dt * action_rate / 0.16)
-		if _since_shot > 0.3 * fire_interval and not _open_snd and _since_shot < 0.6 * fire_interval:
+		if _since_shot > 0.22 * fire_interval and not _open_snd and _since_shot < 0.6 * fire_interval:
 			_open_snd = true
 			Sfx.play_or(&"sniper_bolt_open", &"pump_rack", 0.03)
-		if _since_shot > 0.7 * fire_interval and not _close_snd and _since_shot < fire_interval:
+		if _since_shot > 0.6 * fire_interval and not _close_snd and _since_shot < fire_interval:
 			_close_snd = true
 			Sfx.play_or(&"sniper_bolt_close", &"revolver_cock", 0.03)
 	_amount = s

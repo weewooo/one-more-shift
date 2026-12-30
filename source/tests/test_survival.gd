@@ -83,6 +83,8 @@ func run() -> Array:
 	var line := Hud.prompt_parts({"action": "BUY", "name": "SMG", "cost": 750, "hold": 0.6}, 700)
 	if not line.note.contains("50 SHORT") or line.target != "BUY  SMG" or line.hold != 0.6:
 		f.append("prompt must show price and shortfall: %s" % line)
+	if not str(line.key).begins_with("Hold ["):
+		f.append("a purchase does not say that the key is held: %s" % line.key)
 	line = Hud.prompt_parts({"name": "QUICKLOAD", "note": "NO POWER", "idle": true}, 9000)
 	if line.key != "" or line.note != "NO POWER":
 		f.append("idle station must not invite a hold")

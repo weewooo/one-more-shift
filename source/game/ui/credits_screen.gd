@@ -65,6 +65,7 @@ func open() -> void:
 	_scroll.scroll_vertical = 0
 	if is_inside_tree():
 		back_button.grab_focus()
+		UiStyle.arrive(self)
 
 func request_close() -> void:
 	visible = false

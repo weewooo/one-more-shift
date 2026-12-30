@@ -114,10 +114,10 @@ func _ready() -> void:
 		defs.append(d)
 		if _scarce:
 			ScarceAmmo.limit(d)
-		states.append(WeaponState.new(d, ScarceAmmo.start_reserve(d) if _scarce else -1))
+		states.append(WeaponState.new(d, ScarceAmmo.start_reserve(d, ScarceAmmo.paired(get_tree())) if _scarce else -1))
 		_reward_carry.append(0.0)
 		views.append(_make_view(d, states.size() == 1))
-	if _scarce:
+	if _scarce and ScarceAmmo.has_sidearm(get_tree()):
 		_add_sidearm()
 	view = views[0]
 	var loco := player.get_node_or_null("Locomotion") if player != null else null
@@ -134,7 +134,7 @@ func _ready() -> void:
 	_announce()
 	_announce.call_deferred()   # HUD built after us still gets the starting weapon
 
-## Third slot of the scarce rules. A loadout that already holds the pistol keeps its two slots.
+## Third slot in Roaming and on own routes, never in Push. A loadout that already holds the pistol keeps its two slots.
 func _add_sidearm() -> void:
 	for s in states:
 		if s.def.id == ScarceAmmo.SIDEARM:
@@ -198,6 +198,13 @@ func _other_def() -> WeaponDef:
 
 func state() -> WeaponState:
 	return states[current]
+
+## Push: two guns, no pistol that never runs out.
+func two_guns_only() -> bool:
+	return _scarce and ScarceAmmo.sidearm_slot(states) < 0
+
+func all_dry() -> bool:
+	return two_guns_only() and states.all(ScarceAmmo.dry)
 
 func current_def() -> WeaponDef:
 	return defs[current]
@@ -429,7 +436,7 @@ func accept_rounds(id: StringName, rounds: int) -> void:
 		return
 	var now := Time.get_ticks_msec()
 	last_take = {"id": id, "rounds": n + (int(last_take.rounds) if last_take.get("id") == id and now - int(last_take.at) < 900 else 0), "at": now}
-	Sfx.play(&"revolver_cock", 0.03)
+	preload("res://game/fx/juice.gd").took_ammo()
 	_publish_ammo()
 
 func _hold_swap(dt: float, same: bool) -> void:
@@ -554,7 +561,7 @@ func _hold_fire(s: WeaponState) -> void:
 	elif s.def.auto and s.can_fire() and not _dry_latched:
 		_fire_buffer = FIRE_BUFFER
 
-## An empty gun hands over to the other one, then to the sidearm.
+## An empty gun hands over to the other one, then to the sidearm where there is one. -1 = nothing left.
 func _next_loaded() -> int:
 	for i in states.size():
 		if i != current and not states[i].endless and states[i].mag + states[i].reserve > 0:
@@ -790,9 +797,10 @@ func _start_reload() -> bool:
 			else:
 				events.append(&"insert_round" if sniper else &"insert")
 	for k in plan.size():
-		_rl_times.append(plan[k] + (PumpAnim.BACK_START if s.def.view_style == &"pump" and events[k] == &"close" else 0.0))
 		var silent := not was_empty and events[k] == &"close" and s.def.view_style in [&"pump", &"lever"]   # a round is still chambered: no rack
 		_rl_names.append(&"" if silent else WeaponState.reload_sound(s.def.sound, events[k]))
+		var from := plan[k] + (PumpAnim.BACK_START if s.def.view_style == &"pump" and events[k] == &"close" else 0.0)
+		_rl_times.append(maxf(from - float(Sfx.LEAD.get(_rl_names[-1], 0.0)), 0.0))   # its click falls on the visible contact
 	if "reload_events" in view:
 		view.set("reload_events", events)
 	view.reload_time = total

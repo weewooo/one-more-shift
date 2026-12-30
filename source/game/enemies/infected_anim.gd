@@ -81,6 +81,7 @@ var _stagger := 0
 var _aware := false
 var _limp := 0.0             ## -1 left leg is bad, 1 right
 var _legs_gone := false
+var born_low := false        ## crawls with all his limbs (EnemyInjury.born_low)
 var _leg_left := false       ## which leg is missing (both: _no_legs)
 var _no_legs := false
 var _no_left := false
@@ -194,7 +195,8 @@ func _follow(dt: float) -> void:
 ## Reads everything the pose depends on from a solo zombie. Call once before advance().
 func sync(e: Rifleman) -> void:
 	goal = e.config.run_speed
-	wounds(e.trauma)
+	born_low = e.injury.born_low
+	wounds(e.trauma, not born_low)
 	if e.brain.aware and not _aware:
 		_aware = true
 		if _full == Full.NONE and _act == null and (role == &"infected_elite" or roll(9) < TUNE.alert_chance):
@@ -279,7 +281,7 @@ func _husk_period(h: Node3D) -> int:
 
 ## `fall` false: the body is on the floor already (it comes out of the ragdoll), so the keyed fall is left out.
 func wounds(t: EnemyTrauma, fall := true) -> void:
-	var gait := t.gait()
+	var gait := &"crawl" if born_low else t.gait()
 	_no_left = t.is_severed(&"arm_l")
 	_no_right = t.is_severed(&"arm_r")
 	_limp = -1.0 if gait == &"limp_l" else (1.0 if gait == &"limp_r" else 0.0)

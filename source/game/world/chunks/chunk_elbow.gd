@@ -75,7 +75,7 @@ func _inner_service(s: float, wing: Vector2) -> void:
 	ChunkDress.lane(self, 7.85 * s, -6.65, -2.5, 0.14, 0, paint)
 	ChunkDress.stain(self, s * 8.3, -2.72, 1.86, 1.64)
 	for x in [4.1, 8.9]:
-		DressB.strip(self, Vector3(x * s, H - 0.12, -2.4), 2.18, false, lamp)
+		DressB.strip(self, Vector3(x * s, H - 0.08, -2.4), 2.18, false, lamp)
 	light(Vector3(s * 6.4, 3.24, -2.4), 6.6, 2.0, Color("8bddff") if pump else Color("ffc479"))
 	var p := Vector3(s * 10.52, 0, -2.5)
 	var id := "valve_pump" if pump else "platform_bench"
@@ -104,6 +104,8 @@ func _inner_service(s: float, wing: Vector2) -> void:
 
 # ---- GP-2.6b look ---------------------------------------------------------------------------------------------------
 func _prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0) -> void:
+	if bare:
+		return
 	cover_col(base, size)
 	ChunkDress.kit(self, id, base, size, false, yaw)
 
@@ -115,40 +117,42 @@ func _zw(s: float, face: float, inward: float, xa: float, xb: float, dado: Strin
 	DressB.wall(self, true, face, inward, minf(xa * s, xb * s), maxf(xa * s, xb * s), 0.0, H, dado, dado_h, step, g)
 
 func _dress(s: float) -> void:
-	var green: StringName = &"panel_green"
-	var sand: StringName = &"panel_sand"
-	# walls: painted dado in two colours (leg 1 green, exit leg sand), baseboards, pilasters, crown, grime
-	DressB.wall(self, false, -s * 2.5, s, -9.5, -0.8, 0.0, H, green, 1.15, 3.0)
-	DressB.wall(self, false, s * 2.5, -s, -4.4, -0.8, 0.0, H, green, 1.15, 3.0, [Vector2(-2.5, 2.55)])
-	_zw(s, -0.5, -1.0, -2.2, 2.2, green, 1.15, 3.0, [Vector2(0.0, 3.8)])
-	_zw(s, -10.0, 1.0, -2.2, 11.2, sand, 1.15, 3.0)
-	_zw(s, -5.0, -1.0, 3.3, 11.2, sand, 0.91, 3.0, [Vector2(4.45, 2.23), Vector2(7.85, 2.65)])
-	DressB.wall(self, false, s * 11.5, -s, -9.6, -5.4, 0.0, H, sand, 1.15, 3.0, [Vector2(-7.5, 3.8)])
+	if not bare:
+		var green: StringName = &"panel_green"
+		var sand: StringName = &"panel_sand"
+		# walls: painted dado in two colours (leg 1 green, exit leg sand), baseboards, pilasters, crown, grime
+		DressB.wall(self, false, -s * 2.5, s, -9.5, -0.8, 0.0, H, green, 1.15, 3.0)
+		DressB.wall(self, false, s * 2.5, -s, -4.4, -0.8, 0.0, H, green, 1.15, 3.0, [Vector2(-2.5, 2.55)])
+		_zw(s, -0.5, -1.0, -2.2, 2.2, green, 1.15, 3.0, [Vector2(0.0, 3.8)])
+		_zw(s, -10.0, 1.0, -2.2, 11.2, sand, 1.15, 3.0)
+		_zw(s, -5.0, -1.0, 3.3, 11.2, sand, 0.91, 3.0, [Vector2(4.45, 2.23), Vector2(7.85, 2.65)])
+		DressB.wall(self, false, s * 11.5, -s, -9.6, -5.4, 0.0, H, sand, 1.15, 3.0, [Vector2(-7.5, 3.8)])
 	# door surrounds (entry and exit)
 	DressB.door(self, true, -0.5, -1.0, 0.0, 0.0, DOOR_W, DOOR_H)
 	DressB.door(self, false, s * 11.5, -s, -7.5, 0.0, DOOR_W, DOOR_H)
-	# service pipes run around the outer corner: brackets, joints, valves
-	DressB.wall_pipe_x(self, -10.0, 1.0, 3.35, -s * 2.25, s * 11.5, 0.09, &"steel_light")
-	ChunkDress.wall_pipe(self, -s * 2.5, s, 3.35, -9.75, -0.5, 0.09, &"steel_light")
-	DressB.pipe_joint(self, Vector3(-s * 2.25, 3.35, -9.75), 0.09, &"steel_light")
-	DressB.wall_pipe_x(self, -10.0, 1.0, 3.75, -s * 2.335, s * 11.5, 0.045, &"paint_red", 0.12)
-	ChunkDress.wall_pipe(self, -s * 2.5, s, 3.75, -9.835, -0.5, 0.045, &"paint_red", 0.12)
-	DressB.pipe_joint(self, Vector3(-s * 2.335, 3.75, -9.835), 0.045, &"paint_red")
-	DressB.wall_pipe_x(self, -5.0, -1.0, 3.6, s * 2.32, s * 11.5, 0.06, &"pipe_brass", 0.12)
-	ChunkDress.wall_pipe(self, s * 2.5, -s, 3.6, -5.18, -0.5, 0.06, &"pipe_brass", 0.12)
-	DressB.pipe_joint(self, Vector3(s * 2.32, 3.6, -5.18), 0.06, &"pipe_brass")
-	for p in [Vector3(-s * 2.25, 3.35, -3.5), Vector3(s * 5.0, 3.35, -9.75), Vector3(s * 9.0, 3.35, -9.75)]:
-		ChunkDress.valve(self, p)
-	# wall fittings: fire extinguisher, junction boxes, cabinet (own collision) on the back wall of leg 1
-	DressB.extinguisher(self, false, -s * 2.5, s, -4.75)
-	DressB.junction_box(self, true, -10.0, 1.0, s * 7.8, 1.2, 0.6, 0.8)
-	DressB.junction_box(self, true, -5.0, -1.0, s * 10.2, 1.3, 0.5, 0.7, &"paint_green")
-	for p in [Vector3(s * 7.8, 2, -9.92), Vector3(s * 10.2, 2, -5.08)]:
-		ChunkDress.pipe_collars(self, p, Vector3(p.x, H, p.z), 0.025, &"trim", 0.75)
-	var cab := Vector3(-s * 2.28, 0, -2.2)
-	_prop_cols[_cols.size()] = true
-	colbox(cab, Vector3(0.43, 1.12, 0.92))
-	ChunkDress.kit(self, &"electrical_cabinet_wide", cab, Vector3(0.43, 1.12, 0.92), true, 0.0 if s > 0.0 else PI)
+	if not bare:
+		# service pipes run around the outer corner: brackets, joints, valves
+		DressB.wall_pipe_x(self, -10.0, 1.0, 3.35, -s * 2.25, s * 11.5, 0.09, &"steel_light")
+		ChunkDress.wall_pipe(self, -s * 2.5, s, 3.35, -9.75, -0.5, 0.09, &"steel_light")
+		DressB.pipe_joint(self, Vector3(-s * 2.25, 3.35, -9.75), 0.09, &"steel_light")
+		DressB.wall_pipe_x(self, -10.0, 1.0, 3.75, -s * 2.335, s * 11.5, 0.045, &"paint_red", 0.12)
+		ChunkDress.wall_pipe(self, -s * 2.5, s, 3.75, -9.835, -0.5, 0.045, &"paint_red", 0.12)
+		DressB.pipe_joint(self, Vector3(-s * 2.335, 3.75, -9.835), 0.045, &"paint_red")
+		DressB.wall_pipe_x(self, -5.0, -1.0, 3.6, s * 2.32, s * 11.5, 0.06, &"pipe_brass", 0.12)
+		ChunkDress.wall_pipe(self, s * 2.5, -s, 3.6, -5.18, -0.5, 0.06, &"pipe_brass", 0.12)
+		DressB.pipe_joint(self, Vector3(s * 2.32, 3.6, -5.18), 0.06, &"pipe_brass")
+		for p in [Vector3(-s * 2.25, 3.35, -3.5), Vector3(s * 5.0, 3.35, -9.75), Vector3(s * 9.0, 3.35, -9.75)]:
+			ChunkDress.valve(self, p)
+		# wall fittings: fire extinguisher, junction boxes, cabinet (own collision) on the back wall of leg 1
+		DressB.extinguisher(self, false, -s * 2.5, s, -4.75)
+		DressB.junction_box(self, true, -10.0, 1.0, s * 7.8, 1.2, 0.6, 0.8)
+		DressB.junction_box(self, true, -5.0, -1.0, s * 10.2, 1.3, 0.5, 0.7, &"paint_green")
+		for p in [Vector3(s * 7.8, 2, -9.92), Vector3(s * 10.2, 2, -5.08)]:
+			ChunkDress.pipe_collars(self, p, Vector3(p.x, H, p.z), 0.025, &"trim", 0.75)
+		var cab := Vector3(-s * 2.28, 0, -2.2)
+		_prop_cols[_cols.size()] = true
+		colbox(cab, Vector3(0.43, 1.12, 0.92))
+		ChunkDress.kit(self, &"electrical_cabinet_wide", cab, Vector3(0.43, 1.12, 0.92), true, 0.0 if s > 0.0 else PI)
 	# Fill the open end of the ceiling grid above the turn.
 	DressB.beam_z(self, s * 2.5, -10.0, -4.5, H, 0.28, 0.2)
 	for z in [-1.8, -3.6, -6.4, -8.4]:
@@ -160,10 +164,14 @@ func _dress(s: float) -> void:
 	ChunkDress.cable_tray(self, Vector3(s * 1.4, H - 0.5, -0.9), Vector3(s * 1.4, H - 0.5, -9.2), 0.34)
 	for i in 4:
 		vbox(Vector3(s * 1.4, H - 0.21, lerpf(-0.9, -9.2, i / 3.0)), Vector3(0.04, 0.21, 0.04), &"steel")
+	if bare:
+		return
 	# Place the mirrored route marker between the first two pilasters.
 	var board := Vector3(-s * 0.44, 2.11, -9.945)
 	var reverse := Vector3(-s * 2.29, 2.24, -7.5)
 	vboxc(reverse, Vector3(0.12, 0.86, 1.62), &"trim")
+	for z in [-0.55, 0.55]:
+		vbar(reverse + Vector3(0, 0.2, z), reverse + Vector3(-s * 0.22, 0.2, z), 0.06, &"steel")      # brackets to the wall
 	for z in [-0.28, 0.28]:
 		var cue := reverse + Vector3(s * 0.085, 0, z + 0.19)
 		for y in [-0.26, 0.26]:

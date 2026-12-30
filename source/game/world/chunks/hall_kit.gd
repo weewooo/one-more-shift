@@ -21,8 +21,17 @@ const PIECES := {
 	&"bikes": [2.2, 1.3, 0.9, "street"], &"bricks": [1.3, 1.15, 0.95, "street works"], &"mixer": [1.5, 1.1, 1.35, "street works"],
 	&"sandbags": [2.6, 0.75, 1.05, "post"], &"barricade": [2.5, 0.6, 1.2, "post"], &"post": [2.8, 1.5, 1.1, "post"],
 	&"logs": [3.0, 1.2, 1.1, "camp"], &"tent": [2.6, 2.2, 1.6, "camp"],
+	&"control_desk": [2.4, 0.95, 1.3, "water works"], &"cleaning_cart": [1.25, 0.6, 1.1, "office water"],
+	&"harvest_crates": [2.3, 1.2, 1.1, "street"], &"luggage": [1.6, 0.8, 1.0, "office"], &"clay_pots": [1.4, 1.0, 0.9, "canyon"],
+	&"fuel_cart": [2.6, 1.2, 1.45, "helipad"], &"baggage_trolley": [1.9, 0.95, 1.1, "helipad office"], &"road_works": [2.5, 1.0, 1.05, "roadworks"],
+	# Placed by hand only (tag "hand"): they belong to one story in one place.
+	&"tool_trolley": [0.9, 0.5, 1.0, "hand"], &"work_lamp": [0.8, 0.8, 1.9, "hand"], &"folding_chairs": [0.7, 0.6, 1.2, "hand"],
+	&"station_bench": [2.2, 1.2, 1.05, "hand"], &"lending_desk": [2.8, 1.1, 1.1, "hand"], &"motor_skid": [2.2, 1.2, 1.2, "hand"], &"cable_drum": [1.3, 0.9, 1.3, "hand"],
+	&"changing_bench": [2.4, 0.8, 1.3, "hand"], &"bakery_display": [2.4, 1.0, 1.3, "hand"], &"mail_cart": [1.4, 0.8, 1.1, "hand"],
+	&"map_table": [1.8, 1.0, 1.1, "hand"], &"bee_hives": [2.0, 0.8, 1.1, "hand"],
 }
 const BAG := &"sack"
+const Props := preload("res://game/world/dress/prop_kit.gd")
 var c: ChunkBase
 var xf := Transform3D.IDENTITY
 var rng := RandomNumberGenerator.new()
@@ -38,7 +47,7 @@ func at(p: Vector3, yaw := 0.0) -> RefCounted:
 ## Draw a piece and give it its one collision box, with cover markers in front, behind and beside it.
 func put(id: StringName, p: Vector3, yaw := 0.0, cover := true) -> void:
 	at(p, yaw)
-	call(id)
+	draw(id)
 	xf = Transform3D(Basis(Vector3.UP, yaw), p)
 	var s: Array = PIECES[id]
 	c._prop_cols[c._cols.size()] = true
@@ -47,6 +56,17 @@ func put(id: StringName, p: Vector3, yaw := 0.0, cover := true) -> void:
 	if cover:
 		for q: Vector3 in [Vector3(0, 0, s[1] * 0.5 + 0.8), Vector3(0, 0, -s[1] * 0.5 - 0.8)]:
 			c._covers.append(xf * q)
+
+## A piece by its name: built here by a function, or a model of dress/prop_kit.gd with the same name.
+func draw(id: StringName) -> void:
+	if has_method(id):
+		call(id)
+	else:
+		model(id)
+
+## Modelled prop of dress/prop_kit.gd at (x, y, z) of the current frame.
+func model(id: StringName, at_ := Vector3.ZERO, yaw := 0.0, dye := Color.WHITE) -> void:
+	Props.add(c, id, xf.translated_local(at_).rotated_local(Vector3.UP, yaw), dye)
 
 # ---- strokes --------------------------------------------------------------------------------------------------------
 const _Q := [0, 2, 1, 0, 3, 2]
@@ -78,7 +98,8 @@ func _faces(e: Dictionary, t: Transform3D, p: PackedVector3Array, under: bool) -
 	e["n"] = n
 	e["i"] = ii
 
-## Box standing on (x, y, z). `under` also draws its underside.
+## Box standing on (x, y, z). `under` also draws its underside; whatever starts above the floor of the piece always has one, a player can look
+## up under it and it closes the joint to the foot below.
 func b(x: float, y: float, z: float, w: float, h: float, d: float, mat: StringName, yaw := 0.0, under := false) -> void:
 	var t := xf.translated_local(Vector3(x, y + h * 0.5, z))
 	if yaw != 0.0:
@@ -91,7 +112,7 @@ func b(x: float, y: float, z: float, w: float, h: float, d: float, mat: StringNa
 		elif absf(t.basis.x.z) > 0.99999:
 			size = Vector3(d, h, w)
 			t.basis = Basis.IDENTITY
-	ChunkBase.append_box(_layered(c, mat), t, size, not under)
+	ChunkBase.append_box(_layered(c, mat), t, size, not under and y < 0.02)
 
 static func _layered(room: ChunkBase, mat: StringName) -> Dictionary:
 	var e := room._surf(mat)
@@ -107,7 +128,7 @@ func taper(x: float, y: float, z: float, w0: float, d0: float, w1: float, d1: fl
 	w0 *= 0.5; d0 *= 0.5; w1 *= 0.5; d1 *= 0.5
 	_faces(c._surf(mat), t, PackedVector3Array([
 		Vector3(-w0, 0, d0), Vector3(w0, 0, d0), Vector3(w0, 0, -d0), Vector3(-w0, 0, -d0),
-		Vector3(-w1, h, d1) + shift, Vector3(w1, h, d1) + shift, Vector3(w1, h, -d1) + shift, Vector3(-w1, h, -d1) + shift]), under)
+		Vector3(-w1, h, d1) + shift, Vector3(w1, h, d1) + shift, Vector3(w1, h, -d1) + shift, Vector3(-w1, h, -d1) + shift]), under or y >= 0.02)
 
 func bar(a: Vector3, e: Vector3, t: float, mat: StringName, t2 := -1.0) -> void:
 	c.vbar(xf * a, xf * e, t, mat, t2)
@@ -137,34 +158,7 @@ func pallet(w: float, d: float, y := 0.0) -> float:
 
 # ---- workshop and store ---------------------------------------------------------------------------------------------
 func bench() -> void:
-	b(0, 0.86, 0, 2.6, 0.09, 0.85, &"wood", 0.0, true)
-	b(0, 0.76, 0, 2.5, 0.1, 0.76, &"trim", 0.0, true)
-	for x: float in [-1.2, 1.2]:
-		for z: float in [-0.34, 0.34]:
-			b(x, 0, z, 0.09, 0.78, 0.09, &"trim")
-	b(0, 0.16, 0, 2.4, 0.05, 0.7, &"steel", 0.0, true)
-	b(-0.75, 0.21, 0.02, 0.62, 0.55, 0.62, &"paint_blue")            # drawer block
-	for y: float in [0.27, 0.45, 0.63]:
-		b(-0.75, y, 0.335, 0.5, 0.025, 0.03, &"steel_light")
-	b(0.5, 0.21, 0, 0.5, 0.26, 0.42, &"paint_red")                     # tool box below
-	b(1.02, 0.21, -0.05, 0.34, 0.2, 0.34, &"packing_board", 0.3)
-	# Board with the tools hanging on it.
-	b(0, 1.12, -0.38, 2.4, 0.95, 0.04, &"wood", 0.0, true)
-	for i in 7:
-		var x := -1.02 + i * 0.31
-		var l := 0.3 + 0.22 * absf(sin(i * 2.1))
-		b(x, 1.95 - l, -0.345, 0.05, l, 0.03, &"trim", 0.0, true)
-		b(x, 1.93, -0.345, 0.15 if i % 2 else 0.09, 0.07, 0.045, &"steel_light" if i % 3 else &"paint_red", 0.0, true)
-	b(1.0, 0.95, 0.18, 0.18, 0.16, 0.26, &"paint_blue")                # vice
-	b(1.0, 0.99, 0.36, 0.2, 0.12, 0.07, &"steel_light")
-	pipe(Vector3(1.0, 1.03, 0.38), Vector3(1.0, 1.03, 0.56), 0.02, &"steel_light", 6)
-	b(0.25, 0.95, 0.05, 0.42, 0.05, 0.26, &"steel_light", 0.4)
-	cyl(-0.35, 0.95, 0.12, 0.06, 0.15, &"paint_yellow", 8)
-	cyl(-0.5, 0.95, 0.02, 0.05, 0.11, &"paint_red", 8)
-	bar(Vector3(-1.1, 0.95, -0.2), Vector3(-1.1, 1.45, -0.1), 0.03, &"trim")
-	bar(Vector3(-1.1, 1.45, -0.1), Vector3(-0.85, 1.55, 0.12), 0.03, &"trim")
-	taper(-0.83, 1.46, 0.14, 0.24, 0.24, 0.1, 0.1, 0.13, &"paint_green", 0.0, true)
-	b(-0.83, 1.45, 0.14, 0.17, 0.015, 0.17, &"lamp_warm", 0.0, true)
+	model(&"workbench")
 
 func rack() -> void:
 	for x: float in [-1.3, 0.0, 1.3]:
@@ -191,33 +185,10 @@ func rack() -> void:
 			x += w + rng.randf_range(0.03, 0.22)
 
 func lockers() -> void:
-	b(0, 0, 0, 2.1, 0.09, 0.5, &"trim")
-	b(0, 0.09, 0, 2.1, 1.82, 0.52, &"paint_green")
-	b(0, 1.91, 0, 2.14, 0.04, 0.55, &"trim")
-	for i in 5:
-		var x := -0.84 + i * 0.42
-		if i == 3:                                                      # one stands open, coat inside
-			b(x, 0.14, 0.262, 0.37, 1.72, 0.012, &"trim")
-			b(x + 0.19, 0.14, 0.44, 0.022, 1.72, 0.36, &"paint_green")
-			taper(x - 0.02, 0.55, 0.285, 0.3, 0.05, 0.2, 0.04, 0.95, &"canvas", 0.0, true)
-			continue
-		b(x, 0.14, 0.27, 0.385, 1.72, 0.022, &"paint_green")
-		for y: float in [1.55, 1.62, 1.69]:
-			b(x, y, 0.284, 0.22, 0.022, 0.01, &"trim")
-		b(x + 0.13, 0.95, 0.284, 0.03, 0.14, 0.03, &"steel_light")
-	b(-0.6, 1.95, 0, 0.55, 0.26, 0.36, &"packing_board", 0.15)
-	taper(0.35, 1.95, 0.02, 0.6, 0.32, 0.42, 0.18, 0.24, &"canvas")
-	cyl(0.85, 1.95, 0, 0.13, 0.12, &"paint_yellow", 10, 0.09)          # helmet
+	model(&"lockers_open")
 
 func sacks() -> void:
-	var y := pallet(1.35, 1.15)
-	for layer in 4:
-		for i in 3:
-			for j in 2:
-				if layer == 3 and i == 2:
-					continue
-				var o := 0.06 if layer % 2 else -0.04
-				taper(-0.43 + i * 0.43 + o * 0.4, y + layer * 0.19, -0.28 + j * 0.56 + o * 0.3, 0.41, 0.54, 0.34, 0.46, 0.185, BAG, 0.05 * sin(i * 3.0 + j + layer), true)
+	model(&"sack_pallet")
 
 func cartons() -> void:
 	var y := pallet(1.25, 1.2)
@@ -291,6 +262,10 @@ func bottles() -> void:
 	for y: float in [0.55, 1.15]:
 		b(0, y, -0.22, 1.5, 0.07, 0.05, &"steel", 0.0, true)
 		b(0, y, 0.2, 1.5, 0.03, 0.03, &"steel_light", 0.0, true)
+		for x: float in [-0.735, 0.735]:                          # frame: posts behind, side rails to the bar in front
+			b(x, y, -0.01, 0.03, 0.03, 0.44, &"steel_light", 0.0, true)
+	for x: float in [-0.735, 0.735]:
+		b(x, 0.05, -0.22, 0.04, 1.2, 0.05, &"steel")
 	for i in 5:
 		var x := -0.58 + i * 0.29
 		var m: StringName = [&"paint_red", &"paint_white", &"paint_blue", &"paint_red", &"paint_green"][i]
@@ -310,8 +285,8 @@ func compressor() -> void:
 	b(-0.24, 0.85, 0, 0.4, 0.28, 0.36, &"steel")
 	drum(Vector3(0.28, 1.02, 0), 0.19, 0.24, &"trim", 1, 12)
 	b(0.28, 0.85, 0, 0.26, 0.2, 0.2, &"steel_light")
-	bar(Vector3(0.76, 0.6, -0.25), Vector3(0.98, 1.05, -0.25), 0.035, &"trim")
-	bar(Vector3(0.76, 0.6, 0.25), Vector3(0.98, 1.05, 0.25), 0.035, &"trim")
+	bar(Vector3(0.7, 0.58, -0.17), Vector3(0.98, 1.05, -0.25), 0.035, &"trim")
+	bar(Vector3(0.7, 0.58, 0.17), Vector3(0.98, 1.05, 0.25), 0.035, &"trim")
 	bar(Vector3(0.98, 1.05, -0.27), Vector3(0.98, 1.05, 0.27), 0.04, &"rubber")
 	pipe(Vector3(-0.7, 0.3, 0.3), Vector3(-1.05, 0.03, 0.75), 0.025, &"paint_yellow", 6)
 	pipe(Vector3(-1.05, 0.03, 0.75), Vector3(-0.2, 0.03, 1.0), 0.025, &"paint_yellow", 6)
@@ -329,7 +304,7 @@ func desk() -> void:
 	b(-0.5, 0.84, 0.06, 0.3, 0.03, 0.4, &"panel_sand", -0.1)
 	cyl(0.68, 0.79, 0.18, 0.045, 0.1, &"paint_red", 8)
 	b(0.2, 0.42, 0.72, 0.46, 0.07, 0.44, &"trim", 0.4, true)              # chair, pushed back
-	b(0.29, 0.6, 0.94, 0.44, 0.42, 0.06, &"trim", 0.4, true)
+	b(0.29, 0.44, 0.94, 0.44, 0.58, 0.06, &"trim", 0.4, true)
 	cyl(0.2, 0.04, 0.72, 0.035, 0.38, &"steel_light", 6)
 	cyl(0.2, 0, 0.72, 0.26, 0.05, &"steel", 5)
 
@@ -337,7 +312,7 @@ func crates() -> void:
 	_crate(-0.6, 0, 0, 1.05, 0.78, 1.1, 0.04)
 	_crate(0.58, 0, 0.03, 1.08, 0.7, 1.05, -0.05)
 	_crate(-0.5, 0.78, -0.05, 0.86, 0.52, 0.8, 0.16)
-	b(0.5, 0.7, 0.05, 0.62, 0.3, 0.5, &"paint_green", -0.3)
+	b(0.5, 0.675, 0.05, 0.62, 0.325, 0.5, &"paint_green", -0.3)
 	b(0.5, 0.85, 0.05, 0.64, 0.03, 0.52, &"trim", -0.3)
 	b(0.78, 0, 0.78, 0.5, 0.05, 0.7, &"wood", 0.7)                         # lid on the floor
 
@@ -419,14 +394,7 @@ func vending() -> void:
 
 ## Something bulky under a tied-down cover.
 func tarp() -> void:
-	taper(-0.25, 0, 0, 1.75, 1.45, 1.35, 1.02, 0.98, &"canvas")
-	taper(0.62, 0, 0.02, 1.0, 1.35, 0.6, 0.9, 0.7, &"canvas", 0.06)
-	taper(-0.35, 0.98, 0, 1.35, 1.02, 0.6, 0.45, 0.22, &"canvas", 0.0, false, Vector3(0.1, 0, 0))
-	for x: float in [-0.7, 0.1]:
-		bar(Vector3(x, 0.02, 0.78), Vector3(x + 0.05, 1.0, 0.54), 0.025, &"panel_sand")
-		bar(Vector3(x + 0.05, 1.0, 0.54), Vector3(x + 0.05, 1.0, -0.54), 0.025, &"panel_sand")
-	b(-0.98, 0, 0.55, 0.3, 0.12, 0.22, &"concrete", 0.3)
-	b(0.95, 0, 0.62, 0.3, 0.12, 0.22, &"concrete", -0.4)
+	model(&"cover_machine" if rng.randf() < 0.5 else &"cover_crates")
 
 func generator() -> void:
 	b(0, 0.4, 0, 2.3, 0.1, 1.1, &"trim", 0.0, true)
@@ -490,6 +458,9 @@ func filter() -> void:
 func sofa() -> void:
 	b(0, 0.1, 0.03, 2.1, 0.3, 0.82, &"panel_green")
 	b(0, 0.1, -0.36, 2.1, 0.74, 0.2, &"panel_green")
+	for x: float in [-0.95, 0.95]:
+		for z: float in [-0.38, 0.36]:
+			b(x, 0, z, 0.08, 0.11, 0.08, &"trim")
 	for x: float in [-0.98, 0.98]:
 		b(x, 0.1, 0.02, 0.2, 0.52, 0.86, &"panel_green")
 	for x: float in [-0.44, 0.44]:
@@ -579,8 +550,8 @@ func stall() -> void:
 		b(x, 0, 0.75, 0.07, 2.1, 0.07, &"trim")
 	awning(2.75, 1.75, 2.45, 2.08, -0.62, 1.0)
 	b(-0.2, 0, 0.72, 0.5, 0.3, 0.36, &"packing_board", 0.2)
-	b(0.8, 1.35, -0.5, 0.6, 0.4, 0.03, &"trim", 0.0, true)
-	b(0.8, 1.39, -0.482, 0.52, 0.32, 0.01, &"paint_white")
+	b(0.96, 1.35, -0.525, 0.6, 0.4, 0.05, &"trim", 0.0, true)
+	b(0.96, 1.39, -0.496, 0.52, 0.32, 0.01, &"paint_white")
 
 ## Striped cloth roof falling from (y0, z0) to (y1, z1), with a hem.
 func awning(w: float, _depth: float, y0: float, y1: float, z0: float, z1: float, first: StringName = &"paint_red") -> void:
@@ -601,7 +572,7 @@ func cafe() -> void:
 		var o := Basis(Vector3.UP, s[2])
 		b(s[0], 0.42, s[1], 0.4, 0.04, 0.4, &"paint_green", s[2], true)
 		var back := o * Vector3(0, 0, -0.18)
-		b(s[0] + back.x, 0.5, s[1] + back.z, 0.4, 0.4, 0.04, &"paint_green", s[2], true)
+		b(s[0] + back.x, 0.44, s[1] + back.z, 0.4, 0.46, 0.04, &"paint_green", s[2], true)
 		for q: Vector3 in [Vector3(-0.17, 0, -0.17), Vector3(0.17, 0, -0.17), Vector3(-0.17, 0, 0.17), Vector3(0.17, 0, 0.17)]:
 			var w := o * q
 			b(s[0] + w.x, 0, s[1] + w.z, 0.035, 0.42, 0.035, &"trim")
@@ -624,6 +595,7 @@ func bins() -> void:
 		taper(x, 0.08, 0, 0.44, 0.52, 0.55, 0.68, 0.92, m)
 		b(x, 1.0, 0.0, 0.58, 0.07, 0.74, m)
 		b(x, 0.98, 0.37, 0.4, 0.05, 0.06, &"trim")
+		b(x, 0, 0.2, 0.3, 0.09, 0.07, &"trim")                     # front foot, the wheels are at the back
 		for s: float in [-0.2, 0.2]:
 			drum(Vector3(x + s, 0.1, -0.27), 0.1, 0.05, &"rubber", 0, 8)
 	bags(-0.3, 0.72)
@@ -646,7 +618,7 @@ func bikes() -> void:
 				var a := k * TAU / 10.0
 				var e := (k + 1) * TAU / 10.0
 				bar(Vector3(x, 0.33 + sin(a) * 0.31, z + cos(a) * 0.31), Vector3(x, 0.33 + sin(e) * 0.31, z + cos(e) * 0.31), 0.035, &"rubber")
-		bar(Vector3(x, 0.33, 0.52), Vector3(x, 0.82, 0.3), 0.035, m)
+		bar(Vector3(x, 0.33, 0.52), Vector3(x, 0.93, 0.275), 0.035, m)
 		bar(Vector3(x, 0.72, 0.32), Vector3(x, 0.3, -0.02), 0.04, m)
 		bar(Vector3(x, 0.72, 0.32), Vector3(x, 0.74, -0.16), 0.035, m)
 		bar(Vector3(x, 0.3, -0.02), Vector3(x, 0.86, -0.2), 0.035, m)
@@ -678,12 +650,8 @@ func mixer() -> void:
 	bar(Vector3(-0.8, 0.1, 0.35), Vector3(-0.55, 1.15, -0.25), 0.035, &"wood")
 
 # ---- guard posts ----------------------------------------------------------------------------------------------------
-func sandbags(rows := 5) -> void:
-	for r in rows:
-		var n := 5 - (r % 2)
-		for i in n:
-			var x := (i - (n - 1) * 0.5) * 0.52
-			taper(x, r * 0.205, 0.03 * sin(i * 3.0 + r * 5.0), 0.5, 0.62 - r * 0.03, 0.42, 0.48 - r * 0.03, 0.2, BAG, 0.05 * sin(i * 7.0 + r), true)
+func sandbags() -> void:
+	model(&"sandbags_long", Vector3.ZERO, PI if rng.randf() < 0.5 else 0.0)
 
 func barricade() -> void:
 	for x: float in [-0.95, 0.0, 0.95]:
@@ -694,17 +662,15 @@ func barricade() -> void:
 		var z := 0.29 - i * 0.075
 		bar(Vector3(-1.22 - 0.06 * sin(i * 3.0), y + 0.05 * sin(i * 5.0), z), Vector3(1.2 + 0.08 * cos(i * 4.0), y - 0.06 * sin(i * 5.0), z), 0.035, &"wood" if i != 2 else &"packing_board", 0.2)
 	b(0.35, 0.25, 0.3, 0.75, 0.6, 0.03, &"corrugated_rust", 0.0, true)
-	b(-0.75, 0.42, 0.29, 0.6, 0.12, 0.03, &"paint_red", 0.0, true)
+	b(-0.75, 0.42, 0.262, 0.6, 0.12, 0.05, &"paint_red", 0.0, true)
 
 ## Sandbag corner with an ammunition crate, a lamp and a radio on it.
 func post() -> void:
 	var home := xf
 	xf = home.translated_local(Vector3(0, 0, 0.35))
 	sandbags()
-	xf = home.translated_local(Vector3(-1.15, 0, -0.3)).rotated_local(Vector3.UP, PI * 0.5)
-	for r in 4:
-		for i in 2:
-			taper(-0.2 + i * 0.5, r * 0.205, 0, 0.48, 0.5 - r * 0.02, 0.4, 0.38, 0.2, BAG, 0.05 * sin(i * 4.0 + r), true)
+	xf = home
+	model(&"sandbags_short", Vector3(-1.02, 0, -0.3), PI * 0.5)
 	xf = home
 	b(0.55, 0, -0.4, 0.95, 0.45, 0.5, &"paint_green", 0.08)
 	b(0.55, 0.45, -0.4, 0.98, 0.04, 0.53, &"trim", 0.08)
@@ -761,8 +727,7 @@ func logs() -> void:
 			bar(Vector3(x, 0, z), Vector3(x, 0.85, z * 1.08), 0.07, &"wood")
 
 func tent() -> void:
-	for s: float in [-1.0, 1.0]:
-		bar(Vector3(0, 1.62, -1.05), Vector3(0, 1.62, 1.05), 0.05, &"wood")
+	bar(Vector3(0, 1.62, -1.06), Vector3(0, 1.62, 1.06), 0.05, &"wood")
 	var e := c._surf(&"canvas")
 	for s: float in [-1.0, 1.0]:
 		var p := PackedVector3Array([Vector3(s * 1.28, 0.0, 1.05), Vector3(s * 1.28, 0.0, -1.05), Vector3(s * 1.2, 0.02, -1.05), Vector3(s * 1.2, 0.02, 1.05),
@@ -791,7 +756,47 @@ func campfire() -> void:
 
 # ---- walls ----------------------------------------------------------------------------------------------------------
 ## No collision, flat against the wall, sits at its own height above the floor point.
-const WALLS := {&"board": 1.5, &"hose": 0.9, &"breaker": 0.9, &"clock": 0.6, &"warnings": 1.2, &"coil": 0.8, &"pipework": 1.4, &"vent": 1.1, &"poster": 1.0, &"first_aid": 0.8, &"shelf_wall": 1.7}
+const WALLS := {&"board": 1.5, &"hose": 0.9, &"breaker": 0.9, &"clock": 0.6, &"warnings": 1.2, &"coil": 0.8, &"pipework": 1.4, &"vent": 1.1, &"poster": 1.0, &"first_aid": 0.8, &"shelf_wall": 1.7,
+	&"fire_station": 1.3, &"wall_pipes": 3.2, &"wall_cables": 3.6, &"wall_window": 2.6, &"wall_vent": 1.9, &"wall_tools": 2.4,
+	&"cleaning_corner": 0.9, &"shelf_glasses": 1.4, &"kite_rack": 1.8, &"lamp_rack": 1.6}
+## Where a wall piece belongs. Pieces without an entry hang anywhere indoors.
+const WALL_TAGS := {&"kite_rack": "hand", &"lamp_rack": "hand", &"cleaning_corner": "works water office", &"shelf_glasses": "water", &"wall_tools": "works camp quarry", &"wall_pipes": "works water freight", &"wall_cables": "works water freight",
+	&"wall_vent": "works water freight", &"pipework": "works water freight", &"coil": "works water freight", &"breaker": "works water freight",
+	&"shelf_wall": "works freight office", &"warnings": "works water freight"}
+## On walls of 7 m and more, above everything else: [width, height of its middle above the floor, how far it is lifted].
+const HIGH := {&"wall_duct": [4.4, 5.2, 0.0], &"wall_window": [2.6, 5.2, 2.7], &"wall_vent": [1.9, 5.2, 2.25]}
+
+## What a wall piece hangs on: [lowest, highest point of the piece, [rails]]. A rail is [x, from, to, width, how far it reaches into the
+## piece]; it leads back into the wall, so nothing floats in front of it where dado or cap rail keep the piece off the bare wall.
+## Every part of a piece that touches the wall by itself needs its own rail (a bottle on its saddle, a pipe end, a hook).
+const MOUNT := {&"board": [1.32, 2.12, [[-0.6, 1.32, 2.12], [0.6, 1.32, 2.12]]], &"hose": [0.95, 1.55, [[-0.28, 0.95, 1.55], [0.28, 0.95, 1.55]]],
+	&"breaker": [1.15, 1.9, [[-0.2, 1.15, 1.9], [0.2, 1.15, 1.9]]], &"clock": [2.52, 2.68, [[-0.1, 2.52, 2.68], [0.1, 2.52, 2.68]]],
+	&"warnings": [1.5, 1.9, [[-0.34, 1.5, 1.9], [0.34, 1.5, 1.9]]], &"coil": [1.68, 1.8, [[0.0, 1.68, 1.8]]], &"vent": [2.12, 2.68, [[-0.4, 2.12, 2.68], [0.4, 2.12, 2.68]]],
+	&"poster": [1.28, 2.28, [[-0.3, 1.28, 2.28], [0.3, 1.28, 2.28]]], &"first_aid": [1.3, 1.72, [[-0.16, 1.3, 1.72], [0.16, 1.3, 1.72]]],
+	&"shelf_wall": [1.3, 1.56, [[-0.6, 1.3, 1.56], [0.6, 1.3, 1.56]]],
+	&"pipework": [0.45, 3.2, [[-0.45, 0.48, 3.18], [0.0, 0.48, 3.18], [0.45, 0.48, 3.18]]],
+	&"fire_station": [0.5, 2.0, [[-0.55, 1.12, 1.82], [0.0, 1.12, 1.82], [-0.364, 1.87, 1.98], [-0.048, 1.87, 1.98], [0.253, 0.5, 0.6], [0.474, 0.54, 0.64],
+		[0.425, 1.33, 1.46], [0.425, 1.65, 2.0]]],
+	&"wall_pipes": [0.6, 3.58, [[-0.945, 0.59, 0.7, 0.8], [-0.945, 2.17, 2.28, 0.8], [-1.5, 1.86, 2.01, 0.14], [1.19, 1.86, 2.01, 0.14], [0.395, 2.56, 2.9],
+		[-1.235, 3.32, 3.55, 0.22], [1.435, 2.61, 2.85, 0.22]]],
+	&"wall_cables": [1.92, 3.48, [[-1.5, 2.98, 3.48], [0.29, 2.98, 3.48], [1.5, 2.98, 3.48], [-1.74, 3.02, 3.27], [1.74, 3.02, 3.48], [-1.2, 1.95, 2.6], [-0.78, 1.95, 2.6], [-0.13, 2.15, 2.47]]],
+	&"wall_window": [1.62, 3.38, [[-1.205, 1.76, 3.38, 0.07, 0.03], [1.205, 1.76, 3.38, 0.07, 0.03], [0.0, 1.63, 1.768, 2.4]]],
+	&"wall_vent": [2.31, 3.49, [[-0.55, 2.325, 3.475], [0.2, 2.325, 3.475], [0.795, 2.61, 2.87, 0.18], [-0.185, 3.655, 3.695, 1.4]]],
+	&"wall_tools": [1.15, 1.86, [[-1.09, 1.74, 1.83, 0.11], [-0.074, 1.74, 1.83, 0.11], [0.937, 1.74, 1.83, 0.11], [1.023, 1.17, 1.52, 0.045]]],
+	&"wall_duct": [4.92, 6.0, [[-1.6, 5.89, 5.99, 0.12], [-0.51, 5.89, 5.99, 0.12], [1.61, 5.89, 5.99, 0.12], [-1.963, 4.97, 5.74, 0.38], [1.875, 5.1, 5.49, 0.4]]],
+	&"shelf_glasses": [1.22, 1.82, [[-0.449, 1.22, 1.82, 0.05], [0.449, 1.22, 1.82, 0.05]]],
+	&"lamp_rack": [0.65, 2.15, [[-0.699, 0.65, 2.15, 0.1], [0.699, 0.65, 2.15, 0.1]]], &"cleaning_corner": [0.0, 1.3, [[-0.169, 1.23, 1.31, 0.05]]], &"kite_rack": [0.0, 1.8, []]}
+
+func mount(id: StringName) -> void:
+	for r: Array in MOUNT[id][2]:
+		var into: float = r[4] if r.size() > 4 else 0.012
+		b(r[0], r[1], (into - 0.2) * 0.5, r[3] if r.size() > 3 else 0.07, r[2] - r[1], 0.2 + into, &"trim", 0.0, true)
+
+## A wall piece placed by hand: `p` = floor point on the bare wall face, `gap` = how far dado or rail stand out of it.
+func hang(id: StringName, p: Vector3, yaw: float, gap := 0.125) -> void:
+	at(p + Vector3(sin(yaw), 0, cos(yaw)) * gap, yaw)
+	mount(id)
+	draw(id)
 
 func board() -> void:
 	b(0, 1.25, 0.03, 1.5, 0.95, 0.05, &"wood", 0.0, true)
@@ -872,7 +877,15 @@ func shelf_wall() -> void:
 
 # ---- floors ---------------------------------------------------------------------------------------------------------
 ## No collision, ankle-high at most.
-const FLOORS := {&"cable_run": 2.6, &"planks": 1.6, &"rubble": 1.4, &"flat_boxes": 1.4, &"cones": 1.3, &"cans": 0.9, &"loose_pallet": 1.3, &"grate": 1.7, &"tyres": 0.9, &"papers": 1.6}
+const FLOORS := {&"cable_run": 2.6, &"rubble": 1.4, &"flat_boxes": 1.4, &"papers": 1.6,
+	&"floor_drain": 2.0, &"floor_hatch": 1.3, &"floor_hose": 1.5, &"floor_mop": 1.1, &"floor_straps": 1.3, &"floor_leaves": 1.6, &"floor_firewood": 1.4}
+## Let into the ground: only on the lowest level, never on a gallery or a grating.
+const IN_GROUND := [&"floor_drain", &"floor_hatch"]
+## What may lie on the floor of which place. The filler once dealt every piece to every room: tyres and cones in 33 of 35 rooms.
+## Cones, planks, pallets and paint tins are placed by hand only, next to the work they belong to.
+const FLOOR_TAGS := {&"cable_run": "works water freight", &"rubble": "quarry", &"flat_boxes": "freight", &"papers": "office street",
+	&"floor_drain": "works water street", &"floor_hatch": "works water freight roof", &"floor_hose": "works water roof", &"floor_mop": "office water",
+	&"floor_straps": "freight", &"floor_leaves": "street roof camp", &"floor_firewood": "camp"}
 
 func cable_run() -> void:
 	var p := Vector3(-1.3, 0.03, -0.3)
@@ -911,16 +924,6 @@ func cans() -> void:
 
 func loose_pallet() -> void:
 	pallet(1.2, 1.0)
-
-func grate() -> void:
-	b(0, 0, 0, 1.7, 0.012, 0.8, &"trim")
-	for k in 11:
-		b(-0.72 + k * 0.144, 0.012, 0, 0.05, 0.012, 0.7, &"steel_light")
-
-func tyres() -> void:
-	for k in 2:
-		cyl(0.03 * k, k * 0.21, 0.02 * k, 0.34, 0.2, &"rubber", 14)
-		cyl(0.03 * k, 0.2 + k * 0.21, 0.02 * k, 0.2, 0.012, &"cable", 12)
 
 func papers() -> void:
 	for k in 7:
@@ -974,6 +977,8 @@ static func _beam(room: ChunkBase, centre: Vector3, size: Vector3, mat: StringNa
 ## Lamp chain, cable or washing line sagging from a to b.
 static func garland(room: ChunkBase, a: Vector3, e: Vector3, sag: float, mat: StringName = &"cable", every := 0.0, bulb: StringName = &"lamp_warm") -> void:
 	var n := 8
+	a = room.tie(a, (a - e).normalized(), 0.03, mat, 2.0)
+	e = room.tie(e, (e - a).normalized(), 0.03, mat, 2.0)
 	var p := a
 	for i in range(1, n + 1):
 		var t := float(i) / n
@@ -984,7 +989,7 @@ static func garland(room: ChunkBase, a: Vector3, e: Vector3, sag: float, mat: St
 		var count := int(a.distance_to(e) / every)
 		for i in count:
 			var t := (i + 0.5) / count
-			var q := a.lerp(e, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + 0.16)
+			var q := a.lerp(e, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + 0.075)
 			_beam(room, q, Vector3(0.09, 0.13, 0.09), bulb)
 
 ## Cloth banner hanging from a rail: two tones, a frayed lower edge.
@@ -1020,18 +1025,27 @@ static func inlay(room: ChunkBase, x0: float, x1: float, z0: float, z1: float, y
 				last = kind
 
 static func banner(room: ChunkBase, top: Vector3, w: float, h: float, mat: StringName, along_x := true) -> void:
-	var n := maxi(3, roundi(w / 0.35))
-	for i in n:
-		var o := (i + 0.5) * w / n - w * 0.5
-		var l := h * (1.0 - 0.09 * absf(sin(i * 2.7)))
-		var wave := 0.05 * sin(i * 1.9)
-		_beam(room, top + (Vector3(o, -l * 0.5, wave) if along_x else Vector3(wave, -l * 0.5, o)), Vector3(w / n, l, 0.03) if along_x else Vector3(0.03, l, w / n), mat)
-	room.vbar(top - (Vector3.RIGHT if along_x else Vector3.BACK) * (w * 0.5 + 0.1), top + (Vector3.RIGHT if along_x else Vector3.BACK) * (w * 0.5 + 0.1), 0.06, &"trim")
+	Props.sheet(room, Transform3D(Basis.IDENTITY if along_x else Basis(Vector3.UP, PI * 0.5), top), w, h, ChunkMats.tint_of(mat), 0.09, top.x + top.z)
+	var side := (Vector3.RIGHT if along_x else Vector3.BACK) * (w * 0.5 + 0.1)
+	room.vbar(top - side, top + side, 0.06, &"trim")
+	# Two brackets to the wall behind it, otherwise two rods from the roof.
+	var back := Vector3.BACK if along_x else Vector3.RIGHT
+	for end: float in [-0.8, 0.8]:
+		var at := top + side * end
+		var held := false
+		for d in range(1, 11):
+			for s: float in [-0.05, 0.05]:
+				if not held and room._solid_at(at + back * s * d):
+					room.vbar(at, at + back * (s * d + s * 0.4), 0.04, &"trim")
+					held = true
+		if not held:
+			room.drop(at, 5.0, 0.03)
 
 ## Mouth of an old mine around a standard doorway: timber frame over the steel one, plank gate standing open. Drawn over the
 ## finished wall, `into` +1/-1 along z. The opening itself stays 3 x 3.5 m.
 static func mine_gate(room: ChunkBase, x: float, zface: float, into: float, y: float) -> void:
 	var k := new(room)
+	room.set_meta(&"mine_gates", room.get_meta(&"mine_gates", []) + [Vector3(x, y, zface)])      # exit_sign.gd hangs its lamps on it
 	k.at(Vector3(x, y, zface), 0.0 if into > 0.0 else PI)
 	for s: float in [-1.0, 1.0]:
 		k.b(s * 1.745, 0, 0.06, 0.52, 3.62, 0.5, &"wood_old")
@@ -1040,7 +1054,7 @@ static func mine_gate(room: ChunkBase, x: float, zface: float, into: float, y: f
 			k.b(s * 1.76, h, 0.065, 0.55, 0.12, 0.53, &"rust", 0.0, true)
 		# Leaf folded back along the way in: five planks, two straps, one brace.
 		for i in 5:
-			k.b(s * 1.97, 0.06 + 0.03 * absf(sin(i * 2.3)), 0.5 + i * 0.28, 0.075, 3.05 - 0.14 * absf(sin(i * 1.7 + s)), 0.265, &"wood_old", 0.0, true)
+			k.b(s * 1.97, 0.016 * absf(sin(i * 2.3)), 0.5 + i * 0.28, 0.075, 3.1 - 0.14 * absf(sin(i * 1.7 + s)), 0.265, &"wood_old", 0.0, true)
 		for h: float in [0.5, 2.45]:
 			k.b(s * 1.925, h, 1.03, 0.03, 0.13, 1.36, &"rust", 0.0, true)
 		k.bar(Vector3(s * 1.92, 0.65, 0.45), Vector3(s * 1.92, 2.42, 1.62), 0.05, &"wood_old", 0.15)
@@ -1048,7 +1062,7 @@ static func mine_gate(room: ChunkBase, x: float, zface: float, into: float, y: f
 	k.b(0, 3.52, 0.08, 4.5, 0.46, 0.58, &"wood_old", 0.0, true)
 	k.b(0.12, 3.98, 0.02, 4.0, 0.2, 0.44, &"wood_old", 0.0, true)
 	for q: float in [-1.76, 1.76]:
-		k.bar(Vector3(q, 2.75, 0.34), Vector3(q * 0.62, 3.6, 0.34), 0.2, &"wood_old")
+		k.bar(Vector3(q, 2.95, 0.34), Vector3(q * 0.72, 3.62, 0.34), 0.2, &"wood_old")
 	k.bar(Vector3(-0.9, 3.5, 0.36), Vector3(-0.72, 2.95, 0.36), 0.03, &"cable")
 
 ## Thin bars that are seen but throw no shadow: one extra draw call for all of them.
@@ -1106,6 +1120,7 @@ func engine() -> void:
 func ore_tub(load_: StringName = &"sandstone_dark") -> void:
 	b(0, 0.3, 0, 0.9, 0.14, 2.3, &"trim", 0.0, true)
 	for z: float in [-0.68, 0.68]:
+		b(0, 0.24, z, 1.3, 0.08, 0.08, &"steel", 0.0, true)       # axle
 		for x: float in [-0.62, 0.62]:
 			drum(Vector3(x, 0.24, z), 0.24, 0.1, &"trim", 0, 12)
 			drum(Vector3(x * 1.1, 0.24, z), 0.09, 0.06, &"steel_light", 0, 8)

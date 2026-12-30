@@ -129,7 +129,7 @@ func _bay(number: int, side: float, z: float, front: float, ramp_end: float) -> 
 	box(Vector3(x, 0, z), Vector3(width, DECK, 7.0), &"concrete_dark", true)
 	ChunkDress.lane(self, side * (front + 0.1), z - 3.5, z + 3.5, 0.12, DECK)
 	for dz in [-2.7, 2.7]:
-		vboxc(Vector3(side * front, 0.72, z + dz), Vector3(0.23, 1.22, 0.36), &"rubber")
+		vboxc(Vector3(side * front, 0.66, z + dz), Vector3(0.23, 1.34, 0.36), &"rubber")
 		vboxc(Vector3(side * 11.36, 3.45, z + dz), Vector3(0.28, 4.1, 0.25), &"trim")
 		vbar(Vector3(side * 11.3, 4, z + dz), Vector3(side * (front + 0.4), 5.42, z + dz), 0.13, &"steel")
 	vbox(Vector3(side * 11.41, DECK, z), Vector3(0.18, 4.0, 5.2), &"panel_green" if side < 0 else &"panel_blue")
@@ -168,27 +168,33 @@ func _circus() -> void:
 	show.canopy(-29.2, 3, 8.95, 1.0, 8.6)
 	for z: float in [-15.4, -36.4]:
 		HallKit.garland(self, Vector3(-11.2, 6.4, z), Vector3(11.2, 6.4, z - 1.0), 1.0, &"cable", 1.2)
-	HallKit.banner(self, Vector3(-3.4, 8.6, -7.6), 1.6, 3.0, &"paint_red")
-	HallKit.banner(self, Vector3(5.6, 8.6, -7.6), 1.6, 3.0, &"paint_ochre")
+	if not bare:
+		HallKit.banner(self, Vector3(-3.4, 8.6, -7.6), 1.6, 3.0, &"paint_red")
+		HallKit.banner(self, Vector3(5.6, 8.6, -7.6), 1.6, 3.0, &"paint_ochre")
+		Ground.papers(self, Vector3(-2.0, 0, -9.0), 3.0, 14, [&"paint_red", &"paint_white", &"paint_ochre"])
 	light(Vector3(TRACK, 5.2, -28.6), 9.0, 2.6, Color("ffb877"))
 	# Sawdust where the animals were led.
 	Ground.field(self, &"sand", Vector3(-3.4, 0, -20.4), Vector2(2.4, 5.2), 0.1, 0.004, 1)
 	Ground.field(self, &"sand", Vector3(-4.6, 0, -40.6), Vector2(2.8, 3.4), 0.3, 0.004, 2)
-	Ground.papers(self, Vector3(-2.0, 0, -9.0), 3.0, 14, [&"paint_red", &"paint_white", &"paint_ochre"])
 
 func _goods() -> void:
-	prop_cover(Vector3(1.87, DECK, -21.7), &"ibc_tote", Vector3(1.16, 1.21, 1.3))
-	prop_cover(Vector3(4.13, DECK, -33.0), &"pallet_boxes_open", Vector3(1.16, 1.15, 1.4))
-	prop_cover(Vector3(-2.2, 0, -11), &"pallet_boxes", Vector3(1.62, 1.45, 1.5))
-	prop_cover(Vector3(-5.9, 0, -23), &"pallet_drums", Vector3(1.46, 1.2, 1.36))
-	prop_cover(Vector3(-2.1, 0, -34), &"ibc_tote", Vector3(1.43, 1.31, 1.38))
-	prop_cover(Vector3(-5.8, 0, -48), &"pallet_boxes_open", Vector3(1.35, 1.24, 1.38))
-	prop_cover(Vector3(6.4, 0, -12), &"pallet_drums", Vector3(1.34, 1.15, 1.26))
+	if not bare:
+		prop_cover(Vector3(1.87, DECK, -21.7), &"ibc_tote", Vector3(1.16, 1.21, 1.3))
+		prop_cover(Vector3(4.13, DECK, -33.0), &"pallet_boxes_open", Vector3(1.16, 1.15, 1.4))
+		prop_cover(Vector3(-2.2, 0, -11), &"pallet_boxes", Vector3(1.62, 1.45, 1.5))
+		prop_cover(Vector3(-5.9, 0, -23), &"pallet_drums", Vector3(1.46, 1.2, 1.36))
+		prop_cover(Vector3(-2.1, 0, -34), &"ibc_tote", Vector3(1.43, 1.31, 1.38))
+		prop_cover(Vector3(-5.8, 0, -48), &"pallet_boxes_open", Vector3(1.35, 1.24, 1.38))
+		prop_cover(Vector3(6.4, 0, -12), &"pallet_drums", Vector3(1.34, 1.15, 1.26))
 	for p in [Vector3(-4.3, 0, -16), Vector3(6.1, 0, -18), Vector3(-2, 0, -29), Vector3(6.3, 0, -31), Vector3(-3.2, 0, -45), Vector3(4.8, 0, -49)]:
 		slot(p)
 	slot(Vector3(TRACK, DECK, -25), &"elevated")
 	slot(Vector3(TRACK, DECK, -36), &"elevated")
 	slot(Vector3(8.4, DECK, -24.5), &"flank")
 	slot(Vector3(-9, DECK, -38.5), &"flank")
+	slot(Vector3(-9, DECK, -10.0), &"flank")
+	slot(Vector3(9, DECK, -46.0), &"flank")
+	if bare:
+		return
 	barrel(Vector3(-1.9, 0, -19))
 	barrel(Vector3(7.0, 0, -39))         # beside the ramp, the way past the wagon stays open

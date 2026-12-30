@@ -7,6 +7,7 @@ extends RefCounted
 static var _m := {}
 const PAINT := preload("res://game/world/props/prop_paint.gdshader")
 static var _paint := {}
+static var _glow := {}
 static var _lock := Mutex.new()
 
 ## Palette colours by scan (file name prefix). Scans that are not listed keep their own zones, only softened.
@@ -56,6 +57,9 @@ static func style_environment(root: Node3D) -> void:
 			continue
 		for i in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(i) as StandardMaterial3D
+			if src != null and src.emission_enabled and src.vertex_color_use_as_albedo and src.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				mi.set_surface_override_material(i, _plain_glow(src))
+				continue
 			if not src or src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or src.emission_enabled:
 				continue
 			if not src.albedo_texture:
@@ -79,6 +83,20 @@ static func style_environment(root: Node3D) -> void:
 				_paint[key] = paint
 			_lock.unlock()
 			mi.set_surface_override_material(i, paint)
+
+## Lamps of modelled props as the kind of material that every lamp of the halls has: one more kind would cost a stutter when it
+## comes into view, or 25 to 60 MB when it is drawn before play (fx/pipeline_warm.gd).
+static func _plain_glow(src: StandardMaterial3D) -> StandardMaterial3D:
+	_lock.lock()
+	var glow := _glow.get(src.get_instance_id()) as StandardMaterial3D
+	if glow == null:
+		glow = src.duplicate() as StandardMaterial3D
+		glow.vertex_color_use_as_albedo = false
+		glow.cull_mode = BaseMaterial3D.CULL_BACK
+		glow.albedo_color = Color(src.emission.r, src.emission.g, src.emission.b)
+		_glow[src.get_instance_id()] = glow
+	_lock.unlock()
+	return glow
 
 static func _ensure() -> void:
 	if not _m.is_empty():

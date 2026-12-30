@@ -99,11 +99,12 @@ static func bus_for(base: StringName) -> StringName:
 		return &"Ambience"
 	if s.begins_with("ui_"):
 		return &"UI"
-	if s.begins_with("enemy_"):
+	if s.begins_with("enemy_") or (s.begins_with("zombie_") and s != "zombie_heartbeat"):
 		return &"Enemies"
 	if s.begins_with("revolver") or s.begins_with("pump") or s.begins_with("ar_") or s.begins_with("smg") \
 			or s.begins_with("carbine_") or s.begins_with("dmr_") or s.begins_with("lmg_") or s.begins_with("pistol_") \
 			or s.begins_with("sniper") or s.begins_with("explosion") or s.begins_with("shell") or s.begins_with("impact_") \
-			or s.begins_with("shot_") or s.begins_with("gun_") or s.begins_with("kiln_"):
+			or s.begins_with("shot_") or s.begins_with("gun_") or s.begins_with("kiln_") or s.begins_with("midge_") \
+			or s.begins_with("splitter_") or s.begins_with("ridgeback_") or s.begins_with("tacker_"):
 		return &"Weapons"
 	return &"SFX"

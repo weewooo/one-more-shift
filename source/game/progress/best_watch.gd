@@ -8,6 +8,8 @@ const KEYS := ["score", "distance", "room"]
 const NAMES := {"score": "SCORE", "distance": "DISTANCE", "room": "HALL"}
 const SHOW := 2.5
 const POLL := 0.5
+const Juice := preload("res://game/fx/juice.gd")
+const Sound := preload("res://game/fx/juice_sound.gd")
 
 var stats: RunStats
 var best: Dictionary = {}
@@ -65,16 +67,28 @@ func _process(dt: float) -> void:
 	announced.append_array(news)
 	text = "NEW BEST " + " + ".join(news.map(func(k: String) -> String: return NAMES[k]))
 	left = SHOW
+	if Juice.on(&"record"):
+		Sound.play(&"skillshot", 1.08, -2.0, 0.08)
+		Sound.play(&"juice_hall_bell", 1.22, -5.0, 0.17)
+		Juice.pad(&"record")
 
 func _draw_banner() -> void:
 	if left <= 0.0:
 		return
 	var gs := get_node_or_null("/root/GameSettings")
 	var k := clampf(_ctl.size.y / 1080.0, 0.6, 3.0) * (float(gs.get_value(&"hud_scale")) if gs != null else 1.0)
-	var a := clampf(left / 0.5, 0.0, 1.0) * 0.85
-	var font := ThemeDB.fallback_font
-	var size := int(22.0 * k)
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var pos := Vector2(_ctl.size.x * 0.5 - w * 0.5, _ctl.size.y * 0.24)
-	_ctl.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(2, size / 9), Color(0, 0, 0, a * 0.6))
-	_ctl.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(UiStyle.ACCENT.r, UiStyle.ACCENT.g, UiStyle.ACCENT.b, a))
+	var a := clampf(left / 0.5, 0.0, 1.0)
+	var age := SHOW - left
+	var still: bool = gs != null and gs.get_value(&"flash_reduction") == true
+	if still:
+		a = minf(a, age / 0.08)
+	var size := maxi(15, roundi(26.0 * k))
+	var bars := 36.0 * k
+	var w := UiStyle.text_width(text, size, UiStyle.head_font()) + bars + 28.0 * k
+	var r := Rect2((_ctl.size.x - w) * 0.5, _ctl.size.y * 0.24 - size, w, size + 16.0 * k)
+	UiStyle.hud_plate(_ctl, r, k, a)
+	for i in 3:                                  # the three slashes of the brand, one after the other
+		var way := 1.0 if still else Juice.out((age - 0.035 * i) / 0.07)
+		if way > 0.0:
+			UiStyle.leaning(_ctl, Rect2(r.position + Vector2((12.0 + 10.0 * i + 6.0 * (1.0 - way)) * k, r.size.y * 0.5 - 9.0 * k), Vector2(10.0, 18.0) * k), Color(UiStyle.ACCENT, a * way))
+	UiStyle.hud_text(_ctl, text, Vector2(r.position.x + bars + 14.0 * k, r.get_center().y + size * 0.35), size, Color(UiStyle.ACCENT, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())

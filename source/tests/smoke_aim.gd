@@ -120,7 +120,7 @@ func _ready() -> void:
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
 	Input.parse_input_event(wheel)
-	_check(h.current == 1 and got.size() == 1 and (got[0] as WeaponDef).display_name == "Pump Shotgun" and (got[0] as WeaponDef).id == &"pump", "wheel down must select the pump shotgun")
+	_check(h.current == 1 and got.size() == 1 and (got[0] as WeaponDef).display_name == "Bulwark 12" and (got[0] as WeaponDef).id == &"pump", "wheel down must select the pump shotgun")
 	_check(h.view.style == &"pump" and h.views[0].visible == false, "slot 2 must show its own viewmodel")
 	wheel = InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP

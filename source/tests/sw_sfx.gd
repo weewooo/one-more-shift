@@ -45,6 +45,10 @@ func _ready() -> void:
 		print("SW SFX PASSED (20 weapon/room pairs, 4 surfaces, open air, footsteps, fades)")
 	AudioDirector.quit_game(0 if failures.is_empty() else 1)
 
+## What lies under a shot since the new gun sounds: steel of the action (the pump has bass instead, its action is worked by hand), then the room.
+const LAYERS := {"ar": ["gun_action_medium", "ar_tail_indoor"], "smg": ["gun_action_light", "smg_tail_indoor"], "sniper": ["gun_action_heavy", "sniper_tail_indoor"],
+	"pump": ["shot_sub", "gun_tail_indoor"], "revolver": ["gun_action_light", "gun_tail_indoor"]}
+
 func _rooms() -> void:
 	var mix := FxDirector.mix
 	var levels := {}
@@ -52,14 +56,18 @@ func _rooms() -> void:
 		mix.set_reverb(room, true)
 		for id in ["ar", "smg", "sniper", "pump", "revolver"]:
 			Sfx._last_ms.clear()
+			var slot := Sfx._next
 			var count := Sfx.plays
 			Events.shot_fired.emit(load("res://game/data/weapons/" + id + ".tres"))
-			var tail: String = id + "_tail_indoor" if id != "pump" else "gun_tail_indoor"
-			var has_tail: bool = room == &"outdoor" or id != "revolver"
-			var expected := 1 + int(id != "pump") + int(has_tail)
-			_check(Sfx.plays == count + expected, "%s %s layer count" % [room, id])
-			if has_tail:
-				_check(Sfx.last_name == ("gun_tail_outdoor" if room == &"outdoor" else tail), "wrong room tail")
+			var want: Array = LAYERS[id].duplicate()
+			if room == &"outdoor":
+				want[-1] = "gun_tail_outdoor"
+			_check(Sfx.plays == count + want.size(), "%s %s layer count" % [room, id])
+			for i in want.size():   # the very files that sound now, not only their number
+				var voice := Sfx._pool.get_child((slot + i) % Sfx.POOL_SIZE) as AudioStreamPlayer
+				var file := String(Sfx._cache.find_key(voice.stream)).get_file()
+				_check(file.begins_with(want[i]) and voice.playing and voice.bus == &"Weapons" and voice.volume_db > -30.0,
+					"%s %s: %s expected, %s at %.1f dB" % [room, id, want[i], file, voice.volume_db])
 			if id == "ar":
 				levels[room] = Sfx._pool.get_child((Sfx._next + Sfx.POOL_SIZE - 1) % Sfx.POOL_SIZE).volume_db
 	_check(levels[&"small"] < levels[&"tunnel"] and levels[&"tunnel"] < levels[&"hall"], "indoor levels")

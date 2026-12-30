@@ -396,6 +396,7 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 	body.velocity = v
 	_pre_vy = v.y
 	body.move_and_slide()
+	LooseProp.brush(body, v)
 	if roped and grapple != null:
 		grapple.post_move(body)
 	_finish(body, input)

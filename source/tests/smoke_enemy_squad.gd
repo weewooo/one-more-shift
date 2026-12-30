@@ -121,7 +121,12 @@ func _reactions() -> void:
 	arm.apply_hit(12.0, {"dir": Vector3(1, 0, 0), "point": arm.global_position})
 	_check(await _swings(e, "LeftArm"), "arm hit swings the arm")
 	_check(not e.is_launched() and e.damageable.alive, "a shot bends him, it does not count as thrown")
-	await _frames(700)
+	# Up to 2.5 s when he keeps his feet, up to 7 s when he goes down and gets up again (HIT-2).
+	var took := 0
+	while took < 900 and (took < 60 or e.hit_react.active() or e.mode != Rifleman.Mode.ALIVE):
+		await _frames(1)
+		took += 1
+	print("arm hit: himself again after %.1f s, falls %d" % [took / 120.0, e.falls + int(e.physical.swayed)])
 	_check(not e.hit_react.active() and e.mode == Rifleman.Mode.ALIVE, "the reaction ends and he stands")
 	_check(e.damageable.health < hp, "arm hit does damage")
 	var head_hb: Hitbox = null

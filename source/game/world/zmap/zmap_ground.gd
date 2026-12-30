@@ -4,7 +4,7 @@ extends RefCounted
 
 const Paint := preload("res://game/world/zmap/zmap_paint.gd")
 ## Height of each layer above the floor. Two layers never share a plane.
-const Y := {&"field": 0.002, &"repair": 0.005, &"track": 0.007, &"crack": 0.009, &"oil": 0.011, &"litter": 0.016}
+const Y := {&"field": 0.002, &"repair": 0.005, &"track": 0.007, &"crack": 0.009, &"oil": 0.011, &"litter": 0.0105}
 
 static func build(m: ZombieMap, id: StringName) -> void:
 	match id:
@@ -30,10 +30,14 @@ static func _fan(m: ChunkBase, mat: StringName, centre: Vector3, ring: PackedVec
 	var n: PackedVector3Array = e.n
 	var ix: PackedInt32Array = e.i
 	var base := v.size()
-	v.append(centre)
+	var all := AABB(centre, Vector3.ZERO)
+	for p in ring:
+		all = all.expand(p)
+	var lift := Vector3.UP * ChunkBase._face_lift(m._layers, 2, all) if all.size.y < 0.0005 else Vector3.ZERO
+	v.append(centre + lift)
 	n.append(Vector3.UP)
 	for p in ring:
-		v.append(p)
+		v.append(p + lift)
 		n.append(Vector3.UP)
 	for k in ring.size():
 		var next := (k + 1) % ring.size()
@@ -70,15 +74,16 @@ static func patch(m: ChunkBase, mat: StringName, at: Vector3, length: float, wid
 static func repair(m: ChunkBase, at: Vector3, length: float, width: float, yaw := 0.0, mat: StringName = &"tarmac_new") -> void:
 	patch(m, mat, at + Vector3.UP * Y.repair, length, width, yaw, 0.0, false)
 
-## Repairs, cracks and one oil stain of an ordinary street. list: [x, z, length, width, yaw].
+## Repairs, cracks and one oil stain of an ordinary street. list: [x, z, length, width, yaw]. The street is black asphalt: a repair
+## in one of the yard tones is far paler than the road and looks like milk glass or a puddle.
 static func old_street(m: ChunkBase, list: Array) -> void:
 	for i in list.size():
 		var r: Array = list[i]
 		var p := Vector3(r[0], 0, r[1])
-		repair(m, p, r[2], r[3], r[4])
+		repair(m, p, r[2], r[3], r[4], &"asphalt_patch")
 		crack(m, p + Vector3(1.6, 0, 1.2), r[4] + 1.1, 3.4)
 		if i % 2:
-			oil(m, p + Vector3(-1.8, 0, 0.8), 0.9, r[4])
+			patch(m, &"asphalt_patch", p + Vector3(-1.8, 0, 0.8) + Vector3.UP * Y.oil, 1.6, 1.0, r[4], 0.0, false)
 
 ## One flat stain a shade darker than the floor. No black core and no drops, they looked like something set into the ground.
 static func oil(m: ChunkBase, at: Vector3, size: float, yaw := 0.0) -> void:
@@ -112,8 +117,13 @@ static func tracks(m: ChunkBase, a: Vector3, bend: Vector3, b: Vector3, gauge :=
 			run.append(p + d.cross(Vector3.UP) * side * gauge * 0.5)
 			left -= 1
 			if left == 0 or k == n:
-				if run.size() > 2:
-					_strip(m, mat, run, width, Y.track, rng)
+				if run.size() > 2:       # two ribs with the groove between them: one solid bar looks like a grey board
+					for rib: float in [-0.29, 0.29]:
+						var line := PackedVector3Array()
+						for q in run.size():
+							var along := (run[mini(q + 1, run.size() - 1)] - run[maxi(q - 1, 0)]).normalized()
+							line.append(run[q] + along.cross(Vector3.UP) * rib * width)
+						_strip(m, mat, line, width * 0.3, Y.track, rng, 0.25)
 				run = PackedVector3Array()
 				left = rng.randi_range(5, 12)
 
@@ -209,7 +219,7 @@ static func flush_rails(m: ChunkBase, a: Vector3, b: Vector3, gauge := 1.0) -> v
 	var turn := Basis(Vector3.UP, atan2(d.x, d.z))
 	for s: float in [-0.5, 0.5]:
 		var c := (a + b) * 0.5 + d.cross(Vector3.UP) * s * gauge
-		m.vboxc(c + Vector3.UP * 0.004, Vector3(0.2, 0.012, a.distance_to(b)), &"tar", turn)
+		m.vboxc(c + Vector3.UP * 0.004, Vector3(0.2, 0.012, a.distance_to(b) + 0.01), &"tar", turn)
 		m.vboxc(c + Vector3.UP * 0.008, Vector3(0.07, 0.016, a.distance_to(b)), &"steel_light", turn)
 
 ## Loose sheets in one heap that a draught has pulled apart.

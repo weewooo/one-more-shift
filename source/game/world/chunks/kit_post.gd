@@ -157,7 +157,7 @@ func tree(p: Vector3, h: float) -> void:
 	k.at(p)
 	k.cyl(0, 0, 0, 0.62, 0.72, &"wood_old", 12, 0.7)
 	k.cyl(0, 0.2, 0, 0.67, 0.07, &"trim", 12)
-	k.cyl(0, 0.72, 0, 0.12, 1.2, &"log", 8)
+	k.cyl(0, 0.72, 0, 0.12, h - 0.75, &"log", 8, 0.03)
 	for i in 6:
 		var y := 1.25 + i * (h - 1.6) / 6.0
 		var r := lerpf(1.75, 0.35, i / 5.5)
@@ -167,11 +167,16 @@ func tree(p: Vector3, h: float) -> void:
 			var s := Vector3(-d.z, 0, d.x) * r * 0.36
 			k._leaf(Vector3.UP * (y + r * 0.62), d * r * 0.62 + s + Vector3.UP * (y + 0.12), d * r + Vector3.UP * (y - 0.16 * r), d * r * 0.62 - s + Vector3.UP * (y + 0.12), &"pine" if j % 2 else &"pine_dark")
 	var n := 46
+	var last := Vector3.INF
 	for i in n:
 		var t := float(i) / n
 		var a := t * TAU * 5.0
 		var r := lerpf(1.72, 0.3, t) * 0.92
 		k.b(cos(a) * r, lerpf(1.3, h - 0.5, t), sin(a) * r, 0.09, 0.11, 0.09, &"lamp_warm" if i % 4 else &"lamp_red", 0.0, true)
+		var at := Vector3(cos(a) * r, lerpf(1.3, h - 0.5, t) + 0.1, sin(a) * r)       # the lamps are one chain laid round the branches
+		if last != Vector3.INF:
+			k.bar(last, at, 0.018, &"cable")
+		last = at
 	for i in 5:
 		var a := TAU * i / 5.0 + PI * 0.5
 		k.bar(Vector3(0, h, 0), Vector3(cos(a) * 0.42, h + sin(a) * 0.42, 0), 0.16, &"lamp_warm", 0.06)
@@ -187,5 +192,6 @@ func star(p: Vector3, r: float) -> void:
 	k.at(p)
 	for i in 8:
 		var a := TAU * i / 8.0
-		k.bar(Vector3.ZERO, Vector3(cos(a), sin(a), 0) * (r if i % 2 == 0 else r * 0.62), r * 0.3, &"lamp_warm" if i % 2 == 0 else &"lamp_red", r * 0.12)
-	c.vbar(p + Vector3.UP * r, p + Vector3.UP * (r + 1.2), 0.025, &"cable")
+		k.bar(Vector3.ZERO, Vector3(cos(a), sin(a), 0) * (r if i % 2 == 0 else r * 0.62), r * 0.3, &"lamp_warm" if i % 2 == 0 else &"lamp_red", r * (0.12 if i % 2 == 0 else 0.1))
+	c.vbar(p + Vector3.UP * r * 0.9, p + Vector3.UP * (r + 1.2), 0.025, &"cable")
+	c.drop(p + Vector3.UP * (r + 1.2), 5.0, 0.025)

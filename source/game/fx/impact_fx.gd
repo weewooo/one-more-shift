@@ -22,11 +22,27 @@ var decals: DecalPool
 var tuning: FxTuning
 var counts := {"metal": 0, "concrete": 0, "wood": 0, "glass": 0, "blood": 0, "landing": 0}
 
+## Hole and dust are drawn large enough to be seen across a hall. Right in front of the eyes the same size fills the
+## picture, so both shrink with the way to the camera: [metres, share], straight lines between.
+const CLOSE: Array[Vector2] = [Vector2(0.7, 0.24), Vector2(1.5, 0.36), Vector2(3.0, 0.58), Vector2(8.0, 1.0)]
+
+static func close_share(metres: float) -> float:
+	var last := CLOSE[0]
+	for step in CLOSE:
+		if metres <= step.x:
+			return step.y if step.x <= last.x else remap(metres, last.x, step.x, last.y, step.y)
+		last = step
+	return last.y
+
+func _near(pos: Vector3) -> float:
+	var cam := pools.get_viewport().get_camera_3d() if pools.is_inside_tree() else null
+	return close_share(cam.global_position.distance_to(pos)) if cam != null else 1.0
+
 func bullet(collider: Object, pos: Vector3, normal: Vector3, with_decal := true, gun: WeaponDef = null) -> StringName:
 	var kind := FxSurface.of(collider)
 	counts[kind] += 1
 	var n := normal.normalized() if not normal.is_zero_approx() else Vector3.UP
-	var size := 0.5 + float(POWER.get(gun.id, 0.5)) if gun else 1.0
+	var size := (0.5 + float(POWER.get(gun.id, 0.5)) if gun else 1.0) * _near(pos)
 	match kind:
 		&"metal":
 			_sparks(pos, n, size)
@@ -61,7 +77,10 @@ func _dust(pos: Vector3, n: Vector3, size: float, wood: bool) -> void:
 	var p := pools.emit("dust", pos + n * 0.03, n)
 	if p:
 		var m := p.process_material as ParticleProcessMaterial
-		m.color = Color(0.86, 0.66, 0.46) if wood else Color(0.96, 0.98, 1.0)
+		var near := 1.0 - _near(pos)
+		m.color = Color(0.86, 0.66, 0.46) if wood else Color(0.96, 0.98, 1.0).lerp(Color("b8b4a9"), near)
+		p.amount_ratio = 1.0 - 0.5 * near       # up close fewer flakes, gone sooner
+		p.speed_scale = 1.0 + near
 		m.scale_min = tuning.dust_size * size * 0.18
 		m.scale_max = tuning.dust_size * size * (0.4 if wood else 0.5)
 		m.initial_velocity_max = (1.3 if wood else 2.0) * size
@@ -189,6 +208,8 @@ func character_hit(target: Node, info: Dictionary, gore: float) -> void:
 		strength *= 1.0 + 0.19 * (stage - 1)
 		if detached:
 			strength = maxf(strength, 1.25)
+		elif info.get("graze", false):
+			strength *= float(EnemyTrauma.TUNE.get(&"graze_blood"))      # both come with wt/gore2, without it nobody sets graze
 		var mode_id := Profile.OFF
 		var priority := false
 		if target is Rifleman:

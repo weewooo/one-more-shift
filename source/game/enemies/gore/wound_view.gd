@@ -40,6 +40,12 @@ var _open := false
 var _limp := false
 var _todo: Array[Mesh] = []
 var _seed := 0.0
+var _clock := 0.0             ## s of this view, the age of its marks
+var _soak_until := 0.0        ## until then the marks on the cloth still grow
+var _soak_next := 0.0
+var _hands: Array[float] = [0.0, 0.0]   ## blood on the left and right hand, 0 to 1
+var _touch := 0.0
+var _warming := false
 
 static func attach(actor: Node3D, rig: Skeleton3D, mesh: MeshInstance3D) -> WoundView:
 	var view := actor.get_node_or_null("WoundView") as WoundView
@@ -67,6 +73,7 @@ func _ready() -> void:
 ## Build shared meshes and shaders ahead of the first hit.
 func warm() -> void:
 	_todo.assign([body.mesh] + _parts())
+	_warming = true
 	set_process(true)
 	WoundSkin.material_for(_active_material())
 	WoundAnatomy.request(sk, frame, _fit())
@@ -75,17 +82,80 @@ func warm() -> void:
 	Chunks.of(host)
 
 ## One mesh per frame, so neither a spawn nor the first hit carries the whole kit.
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_clock += dt
+	if _clock < _soak_until:
+		_grow()
+	if not _warming:
+		set_process(_clock < _soak_until)
+		return
 	if _todo.is_empty():
 		if WoundAnatomy.ready_for(sk, _fit()):
 			WoundAnatomy.for_rig(sk, frame, _fit())
-			set_process(false)
+			_warming = false
 		return
 	var mesh := _todo[0]
 	WoundSkin.request(mesh, body.skin, sk, frame)
 	if WoundSkin.finished(mesh):
 		WoundSkin.mesh_for(mesh, body.skin, sk, frame)
 		_todo.pop_front()
+
+## The mark of a hit is there within a tenth of a second, creeps on for a second and has soaked as far as it goes after about seven.
+static func soak_at(age: float) -> float:
+	return 0.62 * smoothstep(-0.02, 0.09, age) + 0.18 * (1.0 - exp(-age * 2.2)) + 0.20 * smoothstep(0.6, TUNE.soak_seconds, age)
+
+func _start_soaking() -> void:
+	_soak_until = _clock + TUNE.soak_seconds
+	_soak_next = 0.0
+	set_process(true)
+
+## Only one vector goes to the shader while the marks grow: often at first, then ten times a second.
+func _grow() -> void:
+	if _clock < _soak_next:
+		return
+	var age := TUNE.soak_seconds - (_soak_until - _clock)
+	_soak_next = _clock + (0.03 if age < 0.6 else 0.1)
+	if _open and is_instance_valid(body):
+		body.set_instance_shader_parameter(&"wound_soak", _soaked())
+		if _touch < _clock:
+			_touch = _clock + 0.1
+			_touch_wounds()
+
+## Twelve shares of 8 bits, three in one number (wound_soaked in wound.gdshaderinc).
+func _soaked() -> Vector4:
+	var out := Vector4.ZERO
+	var level := FxQuality.gore()
+	if level <= 0.01:
+		return out
+	for i in mini(HOLES, holes.size()):
+		var h := holes[i]
+		var part := soak_at(_clock - float(h.get("born", -99.0))) * float(h.get("reach", 1.0)) * lerpf(0.5, 1.0, clampf(level, 0.0, 1.0))
+		out[i / 3] += roundf(clampf(part, 0.0, 1.0) * 255.0) * [1.0, 256.0, 65536.0][i % 3]
+	return out
+
+## A hand that lies on a wound gets bloody, whoever moved it there: clutching, ragdoll or a pose.
+func _touch_wounds() -> void:
+	var changed := false
+	for k in 2:
+		if _hands[k] >= 1.0 or limbs[k] < 5.0:
+			continue
+		var bone := sk.find_bone(EnemyRig.P + ("LeftHand" if k == 0 else "RightHand"))
+		var palm := sk.global_transform * sk.get_bone_global_pose(bone) * Vector3(0, 0.07, 0)
+		for h in holes:
+			if String(h.bone).begins_with("Left" if k == 0 else "Right") and String(h.bone).contains("Arm"):
+				continue                # an arm does not hold itself
+			if palm.distance_to(from_rest(h.at, h.bone)) < TUNE.hand_reach:
+				_hands[k] = minf(1.0, _hands[k] + 0.34)
+				changed = true
+				break
+	if changed:
+		body.set_instance_shader_parameter(&"wound_mode", _mode())
+
+func _mode(piece := 0.0) -> Vector4:
+	var hand := 0.0
+	if _hands[0] > 0.0 or _hands[1] > 0.0:
+		hand = clampf(roundf(absf(joint("LeftHand").x) * 255.0), 1.0, 255.0) + 256.0 * roundf(_hands[0] * 15.0) + 4096.0 * roundf(_hands[1] * 15.0)
+	return Vector4(piece, clampf(FxQuality.gore() * 1.4, 0.0, 1.0), hand, _seed)
 
 func _parts() -> Array:
 	var own: Array = body.get_meta(&"infected_parts", [])
@@ -146,6 +216,8 @@ func wound(event: Dictionary) -> void:
 	if kind not in [&"burn", &"shock", &"crush"] and _artery(event, at):
 		_spurt_artery(event)
 	var dying := _dying()
+	if not dying and kind not in [&"burn", &"shock"]:
+		Bleed.leak(host, self, zone)
 	# A living head only gets holes and bleeds, whatever hit it. The skull opens in the moment of death.
 	if shot(event) or (zone == &"head" and not dying and kind not in [&"burn", &"shock"]):
 		_shoot(event, at, dir)
@@ -204,7 +276,9 @@ func _shoot(event: Dictionary, at: Vector3, dir: Vector3) -> void:
 		dir.y *= 0.25
 	dir = dir.normalized() if dir.length_squared() > 0.01 else Vector3.BACK
 	if event.kind != &"tear":
-		_add_shot(event.zone, event.bone, at, dir, float(TUNE.shot_radius.get(event.get("weapon", &""), TUNE.shot_plain)), _thickness(at, dir, event.zone, event.bone), event.stage)
+		var graze := bool(event.get("graze", false))
+		_add_shot(event.zone, event.bone, at, dir, float(TUNE.shot_radius.get(event.get("weapon", &""), TUNE.shot_plain)),
+				0.0 if graze else _thickness(at, dir, event.zone, event.bone), event.stage, TUNE.graze_soak if graze else 1.0)
 		return
 	# The pellets of a far shotgun: single small holes around the middle of the group. No exit.
 	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
@@ -242,12 +316,22 @@ func _spurt_artery(event: Dictionary) -> void:
 		mark.queue_free()
 
 ## Every bullet keeps its own hole. When all places are taken the oldest bullet hole makes room.
-func _add_shot(zone: StringName, bone: String, at: Vector3, dir: Vector3, radius: float, through: float, stage: int) -> void:
-	var fresh := {"zone": zone, "bone": bone, "at": at, "dir": dir, "radius": radius, "stage": stage, "look": Look.SHOT, "through": through}
+func _add_shot(zone: StringName, bone: String, at: Vector3, dir: Vector3, radius: float, through: float, stage: int, reach := 1.0) -> void:
+	_start_soaking()
+	var fresh := {"zone": zone, "bone": bone, "at": at, "dir": dir, "radius": radius, "stage": stage, "look": Look.SHOT, "through": through, "born": _clock, "reach": reach}
 	if holes.size() >= HOLES:
-		var old := holes.find_custom(func(h: Dictionary) -> bool: return h.look == Look.SHOT)
+		# The nearest one, its mark lies below the new one. The oldest would take a visible red patch off the body.
+		var old := -1
+		var gap := INF
+		for i in holes.size():
+			var h := holes[i]
+			var d := (h.at as Vector3).distance_to(at) + (0.0 if h.zone == zone else 5.0)
+			if h.look == Look.SHOT and d < gap:
+				gap = d
+				old = i
 		if old < 0:
 			return
+		fresh.born = minf(_clock, float(holes[old].get("born", _clock)))
 		holes.remove_at(old)
 	holes.append(fresh)
 
@@ -283,6 +367,7 @@ static func pack_hole(h: Dictionary, stage: int, radius: float) -> Vector4:
 	return Vector4(h.at.x, h.at.y, h.at.z, w)
 
 func _add_hole(zone: StringName, bone: String, at: Vector3, dir: Vector3, radius: float, stage: int, kind: StringName, cap: float) -> void:
+	_start_soaking()
 	var look := Look.BURNT if kind == &"burn" else (Look.SHOCKED if kind == &"shock" else Look.TORN)
 	var slot := -1
 	var nearest := INF
@@ -298,7 +383,7 @@ func _add_hole(zone: StringName, bone: String, at: Vector3, dir: Vector3, radius
 		h.radius = maxf(h.radius, minf(cap, maxf(h.radius, radius) + radius * 0.16))
 		h.stage = maxi(h.stage, stage)
 		return
-	var fresh := {"zone": zone, "bone": bone, "at": at, "dir": dir, "radius": radius, "stage": stage, "look": look}
+	var fresh := {"zone": zone, "bone": bone, "at": at, "dir": dir, "radius": radius, "stage": stage, "look": look, "born": _clock}
 	if holes.size() < HOLES:
 		holes.append(fresh)
 		return
@@ -519,7 +604,8 @@ func _uniforms(node: GeometryInstance3D, limb_cut: Vector4, head_cut: Vector4, p
 		node.set_instance_shader_parameter(("wound_a%d" if i < 6 else "wound_b%d") % (i % 6), a)
 	node.set_instance_shader_parameter(&"wound_limbs", limb_cut)
 	node.set_instance_shader_parameter(&"wound_head", head_cut)
-	node.set_instance_shader_parameter(&"wound_mode", Vector4(piece, clampf(level * 1.4, 0.0, 1.0), 0.0, _seed))
+	node.set_instance_shader_parameter(&"wound_soak", _soaked())
+	node.set_instance_shader_parameter(&"wound_mode", _mode(piece))
 
 func _push() -> void:
 	if not _open or not is_instance_valid(body):

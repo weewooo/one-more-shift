@@ -265,6 +265,15 @@ static func menu_surface(parent: Control, minimum: Vector2) -> Control:
 	resize.call()
 	return surface
 
+## A page comes in over 0.12 s instead of from one frame to the next. It takes input from the first frame on.
+static func arrive(page: CanvasItem) -> void:
+	if not page.is_inside_tree() or not (load("res://game/fx/juice.gd") as GDScript).on(&"menu"):
+		return
+	page.modulate.a = 0.0
+	var tw := page.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(page, "modulate:a", 1.0, 0.12)
+
 ## Staggered fade-in for a column of controls (containers own positions, so only alpha animates).
 ## Runs while the tree is paused.
 static func intro(nodes: Array, delay := 0.0, step := 0.045) -> void:

@@ -96,13 +96,15 @@ func mend(audible := true) -> void:
 		pivot.visible = true
 	boards += 1
 	if audible:
-		Sfx.play_at(self, global_position + Vector3.UP, &"impact_wood", &"panel_rattle", 0.02, -2.0, 1.35)
+		Sfx.play_at(self, global_position + Vector3.UP, &"board_mend", &"impact_wood", 0.04, -3.0)
 
 func restore() -> void:
 	while boards < ANGLES.size():
 		mend(false)
 
 func animate(dt: float) -> void:
+	if locked <= 0.0 and _fall.max() <= 0.0:
+		return
 	locked = maxf(0.0, locked - dt)
 	for i in ANGLES.size():
 		if _fall[i] <= 0.0:
@@ -146,5 +148,5 @@ func interact(selected: bool, held: bool, dt: float) -> bool:
 			var pivot := _parts[2 * (boards - 1) + j]
 			_set_pose(boards - 1, j * 2 - 1, pivot, 0.0)
 			pivot.visible = true
-		Sfx.play_at(self, global_position + Vector3.UP, &"impact_wood", &"panel_rattle", 0.02, -2.0, 1.35)
+		Sfx.play_at(self, global_position + Vector3.UP, &"board_mend", &"impact_wood", 0.04, -3.0)
 	return done

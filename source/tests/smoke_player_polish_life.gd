@@ -52,6 +52,7 @@ func _ready() -> void:
 	_check(pl.dead and rig.is_dying() and pl.grenade.projectile == null, "death left the grenade active")
 	_check(not pl.grenade.try_throw(), "dead player threw grenade")
 	var entry_pitch := rig.pitch
+	rig.death_pace = 1.0               # the stop moment holds the fall at first (fx/juice_stop.gd), here only the curve counts
 	for i in 15:
 		rig._death_step(tuning.death_cam_time / 30.0, 1.7)
 	var roll_30 := rig._roll_fx

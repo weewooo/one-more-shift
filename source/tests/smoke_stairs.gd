@@ -28,14 +28,24 @@ func _ready() -> void:
 		if a.begins_with("--part="):
 			part = int(a.get_slice("=", 1).get_slice("/", 0))
 			parts = maxi(1, int(a.get_slice("/", 1)))
+	# --only=id,id walks these rooms alone, --full builds the hazards and moving parts too: their railings can stand in a flight.
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.get_slice("=", 1).split(",", false)
+	var full := "--full" in OS.get_cmdline_user_args()
 	var flight := 0
 	for def in ChunkLibrary.all():
+		if not only.is_empty() and not String(def.id) in only:
+			continue
 		var n := (load(ChunkLibrary.scene_path(def.id)) as PackedScene).instantiate() as ChunkBase
 		n.build_static()
 		if n.stair_runs.is_empty():
 			n.free()
 			continue
 		add_child(n)
+		if full:
+			n.build_dynamic()
 		await _wait(2)
 		var i := 0
 		for r in n.stair_runs:

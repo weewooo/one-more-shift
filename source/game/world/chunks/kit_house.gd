@@ -51,7 +51,7 @@ func clock_column(p: Vector3) -> void:
 		k.bar(Vector3(0, 3.57, 0.53), Vector3(0.05, 3.88, 0.53), 0.04, &"cable")
 		k.bar(Vector3(0, 3.57, 0.53), Vector3(0.24, 3.5, 0.53), 0.05, &"cable")
 	k.at(p)
-	k.taper(0, 4.05, 0, 1.15, 1.15, 0.2, 0.2, 0.36, &"pipe_brass")
+	k.taper(0, 4.04, 0, 1.15, 1.15, 0.2, 0.2, 0.36, &"pipe_brass")
 	_solid(Transform3D(Basis.IDENTITY, p), Vector3(0, 0.26, 0), Vector3(2.5, 0.52, 2.5))
 	_solid(Transform3D(Basis.IDENTITY, p), Vector3(0, 2.2, 0), Vector3(0.8, 3.6, 0.8))
 
@@ -120,7 +120,7 @@ func reading_table(p: Vector3, yaw: float) -> void:
 func globe(p: Vector3) -> void:
 	k.at(p)
 	k.cyl(0, 0, 0, 1.2, 0.2, &"wood_old", 16)
-	k.cyl(0, 0.2, 0, 0.3, 0.6, &"wood_old", 10, 0.16)
+	k.cyl(0, 0.2, 0, 0.3, 0.72, &"wood_old", 10, 0.16)
 	var r := 1.25
 	for i in 8:
 		var a0 := -PI * 0.5 + PI * i / 8.0
@@ -148,11 +148,11 @@ func cabins(p: Vector3, yaw: float, n: int) -> void:
 		var x := -w * 0.5 + (i + 0.5) * 1.15
 		var m := &"paint_red" if i % 2 else &"paint_blue"
 		if i == 1:
-			k.b(x - 0.5, 0.25, 1.05, 0.05, 1.8, 0.95, m, 0.0, true)
-			k.b(x, 0.45, -0.3, 1.0, 0.06, 0.4, &"wood", 0.0, true)
+			k.b(x - 0.5, 0.25, 1.04, 0.05, 1.8, 0.97, m, 0.0, true)
+			k.b(x, 0.45, -0.32, 1.09, 0.06, 0.42, &"wood", 0.0, true)
 			continue
 		for j in 5:
-			k.b(x - 0.4 + j * 0.2, 0.25, 0.56, 0.2, 1.8, 0.05, m if j % 2 == 0 else &"paint_white", 0.0, true)
+			k.b(x - 0.43 + j * 0.215, 0.25, 0.56, 0.215, 1.8, 0.05, m if j % 2 == 0 else &"paint_white", 0.0, true)
 		k.drum(Vector3(x, 1.7, 0.6), 0.09, 0.02, &"cable", 1, 10)
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 1.15, 0), Vector3(w, 2.3, 1.2))
 
@@ -176,6 +176,19 @@ func basin(p: Vector3, w: float, l: float) -> void:
 
 ## Rubber duck of the children's pool, 2.3 m tall. It has seen better days.
 func duck(p: Vector3, yaw: float) -> void:
+	# It stands on its launching trolley: without one the narrow keel looked as if the duck hung in the air.
+	k.at(p, yaw)
+	k.contact(2.4, 3.0)
+	for x: float in [-0.75, 0.75]:
+		k.b(x, 0.14, 0, 0.2, 0.18, 2.7, &"wood_old")
+		for z: float in [-1.05, 1.05]:
+			k.drum(Vector3(x, 0.14, z), 0.14, 0.12, &"rubber", 0, 12)
+	for z: float in [-1.0, -0.35, 0.35, 1.0]:
+		k.b(0, 0.3, z, 1.9, 0.08, 0.34, &"wood")
+	for s: float in [-1.0, 1.0]:
+		k.taper(s * 0.62, 0.36, 0, 0.5, 1.7, 0.16, 1.5, 0.34, &"paint_white")
+	k.pipe(Vector3(0, 0.26, 1.3), Vector3(0, 0.1, 2.3), 0.03, &"sack", 6)
+	p += Vector3.UP * 0.34
 	k.at(p, yaw)
 	k.taper(0, 0, 0, 1.4, 1.8, 2.1, 2.7, 0.6, &"paint_yellow", 0.0, true)
 	k.taper(0, 0.6, 0, 2.1, 2.7, 1.5, 1.7, 0.5, &"paint_yellow")

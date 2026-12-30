@@ -368,6 +368,7 @@ func wipe() -> void:
 
 ## Both sides: the run is over for everybody, now the normal death plays.
 func over() -> void:
+	ended = true                  # the shared value comes some ticks after this call, until then a guest would stand up again
 	var p: Player = net.local
 	var d := p.health.damageable
 	if d.alive:
@@ -376,6 +377,21 @@ func over() -> void:
 		d.died.emit({"source": "team"})
 		if net.seat != 0:
 			p.health._publish()
+
+## Both sides, for modes with rounds: everybody lives again from this moment. The shared values follow some ticks after the
+## call that starts a round. Without this the guest still read the old `dead` and died a second time.
+func fresh_life() -> void:
+	for seat in NetRules.MAX_PLAYERS:
+		dead[seat] = false
+		hp[seat] = hp_max[seat]
+		var other := body(seat)
+		if other != null:
+			other.dead = false     # his figure runs no tick of its own that would notice: it stayed on the floor for the rest of the duel
+	var p: Player = net.local
+	p.health.damageable.reset()
+	if p.dead:
+		p._revive()
+	p.health._publish()
 
 ## The host puts this player somewhere (rescue, new room, fallen out of the world).
 func place(at: Vector3) -> void:
@@ -417,6 +433,7 @@ func _guest_step() -> void:
 		p.health._publish()
 	elif not dead[1] and not d.alive and not ended:
 		d.reset()
+		p.health._publish()        # equal numbers would never be published below, and the screen stayed on YOU DIED
 	if d.alive and (d.health != hp[1] or d.max_health != hp_max[1]):
 		d.max_health = hp_max[1]
 		d.health = maxf(hp[1], 0.5)

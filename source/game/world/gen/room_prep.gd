@@ -7,7 +7,11 @@ extends RefCounted
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const PushRoute := preload("res://game/world/gen/push_route.gd")
 const FIRST := 8                       ## pieces of the chain built ahead: what the streamer asks for from the first door
+const PLACE := "res://game/world/chunks/places/%s.gd"
+## Every room asks for these while it is being built. Read there, the main thread waited 0.3 s for them.
+const SCRIPTS := ["res://game/world/chunks/kit_fit.gd", "res://game/world/props/loose_fill.gd", "res://game/world/chunks/exit_sign.gd"]
 const LOOK := 90                       ## pieces whose files are read during the first quiet seconds, in the order of the chain
+static var _scripts := {}              ## path -> script, kept: otherwise every room would read them anew
 static var _busy := false
 static var _seed := -1
 static var _scenes := {}               ## id -> PackedScene
@@ -22,6 +26,8 @@ static func waiting() -> bool:
 
 static func _run(tree: SceneTree) -> void:
 	# Read by the engine's loader first: what waits for the graphics driver then waits there.
+	for path: String in SCRIPTS:
+		_ask(path)
 	var held: Array = []
 	for path: String in Vegetation.paths() + ChunkBase.shared_paths() + ChunkLvl.hazard_paths():
 		if ResourceLoader.load_threaded_request(path) == OK:
@@ -31,6 +37,7 @@ static func _run(tree: SceneTree) -> void:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await tree.process_frame
 		keep.append(ResourceLoader.load_threaded_get(path))
+	await _fetch(tree)
 	for job: Callable in [ChunkMats.warm, Vegetation.warm, ChunkBase.hold_resources, ChunkLvl.warm_hazards]:
 		var t := GenProf.t()
 		job.call()
@@ -47,8 +54,10 @@ static func _run(tree: SceneTree) -> void:
 	GenProf.mark("prep.chain", t1)
 	await tree.process_frame
 	for id in first:
+		_ask(PLACE % id)
 		if not _scenes.has(id):
 			ResourceLoader.load_threaded_request(ChunkLibrary.scene_path(id))
+	await _fetch(tree)
 	for id in first:
 		if not _scenes.has(id):
 			while ResourceLoader.load_threaded_get_status(ChunkLibrary.scene_path(id)) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -59,6 +68,17 @@ static func _run(tree: SceneTree) -> void:
 		GenProf.mark("prep.room %s" % id, t1)
 		await tree.process_frame
 	_busy = false
+
+static func _ask(path: String) -> void:
+	if not _scripts.has(path) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+		_scripts[path] = null
+
+static func _fetch(tree: SceneTree) -> void:
+	for path: String in _scripts:
+		if _scripts[path] == null:
+			while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await tree.process_frame
+			_scripts[path] = ResourceLoader.load_threaded_get(path)
 
 ## The same answer endless.gd gives, except for a free run: there the number is drawn here and handed over.
 static func _pick_seed(tree: SceneTree) -> int:

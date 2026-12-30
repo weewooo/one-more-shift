@@ -46,6 +46,10 @@ func _band(y: float, flat: float, i: int) -> StringName:
 func wall(points: Array, open_land := true) -> void:
 	var rows: Array = PROFILE + (BEHIND if open_land else [])
 	var line := _line(points, 2.3)
+	# The wood keeps its hills as they are. In the dry rooms the far land follows a calmer line than the rock in front.
+	var dry := look == DRY and open_land
+	var sideways := _sideways(line)
+	var calm := _calm(line)
 	var last := PackedVector3Array()
 	for i in line.size():
 		var p: Array = line[i]
@@ -63,7 +67,8 @@ func wall(points: Array, open_land := true) -> void:
 			var d: float = r[0]
 			if d > 0.0:
 				d *= squeeze if j < PROFILE.size() else 1.0
-			var tall: float = r[1] * (lerpf(1.0, p[4], clampf(r[1] / 6.0, 0.0, 1.0)))
+			var high: float = calm[i] if dry and j >= PROFILE.size() else p[4]
+			var tall: float = r[1] * (lerpf(1.0, high, clampf(r[1] / 6.0, 0.0, 1.0)))
 			if j > 2 and j < PROFILE.size():
 				d += push * squeeze * (0.4 + 0.1 * j) * 0.5
 			var w: float = 0.0 if seam else r[2]
@@ -71,12 +76,45 @@ func wall(points: Array, open_land := true) -> void:
 			q.y = foot.y + tall + rng.randf_range(-w, w) * (0.35 if r[1] < 2.0 else 0.9)
 			if j == 0:
 				q.y = foot.y - 0.05
-			row.append(_inside(q, j < PROFILE.size()))
+			q = _inside(q, j < PROFILE.size())
+			if dry and j >= PROFILE.size() and sideways[i] != 0.0 and not seam:
+				q.x = foot.x + sideways[i] * (r[0] + (q - foot - out * d).dot(out))
+				q.z = clampf(foot.z + (q - foot).dot(side) * 0.3, c.bounds.position.z + 0.02, c.bounds.end.z - 0.02)
+			row.append(q)
 		if i > 0:
 			for j in rows.size() - 1:
 				var solid := j < PROFILE.size() - 1
 				_quad(last[j], row[j], row[j + 1], last[j + 1], -out, i + j, solid)
+				if dry and not solid:                              # seen from below and behind as well: no sky between two folds
+					_quad(last[j], row[j], row[j + 1], last[j + 1], -out, i + j, false, true)
 		last = row
+
+## Which way the land runs on behind each column: -1 or 1 along x on the sides, 0 at an end wall. A side column that leans toward the next
+## room would be cut at the border and stand there as a loose blade in the sky, so behind the edge every one of them runs straight out.
+func _sideways(line: Array) -> PackedFloat32Array:
+	var dirs := PackedFloat32Array()
+	for p: Array in line:
+		dirs.append(signf(p[2]) if absf(p[2]) > 0.35 * Vector2(p[2], p[3]).length() else 0.0)
+	var before := 0
+	for i in dirs.size():
+		if dirs[i] != 0.0:
+			if before > 0 and dirs[before - 1] == dirs[i]:
+				for k in range(before, i):
+					dirs[k] = dirs[i]
+			before = i + 1
+	return dirs
+
+## Height of the far land per column: the mean of its neighbours, exact at both ends where the next room joins.
+func _calm(line: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for i in line.size():
+		var sum := 0.0
+		var n := 0
+		for k in range(maxi(0, i - 4), mini(line.size(), i + 5)):
+			sum += line[k][4]
+			n += 1
+		out.append(lerpf(line[i][4], sum / n, clampf(minf(i, line.size() - 1 - i) / 4.0, 0.0, 1.0)))
+	return out
 
 func _avail(foot: Vector3, out: Vector3) -> float:
 	var b := c.bounds
@@ -94,7 +132,7 @@ func _inside(p: Vector3, near: bool) -> Vector3:
 		p.x = clampf(p.x, c.bounds.position.x - 1.5, c.bounds.end.x + 1.5)
 	return p
 
-func _quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, toward: Vector3, i: int, solid: bool) -> void:
+func _quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, toward: Vector3, i: int, solid: bool, behind := false) -> void:
 	for t: Array in ([[a, b, d], [a, d, e]] if i % 2 else [[a, b, e], [b, d, e]]):
 		var p0: Vector3 = t[0]
 		var p1: Vector3 = t[1]
@@ -103,7 +141,7 @@ func _quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, toward: Vector3, i: i
 		var want := toward * 0.35 + Vector3.UP
 		if n.dot(want) < 0.0:
 			n = -n
-		land.facet(p0, p1, p2, want, _band((p0.y + p1.y + p2.y) / 3.0, n.y, i), solid)
+		land.facet(p0, p1, p2, -want if behind else want, _band((p0.y + p1.y + p2.y) / 3.0, n.y, i), solid)
 
 func _line(points: Array, step: float) -> Array:
 	var out := []
@@ -155,7 +193,8 @@ func scree(points: Array, amount := 1.0) -> void:
 		var base := Vector3(p[0], p[5], p[1])
 		var r := rng.randf_range(0.16, 0.5)
 		var d := rng.randf_range(-2.9, -0.2)
-		land.boulder(base + out * d + Vector3.UP * (0.18 * maxf(0.0, d + 2.4) - 0.04), Vector3(r, r * 0.8, r * 0.85), false)
+		var up := 0.18 * maxf(0.0, d + 2.4)
+		land.boulder(base + out * d + Vector3.UP * (up - 0.04), Vector3(r, r * 0.8, r * 0.85), false, up)       # reaches down to the ground, never hangs over the slope
 		if rng.randf() < 0.3:
 			land.ferns(base + out * (d - 0.4), rng.randf_range(0.3, 0.6))
 
@@ -185,7 +224,7 @@ func soft(p: Vector3, along: Vector3, rx: float, rz: float, mat: StringName) -> 
 	ChunkDress._mask_quad(c, p, side * rx, along * rz, mat)
 
 ## Wheel ruts along a line of [x, z] points: a pale beaten bed with two crisp dark tracks, broken where wind filled them.
-func track(line: Array, y := 0.012) -> void:
+func track(line: Array, y := 0.004) -> void:
 	for i in line.size() - 1:
 		var a := Vector3(line[i][0], y, line[i][1])
 		var b := Vector3(line[i + 1][0], y, line[i + 1][1])
@@ -196,7 +235,7 @@ func track(line: Array, y := 0.012) -> void:
 		for k in 2:                               # two lorries, not quite in the same line
 			var off := dir.cross(Vector3.UP) * (0.0 if k == 0 else 0.34)
 			var bend := dir.cross(Vector3.UP) * rng.randf_range(-0.8, 0.8)
-			var up := Vector3.UP * (0.014 + 0.004 * k)                # above every layer of soft sand
+			var up := Vector3.UP * (0.0085 + 0.001 * k)               # two centimetres over the ground at most
 			Ground.tracks(c, a + off + up, (a + b) * 0.5 + off + bend + up, b + off + up, 1.75, 0.3 - 0.1 * k, &"sand")
 
 ## What the wind leaves on open ground: crisp darker and paler fields, stones and dry tufts gathered at them, never spread evenly.
@@ -244,6 +283,33 @@ func drift(p: Vector3, size: Vector3, yaw := 0.0) -> void:
 		var b := crest[i + 1]
 		land.facet(a, b, Vector3(a.x, p.y - 0.02, a.z), turn * Vector3.FORWARD, &"sand", false)
 		land.facet(b, Vector3(b.x, p.y - 0.02, b.z), Vector3(a.x, p.y - 0.02, a.z), back - p, &"sand", false)
+
+## Low free-standing dune: a crooked crest with a long windward and a short lee slope, both run out to nothing. Blown sand lies
+## over the whole foot, so that no edge of the mesh shows on the ground.
+func dune(p: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var n := 9
+	var rows: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	for i in n + 1:
+		var t := float(i) / n
+		var full := sin(PI * clampf(t, 0.03, 0.97))
+		var h := size.y * full * rng.randf_range(0.9, 1.1)
+		var bow := size.z * (0.16 * sin(t * TAU * 0.8 + 0.6) + rng.randf_range(-0.03, 0.03))
+		var x := (t - 0.5) * size.x
+		var wide := size.z * (0.12 + 0.88 * sqrt(full))
+		rows[0].append(p + turn * Vector3(x, -0.03, bow - wide * 0.34))
+		rows[1].append(p + turn * Vector3(x, h * 0.62, bow - wide * 0.13))
+		rows[2].append(p + turn * Vector3(x, h, bow))
+		rows[3].append(p + turn * Vector3(x, h * 0.5, bow + wide * 0.26))
+		rows[4].append(p + turn * Vector3(x, -0.03, bow + wide * 0.66))
+	for r in 4:
+		for i in n:
+			land.facet(rows[r][i], rows[r][i + 1], rows[r + 1][i + 1], Vector3.UP, &"sand")
+			land.facet(rows[r][i], rows[r + 1][i + 1], rows[r + 1][i], Vector3.UP, &"sand")
+	for r: int in [0, 4]:
+		for i in range(0, n + 1):
+			var q := rows[r][i]
+			soft(Vector3(q.x, p.y + 0.022 + 0.0012 * (i % 5) + 0.0006 * r, q.z), turn.x, 1.15, 0.95, &"sand_soft")
 
 func cactus(p: Vector3, h: float) -> void:
 	var k := HallKit.new(c)

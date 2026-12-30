@@ -84,7 +84,7 @@ func _gatehouse(z: float, into: float, clock: bool) -> void:
 	else:
 		k.at(Vector3(0, 0, z + into * 2.5))
 		k.taper(0, top, 0, 32, 5.2, 32, 0.3, 2.4, &"corrugated_rust")
-	vbox(Vector3(0, 3.55, z + into * 2.6), Vector3(0.5, 0.1, 0.5), &"trim")
+	vbox(Vector3(0, 3.55, z + into * 2.6), Vector3(0.5, 0.5, 0.5), &"trim")
 	vbox(Vector3(0, 3.42, z + into * 2.6), Vector3(0.34, 0.14, 0.34), &"lamp_warm")
 	light(Vector3(0, 3.0, z + into * 3.0), 8.0, 2.2, Color("ffc98c"))
 	anchor(Vector3(0, 5.0, front + into * 0.3))
@@ -98,7 +98,7 @@ func _window(x: float, y: float, w: float, h: float, lit: bool, shutters: bool) 
 	k.b(x, y - 0.18, 0.13, w + 0.4, 0.12, 0.26, &"concrete_dark", 0.0, true)
 	if shutters:
 		for s: float in [-1.0, 1.0]:
-			k.b(x + s * (w * 0.5 + 0.36), y - 0.04, 0.07, 0.44, h + 0.08, 0.06, &"paint_green", 0.0, true)
+			k.b(x + s * (w * 0.5 + 0.36), y - 0.04, 0.045, 0.44, h + 0.08, 0.11, &"paint_green", 0.0, true)
 			for i in 4:
 				k.b(x + s * (w * 0.5 + 0.36), y + 0.1 + i * h * 0.24, 0.105, 0.34, 0.06, 0.02, &"trim", 0.0, true)
 
@@ -107,7 +107,7 @@ func _roof(w: float, deep: float, rise: float, tile: StringName, eaves: float, c
 	k.taper(0, eaves, -deep * 0.5 + 0.2, w - 0.04, deep + 0.5, w - 0.04, 0.3, rise, tile, 0.0, true)
 	k.b(0, eaves - 0.12, 0.42, w, 0.16, 0.16, &"trim", 0.0, true)
 	if chimney:
-		k.b(w * 0.24, eaves + rise * 0.3, -deep * 0.34, 0.9, rise + 0.7, 0.7, &"brick_dark")
+		k.b(w * 0.24, eaves - 0.05, -deep * 0.34, 0.9, rise * 1.3 + 0.75, 0.7, &"brick_dark")
 		k.b(w * 0.24, eaves + rise * 1.3 + 0.7, -deep * 0.34, 1.06, 0.16, 0.86, &"concrete_dark", 0.0, true)
 	# Dormer
 	k.b(-w * 0.2, eaves + 0.25, -0.75, 1.3, 1.25, 1.4, &"plaster")
@@ -167,7 +167,7 @@ func _west() -> void:
 			for s: float in [-1.0, 1.0]:
 				k.bar(Vector3(0, UP - 1.3, s * 0.25), Vector3(0, UP - 0.72, s * 1.0), 0.3, &"concrete")
 			if i % 3 == 1:
-				vbox(Vector3(-9.3, UP - 0.75, z - 2.2), Vector3(0.36, 0.34, 0.36), &"trim")
+				vbox(Vector3(-9.3, UP - 0.75, z - 2.2), Vector3(0.36, 0.42, 0.36), &"trim")
 				vbox(Vector3(-9.3, UP - 0.92, z - 2.2), Vector3(0.24, 0.18, 0.24), &"lamp_warm")
 				light(Vector3(-9.3, UP - 1.3, z - 2.2), 7.0, 1.9, Color("ffcf97"))
 	_shopfronts(back)
@@ -208,13 +208,13 @@ func _cafe(back: float) -> void:
 		k.cyl(0.25 + i * 0.16, 1.09, 0.1, 0.05, 0.1, &"paint_white", 8)
 	k.at(Vector3(-15.45, 0, -33.6), PI * 0.5)
 	for y: float in [1.5, 2.1]:
-		k.b(0, y, 0.18, 5.6, 0.05, 0.34, &"wood", 0.0, true)
+		k.b(0, y, 0.14, 5.6, 0.05, 0.42, &"wood", 0.0, true)
 		for i in 15:
 			k.cyl(-2.6 + i * 0.37, y + 0.05, 0.18, 0.075, 0.26 + 0.1 * (i % 3), [&"paint_red", &"paint_green", &"pipe_brass", &"paint_white"][i % 4], 8)
 	k.b(0, 0, 0.1, 6.6, 1.2, 0.06, &"paint_green")
 	k.put(&"cafe", Vector3(-13.0, 0, -31.2), 0.4, false)
 	for z: float in [-31.4, -35.6]:
-		vbar(Vector3(-13.2, UP - 0.35, z), Vector3(-13.2, 2.75, z), 0.03, &"cable")
+		vbar(Vector3(-13.2, UP + 0.02, z), Vector3(-13.2, 2.73, z), 0.03, &"cable")
 		vcyl(Vector3(-13.2, 2.45, z), 0.34, 0.3, &"paint_green", 10, Basis.IDENTITY, 0.1)
 		vcyl(Vector3(-13.2, 2.38, z), 0.2, 0.06, &"lamp_warm", 10)
 	light(Vector3(-13.2, 2.3, -33.5), 8.5, 2.6, Color("ffbf78"))
@@ -255,9 +255,9 @@ func _east() -> void:
 		k.b(-0.5, 0.75, 0.12, 2.3, 1.85, 0.03, &"lamp_dim" if shop % 2 else &"glass_dark", 0.0, true)
 		for x: float in [-1.62, -0.5, 0.62]:
 			k.b(x, 0.72, 0.15, 0.08, 1.92, 0.05, &"trim", 0.0, true)
-		k.b(1.3, 0.06, 0.12, 0.85, 2.3, 0.05, &"trim", 0.0, true)
+		k.b(1.3, 0.0, 0.12, 0.85, 2.36, 0.05, &"trim", 0.0, true)
 		k.b(1.3, 1.1, 0.15, 0.58, 1.1, 0.02, &"glass_dark", 0.0, true)
-		k.awning(3.9, 1.3, 3.35, 2.75, 0.08, 1.35, [&"paint_red", &"paint_green", &"paint_blue", &"paint_red"][shop])
+		k.awning(3.9, 1.3, 3.35, 2.75, 0.0, 1.35, [&"paint_red", &"paint_green", &"paint_blue", &"paint_red"][shop])
 		shop += 1
 	# Up at the near end, down at the far end.
 	stairs(Vector3(6.35, 0, -8.0), Vector3(6.35, UP, -15.6), 1.9, &"concrete")
@@ -326,7 +326,7 @@ func _life() -> void:
 	k.put(&"cafe", Vector3(9.3, UP, -31.8), 0.2, false)
 	k.put(&"planter", Vector3(10.2, UP, -42.5), -PI * 0.5, false)
 	for p: Array in [[&"flat_boxes", -6.0, -16.8], [&"papers", 1.8, -16.6], [&"papers", -1.2, -30.6], [&"cans", -10.4, -16.0], [&"loose_pallet", 5.6, -18.6], [&"cones", 2.0, -39.4], [&"rubble", 3.1, -24.6]]:
-		k.at(Vector3(p[1], 0.03, p[2]), p[1])
+		k.at(Vector3(p[1], 0.004, p[2]), p[1])
 		k.call(p[0])
 	_kiosk(Vector3(2.7, 0, -17.6))
 	_tree(Vector3(-2.7, 0, -24.0), 6.4)
@@ -353,7 +353,7 @@ func _life() -> void:
 		k.at(Vector3(p[0], p[3], p[1]), p[2])
 		for j in 26:
 			var y := 0.25 + (j % 13) * 0.42
-			k.bush(sin(j * 2.3) * (1.0 - y * 0.12), y, 0.06, 0.34)
+			k.bush(sin(j * 2.3) * (1.0 - y * 0.12), y, 0.01, 0.34)
 
 func _kiosk(p: Vector3) -> void:
 	_prop_cols[_cols.size()] = true
@@ -412,7 +412,11 @@ func _washing(a: Vector3, e: Vector3) -> void:
 		var t := (i + 1.2) / 11.0
 		var p := a.lerp(e, t) - Vector3.UP * 2.8 * t * (1.0 - t)
 		var h := 0.7 + 0.45 * ((i * 5) % 3) * 0.5
-		HallKit._beam(self, p - Vector3.UP * (h * 0.5 + 0.03), Vector3(0.75, h, 0.025), [&"paint_white", &"paint_blue", &"canvas", &"paint_white", &"paint_red"][i % 5])
+		var line := Vector3(e.x - a.x, 0, e.z - a.z)
+		var pose := Transform3D(Basis(Vector3.UP, atan2(-line.z, line.x)), p - Vector3.UP * 0.03)
+		HallKit.Props.pegs(self, pose, 0.3)
+		HallKit.Props.sheet(self, pose, 0.75, h,
+				ChunkMats.tint_of([&"paint_white", &"paint_blue", &"canvas", &"paint_white", &"paint_red"][i % 5]), 0.05, i)
 
 func _fights() -> void:
 	k.put(&"post", Vector3(1.6, 0, -23.4))
@@ -424,8 +428,8 @@ func _fights() -> void:
 	# Fills one bay between two columns, the arcade itself stays open.
 	hazard_scene(&"shop_window", Vector3(-7.75, 0, -26.0), PI * 0.5)
 	_nav_box(Transform3D(Basis.IDENTITY, Vector3(-7.75, 1.3, -26.0)), Vector3(0.4, 2.6, 3.0))     # nobody plans a way through the pane
-	barrel(Vector3(2.3, 0, -28.4))
-	barrel(Vector3(-6.4, 0, -40.8))
+	barrel(Vector3(2.3, 0, -28.4), &"gas")
+	barrel(Vector3(-6.4, 0, -40.8), &"gas")
 	for p: Vector3 in [Vector3(-3.2, 0, -17.4), Vector3(1.4, 0, -25.6), Vector3(4.4, 0, -27.0), Vector3(-1.4, 0, -31.8), Vector3(1.5, 0, -38.2)]:
 		slot(p)
 	slot(Vector3(-9.4, 0, -24.0), &"flank")

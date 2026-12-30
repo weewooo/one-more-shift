@@ -14,9 +14,7 @@ static var _sounds := {}      ## path -> stream. Held, so that a later load() fi
 ## Fills `stage` (inside the warm-up viewport) and returns when everything on it is ready to be drawn. Never blocks on a worker.
 static func fill(stage: Node3D) -> void:
 	var tree := stage.get_tree()
-	await sounds(tree)
-	if not is_instance_valid(stage):
-		return
+	sounds(tree)                      # read by the workers while the stage is being filled, waited for in heard()
 	_case(stage)
 	_blood(stage)
 	await tree.process_frame
@@ -92,17 +90,30 @@ static func fill(stage: Node3D) -> void:
 		_enemy_fire(stage)
 
 ## Every sound was read from disk when it played for the first time: up to 119 ms for one distant creak in the arena.
+static var _reading := false
+
+## 500 files: asked for in portions, all at once would hold the picture for 0.15 s.
 static func sounds(tree: SceneTree) -> void:
 	if not _sounds.is_empty():
 		return
+	_reading = true
+	var began := Time.get_ticks_usec()
 	for dir: String in SOUNDS:
 		for file in ResourceLoader.list_directory(dir):
 			if file.ends_with(".ogg") and ResourceLoader.load_threaded_request(dir + file) == OK:
 				_sounds[dir + file] = null
+			if Time.get_ticks_usec() - began > 3000:
+				await tree.process_frame
+				began = Time.get_ticks_usec()
 	for path: String in _sounds:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await tree.process_frame
 		_sounds[path] = ResourceLoader.load_threaded_get(path)
+	_reading = false
+
+static func heard(tree: SceneTree) -> void:
+	while _reading:
+		await tree.process_frame
 
 static func _skinned(rig: Skeleton3D, mesh: Mesh, skin: Skin, material: Material, fade: float) -> void:
 	var node := MeshInstance3D.new()

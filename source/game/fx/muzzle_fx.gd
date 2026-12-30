@@ -21,6 +21,7 @@ var _shells: Array[RigidBody3D] = []
 var _shell_age: Array[float] = []
 var _next_shell := 0
 const TRACERS := 12
+const SMOKE_ASIDE := 0.045         ## m beside the muzzle while aiming
 const HITS := 2
 var tracers := 0                    ## tests
 var _streaks: Array[MeshInstance3D] = []
@@ -203,7 +204,8 @@ func strike(at: Vector3, power: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		var mi := _stars[_next_hit]
 		if cam != null and cam.global_position.distance_to(at) > 0.6:
-			var size := tuning.impact_star_size * power * clampf(cam.global_position.distance_to(at) / 9.0, 0.6, 2.2)
+			var size := tuning.impact_star_size * power * clampf(cam.global_position.distance_to(at) / 9.0, 0.6, 2.2) \
+					* ImpactFx.close_share(cam.global_position.distance_to(at))
 			mi.global_transform = Transform3D(cam.global_basis.rotated(cam.global_basis.z.normalized(), randf() * TAU).scaled_local(Vector3.ONE * size), at)
 			mi.visible = true
 	_next_hit = (_next_hit + 1) % _hits.size()
@@ -247,7 +249,8 @@ func muzzle_position(cam: Camera3D) -> Vector3:
 	var b := cam.global_basis
 	return cam.global_position - b.z * tuning.muzzle_forward + b.x * 0.17 - b.y * 0.11
 
-func fire(cam: Camera3D, weapon_id: StringName) -> void:
+## `aimed`: the smoke leaves to the side and upwards, clear of the sight line. `shot` counts up in a string: only the first one smokes fully.
+func fire(cam: Camera3D, weapon_id: StringName, aimed := false, shot := 0) -> void:
 	if cam == null or tuning == null:
 		return
 	flashes += 1
@@ -265,12 +268,22 @@ func fire(cam: Camera3D, weapon_id: StringName) -> void:
 	l.visible = "muzzle_light" not in FxPools.skip
 	# Keep the sight clear during sustained fire. Each reused slot gets its own fresh tint.
 	var b := cam.global_basis
-	var puff := pools.emit("muzzle_smoke", pos + b.y * 0.05 - b.z * 0.12, -b.z + b.x * 0.19 + Vector3.UP * 0.26)
+	var at := pos + b.y * 0.05 - b.z * 0.12
+	var way := -b.z + b.x * 0.19 + Vector3.UP * 0.26
+	if aimed:
+		at = pos + b.x * SMOKE_ASIDE - b.y * 0.02
+		way = b.x + Vector3.UP * 0.6 - b.z * 0.2
+	var puff := pools.emit("muzzle_smoke", at, way)
 	if puff:
-		puff.amount_ratio = power
+		var burst := aimed and shot > 0
+		puff.amount_ratio = power * (0.45 if burst else 1.0)
+		puff.speed_scale = 1.9 if burst else (1.35 if aimed else 1.0)
 		var m := puff.process_material as ParticleProcessMaterial
 		m.color = Color.WHITE
-		m.scale_max = 0.07 + 0.06 * power
+		m.scale_max = (0.07 + 0.06 * power) * (0.7 if burst else 1.0)
+		m.scale_min = 0.05 if burst else 0.07
+		m.initial_velocity_min = 0.3 if aimed else 0.7      # stays close to the barrel instead of flying off
+		m.initial_velocity_max = 0.75 if aimed else 1.85
 	if weapon_id not in NO_EJECT and not _shells.is_empty() and "shell" not in FxPools.skip:
 		_eject(cam, pos)
 	set_process(true)

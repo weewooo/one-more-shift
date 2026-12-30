@@ -58,7 +58,7 @@ func _ready() -> void:
 	spikes.name = "SpikeWall"
 	spikes.hazard_type = "spikes"
 	spikes.size = Vector3(8.0, 3.2, 0.9)
-	spikes.position = Vector3(2, 1.6, -19.55)
+	spikes.position = Vector3(2, 1.6, -19.6)
 	add_child(spikes)
 	for bp in [Vector3(7.0, 0.55, -6.0), Vector3(8.15, 0.55, -6.0), Vector3(-2.0, 0.55, -12.5)]:
 		var b := ExplosiveBarrel.new()
@@ -83,8 +83,10 @@ func _ready() -> void:
 	preload("res://game/world/industrial.gd").new().finish(self, SIZE, SIZE, WALL_H)
 	_fit_range()
 	var net := get_node_or_null("/root/Net")
-	if net != null and net.active and int(net.options.get("map", 0)) != 0:
-		preload("res://game/world/online_maps.gd").build(self, int(net.options["map"]))
+	if net != null and net.active:
+		var maps := preload("res://game/world/online_maps.gd")
+		var map := int(net.options.get("map", 0))
+		maps.build(self, map if map != 0 else maps.RING)
 	FallGuard.add_clip_box(self, AABB(Vector3(-SIZE * 0.5, -1.0, -SIZE * 0.5), Vector3(SIZE, 16.0, SIZE)))
 	_attach_fall_guard.call_deferred()
 	# aim-trainer layer only in the real Training mode (title "Training" / `--training` / pause "switch room" set the tree meta);

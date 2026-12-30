@@ -50,7 +50,7 @@ static func _cold(m: ZombieMap) -> void:
 	for d: Array in [["S", 36.0], ["N", 44.0]]:
 		for k in 5:
 			for e: float in [-1.0, 1.0]:
-				m.vboxc(Plan.on_wall(&"cold", d[0], d[1] + e * (0.75 + k * 0.21), 2.3 - k * 0.02, -0.05), m._span(d[0], 0.17, 1.85, 0.02), &"trim_light")
+				m.vboxc(Plan.on_wall(&"cold", d[0], d[1] + e * (0.75 + k * 0.21), 2.33 - k * 0.004, -0.05), m._span(d[0], 0.17, 1.85, 0.02), &"trim_light")
 	Fill.put(m, &"shelf_unit", Vector3(54.68, 0, 6.3), 3)
 	m.freight(&"pallet_boxes", Vector3(17.0, 0, 12.6), Vector3(1.2, 1.05, 1.2))
 	m.freight(&"pallet_stack", Vector3(30.4, 0, 14.2), Vector3(1.25, 0.86, 0.9))
@@ -93,9 +93,9 @@ static func _shed(m: ZombieMap) -> void:
 		m.no_perch(at + Vector3.UP * 1.05, 1.0, 1.6)
 		for s: float in [-0.7, 0.7]:
 			var roll := Basis(Vector3.RIGHT, PI * 0.5)
-			m.vcyl(at + Vector3(0, 0.52, s - 0.06), 0.5, 0.12, &"steel", 22, roll)
-			m.vcyl(at + Vector3(0, 0.52, s - 0.075), 0.36, 0.15, &"trim", 18, roll)
-			m.vcyl(at + Vector3(0, 0.52, s - 0.1), 0.15, 0.2, &"steel_light", 12, roll)
+			m.vcyl(at + Vector3(0, 0.5, s - 0.06), 0.5, 0.12, &"steel", 22, roll)
+			m.vcyl(at + Vector3(0, 0.5, s - 0.075), 0.36, 0.15, &"trim", 18, roll)
+			m.vcyl(at + Vector3(0, 0.5, s - 0.1), 0.15, 0.2, &"steel_light", 12, roll)
 		m.vcyl(at + Vector3(0, 0.52, -0.7), 0.09, 1.4, &"steel_light", 10, Basis(Vector3.RIGHT, PI * 0.5))
 	for x: float in [-48.0, -39.0, -30.0]:
 		for z: float in [-19.0, -33.2]:
@@ -131,7 +131,7 @@ static func _rail(m: ZombieMap) -> void:
 	for a: Array in [[3.5, -20.2, 44.0, 6.4], [3.5, -48.4, 44.0, 6.0]]:
 		m.vbox(Vector3(a[0], 0, a[1]), Vector3(a[2], 0.012, a[3]), &"concrete")
 		for i in 9:
-			m.vbox(Vector3(-15.0 + i * 4.6, 0, a[1]), Vector3(0.035, 0.014, a[3] - 0.5), &"concrete_dark")
+			m.vbox(Vector3(-15.0 + i * 4.6, 0, a[1]), Vector3(0.035, 0.0166, a[3] - 0.5), &"concrete_dark")
 	for x: float in [-13.0, 13.2]:
 		for z: float in [-26.5, -39.5]:
 			for i in 7:
@@ -152,6 +152,8 @@ static func _rail(m: ZombieMap) -> void:
 	m.no_perch(Vector3(3.0, 4.63, -33.25), 17.0, 4.2)
 	for x: float in [-0.5, 6.5]:
 		m.tube(Vector3(x, 4.3, -33.25), 2.6, true, 8.5, 2.2)
+	for z: float in [-31.17, -35.33]:                                # the board under the letters
+		m.vboxc(Vector3(3.0, 4.15, z), Vector3(2.2, 0.62, 0.05), &"trim")
 	m.sign_text("PLATFORM 2", Vector3(3.0, 4.15, -31.12), 0.0, 0.42)
 	m.sign_text("PLATFORM 2", Vector3(3.0, 4.15, -35.38), PI, 0.42)
 	m.model("res://assets/models/oms_transit/platform_bench.glb", Vector3(6.5, 0.95, -33.25), 0.0, Vector3(2.4, 0.95, 0.74))
@@ -170,7 +172,7 @@ static func _rail(m: ZombieMap) -> void:
 	m.mast(Vector3(17.4, 0, -20.4), 8.6, Vector3(4, 0, -21), 30.0, 1.6, COOL)
 	m.mast(Vector3(-14.0, 0, -28.6), 8.6, Vector3(-13, 0, -38), 26.0, 1.4, COOL)
 	m.lamp(Vector3(18.6, 6.6, -30.4), 12.0, 2.4, COOL)
-	m.vboxc(Vector3(18.6, 7.1, -30.2), Vector3(1.4, 0.14, 0.3), &"lamp_cool")
+	m.vboxc(Vector3(18.6, 7.14, -30.2), Vector3(1.4, 0.14, 0.3), &"lamp_cool")
 	# Signal gantry across the yard
 	for x: float in [-11.6, 24.6]:
 		m.colbox(Vector3(x, 0, -30.2), Vector3(0.4, 7.4, 0.4))
@@ -184,7 +186,7 @@ static func _rail(m: ZombieMap) -> void:
 	m.lamp(Vector3(16.0, 4.6, -52.6), 9.0, 1.4, WARM)
 	m.lamp(Vector3(22.6, 4.8, -45.0), 9.0, 1.2, WARM)
 	ChunkDress.cage_light(m, Vector3(25.7, 5.2, -44.0), PI * 0.5)
-	ChunkDress.cage_light(m, Vector3(16.0, 5.0, -54.8))
+	ChunkDress.cage_light(m, Vector3(16.0, 5.0, -54.89))
 	m.wall_lamps("S", [-2.6, 19.0])
 	m.wall_lamps("W", [-30.0, -52.8])
 	m.wall_lamps("N", [-14.0, 3.4])
@@ -216,10 +218,10 @@ static func _power(m: ZombieMap) -> void:
 	m.railing(Vector3(36.3, 1.25, -49.1), Vector3(48.7, 1.25, -49.1))
 	for x: float in [38.6, 39.7, 45.3, 46.4]:
 		m.model("res://assets/models/oms_industrial/switchgear.glb", Vector3(x, 1.25, -54.55), 0.0, Vector3(0.96, 1.87, 0.7))
-	m.vboxc(Vector3(42.5, 5.3, -54.9), Vector3(9.0, 1.4, 0.12), &"cable")
+	m.vboxc(Vector3(42.5, 5.3, -54.93), Vector3(9.0, 1.4, 0.18), &"cable")
 	m.sign_text("MAIN SWITCH", Vector3(42.5, 5.3, -54.82), 0.0, 1.0, Color("dfe5df"))
 	for i in 9:
-		m.vboxc(Vector3(38.5 + i, 4.45, -54.88), Vector3(0.5, 0.12, 0.08), &"lamp_green")
+		m.vboxc(Vector3(38.5 + i, 4.45, -54.92), Vector3(0.5, 0.12, 0.18), &"lamp_green")
 	m.flood(Vector3(42.5, 7.6, -48.0), Vector3(42.5, 1.4, -54.0), 12.0, 2.4, COOL, 42.0)
 	for z: float in [-52.0, -42.0, -32.0, -21.0]:
 		for x: float in [34.5, 50.5]:
@@ -267,7 +269,7 @@ static func _boiler(m: ZombieMap) -> void:
 			m.vcyl(stack + Vector3.UP * y, 0.58, 0.14, &"trim", 18)
 		m.vboxc(stack + Vector3(0, 1.15, 0.5), Vector3(0.5, 0.6, 0.14), &"glass_dark")
 		m.lamp(stack + Vector3(0, 1.3, 1.3), 5.0, 0.9, EMBER)
-	m.vboxc(Vector3(-43, 5.0, -54.9), Vector3(5.0, 0.9, 0.12), &"cable")
+	m.vboxc(Vector3(-43, 5.0, -54.93), Vector3(5.0, 0.9, 0.18), &"cable")
 	m.sign_text("REFIT PRESS", Vector3(-43, 5.0, -54.82), 0.0, 0.66, Color("dfe5df"))
 	m.flood(Vector3(-43, 6.0, -49.5), Vector3(-43, 1.0, -53.6), 10.0, 2.4, WARM, 44.0)
 	for x: float in [-51.0, -39.0, -27.0]:

@@ -151,8 +151,8 @@ func run() -> Array:
 	if AmmoReward.give(states, carry, 500.0) != 0:
 		f.append("a full reserve gains nothing")
 	# pump numbers: 10 pellets (WPN-1 rebalance)
-	if pump.pellets != 10 or pump.display_name != "Pump Shotgun":
-		f.append("pump must be a 10 pellet Pump Shotgun")
+	if pump.pellets != 10 or pump.display_name != "Bulwark 12":
+		f.append("pump must be a 10 pellet shotgun named Bulwark 12")
 	var hp := 100.0
 	if pump.damage_for_zone(WeaponDef.Zone.HEAD) * 4.0 < hp or pump.damage_for_zone(WeaponDef.Zone.HEAD) * 3.0 >= hp:
 		f.append("100 HP unarmoured headshot must need exactly four close-range pellets")

@@ -6,6 +6,8 @@ const SIZE := 208.0
 const RANGE := 30.0                 ## metres from the centre to the edge
 const FLOOR := Color("51676b")
 const LOCKED := Color("2a3639")
+const GAS := Color("8f9a3c")
+const DARK := Color("0c1012")
 const FOE := Color("ff5d49")
 const MATE := Color("76d9fd")
 var game: Node                      ## survival_match.gd
@@ -49,7 +51,14 @@ func _draw() -> void:
 			for c: Vector3 in [b.position, b.position + Vector3(b.size.x, 0, 0), b.position + Vector3(b.size.x, 0, b.size.z), b.position + Vector3(0, 0, b.size.z)]:
 				poly.append(project(game.map.to_global(c), me, yaw, s))
 			var here: bool = level >= b.position.y - 1.0 and level <= b.end.y + 1.0
-			draw_colored_polygon(poly, Color(FLOOR if z.open else LOCKED, 0.92 if here else 0.4))
+			var ground := FLOOR if z.open else LOCKED
+			if game.jobs.open() and id == game.jobs.target:
+				ground = FLOOR.lerp(UI.ACCENT, 0.35)
+			if game.events.kind != 0 and id == game.events.zone:
+				ground = GAS if game.events.kind == 1 else DARK
+				if game.events.warn > 0.0:
+					ground = ground.lerp(FOE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * TAU / 1000.0))
+			draw_colored_polygon(poly, Color(ground, 0.92 if here else 0.4))
 			poly.append(poly[0])
 			draw_polyline(poly, Color(UI.TEXT if z.open else UI.TEXT_DIM, 0.42 if z.open else 0.16), maxf(1.0, 1.4 * k), true)
 	for d: Dictionary in game.doors:
@@ -65,6 +74,12 @@ func _draw() -> void:
 			&"box":
 				if st.ref == int(game.box.spot):
 					_mark(project(st.at, me, yaw, s), MATE, k)
+			&"breaker":
+				if not game.breakers[st.ref].on and game.zone_open(st.zone):
+					draw_circle(project(st.at, me, yaw, s), 3.0 * k, UI.DANGER)
+			&"zip":
+				var ready: bool = game.quote(seat, st).has("action")
+				_line(project(st.at, me, yaw, s), project(game.zips[st.ref].path[-1], me, yaw, s), Color(UI.VITAL if ready else UI.TEXT_DIM, 0.75 if ready else 0.35), k)
 			&"power":
 				if not game.power:
 					_mark(project(st.at, me, yaw, s), UI.DANGER, k)
@@ -74,6 +89,8 @@ func _draw() -> void:
 			&"perk":
 				if game.power:
 					draw_circle(project(st.at, me, yaw, s), 2.4 * k, Color("e8d9ff"))
+	for at: Vector3 in game.jobs.places():
+		_ticket(project(at, me, yaw, s).clamp(Vector2.ONE * 10.0 * k, size - Vector2.ONE * 10.0 * k), k)
 	for item: Dictionary in game.drops:
 		draw_circle(project(item.node.global_position, me, yaw, s), 4.0 * k, UI.VITAL)
 	var few: bool = game.phase == 1 and game.remaining() <= 5
@@ -102,6 +119,17 @@ func _draw() -> void:
 	var c := size * 0.5
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8) * k, c + Vector2(5.4, 6) * k, c + Vector2(0, 3) * k, c + Vector2(-5.4, 6) * k]), UI.VITAL)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(UI.TEXT, 0.2), false, maxf(1.0, k))
+
+## The sign of the running job, the same shape as in the world. Stays on the rim while the place is further away.
+func _ticket(p: Vector2, k: float) -> void:
+	draw_rect(Rect2(p - Vector2(8.5, 6.5) * k, Vector2(17, 13) * k), UI.INK)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-7, -5) * k, p + Vector2(0, -2.5) * k, p + Vector2(0, 5) * k, p + Vector2(-7, 2.5) * k]), UI.ACCENT)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -2.5) * k, p + Vector2(7, -5) * k, p + Vector2(7, 2.5) * k, p + Vector2(0, 5) * k]), UI.ACCENT.darkened(0.22))
+
+## A cable: thin line, a ring where it starts.
+func _line(a: Vector2, b: Vector2, tint: Color, k: float) -> void:
+	draw_line(a, b, Color(tint, tint.a * 0.5), maxf(1.0, 1.2 * k), true)
+	draw_arc(a, 4.0 * k, 0.0, TAU, 14, tint, 1.8 * k, true)
 
 func _mark(p: Vector2, tint: Color, k: float) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5.5) * k, p + Vector2(5.5, 0) * k, p + Vector2(0, 5.5) * k, p + Vector2(-5.5, 0) * k]), tint)

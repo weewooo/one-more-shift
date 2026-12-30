@@ -2,6 +2,7 @@ class_name SkillshotFeed
 extends CanvasLayer
 ## Up to three recent skillshots under the style counter. All values come from the scorer.
 ## Give the second line of an environmental finish a little more reading time.
+const Juice := preload("res://game/fx/juice.gd")
 const LIFE := 2.25
 const SINGLE_LINE_LIFE := 1.6
 const FADE := 0.4
@@ -89,6 +90,8 @@ func _process(dt: float) -> void:
 		e["age"] += dt
 		if visible and e.has("cue"):
 			var cue := take_cue(e)
+			if cue == &"skillshot" and int(e.points) > 0 and Juice.on(&"chain") and get_tree().has_group(&"push_meter"):
+				continue                       # the kill has just sounded and the multiplier answers, a third signal is too much
 			if cue != &"":
 				Sfx.play_or(cue, &"skillshot", 0.03, 2.0)
 	entries = entries.filter(func(e: Dictionary) -> bool: return e.age < e.life + e.delay)

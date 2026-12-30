@@ -100,7 +100,7 @@ static func decorate(a: EnemyArena, room_number: int, main: Dictionary) -> void:
 	beacon.position = main.corridor_end + Vector3(-2.0, 1.2, 0)
 	a.add_child(beacon)
 	# big number of this hall on the west wall, above the entrance
-	a.add_child(_label("HALL %02d" % room_number, Vector3(-24.4, 6.2, 0), PI * 0.5, 0.03, 140, Color("d9d3c4")))
+	a.add_child(_label("HALL %02d" % room_number, Vector3(-24.88, 6.2, 0), PI * 0.5, 0.03, 140, Color("d9d3c4")))
 	# roller door bonus sign is created by the room goal; environment reactions below
 	var beam_y := 8.25
 	for pos in [Vector3(-6, beam_y, 0.0), Vector3(5.5, beam_y, 0.0), Vector3(8, beam_y, 0.0)]:
@@ -109,14 +109,14 @@ static func decorate(a: EnemyArena, room_number: int, main: Dictionary) -> void:
 		chain.length = 3.2 if pos.x < 0 else 2.2
 		chain.position = pos
 		a.add_child(chain)
-	for pos in [Vector3(-14, 13.8, -6), Vector3(14, 13.8, 8)]:
+	for pos in [Vector3(-14, 15.09, -6), Vector3(14, 15.09, 8)]:
 		var lamp := SwingingFixture.new()
 		lamp.kind = SwingingFixture.Kind.LAMP
-		lamp.length = 4.2
+		lamp.length = 5.49
 		lamp.position = pos
 		a.add_child(lamp)
 	var i := 0
-	for spot in [Vector3(-9, 6.3, -19.9), Vector3(-2, 5.4, -19.9), Vector3(10, 6.0, 19.9), Vector3(-12, 5.7, 19.9), Vector3(4, 6.4, 19.9)]:
+	for spot in [Vector3(-9, 6.3, -19.98), Vector3(-2, 5.4, -19.98), Vector3(10, 6.0, 19.98), Vector3(-12, 5.7, 19.98), Vector3(4, 6.4, 19.98)]:
 		var panel := LoosePanel.new()
 		panel.position = spot
 		if spot.z > 0:

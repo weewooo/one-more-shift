@@ -6,10 +6,14 @@ extends Node
 ## The slow motion ends early once it passes the player (anti-abuse); when it ends, the full real-time yank velocity is
 ## restored (HOOK-2: never bled by the slow-mo), so a side-stepped target flies on far behind. World time is untouched.
 ## Several lashes can be active at once; a target can be re-yanked up to lash_max_per_flight times per flight.
+## Key kept down on somebody or something loose: see "held on the hook" below and LashGrip. A tap is decided by the release:
+## until then the target already jerks and lifts, and the pull makes up for that time, so it arrives when it always did.
 ## Numbers: CombatTuning.
 
 signal lashed(target: Node3D)
 signal missed
+signal gripped(grip: LashGrip)
+signal let_go(target: Node3D, speed: float, freed: bool)
 
 var player: CharacterBody3D
 var magnet: HazardMagnet
@@ -20,7 +24,8 @@ var _press_age := 99.0   ## s since the hook key went down
 var camera: Camera3D
 var tuning: CombatTuning
 var cooldown := 0.0
-var active: Array = []   ## {target, t, pull, held, dest, forward, beam, yank (true arrival velocity)}
+var haul := Vector3.ZERO     ## pull of a held body on the fist, view space, about -1 to 1 (LashFeel sets it, the arms read it)
+var active: Array = []   ## {target, t, pull, held, dest, forward, beam, yank (true arrival velocity)}, lift = undecided, grip = held
 var _flights := {}       ## target instance id -> lashes since it last stood (anti-abuse)
 
 const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
@@ -33,6 +38,9 @@ func _t() -> CombatTuning:
 		tuning = load("res://game/data/default_combat.tres")
 	return tuning
 
+func _ready() -> void:
+	set_process_input(false)
+
 func _physics_process(dt: float) -> void:
 	cooldown = maxf(0.0, cooldown - dt)
 	_forget_recovered()
@@ -40,14 +48,17 @@ func _physics_process(dt: float) -> void:
 	for e in active.duplicate():
 		e["t"] += dt
 		var tgt: Variant = e["target"]
+		if e.has("grip"):
+			_hold(e, dt)
+			continue
 		if not is_instance_valid(tgt) or not tgt.is_inside_tree() or not live_target(tgt):
 			_end(e)
 			continue
-		if e.get("line", false):
-			_swing(e, dt)
-			continue
-		if e.get("press", false) and _held_input and _press_age >= _t().lash_tap_time and _can_hang(tgt):
-			_begin_line(e)
+		if e.get("lift", false):
+			if not e["press"]:
+				_fly(e)
+			elif _held_input and _press_age >= _t().lash_tap_time:
+				_begin_grip(e)
 			continue
 		if e.get("caught", false):
 			# This pull ends in a hazard. The rope only has to show who is reeling.
@@ -61,7 +72,7 @@ func _physics_process(dt: float) -> void:
 				if remaining.dot(e["forward"]) > 0.3:
 					continue
 			e["held"] = true
-			e["yank"] = Launch.lash_velocity(tgt)
+			e["yank"] = Launch.lash_velocity(tgt).limit_length(e.get("pace", INF))
 			if tgt is Rifleman:
 				tgt.physical.end_reel()
 			e["until"] = e["t"] + _t().lash_hold_time * _m().slowmo_window_mult
@@ -87,7 +98,7 @@ func held_target() -> Node3D:
 
 ## Hazard under the crosshair that a held enemy would reach. {} when there is none.
 func sling_plan() -> Dictionary:
-	var n := held_target()
+	var n := hanging() if hanging() != null else held_target()
 	if n == null or magnet == null:
 		return {}
 	var fwd := -camera.global_basis.z
@@ -107,30 +118,47 @@ func try_sling() -> bool:
 		punch.sling()
 	return true
 
-## Tap or hold is decided by time alone. A release before lash_tap_time leaves the ordinary pull untouched.
+## Tap or hold is decided by time alone. A release before lash_tap_time is the ordinary pull.
 func _watch_release(dt: float) -> void:
 	var down := InputSource.cmd_of(player).held(InputCmd.B.GRAPPLE)
 	_press_age = _press_age + dt if down and _held_input else (0.0 if down else 99.0)
 	if _held_input and not down:
 		for e in active.duplicate():
-			if e.get("line", false):
-				_throw_line(e)
 			e["press"] = false
+			if e.has("grip"):
+				if GameSettings.get_value(&"hook_hold_toggle") == true:
+					e["grip"].latched = true
+				else:
+					_let_go(e)
 	_held_input = down
 
-# ---------------------------------------------------------------- on the line (key held)
+# ---------------------------------------------------------------- held on the hook (key kept down)
+
+func grip_now() -> LashGrip:
+	for e in active:
+		if e.has("grip") and is_instance_valid(e["target"]):
+			return e["grip"]
+	return null
 
 func hanging() -> Node3D:
-	for e in active:
-		if e.get("line", false) and is_instance_valid(e["target"]):
-			return e["target"]
-	return null
+	var grip := grip_now()
+	return grip.n if grip != null else null
 
 func _can_hang(n: Node3D) -> bool:
 	var rules := CombatRules.current()
-	return HazardMagnet.steers(n) and (rules.strong_can_hang or not rules.is_strong(n))
+	return LashGrip.holds(n) and (rules.strong_can_hang or not rules.is_strong(n))
 
-func _begin_line(e: Dictionary) -> void:
+## Undecided: he jerks toward the player and leaves the floor.
+func _lift(e: Dictionary) -> void:
+	var n: Node3D = e["target"]
+	var way := Launch.point_of(n).direction_to(e["dest"])
+	Launch.launch(n, way * _t().grip_lift.x + Vector3.UP * _t().grip_lift.y, _info())
+	e["lift"] = true
+
+func _info() -> Dictionary:
+	return {"tags": Launch.merge_tags(["lash"], Launch.player_tags(player)), "source": "lash"}
+
+func _begin_grip(e: Dictionary) -> void:
 	var n: Node3D = e["target"]
 	if magnet != null:
 		magnet.forget(n)
@@ -138,51 +166,108 @@ func _begin_line(e: Dictionary) -> void:
 		n.physical.end_reel()
 	for id: StringName in [&"suspend", &"sling", &"lash_follow", &"kick"]:
 		Launch.clear_slowmo(n, id)
-	Launch.slowmo(n, &"line", _t().line_clock, 0.0)
-	e.merge({"line": true, "held": true, "caught": false, "hung": 0.0, "blocked": 0.0}, true)
+	e.erase("lift")
+	var grip := LashGrip.start(n, player, camera, _t(), e["span"], _t().lash_range * _m().lash_range_mult)
+	e.merge({"grip": grip, "held": true, "caught": false}, true)
+	set_process_input(true)
+	if is_instance_valid(e["beam"]):
+		(e["beam"] as LashBeam).grip = grip
+	gripped.emit(grip)
 
-## Where he should hang: in front of the eye along the aim, closer when a wall is in the way.
-func _line_goal() -> Vector3:
-	var origin := camera.global_position
-	var fwd := -camera.global_basis.z
-	var want := _t().line_distance
-	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + fwd * (want + 0.7), 1))
-	if not hit.is_empty():
-		want = maxf(1.3, origin.distance_to(hit["position"]) - 0.7)
-	return origin + fwd * want + Vector3.DOWN * _t().line_side_drop
-
-## Velocity of a body on the line: pulled toward the goal, but it needs time to change its mind. Pure.
-static func line_velocity(v: Vector3, offset: Vector3, carried: Vector3, t: CombatTuning, dt: float) -> Vector3:
-	var top := t.line_swing_speed if offset.length() < 2.5 else t.line_reel_speed
-	var want := (offset * t.line_stiffness).limit_length(top) + carried
-	return v.lerp(want, 1.0 - exp(-t.line_response * (1.0 if offset.length() < 2.5 else 2.0) * dt))
-
-func _swing(e: Dictionary, dt: float) -> void:
-	var n: Node3D = e["target"]
-	e["hung"] += dt
-	if not Launch.is_launched(n):
+func _hold(e: Dictionary, dt: float) -> void:
+	var grip: LashGrip = e["grip"]
+	if not grip.fit():
 		_end(e)
 		return
-	var at := Launch.point_of(n)
-	var eye := camera.global_position
-	var ray := PhysicsRayQueryParameters3D.create(eye, at, 1)
-	e["blocked"] = 0.0 if player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty() else e["blocked"] + dt
-	if e["blocked"] > _t().line_block_time:
-		_end(e)   # the edge of a wall cuts the line, he drops where he is
+	_reel_by_pad(grip, dt)
+	grip.step(dt)
+	if not active.has(e):
+		return                                   # what he hit has thrown him off the rope
+	if grip.blocked > _t().grip_block_time:
+		_drop(e, true)                           # really stuck behind something: heard and seen like a rope that tears
+	elif not grip.fit() or grip.lost():
+		_drop(e, false)
+	elif grip.spent():
+		_drop(e, true)
+
+func _reel_by_pad(grip: LashGrip, dt: float) -> void:
+	if not _own_hands():
 		return
-	if e["hung"] >= CombatRules.current().sling_hold_time:
-		_throw_line(e)
+	for pad in Input.get_connected_joypads():
+		var way := int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP))
+		if way != 0:
+			grip.nearer(way * _t().grip_pad_reel * dt)
+
+func _own_hands() -> bool:
+	var source: Variant = player.get("input")
+	return source is InputSource and (source as InputSource).handles_events and InputSource.cmd_of(player).live
+
+## The wheel and the d-pad belong to the rope while somebody hangs on it, otherwise they change the weapon as always.
+func _input(event: InputEvent) -> void:
+	var grip := grip_now()
+	if grip == null:
+		set_process_input(false)
 		return
-	var clock: Variant = n.get("local_time")
-	var own: float = clock.scale if clock is LocalTime else 1.0
+	if not (event is InputEventMouseButton or event is InputEventJoypadButton) or not event.is_pressed() or not _own_hands():
+		return
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		grip.nearer(_t().grip_wheel * (1.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0))
+	elif not (event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]):
+		return
+	get_viewport().set_input_as_handled()
+
+## Hazard that the present flight would reach. The magnet may turn him a little, it never changes his speed.
+func _throw_plan(n: Node3D) -> Dictionary:
 	var v := Launch.body_velocity(n)
-	# The line works in world seconds. His own clock only slows the limbs.
-	var next := line_velocity(v * own, _line_goal() - at, player.velocity * 0.9, _t(), dt) / maxf(own, 0.05)
-	var gravity := Launch.effective_gravity(n, _t().ragdoll_gravity)
-	Launch.add_velocity(n, next - v + Vector3.UP * gravity * own * dt)
-	if n is Rifleman:
-		n.physical.grounded = 0.0
-		n.physical.age = minf(n.physical.age, 1.0)
+	if magnet == null or v.length() < _t().grip_drop_speed * 2.0:
+		return {}
+	var found := magnet.find(n, v, &"sling", Launch.point_of(n), v)
+	if not found.is_empty():
+		found["profile"].min_speed = 0.0
+	return found
+
+## Key up: he flies on with exactly the speed he has. Standing still he just falls.
+func _let_go(e: Dictionary) -> void:
+	if not (e["grip"] as LashGrip).fit():
+		_end(e)
+		return
+	var n: Node3D = e["target"]
+	var v := Launch.body_velocity(n)
+	if v.length() < _t().grip_drop_speed:
+		_drop(e, false)
+		return
+	if v.length() > _t().grip_throw_most:        # torn back under the crosshair just now
+		Launch.add_velocity(n, v.limit_length(_t().grip_throw_most) - v)
+		v = Launch.body_velocity(n)
+	var found := _throw_plan(n)
+	_end(e)
+	cooldown = CombatRules.current().sling_cooldown * _m().lash_cooldown_mult
+	_mark_flight(n, v)
+	if magnet != null and not found.is_empty():
+		magnet.track(n, found)
+	let_go.emit(n, v.length(), false)
+
+## A new flight without a new impulse: limbs keep their own motion.
+func _mark_flight(n: Node3D, v: Vector3) -> void:
+	var info := {"tags": Launch.merge_tags(["lash", "sling"], Launch.player_tags(player)), "source": "sling"}
+	if Launch._copy(n) != null or (n is LashableProp and NetShare.guest() and n.has_meta(&"net_hash")):
+		Launch.launch(n, v, info)                # the host has to hear of it
+		return
+	for key: StringName in [&"launch_tags", &"tags"]:
+		var old: Variant = n.get(key)
+		if old is Array:
+			# A body that already knocked somebody over may do it again on this flight.
+			n.set(key, Launch.merge_tags((old as Array).filter(func(tag: Variant) -> bool: return str(tag) not in ["domino_sent", "dummy_collision"]), info["tags"]))
+			break
+	LashGrip.stay_up(n)
+
+## Dropped, cut off by a corner, or torn free.
+func _drop(e: Dictionary, freed: bool) -> void:
+	var n: Variant = e["target"]
+	_end(e)
+	cooldown = maxf(cooldown, CombatRules.current().sling_cooldown * _m().lash_cooldown_mult * (1.0 if freed else 0.4))
+	if is_instance_valid(n):
+		let_go.emit(n, 0.0, freed)
 
 ## Direction of a throw from `from` so that it meets the crosshair, with the drop taken into account.
 func throw_velocity(n: Node3D, swing := Vector3.ZERO) -> Vector3:
@@ -228,11 +313,16 @@ func _throw_target(n: Node3D, fwd: Vector3) -> Node3D:
 			least = miss
 	return out
 
-func _throw_line(e: Dictionary) -> void:
+## Kick key while somebody hangs: hurled at the crosshair, whatever he was doing. A hazard beside the aim catches him.
+func hurl() -> bool:
+	for e in active:
+		if e.has("grip") and (e["grip"] as LashGrip).fit():
+			_hurl(e)
+			return true
+	return false
+
+func _hurl(e: Dictionary) -> void:
 	var n: Node3D = e["target"]
-	if not is_instance_valid(n) or not live_target(n):
-		_end(e)
-		return
 	var fwd := -camera.global_basis.z
 	var vel := throw_velocity(n, Launch.body_velocity(n))
 	var found := magnet.find(n, fwd * vel.length(), &"sling", camera.global_position, fwd) if magnet != null else {}
@@ -246,6 +336,7 @@ func _throw_line(e: Dictionary) -> void:
 	if magnet != null:
 		magnet.track(n, found)
 	Launch.slowmo(n, &"sling", _t().sling_slow_scale, _t().sling_slow_time)
+	let_go.emit(n, 0.0, false)
 	if punch != null:
 		punch.sling()
 
@@ -265,12 +356,14 @@ func _pull_catch(n: Node3D, dest: Vector3) -> Dictionary:
 	var path := dest - from
 	return magnet.find(n, path.normalized() * _t().magnet_pull_speed, &"pull", from, path, dest)
 
-func pull_preview() -> Dictionary:
+## `choice` = what choose() has just said, for a caller who needs it himself as well.
+func pull_preview(choice := {}) -> Dictionary:
 	if cooldown > 0.0:
 		return {}
 	var origin := camera.global_position
 	var fwd := -camera.global_basis.z
-	var choice := choose()
+	if choice.is_empty():
+		choice = choose()
 	var n: Node3D = choice.get("target")
 	return _pull_catch(n, _pull_dest(Launch.point_of(n), origin, fwd)) if n != null else {}
 
@@ -309,6 +402,8 @@ func cancel_pull(target: Node3D) -> void:
 func rebase(shift: Vector3) -> void:
 	for e in active:
 		e["dest"] -= shift
+		if e.has("grip"):
+			e["grip"].rebase(shift)
 	for beam in get_children():
 		if beam is LashBeam:
 			beam.end_point -= shift
@@ -320,8 +415,8 @@ func interrupt() -> void:
 		var target: Variant = e["target"]
 		if is_instance_valid(target) and target is Rifleman:
 			target.physical.end_reel()
-		if e.get("line", false) and is_instance_valid(target):
-			Launch.clear_slowmo(target, &"line")
+		if e.has("grip"):
+			e["grip"].finish()
 		elif e["held"] and is_instance_valid(target) and live_target(target):
 			_release(e)
 			Launch.clear_slowmo(target, &"suspend")
@@ -341,9 +436,9 @@ func _end(e: Dictionary) -> void:
 	var target: Variant = e["target"]
 	if is_instance_valid(target) and target is Rifleman:
 		target.physical.end_reel()
-	if is_instance_valid(target) and e.get("line", false):
-		Launch.clear_slowmo(target, &"line")
-		e["line"] = false
+	if e.has("grip"):
+		e["grip"].finish()
+		e.erase("grip")
 	_finish_beam(e)
 	active.erase(e)
 
@@ -362,7 +457,7 @@ static func live_target(n: Node) -> bool:
 
 ## Anti-abuse: false once a target was lashed lash_max_per_flight times without standing up in between.
 func can_lash(n: Node) -> bool:
-	if not live_target(n):
+	if not live_target(n) or LashGrip.taken(n, player):
 		return false
 	return int(_flights.get(n.get_instance_id(), 0)) < _t().lash_max_per_flight or not Launch.is_launched(n)
 
@@ -395,6 +490,10 @@ func find_target(origin: Vector3, fwd: Vector3, cone := INF) -> Node3D:
 
 ## A target in cooldown still consumes this press so it cannot attach to the wall behind it.
 func try_pull() -> bool:
+	for e in active:
+		if e.has("grip"):                        # option "toggle": the second press throws
+			_let_go(e)
+			return true
 	if try_sling():
 		return true
 	if past_view.is_valid():
@@ -522,23 +621,53 @@ func try_fire(tgt: Node3D = null) -> bool:
 	_flights[id] = (int(_flights.get(id, 0)) if Launch.is_launched(tgt) else 0) + 1
 	var from := Launch.point_of(tgt)
 	var dest := _pull_dest(from, origin, fwd)
-	var found := _pull_catch(tgt, dest)
 	var pull := clampf(origin.distance_to(from) / _t().lash_pull_speed, _t().lash_pull_time_min, _t().lash_pull_time_max)
-	var g := Launch.effective_gravity(tgt, _t().ragdoll_gravity)
-	var vel: Vector3 = found.get("velocity", Launch.arc_velocity(from, dest, pull, g))
 	var airborne: bool = tgt is Rifleman and (Launch.is_launched(tgt) or not tgt.is_on_floor() or tgt.local_time.is_slowed())
-	Launch.launch(tgt, vel, {"tags": Launch.merge_tags(["lash"], Launch.player_tags(player)), "source": "lash"})
-	if not found.is_empty():
-		magnet.track(tgt, found)
-		Launch.slowmo(tgt, &"sling", _t().sling_slow_scale, _t().sling_slow_time)
-		pull = from.distance_to(found["point"]) / _t().magnet_pull_speed + _t().sling_slow_time
-	elif airborne and tgt is Rifleman:
-		tgt.physical.begin_reel(vel, tgt.config.lash_hold_scale, pull + ARRIVAL_GRACE + tgt.local_time.ease_time)
-	active.append({"target": tgt, "t": 0.0, "pull": pull, "held": false, "dest": dest, "forward": fwd, "beam": _beam(tgt), "caught": not found.is_empty(), "press": InputSource.cmd_of(player).held(InputCmd.B.GRAPPLE)})
+	var e := {"target": tgt, "t": 0.0, "pull": pull, "held": false, "dest": dest, "forward": fwd, "beam": null, "caught": false,
+		"press": InputSource.cmd_of(player).held(InputCmd.B.GRAPPLE), "airborne": airborne, "span": origin.distance_to(from)}
+	if e["press"] and _can_hang(tgt):
+		_lift(e)
+	else:
+		_fly(e)
+	e["beam"] = _beam(tgt)
+	active.append(e)
 	if player.get("net_role") != 2:
 		Sfx.play_or(&"lash_fire", &"grapple_fire", 0.06, 2.0)
 	lashed.emit(tgt)
 	return true
+
+## The pull itself. After a lift it starts `t` seconds late and is that much faster, so he arrives at the same moment and
+## goes on with the same speed as without it.
+func _fly(e: Dictionary) -> void:
+	var n: Node3D = e["target"]
+	var late: float = e["t"]
+	var lifted: bool = e.has("lift")
+	e.erase("lift")
+	var from := Launch.point_of(n)
+	var dest: Vector3 = e["dest"]
+	var found := _pull_catch(n, dest)
+	var g := Launch.effective_gravity(n, _t().ragdoll_gravity)
+	var whole: float = e["pull"]
+	var pull := whole
+	if lifted:
+		e["pace"] = Launch.arc_velocity(from, dest, whole, g).length()
+		pull = maxf(whole - late, maxf(from.distance_to(dest) / _t().grip_tap_speed, 0.03))
+	var vel: Vector3 = found.get("velocity", Launch.arc_velocity(from, dest, pull, g))
+	if not lifted:
+		Launch.launch(n, vel, _info())
+	elif Launch._copy(n) != null:
+		Launch._copy(n).launched(vel, _info())
+	else:
+		Launch.restore_motion(n, vel)
+	if not found.is_empty():
+		var slow := maxf(0.02, _t().sling_slow_time - late)
+		magnet.track(n, found)
+		Launch.slowmo(n, &"sling", _t().sling_slow_scale, slow)
+		pull = from.distance_to(found["point"]) / _t().magnet_pull_speed + slow
+		e["caught"] = true
+	elif e["airborne"] and n is Rifleman:
+		n.physical.begin_reel(vel, n.config.lash_hold_scale, pull + ARRIVAL_GRACE + n.local_time.ease_time)
+	e["pull"] = late + pull
 
 func _beam(tgt: Node3D) -> LashBeam:
 	var b := LashBeam.new()

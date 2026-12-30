@@ -74,7 +74,7 @@ static func fascia_z(c: ChunkBase, x0: float, x1: float, z: float, out: float, y
 	c.vboxc(Vector3(xc, y_top - 0.2, z + out * 0.09), Vector3(l, 0.4, 0.18), &"concrete")
 	c.vboxc(Vector3(xc, y_top - 0.46, z + out * 0.05), Vector3(l, 0.12, 0.1), &"concrete_dark")
 	# drip groove shadow
-	c.vboxc(Vector3(xc, y_top - 0.55, z + out * 0.012), Vector3(l, 0.07, 0.024), &"grime_heavy")
+	c.vboxc(Vector3(xc, y_top - 0.545, z + out * 0.012), Vector3(l, 0.07, 0.03), &"grime_heavy")
 
 ## Inner face of a parapet whose face lies at x = xf (room toward s = +-1): bitumen upstand, counter-flashing, scuppers, grime.
 static func parapet_x(c: ChunkBase, xf: float, s: float, z0: float, z1: float, y: float) -> void:
@@ -121,7 +121,7 @@ static func dish(c: ChunkBase, p: Vector3, yaw := 0.0, r := 0.45) -> void:
 	c.vcyl(p + Vector3(0, 0.06, 0), 0.04, 1.0, &"steel_light", 8)
 	var tilt := b * Basis(Vector3.RIGHT, -0.6)
 	c.vcyl(p + Vector3(0, 1.0, 0), r, 0.07, &"paint_white", 18, tilt, r * 0.25)
-	c.vcyl(p + Vector3(0, 1.0, 0) + tilt * Vector3(0, 0.04, 0), r * 0.2, 0.03, &"steel_light", 10, tilt)
+	c.vcyl(p + Vector3(0, 1.0, 0) + tilt * Vector3(0, 0.04, 0), r * 0.17, 0.045, &"steel_light", 10, tilt)
 	c.vbar(p + Vector3(0, 1.0, 0) + tilt * Vector3(0, 0.05, 0), p + Vector3(0, 1.0, 0) + tilt * Vector3(0, 0.5, 0), 0.025, &"steel")
 	c.vboxc(p + Vector3(0, 1.0, 0) + tilt * Vector3(0, 0.52, 0), Vector3(0.09, 0.06, 0.09), &"cable", tilt)
 
@@ -356,7 +356,7 @@ static func storefront(c: ChunkBase, n: Vector3, face: float, w: float, dw: floa
 ## Prop pinned to a facade (kit models are authored front = +Z): n = facade normal.
 static func wall_kit(c: ChunkBase, id: StringName, n: Vector3, face: float, w: float, y: float, size: Vector3) -> void:
 	# size = (depth, height, width) in world; yaw 0 faces +x, PI faces -x
-	var base := _p(n, face, size.x * 0.5, y, w)
+	var base := _p(n, face, size.x * 0.5 + 0.02, y, w)
 	if absf(n.x) > 0.5:
 		CD.kit(c, id, base, size, true, 0.0 if n.x > 0.0 else PI)
 	else:

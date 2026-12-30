@@ -140,7 +140,7 @@ static func make(data: Dictionary) -> Node:
 func net_end() -> void:
 	var me := NetShare.player(NetShare.seat()) as Node3D
 	if age < lifetime - 0.5 and me != null and me.global_position.distance_to(global_position) < radius + 1.2:
-		Sfx.play(&"revolver_cock", 0.03)
+		preload("res://game/fx/juice.gd").took_ammo()
 	queue_free()
 
 ## Pure: adds `mags` magazines to each weapon's reserve (capped). True if anything changed.
@@ -204,5 +204,5 @@ func _physics_process(dt: float) -> void:
 			if _solo_director(get_tree()):
 				_remember(pl.get("weapon_holder"))
 			if NetShare.seat_of(pl) == NetShare.seat():
-				Sfx.play(&"revolver_cock", 0.03)
+				preload("res://game/fx/juice.gd").took_ammo()
 			queue_free()

@@ -122,9 +122,20 @@ func _build_model(def: Dictionary) -> void:
 		sb.free()
 	if get_children().filter(func(c: Node) -> bool: return c is CollisionShape3D).is_empty():
 		var cs := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = aabb.size
-		cs.shape = box
+		match def.get("shape", &"box"):
+			&"cylinder":
+				var tube := CylinderShape3D.new()
+				tube.radius = minf(aabb.size.x, aabb.size.z) * 0.5
+				tube.height = aabb.size.y
+				cs.shape = tube
+			&"sphere":
+				var ball := SphereShape3D.new()
+				ball.radius = aabb.size.y * 0.5
+				cs.shape = ball
+			_:
+				var box := BoxShape3D.new()
+				box.size = aabb.size
+				cs.shape = box
 		add_child(cs)
 	model.position = -center
 	add_child(model)
@@ -188,6 +199,23 @@ func _wake() -> void:
 	sleeping = false
 	set_physics_process(true)
 
+## On the hook: it never comes to rest in the air.
+func keep_flying() -> void:
+	_launched = true
+	_calm = 0.0
+	_wake()
+
+## The same enemy may be hit again.
+func hit_again(victim: Node) -> void:
+	_hit_ids.erase(victim.get_instance_id())
+
+## Driven against something solid by the hook. The contact itself no longer shows the full speed.
+func slam(speed: float, dir: Vector3) -> void:
+	_contact_fx(self, -dir, speed, global_position + dir * _half.length() * 0.6)
+	hard_impact(speed)
+	if breakable and not broken and speed >= BREAK_SPEED:
+		shatter(dir * speed * 0.3)
+
 func suspend(duration: float) -> void:
 	_wake()
 	local_time.push(&"suspend", tuning.lash_hold_scale, duration)
@@ -231,6 +259,9 @@ func _on_contact(col: Object, _n: Vector3, speed: float, vel: Vector3) -> void:
 			hit_victim(v, speed, vel)
 		if col is Node and (col as Node).has_method("on_impact"):
 			(col as Node).call("on_impact", speed, {"tags": tags, "dir": vel.normalized(), "point": global_position})
+	# Light clutter (a dropped gun, a splinter, a scrap) gives way: only its share of the blow counts, or a crate swung low bursts on the first rifle on the floor.
+	if col is RigidBody3D and not col is LashableProp:
+		speed *= (col as RigidBody3D).mass / ((col as RigidBody3D).mass + mass)
 	hard_impact(speed)
 	if breakable and not broken and _launched and speed >= BREAK_SPEED:
 		shatter(vel)
@@ -268,14 +299,14 @@ func hit_victim(victim: Node, speed: float, vel: Vector3) -> void:
 	hits += 1
 	var t := Launch.merge_tags(tags, Launch.merge_tags(["prop_impact", PropCatalog.WEIGHT_TAG[weight]], hit_tags()))
 	var k := clampf(speed / 10.0, 0.6, 1.6)
-	var dmg: float = PropCatalog.DAMAGE[weight] * k
+	var dmg: float = PropCatalog.DAMAGE[weight] * k * float(PropCatalog.get_def(prop_kind).get("harm", 1.0))
 	var dir := vel.normalized() if vel.length() > 0.1 else -global_basis.z
 	var point := Launch.point_of(victim as Node3D) if victim is Node3D else global_position
 	var knock := weight >= PropCatalog.Weight.MEDIUM or (victim is TargetDummy and (victim as TargetDummy).mode == TargetDummy.Mode.STAND)
 	if knock and not Launch.is_launched(victim):
 		Launch.launch(victim, dir * speed * 0.7 + Vector3(0, 3.0, 0), {"tags": t, "source": "prop"})
 	(dm as Damageable).take_damage(dmg, {"source": "prop", "dir": dir, "point": point, "impulse": 0.0, "tags": t})
-	_play(PropCatalog.SURFACE_SFX.get(surface, &"prop_wood_hit"), point, 4.0)
+	_knock_sound(point, 4.0)
 	HazardKit.fx(get_tree(), "dust", point, -dir, 1.2)
 	linear_velocity *= 0.55   # the body absorbs the blow
 	if breakable and not broken:
@@ -361,10 +392,17 @@ func _contact_fx(col: Object, n: Vector3, speed: float, at: Vector3) -> void:
 		return
 	_sfx_cd = 0.12
 	var db := clampf((speed - 2.5) * 1.2, 0.0, 10.0) - 8.0
-	_play(PropCatalog.SURFACE_SFX.get(surface, &"prop_wood_hit"), at, db)
+	_knock_sound(at, db)
 	if speed > 5.0:
 		var kind := "spark" if surface == &"metal" else ("splinter" if surface == &"wood" else "dust")
 		HazardKit.fx(get_tree(), kind, at, n, clampf(speed / 10.0, 0.4, 1.4))
+
+func _knock_sound(at: Vector3, db: float) -> void:
+	var own: StringName = PropCatalog.get_def(prop_kind).get("sound", &"")
+	if own != &"" and Sfx.exists(own) and is_inside_tree():
+		Sfx.play_at(self, at, own, &"", 0.08, db)
+	else:
+		_play(PropCatalog.SURFACE_SFX.get(surface, &"prop_wood_hit"), at, db)
 
 func _play(base: StringName, at: Vector3, db := 0.0) -> void:
 	if is_inside_tree():

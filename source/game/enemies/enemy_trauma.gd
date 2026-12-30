@@ -129,6 +129,8 @@ static func mark_exit(info: Dictionary, shape: CollisionShape3D, site: Dictionar
 	var depth := exit_distance(point, axis, radius, half_axis)
 	if depth > 0.002 and depth <= 2.0 * (radius + half_axis) + 0.01:
 		info["exit_point"] = shape.to_global(point + axis * depth)
+		if depth < radius * TUNE.graze_depth:
+			info["graze"] = true
 
 const PELLET_LIMB := 0.75     ## what pellet_volley.gd leaves of a pellet that hits a limb
 
@@ -292,6 +294,7 @@ func _apply(actor: Node3D, info: Dictionary, bone: String, load_value: float, ki
 	var gun := info.get("weapon") as WeaponDef
 	event["weapon"] = gun.id if gun != null else &""
 	event["share"] = model.share(event.zone)
+	event["graze"] = info.get("graze", false) and kind == &"bullet"
 	event["side"] = 0.0 if absf(across) < 0.35 else -signf(across)
 	if kind == &"puncture" and info.has("exit_point") and int(event.stage) >= 2:
 		event["exit"] = info.exit_point

@@ -467,7 +467,7 @@ func _build_game() -> void:
 	_slider("Crosshair size", &"crosshair_size", 1.0, "%.0f", "Length of each arm, or the radius of the circle.", "crosshair")
 	_section("HUD")
 	_slider("HUD size", &"hud_scale", 0.05, "pct", "Size of health, ammo and the pop-up texts.")
-	_toggle("Zombie minimap", &"zombie_minimap", "Small map in the top-left corner in Zombie: zones, doors, zombies and your partner.")
+	_toggle("Zombie minimap", &"zombie_minimap", "Small map in the top-left corner in Zombie: zones, doors, zombies and your friend.")
 	_toggle("FPS counter", &"fps_counter", "Small frame-rate readout in the top-left corner.")
 	_section("GORE AND VISION")
 	var gore := _slider("Gore", &"gore", 0.01, "pct", "Blood, impact effects and dismemberment. 0 % turns all gore off.")
@@ -494,7 +494,7 @@ func _build_game() -> void:
 	_section("ON SCREEN")
 	_toggle("Kill feed", &"kill_feed", "List of recent kills in the top-right corner.")
 	_toggle("Damage direction", &"damage_indicator", "Red arcs around the crosshair that point to whoever hit you.")
-	_toggle("Hints", &"hints", "Short tips for hook, kick, grenades, barrels and glass, each shown once in your first minute.")
+	_toggle("Hints", &"hints", "Short tips for hook, kick, grenades, barrels and glass, each shown once in the first hall.")
 	_section("HELP WHILE PLAYING")
 	var steps := ["Off", "Low", "Normal", "High"]
 	_segments("Hazard magnet", &"hazard_magnet", steps, "Kicked and hooked enemies curve into nearby hazards.").name = "HazardMagnet"
@@ -511,8 +511,8 @@ func _build_game() -> void:
 	_slider("Hitmarker size", &"hitmarker_size", 0.05, "pct", "Scale of the hitmarker.")
 	_slider("Hitmarker opacity", &"hitmarker_opacity", 0.01, "pct", "How solid the hitmarker is.")
 	_toggle("Coloured hitmarkers", &"hitmarker_kill_color", "Orange for headshots, red for kills. Off keeps every hitmarker white.")
-	_section("PARTNER ONLINE")
-	_toggle("Name tag", &"name_tags", "Name above your partner and an arrow when they are off-screen. The revive marker always shows.")
+	_section("YOUR FRIEND")
+	_toggle("Name tag", &"name_tags", "Name above your friend and an arrow when they are off-screen. The revive marker always shows.")
 	_slider("Name tag size", &"name_tag_size", 0.05, "pct", "Size of the name tag, the arrow and the revive marker.")
 
 # ---------------------------------------------------------------- Picture
@@ -530,6 +530,7 @@ func _build_picture() -> void:
 	_keep(&"gfx_preset", _row("Quality", bar, "Sets all details at once. Laptop: without a graphics card. Low to Ultra: more beautiful, slower. Competitive: most frames."), bar, read)
 	_slider("Field of view", &"fov", 1.0, "%.0f°", "How much you see to the sides. Higher sees more but makes distant targets smaller.")
 	_slider("Motion effects", &"motion_scale", 0.01, "pct", "Strength of head bob, camera tilt, screen shake and FOV kick together. 0 % turns them all off.")
+	_toggle("Freeze on kill and death", &"kill_freeze", "The picture stands still for a moment when you die, and so does whoever you hit in the head, kick or shoot last.")
 	_slider("Brightness", &"gfx_brightness", 0.01, "%+.2f", "The two brightest patches should still look different. Needs post-processing, see Advanced.", "grey").value_changed.connect(_paint_strip)
 	_section("SCREEN")
 	_list_of("Window", &"window_mode", ["Window", "Borderless", "Fullscreen"], [0, 1, 2], "Window or full screen. You get 10 seconds to confirm, otherwise it goes back.", _risky)
@@ -693,12 +694,13 @@ func _build_controls() -> void:
 	_segments("Sprint", &"sprint_toggle", modes, "Hold: sprint while the key is down. Toggle: press once to start, again to stop.")
 	_segments("Aim", &"ads_toggle", modes, "Hold: aim while the key is down. Toggle: press once to aim, again to lower the weapon.")
 	_segments("Crouch", &"crouch_toggle", modes, "Hold: crouch while the key is down. Toggle: press once to crouch, again to stand.")
+	_segments("Hook hold", &"hook_hold_toggle", modes, "Keep the hook key down on an enemy to lift and steer him. Hold: let go to throw. Toggle: he stays up, press again to throw. A tap always pulls.")
 	_toggle("Always sprint", &"auto_sprint", "Sprints by itself while you move forward. Crouching, aiming or stopping interrupts it.")
 	_section("CONTROLLER")
 	_slider("Look speed", &"pad_sensitivity", 0.05, "pct", "Turn speed of the right stick.").name = "PadSpeed"
 	_slider("Look speed while aiming", &"pad_ads_sensitivity", 0.01, "pct", "Share of the look speed while aiming down sights.").name = "PadADS"
 	_toggle("Aim help", &"aim_assist_pad", "Helps to follow nearby targets with the stick.")
-	_slider("Vibration", &"pad_vibration", 0.05, "pct", "Shots shake the controller. 0 % turns it off.")
+	_slider("Vibration", &"pad_vibration", 0.05, "pct", "Shots, hits, kills and landings shake the controller. 0 % turns it off.")
 	_more_settings()
 	_section("MOUSE")
 	_slider("Mouse speed in scopes", &"scope_sensitivity", 0.05, "pct", "Only through magnified scopes, on top of the speed while aiming.").name = "MouseScope"
@@ -889,6 +891,7 @@ func open() -> void:
 	_built = Vector2.ZERO
 	_fit()
 	focus_group()
+	UiStyle.arrive(self)
 
 func focus_group() -> void:
 	_tabs[group].grab_focus()

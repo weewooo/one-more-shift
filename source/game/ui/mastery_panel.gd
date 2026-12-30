@@ -33,7 +33,7 @@ func open() -> void:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 14)
 	sheet.add_child(body)
-	var header := U.masthead("SOLO MASTERY", 42)
+	var header := U.masthead("PROGRESSION", 42)
 	body.add_child(header)
 	var hint := U.label("Push, Daily Push and Arena   /   Weapon kills unlock parts for your loadout.", true, 19)
 	if not cfg:
@@ -106,7 +106,7 @@ func open() -> void:
 		bar.add_theme_stylebox_override("fill", U.box(U.VITAL if n >= goal else U.ACCENT, Color.TRANSPARENT, 0, 0, 0))
 		block.add_child(bar)
 	body.add_child(HSeparator.new())
-	back = U.big_button("Back", request_close, 48)
+	back = U.big_button("BACK", request_close, 48)
 	back.custom_minimum_size.x = 180
 	back.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	body.add_child(back)
@@ -114,6 +114,7 @@ func open() -> void:
 	_fit()
 	_fit.call_deferred()
 	back.grab_focus.call_deferred()
+	U.arrive(self)
 
 func request_close() -> void:
 	hide()

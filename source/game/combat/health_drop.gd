@@ -83,6 +83,6 @@ func _physics_process(dt: float) -> void:
 			continue
 		h.restore(heal_amount(RUN_MODS.of(get_tree()).health_drop_mult / 0.4))
 		collected = true
-		Sfx.play(&"revolver_cock", 0.03)
+		preload("res://game/fx/juice.gd").took_health()
 		queue_free()
 		return

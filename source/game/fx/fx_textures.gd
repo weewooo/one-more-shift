@@ -137,7 +137,14 @@ static func decal(kind: String, variant: int) -> Texture2D:
 					# Dark core inside a chipped patch, both with a drawn edge.
 					var chip := 1.0 - smoothstep(0.30 + v * 0.26, 0.34 + v * 0.26, d)
 					var core := 1.0 - smoothstep(0.13 + v * 0.07, 0.17 + v * 0.07, d)
-					c = Color(Color(0.16, 0.20, 0.22).lerp(Color(0.02, 0.04, 0.05), core), chip)
+					var rim := 1.0 - smoothstep(0.42 + v * 0.30, 0.47 + v * 0.30, d)       # paler where the surface broke off
+					c = Color(Color(0.70, 0.67, 0.62).lerp(Color(0.16, 0.20, 0.22), chip).lerp(Color(0.02, 0.04, 0.05), core), maxf(chip, rim * 0.6))
+				"splash":
+					# White, the colour comes from the paint. Thick middle, fingers, a few drops outside.
+					var way := atan2(y - size * 0.5, x - size * 0.5)
+					var finger := 0.52 + 0.16 * sin(way * 5.0 + variant * 2.1) + 0.12 * sin(way * 9.0 + variant) + (v - 0.5) * 0.35
+					var drop := 1.0 if v > 0.74 and d < 0.96 else 0.0
+					c = Color(1, 1, 1, maxf(1.0 - smoothstep(finger, finger + 0.05, d), drop))
 				"scorch":
 					var a := (1.0 - smoothstep(0.15, 0.95, d + (v - 0.5) * 0.55)) * 0.88
 					c = Color(0.015, 0.012, 0.01, clampf(a, 0.0, 1.0))

@@ -74,7 +74,7 @@ func _layout() -> void:
 	slot(Vector3(0, 0, -48), &"entrance")
 	alt("west apron")
 	alt("east apron")
-	HallFill.run(self, {"pieces": false, "walls": false, "islands": 0, "floor": 0.7, "levels": [0.0, 2.4]})
+	HallFill.run(self, {"tags": "roof", "pieces": false, "walls": false, "islands": 0, "floor": 0.0 if bare else 0.7, "levels": [0.0, 2.4]})
 
 func _helicopter() -> void:
 	var yaw := 0.62
@@ -88,13 +88,17 @@ func _helicopter() -> void:
 	for s: float in [-1.0, 1.0]:
 		_covers.append(pose * Vector3(s * 2.1, 0, 0))
 
-func _camp() -> void:
+func _camp() -> void:          # flood lights and crane stay in every version, the goods come from the place file when there is one
 	var kit := HallKit.new(self)
-	for item: Array in [[&"post", -4.2, 0, -11.4, 0.0], [&"sandbags", 4.4, 0, -13.0, 0.0], [&"crates", -9.6, 0, -16.6, 0.3], [&"generator", -13.4, 0, -13.6, PI * 0.5],
+	for item: Array in [] if bare else [[&"post", -4.2, 0, -11.4, 0.0], [&"sandbags", 4.4, 0, -13.0, 0.0], [&"crates", -9.6, 0, -16.6, 0.3], [&"generator", -13.4, 0, -13.6, PI * 0.5],
 			[&"drums", 12.2, 0, -14.6, 0.0], [&"tent", 13.6, 0, -34.0, -1.1], [&"tent", 10.4, 0, -37.4, -0.6], [&"crates", 5.2, 0, -42.6, 0.0],
 			[&"reel", -10.6, 0, -35.4, 0.5], [&"tarp", -13.4, 0, -36.2, 0.2], [&"barricade", -2.8, 0, -43.0, PI], [&"sandbags", 13.4, 0, -21.6, 0.0],
-			[&"sacks", -16.4, 0, -21.4, 0.4], [&"post", 4.6, 2.4, -20.9, 0.0]]:
+			[&"fuel_cart", -5.9, 0, -5.4, 0.35], [&"baggage_trolley", 6.0, 0, -6.6, -0.5],
+			[&"motor_skid", 5.9, 0, -46.6, PI - 0.3], [&"tool_trolley", 7.7, 0, -47.8, PI + 0.4], [&"work_lamp", 4.0, 0, -47.4, 2.4], [&"cable_drum", -6.4, 0, -47.2, PI + 0.5], [&"sacks", -16.4, 0, -21.4, 0.4], [&"post", 4.6, 2.4, -20.9, 0.0]]:
 		kit.put(item[0], Vector3(item[1], item[2], item[3]), item[4])
+	# Where the next machine is tied down and refuelled: the first thing one sees of the roof.
+	kit.at(Vector3(5.3, 0.01, -9.9), 0.25).draw(&"roof_tiedowns")
+	kit.at(Vector3(-4.9, 0.01, -49.4), 2.8).draw(&"roof_tiedowns")
 	# Flood lights on stands: tall, thin, visible against the sky.
 	for p: Vector3 in [Vector3(-8.4, 0, -11.6), Vector3(8.6, 0, -40.4)]:
 		_col_only(Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.4), Vector3(0.2, 4.8, 0.2))
@@ -105,7 +109,7 @@ func _camp() -> void:
 			kit.bar(Vector3(0, 1.0, 0), d, 0.05, &"trim")
 		kit.b(0, 4.6, 0, 1.9, 0.1, 0.1, &"trim", 0.0, true)
 		for x: float in [-0.68, 0.0, 0.68]:
-			kit.b(x, 4.72, 0.02, 0.52, 0.4, 0.2, &"trim", 0.0, true)
+			kit.b(x, 4.69, 0.02, 0.52, 0.43, 0.2, &"trim", 0.0, true)
 			kit.b(x, 4.76, 0.13, 0.42, 0.32, 0.02, &"lamp_white", 0.0, true)
 	# Loading crane beside the deck.
 	var foot := Vector3(-8.2, 0, -26.4)
@@ -154,10 +158,11 @@ func _approach(s: float) -> void:
 		vbox(foot + Vector3(side * 0.83, 0.024, 0), Vector3(0.4, 0.008, 2.5), &"paint_white")
 		# The flank branches pass outside the cooling units and windsocks.
 		var turn := Vector3(side * 6, 0.018, -26 + s * 16)
-		vbar(Vector3(side * 2.4, 0.018, -26 + s * 20), turn, 0.14, &"paint_white", 0.01)
-		var end := Vector3(side * 12.7, 0.018, -26 + s * 10)
-		vbar(turn, end, 0.14, &"paint_white", 0.01)
-		vbar(end, Vector3(end.x, end.y, -26), 0.14, &"paint_white", 0.01)
+		if not bare:
+			vbar(Vector3(side * 2.4, 0.018, -26 + s * 20), turn, 0.14, &"paint_white", 0.01)
+			var end := Vector3(side * 12.7, 0.018, -26 + s * 10)
+			vbar(turn, end, 0.14, &"paint_white", 0.01)
+			vbar(end, Vector3(end.x, end.y, -26), 0.14, &"paint_white", 0.01)
 		for i in 4:
 			var z := -26 + (13.7 - 2.2 * i) * s
 			vbox(Vector3(side * 2.34, 0.32 * (14 - absf(z + 26)) + 0.04, z), Vector3(0.22, 0.055, 0.19), &"lamp_green")

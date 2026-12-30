@@ -1,14 +1,14 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the Windows installer · v0.4.2](https://github.com/weewooo/one-more-shift/releases/download/v0.4.2/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.4.3](https://github.com/weewooo/one-more-shift/releases/download/v0.4.3/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> Choose **OneMoreShift-Setup.exe** on the [v0.4.2 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.2) to play. GitHub’s source archives omit game assets and cannot run on their own.
+> Choose **OneMoreShift-Setup.exe** on the [v0.4.3 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.3) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
 > **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
 
-Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.2 is a prototype. Enemies react to hits with their whole body, Zombie and Push look new, and playing with a friend is now the same game as alone.
+Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.3 is a prototype. Zombie has blackouts, burning gas, special zombies and jobs, you can hold and throw enemies on the hook, and all guns have new hands and sounds.
 
 _The screenshots below show earlier builds. The menus and levels have changed._
 
@@ -30,13 +30,14 @@ Tell us where you got stuck, what felt satisfying and what you would change. For
 
 - **Push** is an endless run straight through halls and yards, with hunters, gun lockers and scarce ammunition. The way leads through factories, rooftops, an old town, a desert and a canyon. **Roaming** drops you into a first open world. Chain skillshots for a higher multiplier. **Daily Push** uses a seed based on your local date.
 - **Training** lets you practise weapons, slides, wall runs and grappling. Reach hall 5 in Push and finish the run to unlock **Arena**, where you pick upgrades between waves.
-- **Zombie** takes place at Calder Freight. Open doors, switch on the power, buy up to four perks, try the supply crate, refit weapons and lure the horde through traps. Every round brings more and faster infected, and every tenth brings the Bloom Tyrant.
+- **Zombie** takes place at Calder Freight. Open doors, switch on the power, buy up to four perks, try the supply crate, refit weapons, ride a zip line and lure the horde through traps. Some rounds bring a job for extra points, a blackout or gas that a grenade sets on fire. Every round brings more and faster infected, and every tenth brings the Bloom Tyrant.
+- **The hook.** Tap to pull an enemy in. Hold to lift and steer him, let go to throw him. There is no hook in Zombie.
 - **Loadout** is one screen for two guns with sights, parts and skins. Some guns and all skins are unlocked with wages from your runs or with challenges.
 - **Route editor** lets you arrange a solo run. Open **Map builder** to connect floor tiles, targets, ramps and raised decks in a local practice course.
 
 ## Play with a friend
 
-1. Install **v0.4.2** on both PCs. Players on 0.4.1 and earlier cannot join. Both need an internet connection.
+1. Install **v0.4.3** on both PCs. Players on 0.4.2 and earlier cannot join. Both need an internet connection.
 2. The host opens **Play**, chooses a mode and then **With a friend**, or **1 v 1**, and sends the invitation with the six-character code.
 3. The friend selects **Join a friend**, pastes or types the code and presses **Join**. In the room the friend presses **I am ready** and the host **Start**.
 
@@ -52,16 +53,16 @@ Solo modes work without an account or an internet connection. Once per session, 
 
 Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.2).
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.3).
 2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-The v0.4.2 installer is **458,123,177 bytes**. Its SHA-256 is
+The v0.4.3 installer is **464,658,434 bytes**. Its SHA-256 is
 
 ```text
-2b43130d385e3b18018464c0243770ead775874ed2cd6ebd2752feab71fc5ec4
+d147ea15c385e0c557f7bb998e4f325b8032d00f982d7bc6411e6ff4b023f20f
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
@@ -83,6 +84,6 @@ The [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) applies to th
 
 ## About the source
 
-- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 15. The lobby service uses a separate compatibility version.
+- The game uses **Godot 4.8** and GDScript. Start with [project.godot](source/project.godot). The multiplayer [game protocol](source/game/net/wire.gd) is version 16. The lobby service uses a separate compatibility version.
 - The source is available for inspection. Models, textures, fonts, audio, compiled libraries, private services and internal test helpers are omitted. Some tests depend on those files or on development-only features.
 - See the [asset inventory](source/ASSET_LICENSES.md) and [distribution notices](source/tools/installer/licenses/ASSET_LICENSES.md). Third-party licenses remain in effect. No additional reuse license is granted for the project code.

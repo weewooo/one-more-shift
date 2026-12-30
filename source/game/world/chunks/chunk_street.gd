@@ -4,8 +4,12 @@ const Town := preload("res://game/world/chunks/kit_town.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const DC := preload("res://game/world/chunks/dress_c.gd")
+const Paint := preload("res://game/world/chunks/room_paint.gd")
+const Vehicle := preload("res://game/world/chunks/sw_vehicle.gd")
 ## Street segment 32 x 52 m: recessed gutters, flanking workshops, car cover, west hall and gallery,
 ## east roof route via a fire escape, open loading depot and overhead grapple gantry.
+## Street of craftsmen after the water main split: the fitters rolled out a new length of pipe and fled the gunfire, the old
+## joint still drains into the gutters. Six work sites stand across the road in turn, a scaffold covers the west front.
 ## variant: street | gate (street ending in a building front with a door; exit = corridor_door)
 
 const L := 52.0
@@ -74,7 +78,8 @@ func _street_dress(len_: float) -> void:
 		vboxc(sp + Vector3(0, 2.15, 0.0), Vector3(0.04, 0.45, 0.6), &"paint_blue", Basis(Vector3.UP, 0.0))
 		vboxc(sp + Vector3(sign(sp.x) * -0.03, 2.15, 0.0), Vector3(0.03, 0.33, 0.48), &"paint_white")
 		DC.sign_face(self, sp + Vector3(0, 2.15, 0), -signf(sp.x), 0 if sp.z > -10.0 else 1)
-	ChunkDress.windows(self, Vector3(-8.0, 0, -1.2), Vector3(0, 0, -1), 12, 3.3, [2.3, 6.0, 9.2], Vector3(1, 0, 0), 1.3, 1.5, [2, 6, 7, 10])
+	ChunkDress.windows(self, Vector3(-8.0, 0, -1.2), Vector3(0, 0, -1), 12, 3.3, [2.3, 6.0, 9.2], Vector3(1, 0, 0), 1.3, 1.5, [2, 6, 7, 8, 10])
+	ChunkDress.windows(self, Vector3(-8.0, 0, -27.6), Vector3.FORWARD, 1, 3.3, [2.3, 9.2], Vector3.RIGHT)      # its middle window is the way in from the scaffold
 	ChunkDress.windows(self, Vector3(8.0, 0, -3.5), Vector3(0, 0, -1), 11, 3.5, [2.4, 6.2, 9.2], Vector3(-1, 0, 0))
 	for s in [-1.0, 1.0]:
 		for lz in [-12.0, -28.0]:
@@ -98,8 +103,10 @@ func _layout() -> void:
 	wall_x(-15.75, -L, 0, 0, 11, [], &"brick")
 	wall_z(-0.25, -16, -8, 0, 11, [], &"brick")
 	wall_z(-L + 0.25, -16, -8, 0, 11, [], &"brick")
-	wall_x(-8.25, -40, -28, 0, 11, [-34.0], &"brick", 0.5, true, 4.2, 3.8)
-	window_x(-8.25, -28, -16, 0, 11, -22.0, 4.0, 0.9, 3.0, &"brick")
+	wall_x(-8.25, -40, -28.5, 0, 11, [-34.0], &"brick", 0.5, true, 4.2, 3.8)
+	box(Vector3(-8.25, 0, -27.6), Vector3(0.5, 4.9, 1.8), &"brick", true)
+	box(Vector3(-8.25, 7.2, -27.6), Vector3(0.5, 3.8, 1.8), &"brick", true)
+	window_x(-8.25, -26.7, -16, 0, 11, -22.0, 4.0, 0.9, 3.0, &"brick")
 	wall_x(-8.25, -16, 0, 0, 11, [-8.0], &"brick", 0.5, true, 4.2, 3.8)
 	for z in [-8.0, -34.0]:
 		_workshop(z, true)
@@ -147,33 +154,31 @@ func _layout() -> void:
 	_street_roofs()
 	# cars, poles, gantry
 	_street_dress(L)
-	_car(-2.6, -9, &"paint_blue")
-	_car(2.8, -16.5, &"paint_red")
-	_car(-1.6, -27, &"rust")
-	_car(3.0, -35, &"paint_blue")
+	_fracture()
+	_scaffold()
+	_craft_hall()
 	cover_col(Vector3(-6.5, 0.15, -3), Vector3(2.0, 1.4, 1.2))
 	ChunkDress.dumpster(self, Vector3(-6.5, 0.15, -3), Vector3(2.0, 1.4, 1.2))
 	for z in [-12.0, -28.0]:
 		for s in [-1.0, 1.0]:
-			pillar(Vector3(pole_x(s), 0, z), 9.0, 0.3)
+			pillar(Vector3(pole_x(s), -0.15, z), 9.15, 0.3)
 			anchor(Vector3(pole_x(s), 8.8, z))
 	_gantry(true)
 	alt("interior")
 	alt("rooftop")
-	for p in [Vector3(-3, 0, -6), Vector3(3, 0, -12), Vector3(0, 0, -24), Vector3(-3, 0, -33)]:
+	for p: Vector3 in [Vector3(-3, 0, -7), Vector3(1, 0, -10), Vector3(3, 0, -15), Vector3(-2.3, 0, -20), Vector3(-1.3, 0, -25), Vector3(2.5, 0, -31), Vector3(-2.6, 0, -35), Vector3(2.4, 0, -40)]:
 		slot(p, &"ground")
-	slot(Vector3(-12, 0, -11), &"flank")
-	slot(Vector3(-12, 0, -30), &"flank")
+	slot(Vector3(-11.6, 0, -13.5), &"flank")
+	slot(Vector3(-11.6, 0, -27), &"flank")
+	slot(Vector3(-7.1, 2.6, -15.5), &"elevated")
 	slot(Vector3(12, 11, -14), &"elevated")
 	slot(Vector3(13.5, 11, -30), &"elevated")
-	barrel(Vector3(-3.55, 0, -13))
-	barrel(Vector3(3.6, 0, -31.4))
+	barrel(Vector3(1.5, 0, -5.4), &"gas")
+	barrel(Vector3(1.0, 0, -20.4), &"gas")
 	fixture(Vector3(-12, 11, -20), 1, 2.0)
 	light(Vector3(-12, 3.4, -12), 9.0, 1.6)
 	light(Vector3(-12, 3.4, -30), 9.0, 1.6)
 	HallKit.garland(self, Vector3(-7.9, 7.4, -36.5), Vector3(7.9, 7.6, -38.5), 1.0, &"cable", 1.6)
-	HallFill.run(self, {"tags": "street", "walls": false, "islands": 3, "way": 1.5, "gap": Vector2(1.5, 5.0),
-		"skip": [&"skip", &"stall"], "island_ids": [&"sandbags", &"barricade", &"crates"]})
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(32, 12, L), &"outdoor")
 	_vegetate()
 
@@ -194,10 +199,12 @@ func _loading_bay() -> void:
 	for z in [-51.3, -45.7]:
 		vbar(Vector3(-5.55, 3.85, z), Vector3(-8, 2.4, z), 0.1, &"steel")
 		ChunkDress.ceiling_beam(self, -15.5, -5.45, z, 3.85)
-	for z in [-51.4, -49.45, -47.5, -45.55]:
+	for z in [-51.4, -49.45, -48.35, -46.25, -45.55]:
 		vbar(Vector3(-5.53, 4.15, z), Vector3(-5.53, 5.1, z), 0.05, &"steel")
 	for h in [4.65, 5.1]:
-		vbar(Vector3(-5.53, h, -51.4), Vector3(-5.53, h, -45.55), 0.05, &"steel")
+		vbar(Vector3(-5.53, h, -51.4), Vector3(-5.53, h, -48.35), 0.05, &"steel")
+		vbar(Vector3(-5.53, h, -46.25), Vector3(-5.53, h, -45.55), 0.05, &"steel")
+	_high_street()
 	vboxc(Vector3(-5.44, 4.0, -48.5), Vector3(0.03, 0.2, 6.0), &"hazard")
 	anchor(Vector3(-5.46, 4.0, -48.5))
 	cover_col(Vector3(-13.8, 4.15, -45.7), Vector3(2.2, 1.2, 1.6))
@@ -230,9 +237,6 @@ func _loading_bay() -> void:
 	ChunkDress.hung_pipe(self, Vector3(14.7, 3.9, -40), Vector3(14.7, 3.9, -51.5), 0.13, &"steel_light", 4.8)
 	light(Vector3(10.5, 4.05, -43), 8.5, 1.45, Color(1.0, 0.84, 0.68))
 	anchor(Vector3(8, 4.95, -46))
-	for p in [Vector3(-3.3, 0, -41.0), Vector3(3.2, 0, -44.4)]:
-		cover_col(p, Vector3(0.75, 0.9, 3.2))
-		ChunkDress.jersey(self, p, Vector3(0.75, 0.9, 3.2))
 	slot(Vector3(11, 0.15, -46), &"flank")
 	slot(Vector3(-10.2, 4.15, -47.5), &"elevated")
 	alt("catwalk")
@@ -271,7 +275,7 @@ func _gate() -> void:
 	town.shelter(Vector3(-5.4, 0, -25.4), 0.0, 3.6, 5.0)
 	town.flood(Vector3(5.4, 0, -21.6), 2.5)
 	town.flood(Vector3(-7.2, 0, -21.4), -2.4)
-	for item: Array in [[&"sandbags", 3.4, -9.4, 0.0], [&"sandbags", -3.2, -22.2, 0.3], [&"barricade", 3.62, -13.4, 0.1]]:
+	for item: Array in [] if bare else [[&"sandbags", 3.4, -9.4, 0.0], [&"sandbags", -3.2, -22.2, 0.3], [&"barricade", 3.62, -13.4, 0.1]]:
 		HallKit.new(self).put(item[0], Vector3(item[1], 0, item[2]), item[3])
 	HallKit.banner(self, Vector3(0, 10.6, -GL + 0.62), 1.8, 4.6, &"paint_red")
 	# containers on the plaza (stack = climbable)
@@ -285,23 +289,24 @@ func _gate() -> void:
 		else:
 			cover_col(p, container_size)
 		ChunkDress.kit(self, id, p, container_size, true)
-	var cargo := Vector3(6.7, 0, -24)
-	cover_col(cargo, Vector3(1.2, 1.18, 1.165))
-	ChunkDress.kit_uniform(self, &"ibc_tote", cargo, 1.0)
+	if not bare:
+		cover_col(Vector3(6.7, 0, -24), Vector3(1.2, 1.18, 1.165))
+		ChunkDress.kit_uniform(self, &"ibc_tote", Vector3(6.7, 0, -24), 1.0)
 	for s in [-1, 1]:
 		ChunkDress.lane(self, s * 4.6, -28.35, -22.0, 0.12, 0, &"paint_white")
 	_gantry(false)
 	for s in [-1.0, 1.0]:
-		pillar(Vector3(pole_x(s), 0, -12), 9.0, 0.3)
+		pillar(Vector3(pole_x(s), -0.15, -12), 9.15, 0.3)
 		anchor(Vector3(pole_x(s), 8.8, -12))
 	alt("rooftop")
 	for p in [Vector3(-3, 0, -5), Vector3(3.2, 0, -11.4), Vector3(2.6, 0, -20.6), Vector3(4.6, 0, -26.8)]:
 		slot(p, &"ground")
 	slot(Vector3(-10, 5.2, -25), &"elevated")
 	slot(Vector3(12, 11, -12), &"elevated")
-	barrel(Vector3(3.9, 0, -18.4))
-	barrel(Vector3(-8.0, 0, -29.0))
-	HallFill.run(self, {"tags": "street", "walls": false, "islands": 0, "way": 1.5, "gap": Vector2(1.5, 5.0),
+	barrel(Vector3(3.9, 0, -18.4), &"gas")
+	barrel(Vector3(-8.0, 0, -29.0), &"gas")
+	# The planter by the facade comes later (_vegetate_gate), its place is kept free.
+	HallFill.run(self, {"tags": "street", "walls": false, "keep": [Rect2(13.2, -25.1, 1.6, 2.6)], "islands": 0, "way": 1.5, "gap": Vector2(1.5, 5.0),
 		"skip": [&"skip", &"stall", &"cafe"], "island_ids": [&"sandbags", &"barricade"]})
 	reverb(Vector3(0, 6, -15), Vector3(32, 12, GL), &"outdoor")
 	_vegetate_gate()
@@ -309,7 +314,7 @@ func _gate() -> void:
 func _gate_dress() -> void:
 	skyline(-0.3, 22.0)
 	_guard()
-	var z := -2.0
+	var z := -2.0 if not bare else -21.0
 	while z > -21.0:
 		vbox(Vector3(0, 0, z - 1.0), Vector3(0.16, 0.012, 2.0), &"paint_yellow")
 		z -= 5.0
@@ -339,12 +344,13 @@ func _vegetate() -> void:
 		_verge(v, -1, z)
 	_verge(v, 1, -6.0)
 	_verge(v, 1, -38.5)
-	for z in [-18.5, -26.0]:
+	v.keep(Rect2(-8.2, -30.4, 3.8, 18.8))                 # scaffold and its stairs
+	for z in [-31.4]:
 		v.line(Vector3(-7.78, 0.15, z - 1.4), Vector3(-7.78, 0.15, z + 1.4), 7, 0.12, Vegetation.LUSH)
 		v.creeper(Vector3(-8.0, 0.15, z), Vector3.RIGHT, 1.65, 2.8)
 	v.creeper(Vector3(8.0, 0.15, -38.5), Vector3.LEFT, 1.5, 2.4)
-	v.planter(Vector3(-6.6, 0.15, -21.0), Vector3(1.0, 0.5, 3.0))
-	v.tree(Vector3(-6.7, 0.15, -17.3), 4.4)
+	v.planter(Vector3(7.2, 0.15, -36.4), Vector3(0.9, 0.5, 2.4))
+	v.tree(Vector3(6.6, 0.15, -38.9), 4.4)
 	# east roof (y 11): edge tufts, patches around the covers, keep the slots + stair landing clear
 	v.keep(Rect2(5.0, -34.0, 4.5, 5.0))
 	v.keep(Rect2(10.6, -15.4, 2.8, 2.8))
@@ -393,7 +399,8 @@ func _street_facades() -> void:
 	var wg: Array = [Vector2(-8.0, 2.4), Vector2(-34.0, 2.4), Vector2(-22.0, 2.2)]
 	DC.facade(self, wn, -8.0, -0.4, -39.6, 11.5, -1.2, -3.3, 12, wg, 0.15, [4.15, 7.7])
 	DC.facade(self, en, 8.0, -0.4, -39.6, 11.0, -3.5, -3.5, 11, [], 0.15, [4.2, 7.9])
-	DC.window_life(self, wn, -8.0, -1.2, -3.3, 12, [2.3, 6.0, 9.2], [2, 6, 7, 10])
+	DC.window_life(self, wn, -8.0, -1.2, -3.3, 12, [2.3, 6.0, 9.2], [2, 6, 7, 8, 10])
+	DC.window_life(self, wn, -8.0, -27.6, -3.3, 1, [2.3, 9.2])
 	DC.window_life(self, en, 8.0, -3.5, -3.5, 11, [2.4, 6.2, 9.2])
 	DC.storefront(self, wn, -8.0, -22.0, 4.0, 3.0, 0.0, false)
 	DC.fbox(self, wn, -8.0, 0.1, 0.9, -22.0, Vector3(0.2, 0.08, 4.4), &"concrete")
@@ -404,16 +411,12 @@ func _street_facades() -> void:
 	DC.wall_kit(self, &"electrical_cabinet_wide", wn, -8.0, -5.2, 0.15, Vector3(0.43, 1.12, 0.92))
 	DC.wall_kit(self, &"electrical_cabinet_small", wn, -8.0, -37.2, 0.15, Vector3(0.43, 1.12, 0.52))
 	DC.wall_kit(self, &"electrical_cabinet_small", en, 8.0, -38.6, 0.15, Vector3(0.43, 1.12, 0.52))
-	DC.wall_kit(self, &"trash_can_metal", wn, -8.0, -16.3, 0.15, Vector3(0.55, 0.91, 0.77))
-	DC.wall_kit(self, &"trash_can_metal", wn, -8.0, -17.2, 0.15, Vector3(0.55, 0.91, 0.77))
-	DC.wall_kit(self, &"trash_bag", wn, -8.0, -15.4, 0.15, Vector3(0.46, 0.57, 0.53))
 	DC.wall_kit(self, &"trash_bag", en, 8.0, -33.6, 0.15, Vector3(0.46, 0.57, 0.53))
 	DC.wall_kit(self, &"ac_unit_rusted", en, 8.0, -37.6, 4.1, Vector3(0.37, 0.93, 0.8))
-	DC.wall_kit(self, &"ac_unit_rusted", wn, -8.0, -13.7, 4.9, Vector3(0.37, 0.93, 0.8))
-	ChunkDress.kit(self, &"fire_hydrant", Vector3(-5.5, 0.15, -19.5), Vector3(0.27, 0.8, 0.32))
+	ChunkDress.kit(self, &"fire_hydrant", Vector3(-5.5, 0.15, -31.0), Vector3(0.27, 0.8, 0.32))
 	ChunkDress.kit(self, &"fire_hydrant", Vector3(5.5, 0.15, -21.0), Vector3(0.27, 0.8, 0.32))
 	# bracket for the wall-hung AC units
-	for p in [Vector3(-8.0, 4.9, -13.7), Vector3(8.0, 4.1, -37.6)]:
+	for p in [Vector3(8.0, 4.1, -37.6)]:
 		var sx := 1.0 if p.x < 0.0 else -1.0
 		vbar(p + Vector3(sx * 0.02, -0.06, -0.3), p + Vector3(sx * 0.3, -0.06, -0.3), 0.05, &"steel")
 		vbar(p + Vector3(sx * 0.02, -0.06, 0.3), p + Vector3(sx * 0.3, -0.06, 0.3), 0.05, &"steel")
@@ -447,7 +450,7 @@ func _gate_facades() -> void:
 	DC.window_life(self, wn, -8.0, -2.2, -3.4, 6, [6.0, 9.2])
 	DC.window_life(self, wn, -8.0, -2.2, -3.4, 6, [2.3], [2, 3])
 	DC.window_life(self, en, 8.0, -2.2, -3.4, 6, [2.4, 6.2, 9.2])
-	DC.wall_kit(self, &"rollershutter_door_graffiti", en, 8.0, -15.0, 0.15, Vector3(0.3, 2.4, 1.08))
+	DC.wall_kit(self, &"rollershutter_door", en, 8.0, -14.1, 0.15, Vector3(0.3, 2.4, 1.08))
 	DC.wall_kit(self, &"electrical_cabinet_wide", wn, -8.0, -4.0, 0.15, Vector3(0.43, 1.12, 0.92))
 	DC.wall_kit(self, &"trash_can_metal", en, 8.0, -19.5, 0.15, Vector3(0.55, 0.91, 0.77))
 	ChunkDress.kit(self, &"fire_hydrant", Vector3(5.5, 0.15, -11.0), Vector3(0.27, 0.8, 0.32))
@@ -465,8 +468,8 @@ func _gate_facades() -> void:
 	vbox(Vector3(12.0, 11.0, -11.0), Vector3(7.4, 0.02, 21.2), &"roof_gravel")
 	DC.deck_wear(self, -15.4, -8.5, -0.4, -21.6, 11.0, 7.0, 1.2)
 	DC.deck_wear(self, 8.5, 15.4, -0.4, -21.6, 11.0, 9.0, 1.2)
-	vboxc(Vector3(-8.1, 11.04, -11.0), Vector3(0.18, 0.03, 21.0), &"steel_light")
-	vboxc(Vector3(8.1, 11.04, -11.0), Vector3(0.18, 0.03, 21.0), &"steel_light")
+	vboxc(Vector3(-8.1, 11.02, -11.0), Vector3(0.18, 0.05, 21.0), &"steel_light")
+	vboxc(Vector3(8.1, 11.02, -11.0), Vector3(0.18, 0.05, 21.0), &"steel_light")
 	DC.hatch(self, Vector3(14.2, 11.0, -17.0), 0.0)
 	DC.skylight(self, Vector3(-10.0, 11.0, -6.0), 1.6, 1.2, 0.0)
 	DC.dish(self, Vector3(-14.8, 11.0, -4.5), 0.6)
@@ -502,8 +505,8 @@ func _workshop(z: float, open: bool) -> void:
 	vbox(Vector3(-7.18, 3.712, z), Vector3(0.15, 0.035, 2.5), &"lamp_warm" if lit else &"lamp_dim")
 	if lit:
 		light(Vector3(-7.18, 3.45, z), 6.6, 1.65, Color("ffd2a0"))
-	ramp(Vector3(-8, 0.15, z), Vector3(-9.8, 0.55, z), 3.8, &"concrete_dark", 0.57)
 	if open:
+		ramp(Vector3(-8, 0.15, z), Vector3(-9.8, 0.55, z), 3.8, &"concrete_dark", 0.57)
 		# The inspection drain lies in the platform, with the grille exactly flush.
 		box(Vector3(-10.33, 0, z), Vector3(1.06, 0.55, 3.8), &"concrete_dark")
 		box(Vector3(-11.82, 0, z), Vector3(1.36, 0.55, 3.8), &"concrete_dark")
@@ -513,11 +516,12 @@ func _workshop(z: float, open: bool) -> void:
 		for edge in [-1.75, 1.75]:
 			ChunkDress.lane_x(self, z + edge, -12.47, -9.83, 0.08, 0.55)
 	else:
-		box(Vector3(-10.15, 0, z), Vector3(0.7, 0.55, 3.8), &"concrete_dark")
+		# Shut for good: the shutters stand on the pavement, no step or ramp promises a way in.
+		box(Vector3(-9.25, 0, z), Vector3(2.5, 0.15, 4.2), &"concrete")
 		for side in [-1, 1]:
-			DC.wall_kit(self, &"rollershutter_door_graffiti" if side < 0 else &"rollershutter_door",
-					Vector3.RIGHT, -10.5, z + side * 1.0, 0.55, Vector3(0.3, 2.8, 1.94))
-		vbox(Vector3(-10.31, 3.35, z), Vector3(0.37, 0.46, 4.2), &"steel")
+			DC.wall_kit(self, &"rollershutter_door",
+					Vector3.RIGHT, -10.5, z + side * 1.0, 0.15, Vector3(0.3, 2.8, 1.94))
+		vbox(Vector3(-10.31, 2.95, z), Vector3(0.37, 0.86, 4.2), &"steel")
 
 ## A bolted wheel guard protects the workshop apron.
 func _guard() -> void:
@@ -636,3 +640,168 @@ func _kerb(side: float, z: float, depth: float, top: float) -> void:
 	var size := Vector3(0.36, top + 0.15, depth)
 	ChunkDress.bevel_box(self, base + Vector3.UP * size.y * 0.5, size, &"concrete_dark", 0.024)
 	colbox(base, size)
+
+# ---- the burst main -----------------------------------------------------------------------------------------------------
+func _site(id: String, p: Vector3, size: Vector3, yaw := 0.0) -> void:
+	cover_col(p, size if absf(sin(yaw)) < 0.5 else Vector3(size.z, size.y, size.x))
+	Paint.model(self, id, p, yaw)
+
+## A parked vehicle, along or across the road.
+func _parked(p: Vector3, yaw: float, paint: StringName, equipment: int, tall := 0.9) -> void:
+	cover_col(p, Vector3(1.9, tall, 4.4) if absf(sin(yaw)) < 0.5 else Vector3(4.4, tall, 1.9))
+	if Vehicle.available():
+		Vehicle.place(self, p, yaw, paint, equipment)
+	else:
+		DC.car(self, p.x, p.z, paint)
+
+func _fracture() -> void:
+	var kit := HallKit.new(self)
+	# The old elbow stands up out of the road, torn mouth towards the entry, its water running down one side.
+	var main := Vector3(-0.5, 0, -14.5)
+	cover_col(main, Vector3(1.5, 5.6, 1.5))
+	_prop_cols[_cols.size()] = true
+	_col_only(Transform3D(Basis(Vector3.UP, PI * 0.25), main + Vector3.UP * 2.8), Vector3(1.5, 5.6, 1.5))
+	_prop_cols[_cols.size()] = true
+	_col_only(Transform3D(Basis.IDENTITY, main + Vector3(0, 4.85, 0.3)), Vector3(1.9, 1.9, 1.9))
+	Paint.model(self, "fractured_riser", main)
+	anchor(main + Vector3(0, 5.7, 0))
+	# Broken road around it: slabs heaved up in front and behind, a steel plate over the crack, spoil on its cloth.
+	for slab: Array in [[-2.75, -12.75, 1.5, 0.62, 0.2], [-1.35, -12.9, 1.5, 0.86, -0.12], [-0.1, -12.7, 1.1, 0.42, 0.3], [-2.4, -16.1, 1.3, 0.7, -0.2], [-1.1, -16.25, 1.35, 0.98, 0.1]]:
+		var at := Vector3(slab[0], 0, slab[1])
+		cover_col(at, Vector3(slab[2], slab[3], 0.95))
+		vboxc(at + Vector3.UP * slab[3] * 0.42, Vector3(slab[2] * 0.96, slab[3] * 0.8, 0.86), &"dirt_dark", Basis(Vector3.UP, slab[4] * 0.3))
+		vboxc(at + Vector3.UP * (slab[3] - 0.08), Vector3(slab[2] * 1.04, 0.17, 1.06), &"tarmac", Basis(Vector3.RIGHT, slab[4]) * Basis(Vector3.UP, slab[4] * 0.6))
+		vboxc(at + Vector3.UP * (slab[3] - 0.2), Vector3(slab[2] * 0.98, 0.09, 1.0), &"concrete", Basis(Vector3.RIGHT, slab[4]) * Basis(Vector3.UP, slab[4] * 0.6))
+	# The plate lies flat. As a ramp it led up onto a slab of one square metre and no further.
+	vbox(Vector3(-1.5, 0, -11.2), Vector3(1.6, 0.03, 2.0), &"steel_light", 0.06)
+	for i in 6:
+		vbox(Vector3(-1.5, 0.03, -10.4 - i * 0.32), Vector3(1.4, 0.008, 0.06), &"trim", 0.06)
+	cover_col(Vector3(-3.6, 0, -14.6), Vector3(1.7, 1.1, 2.4))
+	kit.at(Vector3(-3.6, 0, -14.6), 0.12)
+	kit.taper(0, 0, 0, 2.0, 2.7, 0.5, 0.9, 1.1, &"dirt")
+	kit.taper(0.25, 0, 0.45, 1.3, 1.5, 0.3, 0.4, 0.95, &"dirt_dark", 0.5)
+	for i in 7:
+		vboxc(Vector3(-3.6 + 0.75 * cos(i * 2.1), 0.2 + 0.1 * (i % 3), -14.6 + 1.05 * sin(i * 2.1)), Vector3(0.4, 0.22, 0.34), &"tarmac", Basis(Vector3(0.4, 1, 0.3).normalized(), i * 1.3))
+	# Site lamp clamped to the old joint: the only warm light on the wet road.
+	vbar(Vector3(-1.45, 0, -13.7), Vector3(-1.45, 2.5, -13.7), 0.07, &"trim")
+	vboxc(Vector3(-1.45, 2.6, -13.62), Vector3(0.5, 0.36, 0.2), &"crane_yellow", Basis(Vector3.RIGHT, -0.35))
+	vboxc(Vector3(-1.45, 2.57, -13.5), Vector3(0.4, 0.27, 0.05), &"lamp_warm", Basis(Vector3.RIGHT, -0.35))
+	light(Vector3(-1.3, 2.4, -12.7), 7.0, 2.8, Color("ffc27a"))
+	# Pump, spark curtains, the new length of pipe on its cradle, the van, the sheet cart: each one closes half of the road.
+	kit.put(&"compressor", Vector3(3.0, 0, -5.7))
+	ChunkDress.pipe_run(self, Vector3(3.7, 0.12, -5.9), Vector3(4.3, 0.12, -14.2), 0.1, &"rubber", 40.0, Vector3.DOWN * 0.1)
+	_site("welding_screen", Vector3(2.3, 0, -6.85), Vector3(4.6, 1.84, 0.3))
+	_parked(Vector3(3.0, 0, -10.0), PI, &"paint_blue", 0)
+	_site("repair_spool", Vector3(2.0, 0, -22.2), Vector3(4.4, 2.0, 1.9))
+	kit.put(&"skip", Vector3(2.9, 0, -19.4))
+	_parked(Vector3(-2.7, 0, -29.7), PI * 0.5, &"car_c", 1, 1.9)
+	kit.put(&"crates", Vector3(-2.9, 0, -27.7))
+	_parked(Vector3(3.1, 0, -34.6), PI, &"paint_red", 2)
+	_site("welding_screen", Vector3(2.3, 0, -37.45), Vector3(4.6, 1.84, 0.3), PI)
+	_site("sheet_cart", Vector3(-2.1, 0, -43.1), Vector3(4.4, 2.1, 1.2))
+	kit.put(&"pipes", Vector3(-2.4, 0, -41.4))
+	kit.put(&"road_works", Vector3(-2.6, 0, -18.4), 0.1)
+	kit.at(Vector3(2.6, 0.03, -12.6), 0.5)
+	kit.draw(&"floor_hose")
+	# Water: a dark apron at the break, a fan to the east, long tongues down both gutters.
+	for w: Array in [[-1.4, -14.4, 6.6, 6.0, 0.0], [2.0, -16.2, 4.2, 4.4, 0.2], [-1.2, -8.8, 5.4, 5.6, 0.1], [1.4, -12.0, 4.2, 5.0, -0.2], [2.7, -26.0, 2.6, 7.6, 0.05], [-2.8, -23.0, 2.4, 8.0, -0.04], [2.8, -42.0, 2.4, 6.4, 0.0], [-2.6, -36.2, 2.4, 5.0, 0.1]]:
+		var n := int(absf(w[0] * 11.0 + w[1] * 3.0)) + 1300
+		Paint.patch(self, clampf(w[0], -4.05 + w[2] * 0.5, 4.05 - w[2] * 0.5), w[1], w[2], w[3], 0, &"tar", n, w[4], 0.014, 0.16)
+		Paint.patch(self, clampf(w[0], -4.05 + w[2] * 0.5, 4.05 - w[2] * 0.5) + 0.1, w[1] + 0.2, w[2] * 0.72, w[3] * 0.7, 0, &"street_wet", n + 1, w[4], 0.018, 0.2)
+		for k in 3:
+			Paint.patch(self, clampf(w[0], -2.6, 2.6) + (k - 1) * 0.5, w[1] + (k - 1) * w[3] * 0.18, w[2] * 0.3, 0.1, 0, &"glaze_pale", n + 2 + k, 0.3 - 0.2 * k, 0.022, 0.3)
+
+## Two planked decks on standards before the west front. Outside stairs, no ladders: a third way along the street.
+func _scaffold() -> void:
+	const Y1 := 2.6
+	const Y2 := 4.9
+	for y: float in [Y1, Y2]:
+		floor_(-8.0, -6.2, -30.0, -12.0, y, &"wood_old", 0.14)
+		for x: float in [-7.96, -6.24]:
+			vbar(Vector3(x, y - 0.18, -12), Vector3(x, y - 0.18, -30), 0.07, &"steel_light")
+		for i in 9:
+			vbox(Vector3(-7.1, y, -12.9 - i * 2.0), Vector3(1.78, 0.008, 0.05), &"trim")
+	for z: float in [-12.05, -16.0, -21.55, -25.6, -29.95]:
+		for x: float in [-7.93, -6.26]:
+			vbar(Vector3(x, 0.15, z), Vector3(x, 6.0, z), 0.075, &"steel_light")
+			vbox(Vector3(x, 0.15, z), Vector3(0.24, 0.05, 0.24), &"trim")
+		vbar(Vector3(-7.93, 5.95, z), Vector3(-6.26, 5.95, z), 0.06, &"steel_light")
+	# Edge rails: open where the stairs land and where one drops to the road.
+	for rail: Array in [[Y1, -12.0, -17.0], [Y1, -26.6, -30.0], [Y2, -12.0, -21.58], [Y2, -27.6, -30.0]]:
+		for h: float in [0.5, 1.0]:
+			vbar(Vector3(-6.26, rail[0] + h, rail[1]), Vector3(-6.26, rail[0] + h, rail[2]), 0.055, &"paint_ochre" if h > 0.8 else &"steel_light")
+		colbox(Vector3(-6.26, rail[0] + 0.95, (rail[1] + rail[2]) * 0.5), Vector3(0.06, 0.08, absf(rail[2] - rail[1])))
+	stairs(Vector3(-5.4, 0.15, -17.2), Vector3(-5.4, Y1, -20.7), 1.5, &"steel")
+	floor_(-6.2, -4.65, -22.5, -20.7, Y1, &"steel_light", 0.14)
+	stairs(Vector3(-5.4, Y1, -22.5), Vector3(-5.4, Y2, -25.8), 1.5, &"steel")
+	floor_(-6.2, -4.65, -27.5, -25.8, Y2, &"steel_light", 0.14)
+	for z: float in [-20.8, -22.4, -25.9, -27.4]:
+		var top := Y1 if z > -23.0 else Y2
+		vbar(Vector3(-4.72, 0.05, z), Vector3(-4.72, top + 1.0, z), 0.07, &"steel_light")
+	# Debris cloth on the upper bays, half torn off, and what the painters left.
+	for bay: Array in [[-12.2, -15.8, 1.1], [-16.2, -20.4, 0.75]]:
+		var z0: float = bay[0]
+		var z1: float = bay[1]
+		Paint.poly(self, Vector3(-6.226, Y2, z0), Vector3.FORWARD, Vector3.UP, PackedVector2Array([Vector2(0.1, 0.05), Vector2(z0 - z1 - 0.1, 0.05), Vector2(z0 - z1 - 0.1, bay[2]), Vector2((z0 - z1) * 0.5, bay[2] - 0.18), Vector2(0.1, bay[2])]), &"wall_teal", 0.012)
+		Paint.poly(self, Vector3(-6.226, Y2, z1), Vector3.BACK, Vector3.UP, PackedVector2Array([Vector2(0.1, 0.05), Vector2(z0 - z1 - 0.1, 0.05), Vector2(z0 - z1 - 0.1, bay[2]), Vector2((z0 - z1) * 0.5, bay[2] - 0.18), Vector2(0.1, bay[2])]), &"wall_teal", 0.012)
+	for i in 4:
+		vcyl(Vector3(-7.6, Y1, -13.4 - i * 0.42), 0.15, 0.3, [&"steel_light", &"paint_white", &"paint_ochre", &"steel_light"][i], 10)
+	vbox(Vector3(-7.55, Y1, -28.6), Vector3(0.6, 0.5, 1.2), &"packing_board")
+	vbox(Vector3(-7.5, Y2, -17.5), Vector3(0.7, 0.42, 1.4), &"packing_board")
+
+## The hall behind the front: lathe, drill, dies and gauges, a working day interrupted.
+func _craft_hall() -> void:
+	var kit := HallKit.new(self)
+	for piece: Array in [[&"pipes", -3.2], [&"bench", -12.6], [&"drill", -15.4], [&"lathe", -23.6], [&"bench", -26.9], [&"reel", -29.6], [&"lathe", -38.6], [&"cabinets", -41.8]]:
+		kit.put(piece[0], Vector3(-15.5 + HallKit.PIECES[piece[0]][1] * 0.5 + 0.12, 0, piece[1]), PI * 0.5, false)
+	for piece: Array in [[&"lockers", -3.4], [&"compressor", -13.2], [&"cabinets", -26.6], [&"bottles", -38.6]]:
+		kit.put(piece[0], Vector3(-8.5 - HallKit.PIECES[piece[0]][1] * 0.5 - 0.1, 0, piece[1]), -PI * 0.5, false)
+	for z: float in [-8.0, -34.0]:
+		var p := Vector3(-13.6, 3.9, z)
+		vbar(p + Vector3.UP * 0.3, Vector3(p.x, 11.0, z), 0.05, &"trim")
+		vcyl(p + Vector3.UP * 0.05, 0.5, 0.3, &"trim", 14, Basis.IDENTITY, 0.15)
+		vcyl(p, 0.36, 0.06, &"lamp_warm", 12)
+		light(p + Vector3.DOWN * 0.4, 8.0, 2.3, Color("ffd7a0"))
+	for piece: Array in [[&"rack", 15.5, -41.8, -1], [&"pipes", 15.5, -46.2, -1]]:
+		kit.put(piece[0], Vector3(piece[1] - HallKit.PIECES[piece[0]][1] * 0.5 - 0.1, 0.15, piece[2]), -PI * 0.5, false)
+	kit.put(&"bench", Vector3(10.6, 0.15, -50.9), 0.0, false)
+	for z: float in [-12.6, -26.9]:
+		kit.hang(&"wall_tools", Vector3(-15.5, 0, z), PI * 0.5, 0.0)
+
+## No way up ends in the air. The scaffold leads through a window to a catwalk above the workshops and on to the loft, the fire
+## escape goes on from the roof down to the same loft: both come out right before the exit.
+func _high_street() -> void:
+	# Roof to loft, across the street.
+	var low := Vector3(-5.45, 4.15, -47.3)
+	var high := Vector3(8.05, 11.0, -47.3)
+	stairs(low, high, 1.8, &"steel")
+	for side: float in [-0.93, 0.93]:
+		vbar(low + Vector3(0, 0.0, side), high + Vector3(0, 0.0, side), 0.05, &"paint_red", 0.26)
+		vbar(Vector3(4.9, 0.1, -47.3 + side), Vector3(4.9, 9.1, -47.3 + side), 0.16, &"trim")
+		vbar(Vector3(4.9, 8.2, -47.3 + side), Vector3(3.2, 8.35, -47.3 + side), 0.09, &"trim")
+	for y: float in [2.4, 5.4, 8.6]:
+		vbar(Vector3(4.9, y, -48.23), Vector3(4.9, y, -46.37), 0.09, &"trim")
+	for side: float in [-0.93, 0.93]:
+		colbox(Vector3(4.9, 0, -47.3 + side), Vector3(0.18, 8.6, 0.18))
+	# Window sill to loft, over the machines.
+	const Y := 4.9
+	vbox(Vector3(-8.25, Y - 0.04, -27.6), Vector3(0.62, 0.05, 1.8), &"trim_light")
+	for z: float in [-28.55, -26.65]:
+		vbox(Vector3(-8.25, Y, z), Vector3(0.6, 2.32, 0.12), &"trim")
+	vbox(Vector3(-8.25, 7.16, -27.6), Vector3(0.6, 0.12, 2.0), &"trim")
+	floor_(-10.2, -8.5, -42.4, -26.5, Y, &"steel_light", 0.16)
+	ramp(Vector3(-9.35, 4.15, -44.7), Vector3(-9.35, Y, -42.4), 1.7, &"steel_light", 0.16)
+	for i in 6:
+		var z := -27.0 - i * 3.0
+		vbar(Vector3(-10.15, Y - 0.2, z), Vector3(-8.5, Y - 0.2, z), 0.12, &"trim")
+		vbar(Vector3(-9.9, Y - 0.24, z), Vector3(-8.52, Y - 1.4, z), 0.1, &"trim")
+	for h: float in [0.5, 1.0]:
+		vbar(Vector3(-10.16, Y + h, -26.55), Vector3(-10.16, Y + h, -42.4), 0.05, &"paint_ochre" if h > 0.8 else &"steel_light")
+	for i in 9:
+		vbar(Vector3(-10.16, Y, -26.6 - i * 1.97), Vector3(-10.16, Y + 1.0, -26.6 - i * 1.97), 0.05, &"steel_light")
+	colbox(Vector3(-10.16, Y + 0.95, -34.5), Vector3(0.06, 0.08, 15.9))
+	vboxc(Vector3(-8.75, Y + 2.7, -31.0), Vector3(0.3, 0.1, 1.4), &"trim")
+	vboxc(Vector3(-8.78, Y + 2.64, -31.0), Vector3(0.22, 0.05, 1.2), &"lamp_warm")
+	light(Vector3(-9.6, Y + 2.2, -31.0), 6.5, 1.5, Color("ffd7a0"))
+	slot(Vector3(-9.35, Y, -38.0), &"elevated")
+	alt("catwalk over the workshops")

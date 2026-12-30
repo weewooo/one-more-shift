@@ -274,11 +274,21 @@ func _build() -> void:
 	_box("MezzPostA", Vector3(7.0, 1.65, -17.5), Vector3(0.5, 3.3, 0.5))
 	_box("MezzPostB", Vector3(7.0, 1.65, -8.5), Vector3(0.5, 3.3, 0.5))
 	_ramp("Ramp", Vector3(-3, 0, -13), Vector3(6.0, 3.3, -13), 3.2)
-	_box("MezzCrate", Vector3(17, 4.35, -12), Vector3(2, 1.2, 1.2))
-	_cover_markers(Vector3(17, 4.35, -12), Vector3(2, 1.2, 1.2))
+	_box("MezzCrate", Vector3(17, 4.2, -12), Vector3(2, 1.2, 1.2))
+	_cover_markers(Vector3(17, 4.2, -12), Vector3(2, 1.2, 1.2))
 	# grapple beams (overhead)
 	_box("GrappleBeamA", Vector3(0, 8.5, 0), Vector3(18, 0.5, 0.5))
 	_box("GrappleBeamB", Vector3(-15, 8.5, 12), Vector3(0.5, 0.5, 14))
+	ChunkMats.warm()                             # tests and the arena open without a built room before them
+	for z: float in [6.5, 17.5]:                 # it hangs from the roof on two rods, drawn only
+		var rod := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.09, 6.4, 0.09)
+		bar.material = ChunkMats.get_mat(&"trim")
+		rod.name = "BeamRod%d" % int(z)
+		rod.mesh = bar
+		rod.position = Vector3(-15, 8.7 + 3.2, z)
+		add_child(rod)
 	_box("BeamPostA", Vector3(-9, 4.2, 0), Vector3(0.7, 8.4, 0.7))
 	_box("BeamPostB", Vector3(9, 4.2, 0), Vector3(0.7, 8.4, 0.7))
 	# markers
@@ -299,7 +309,7 @@ func _build() -> void:
 		sp.name = "SpikeWall"
 		sp.hazard_type = "spikes"
 		sp.size = Vector3(8, 3.2, 0.9)
-		sp.position = Vector3(2, 1.6, -19.55)
+		sp.position = Vector3(2, 1.6, -19.6)
 		add_child(sp)
 		for p in get_tree_markers(&"barrel_spot"):
 			var b := ExplosiveBarrel.new()

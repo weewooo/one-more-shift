@@ -9,10 +9,12 @@ extends Node3D
 @export var variant := ""
 
 const ShadowMesh := preload("res://game/fx/shadow_mesh.gd")
+const LOOSE := "res://game/world/props/loose_fill.gd"      ## things to kick, last of all, on the finished room
 const DOOR_W := 3.0
 const DOOR_H := 3.5
 
 var built := false
+var bare := false                     ## the room has a file in chunks/places/ that replaces its loose goods and guide lines
 var def_data := {}                    ## filled by _layout via helpers
 var _ent: Array = []
 var _ext: Array = []
@@ -36,7 +38,11 @@ var _cols: Array = []                 ## [inverse xf, half size] of every collis
 var stair_runs: Array = []            ## [{a, b, width}] chunk-space stair flights (QA: tests/smoke_stairs walks every one)
 var _kits: Array = []                 ## [{model, id}] dressed prop models, validated against walls after _layout (GP-WLD)
 var _prop_cols := {}                  ## _cols index -> true for cover boxes (props, not structure)
+var _openings: Array = []             ## [middle of the threshold, along x, width] of every door in a wall: loose_fill.gd keeps them free
 var _backfill: Array = []             ## AABBs of collision-only slabs under bottom-level floors (no tunnelling through thin ground)
+## Checks only (tests/qa_clean.gd): remember which line of code drew what. Off in the game.
+static var tracing := false
+var door_marks: Array = []              ## [middle of the threshold, along x, width, height] of every wall opening. Wall trim keeps out of them
 var skipped_kits := PackedStringArray()   ## kit props removed because they could not be moved out of a wall
 
 # ---- subclass API -------------------------------------------------------------------------------------------------
@@ -51,6 +57,13 @@ func entry(pos: Vector3, type: StringName = ConnectorDef.DOOR) -> void:
 
 func exit_(pos: Vector3, facing := Vector3(0, 0, -1), type: StringName = ConnectorDef.DOOR) -> void:
 	_ext.append(ConnectorDef.make(type, false, pos, facing))
+
+## Green lamps belong to the ways out only.
+func is_way_in(foot: Vector3) -> bool:
+	for e: ConnectorDef in _ent:
+		if e.pos.distance_to(foot) < 1.6:
+			return true
+	return false
 
 func slot(pos: Vector3, role: StringName = &"ground") -> void:
 	_slots.append({"pos": pos, "role": role})
@@ -263,10 +276,13 @@ func _add_backfill(x0: float, x1: float, z0: float, z1: float, y_bottom: float, 
 
 ## Wall in the plane z, from x0 to x1, with 3 x 3.5 door openings at the given x centers (lintel closes the rest).
 func wall_z(z: float, x0: float, x1: float, y0: float, y1: float, doors: Array, mat: StringName, thick := 0.5, wallrun := true, open_w := DOOR_W, open_h := DOOR_H) -> void:
+	for dx: float in doors:
+		_openings.append([Vector3(dx, y0, z), true, open_w])
 	var cur := x0
 	var ds := doors.duplicate()
 	ds.sort()
 	for dx in ds:
+		door_marks.append([Vector3(dx, y0, z), true, open_w, open_h])
 		var l: float = dx - open_w * 0.5
 		var r: float = dx + open_w * 0.5
 		if l > cur:
@@ -279,10 +295,13 @@ func wall_z(z: float, x0: float, x1: float, y0: float, y1: float, doors: Array, 
 
 ## Wall in the plane x, from z0 to z1 (z0 < z1), with door openings at the given z centers.
 func wall_x(x: float, z0: float, z1: float, y0: float, y1: float, doors: Array, mat: StringName, thick := 0.5, wallrun := true, open_w := DOOR_W, open_h := DOOR_H) -> void:
+	for dz: float in doors:
+		_openings.append([Vector3(x, y0, dz), false, open_w])
 	var cur := z0
 	var ds := doors.duplicate()
 	ds.sort()
 	for dz in ds:
+		door_marks.append([Vector3(x, y0, dz), false, open_w, open_h])
 		var l: float = dz - open_w * 0.5
 		var r: float = dz + open_w * 0.5
 		if l > cur:
@@ -308,9 +327,10 @@ func shutter(c: Vector3, size: Vector3) -> void:
 func fixture(pos: Vector3, kind: int, length: float) -> void:
 	_dyn_specs.append({"kind": &"fixture", "pos": pos, "type": kind, "length": length})
 
-func barrel(pos: Vector3) -> void:
+## look &"gas": a heating gas bottle for villages, woods and streets, where a chemical drum has no business.
+func barrel(pos: Vector3, look := &"drum") -> void:
 	_hazards.append({"pos": pos, "kind": &"barrel"})
-	_dyn_specs.append({"kind": &"barrel", "pos": pos})
+	_dyn_specs.append({"kind": &"barrel", "pos": pos, "look": look})
 	_nav_box(Transform3D(Basis.IDENTITY, pos + Vector3.UP * 0.5), Vector3(0.6, 1.0, 0.6))
 
 ## Unshadowed warm omni (interiors have no sun).
@@ -335,14 +355,28 @@ func build_static() -> void:
 	_wall.add_to_group(&"surface_concrete")
 	add_child(_solid)
 	add_child(_wall)
+	var key := String(chunk_id) + variant
+	_tape = Lifts.of_room(key)
+	_layers = _no_layers()
+	var fit: GDScript = load("res://game/world/chunks/kit_fit.gd")
+	bare = fit.is_bare(chunk_id)
 	_layout()
+	for way: ConnectorDef in _ext:
+		_dyn_specs.append({"kind": &"exit_sign", "pos": way.pos, "way": way})
+	fit.furnish(self)
 	_resolve_kits()
 	_seam_plates()
 	_fix_markers()
 	_flush_mesh()
 	_build_skyline()
 	_markers()
+	for item: Array in (load(LOOSE) as GDScript).things(self):
+		_dyn_specs.append({"kind": &"loose", "item": item})
 	set_meta(&"fx_biome", fx_biome())
+	if _tape != null:
+		_tape.finish(key)
+		_tape = null
+		_layers.erase(&"tape")
 	built = true
 
 ## Collision-only plate under every connector, 0.6 m into the neighbour: two chunks' floors meet exactly on the connector plane,
@@ -400,6 +434,39 @@ func _solid_at(p: Vector3) -> bool:
 		var h: Vector3 = c[1]
 		if absf(l.x) <= h.x and absf(l.y) <= h.y and absf(l.z) <= h.z:
 			return true
+	return false
+
+## Where the end of a line is made fast: at the wall in front of it (`reach` metres), otherwise on a drop from the roof above.
+func tie(p: Vector3, out: Vector3, thick := 0.035, mat: StringName = &"cable", reach := 0.75) -> Vector3:
+	out.y = 0.0
+	for k in int(reach / 0.05) + 1:
+		if _solid_at(p + out * 0.05 * k):
+			return p + out * (0.05 * k + 0.02)
+	if not drop(p, 4.5, thick, mat):
+		_stay(p, out, reach, thick, mat)
+	return p
+
+## Neither wall nor roof: a short stay to the nearest deck, rail or roof edge ahead, else a slim mast on the floor below.
+func _stay(p: Vector3, out: Vector3, reach: float, thick: float, mat: StringName) -> void:
+	for k in int(reach / 0.15) + 1:
+		for d in range(1, 25):
+			var at := p + out * 0.15 * k + Vector3.DOWN * 0.05 * d
+			if _solid_at(at):
+				vbar(p, at + Vector3.DOWN * 0.03, thick, mat)
+				return
+	for d in range(25, 170):
+		if _solid_at(p + Vector3.DOWN * 0.05 * d):
+			vbar(p + Vector3.DOWN * (0.05 * d + 0.02), p + Vector3.UP * 0.08, 0.07, &"steel")
+			return
+
+## Rod from `p` up to whatever is above it, `most` metres at most. False under the open sky, then nothing is drawn.
+func drop(p: Vector3, most := 3.5, thick := 0.035, mat: StringName = &"cable") -> bool:
+	var y := 0.05
+	while y < most:
+		if _solid_at(p + Vector3.UP * y):
+			vbar(p, p + Vector3.UP * (y + 0.03), thick, mat)
+			return true
+		y += 0.05
 	return false
 
 ## Floor top under p within +0.6 / -0.8 m (NAN if none).
@@ -526,40 +593,79 @@ const OPAQUE_SHELL := [
 # painted stripes. Keep touching edges in the same layer, lift only actual
 # overlaps. No draw-call, physics, nav or collision changes.
 var _layers: Dictionary = {}
+const Lifts := preload("res://game/world/chunks/plane_lifts.gd")
+var _tape: Lifts                       ## while the room is being built: the stored result of the search, or the one being written down
 
+func _no_layers() -> Dictionary:
+	return {} if _tape == null else {&"tape": _tape}
+
+## A face that would share a plane with one already drawn, over any part of it, moves out by STEP. Kept apart: SPLIT, what the
+## depth buffer still separates at 120 m (tests/qa_depth.gd). `layers`: plane, filed in cells of 4 mm -> [patch, exact position, ...].
+const STEP := 0.0011
+const SPLIT := 0.0007
+
+## Position of a drawn face that shares the plane at `place` under the patch `inside`, NAN if there is none. Filed in cells of 4 mm,
+## the next cell counts only when its edge is nearer than SPLIT.
+static func _shared(layers: Dictionary, plane: Vector3i, inside: Rect2, place: float) -> float:
+	var cell := floori(place * 250.0)
+	var rest := place * 250.0 - cell
+	for look in 2:
+		if look == 1:
+			if rest < 0.18:
+				cell -= 1
+			elif rest > 0.82:
+				cell += 1
+			else:
+				break
+		var bucket: Variant = layers.get(Vector4i(plane.x, plane.y, plane.z, cell))
+		if bucket != null:
+			for index in range(0, bucket.size(), 2):
+				if absf(bucket[index + 1] - place) < SPLIT and inside.intersects(bucket[index]):
+					return bucket[index + 1]
+	return NAN
+
+static func _free_place(layers: Dictionary, plane: Vector3i, patch: Rect2, at: float, out: float) -> float:
+	var inside := patch.grow(-0.0001)
+	var place := at
+	for attempt in 9:
+		var other := _shared(layers, plane, inside, place)
+		if is_nan(other):
+			break
+		place = other + out * STEP
+	var key := Vector4i(plane.x, plane.y, plane.z, floori(place * 250.0))
+	var bucket: Variant = layers.get(key)
+	if bucket == null:
+		layers[key] = [patch, place]
+	else:
+		bucket.append(patch)
+		bucket.append(place)
+	var tape: Lifts = layers.get(&"tape")
+	return (place - at) * out if tape == null else tape.note((place - at) * out)
+
+## Side 0 to 5 = +x -x +y -y +z -z, `face` flat along that axis.
 static func _face_lift(layers: Dictionary, side: int, face: AABB) -> float:
+	var tape: Lifts = layers.get(&"tape")
+	if tape != null and tape.reading:
+		return tape.next()
 	var axis := side >> 1
 	var u := (axis + 1) % 3
 	var v := (axis + 2) % 3
-	var key := Vector2i(side, roundi(face.position[axis] * 1000.0))
-	var patch := Rect2(face.position[u], face.position[v], face.size[u], face.size[v])
-	var bucket: Array = layers.get(key, [])
-	var layer := 0
-	var inside := patch.grow(-0.0001)
-	for index in range(0, bucket.size(), 2):
-		if inside.intersects(bucket[index]):
-			layer = maxi(layer, int(bucket[index + 1]) + 1)
-	bucket.append(patch)
-	bucket.append(layer)
-	layers[key] = bucket
-	return minf(0.0066, layer * 0.0011)
+	return _free_place(layers, Vector3i(9999, side, 0), Rect2(face.position[u], face.position[v], face.size[u], face.size[v]), face.position[axis], -1.0 if side & 1 else 1.0)
 
-## The same for the upright faces of boxes turned around Y (splayed walls, angled gates).
-static func _turned_lift(layers: Dictionary, n: Vector3, center: Vector3, half_len: float, half_h: float) -> float:
-	var key := Vector4i(roundi(n.x * 400.0), roundi(n.z * 400.0), roundi(n.dot(center) * 500.0), 7)
-	var along := center.x * n.z - center.z * n.x
-	var patch := Rect2(along - half_len, center.y - half_h, half_len * 2.0, half_h * 2.0)
-	var bucket: Array = layers.get(key, [])
-	var layer := 0
-	var inside := patch.grow(-0.0001)
-	for index in range(0, bucket.size(), 2):
-		if inside.intersects(bucket[index]):
-			layer = maxi(layer, int(bucket[index + 1]) + 1)
-	bucket.append(patch)
-	bucket.append(layer)
-	layers[key] = bucket
-	return minf(0.0066, layer * 0.0011)
-
+## The same for a face in any direction (splayed walls, braces, tilted plates), given by its middle and two half edges.
+static func plane_lift(layers: Dictionary, n: Vector3, center: Vector3, a: Vector3, b: Vector3) -> float:
+	var tape: Lifts = layers.get(&"tape")
+	if tape != null and tape.reading:
+		return tape.next()
+	var axis := n.abs().max_axis_index()
+	if absf(n[axis]) > 0.999999:           # the cheek of a ramp lies in the plane of the block it leans on
+		var reach := a.abs() + b.abs()
+		reach[axis] = 0.0
+		return _face_lift(layers, axis * 2 + int(n[axis] < 0.0), AABB(center - reach, reach * 2.0))
+	var t := n.cross(Vector3.UP if absf(n.y) < 0.99 else Vector3.RIGHT).normalized()
+	var w := n.cross(t)
+	var half := Vector2(absf(a.dot(t)) + absf(b.dot(t)), absf(a.dot(w)) + absf(b.dot(w)))
+	return _free_place(layers, Vector3i((n * 400.0).round()), Rect2(Vector2(center.dot(t), center.dot(w)) - half, half * 2.0), n.dot(center), 1.0)
 
 ## Blended or cut-out surfaces keep their authored draw order. Everything else joins the shared plane layers.
 const NO_LIFT := [&"contact", &"grime", &"grime_heavy", &"stain", &"stain_heavy", &"wet_film", &"soil_soft", &"moss_soft", &"sand_soft", &"pane_warm", &"pane_cool"]
@@ -580,6 +686,8 @@ func _add_mesh(xf: Transform3D, size: Vector3, mat: StringName) -> void:
 		# batch. Supply UVs even when a box is the first pane in the room.
 		if mat == &"pane_warm" or mat == &"pane_cool":
 			e["uv"] = PackedVector2Array()
+	if tracing:
+		_trace(e)
 	# Only compare opaque axis-aligned box faces in this room and material.
 	# Alpha layers, glass and the skyline retain their authored draw order.
 	if xf.basis == Basis.IDENTITY and not e.has("planes") and mat in OPAQUE_SHELL:
@@ -604,7 +712,8 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 	var ii: PackedInt32Array = e["i"]
 	var compare := xf.basis == Basis.IDENTITY and e.has("layers")
 	var planes: Array = e.get("planes", [])
-	var turned := not compare and e.has("layers") and xf.basis.y == Vector3.UP and size.y > 0.12
+	var turned := not compare and e.has("layers")
+	var level := turned and xf.basis.y == Vector3.UP
 	for fi in faces.size():
 		if skip_bottom and fi == 3:
 			continue
@@ -624,12 +733,16 @@ static func append_box(e: Dictionary, xf: Transform3D, size: Vector3, skip_botto
 			lift = axis * _face_lift(e.layers, fi, key)
 		var base := v.size()
 		var n: Vector3 = (xf.basis * (f[0] as Vector3)).normalized()
-		if turned and (fi == 2 or fi == 3):
+		if level and (fi == 2 or fi == 3):
 			# Bounding rectangle of the turned face: a few faces move without need, by a millimetre.
 			var reach := xf.basis.x.abs() * h.x + xf.basis.z.abs() * h.z
 			lift = n * _face_lift(e.layers, fi, AABB(xf.origin + n * h.y - reach, reach * 2.0))
 		elif turned:
-			lift = n * _turned_lift(e.layers, n, xf.origin + n * (h.x if fi < 2 else h.z), h.z if fi < 2 else h.x, h.y)
+			var ax := fi >> 1
+			var u := (ax + 1) % 3
+			var w := (ax + 2) % 3
+			if minf(h[u], h[w]) > 0.01:
+				lift = n * plane_lift(e.layers, n, xf.origin + n * h[ax] * xf.basis[ax].length(), xf.basis[u] * h[u], xf.basis[w] * h[w])
 		for k in 4:
 			v.append(xf * (f[k + 1] as Vector3) + lift)
 			nn.append(n)
@@ -681,6 +794,13 @@ static func append_cyl(e: Dictionary, xf: Transform3D, r_bot: float, r_top: floa
 					ii.append_array(PackedInt32Array([c, c + 1 + k, c + 2 + k]))
 				else:
 					ii.append_array(PackedInt32Array([c, c + 2 + k, c + 1 + k]))
+	if e.has("uv"):                    # bottles and tubes of window glass share the surface of the panes: the clear middle of a pane
+		var uv: PackedVector2Array = e["uv"]
+		var from := uv.size()
+		uv.resize(v.size())
+		for k in range(from, v.size()):
+			uv[k] = Vector2(0.5, 0.5)
+		e["uv"] = uv
 	e["v"] = v
 	e["n"] = nn
 	e["i"] = ii
@@ -690,7 +810,27 @@ func _surf(mat: StringName) -> Dictionary:
 	if e.is_empty():
 		e = {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 		_meshes[mat] = e
+		if mat == &"pane_warm" or mat == &"pane_cool":        # as in _vbox_xf: panes carry coordinates from the first piece on
+			e["uv"] = PackedVector2Array()
+	if not e.has("layers") and mat not in NO_LIFT:
+		e["layers"] = _layers
+	if tracing:
+		_trace(e)
 	return e
+
+## From this vertex on the surface was drawn by this line.
+static func _trace(e: Dictionary) -> void:
+	e.get_or_add("from", []).append([e["v"].size(), _drawn_by()])
+
+## The calls below the drawing helpers, innermost first: "hall_kit.gd:120 crates < hall_fill.gd:66 run < ...".
+static func _drawn_by() -> String:
+	var out := PackedStringArray()
+	for f: Dictionary in get_stack():
+		if f.function == &"build_node" or out.size() >= 9:
+			break
+		if not String(f.source).ends_with("chunk_base.gd"):
+			out.append("%s:%d %s" % [String(f.source).get_file(), f.line, f.function])
+	return " < ".join(out)
 
 # ---- visual-only helpers (no collision, no nav, no markers) ---------------------------------------------------------
 ## Box, bottom-center at `base`, rotated `yaw` around Y.
@@ -706,8 +846,8 @@ func vcyl(base: Vector3, r: float, h: float, mat: StringName, seg := 12, basis :
 	if basis == Basis.IDENTITY and mat not in NO_LIFT:
 		# Collars, tanks and hoods often start on the same level: keep their end caps on separate planes too.
 		var rt := r if r_top < 0.0 else r_top
-		var low := ChunkBase._face_lift(_layers, 3, AABB(base - Vector3(r, 0, r) * 0.7, Vector3(r, 0, r) * 1.4))
-		var high := ChunkBase._face_lift(_layers, 2, AABB(base + Vector3(-rt * 0.7, h, -rt * 0.7), Vector3(rt, 0, rt) * 1.4))
+		var low := 0.0 if r <= 0.0 else ChunkBase._face_lift(_layers, 3, AABB(base - Vector3(r, 0, r), Vector3(r, 0, r) * 2.0))
+		var high := 0.0 if rt <= 0.0 else ChunkBase._face_lift(_layers, 2, AABB(base + Vector3(-rt, h, -rt), Vector3(rt, 0, rt) * 2.0))
 		xf.origin.y += (high - low) * 0.5
 		h += high + low
 	append_cyl(_surf(mat), xf, r, r if r_top < 0.0 else r_top, h, seg)
@@ -736,7 +876,52 @@ func vpipe(a: Vector3, b: Vector3, r: float, mat: StringName, seg := 8) -> void:
 	var z := x.cross(y).normalized()
 	append_cyl(_surf(mat), Transform3D(Basis(x, y, z), (a + b) * 0.5), r, r, l, seg)
 
+## Stains, shadows and panes lie on something. When they were drawn into its very plane, or a stripe came to lie in theirs,
+## they move just in front of it. After all opaque faces, because only then it is known what lies there.
+func _settle_soft() -> void:
+	if _tape != null and _tape.reading:
+		_tape.settle(_meshes, NO_LIFT)
+		return
+	for mat: StringName in NO_LIFT:
+		if not _meshes.has(mat):
+			continue
+		var e: Dictionary = _meshes[mat]
+		var v: PackedVector3Array = e["v"]
+		var ii: PackedInt32Array = e["i"]
+		for k in range(0, ii.size() - 5, 6):
+			var b := ii[k]
+			if ii[k + 1] != b + 2 or ii[k + 2] != b + 1 or ii[k + 3] != b or ii[k + 4] != b + 3 or ii[k + 5] != b + 2:
+				continue                       # no four-cornered face
+			var box := AABB(v[b], Vector3.ZERO).expand(v[b + 1]).expand(v[b + 2]).expand(v[b + 3])
+			var axis := box.size.min_axis_index()
+			if box.size[axis] > 0.0005:
+				continue
+			var u := (axis + 1) % 3
+			var w := (axis + 2) % 3
+			var inside := Rect2(box.position[u], box.position[w], box.size[u], box.size[w]).grow(-0.0001)
+			var at := box.position[axis]
+			var place := at
+			for side: int in [axis * 2, axis * 2 + 1]:
+				var out := -1.0 if side & 1 else 1.0
+				for round_ in 8:
+					var other := _shared(_layers, Vector3i(9999, side, 0), inside, place)
+					if is_nan(other):
+						break
+					place = other + out * 0.0008
+				if place != at:
+					break
+			if place != at:
+				var by := place - at if _tape == null else _tape.note_soft(NO_LIFT.find(mat), b, axis, place - at)
+				for q in 4:
+					var p := v[b + q]
+					p[axis] += by
+					v[b + q] = p
+		e["v"] = v
+
 func _flush_mesh() -> void:
+	_settle_soft()
+	if _tape != null:
+		_tape.mesh_done()
 	var am := ArrayMesh.new()
 	var keys := _meshes.keys()
 	var solid: Array = []
@@ -749,18 +934,22 @@ func _flush_mesh() -> void:
 		arr[Mesh.ARRAY_INDEX] = e["i"]
 		if e.has("uv"):
 			arr[Mesh.ARRAY_TEX_UV] = e["uv"]
+		if e.has("c"):                 # modelled props (dress/prop_kit.gd)
+			arr[Mesh.ARRAY_COLOR] = e["c"]
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(k))
 		solid.append([ChunkMats.get_mat(k), e["v"], e["i"]])
 	var mi := MeshInstance3D.new()
 	mi.name = "Mesh"
 	mi.mesh = am
+	if tracing:
+		mi.set_meta(&"from", keys.map(func(k: StringName) -> Array: return [k, _meshes[k].get("from", [])]))
 	add_child(mi)
 	var caster := ShadowMesh.build(mi, solid)
 	if caster != null:
 		mi.add_child(caster)
 	_meshes.clear()
-	_layers.clear()
+	_layers = _no_layers()
 
 func _markers() -> void:
 	var root := Node3D.new()
@@ -845,6 +1034,10 @@ func _build_extra_dynamic() -> void:
 
 func _build_spec(s: Dictionary) -> void:
 	match s["kind"]:
+		&"exit_sign":
+			var way := s.way as ConnectorDef
+			if not get_children().any(func(n: Node) -> bool: return n.get("port_at") is Vector3 and (n.get("port_at") as Vector3).distance_to(way.pos) < 1.0):
+				_dyn.add_child(load("res://game/world/chunks/exit_sign.gd").mount(self, way))
 		&"glass":
 			var g := BreakableGlass.new()
 			g.size = s["size"]
@@ -865,6 +1058,7 @@ func _build_spec(s: Dictionary) -> void:
 		&"barrel":
 			var b := ExplosiveBarrel.new()
 			b.position = s["pos"] + Vector3(0, 0.5, 0)
+			b.look = s.get("look", &"drum")
 			_dyn.add_child(b)
 		&"hazard_scene":
 			var path: String = HAZARD_SCENES[s["type"]]
@@ -881,6 +1075,10 @@ func _build_spec(s: Dictionary) -> void:
 			l.light_color = s["color"]
 			l.shadow_enabled = false
 			_dyn.add_child(l)
+		&"loose":
+			var loose := load(LOOSE) as GDScript
+			if loose.wanted(get_tree() if is_inside_tree() else null):
+				loose.put(_dyn, s["item"])
 		&"reverb":
 			var r := ReverbZone.new()
 			r.preset = s["preset"]
@@ -1374,6 +1572,8 @@ func append_collar(pos: Vector3, basis: Basis, r: float) -> void:
 # ---- GP-WLD geometry validation (props out of walls, stairs, ground backing) ---------------------------------------------
 func _register_kit(model: Node3D, id: StringName) -> void:
 	PropMats.style_environment(model)
+	if tracing:
+		model.set_meta(&"from", _drawn_by())
 	_kits.append({"model": model, "id": id})
 
 ## Chunk-space AABB of the visible meshes of a dressed model.

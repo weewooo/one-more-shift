@@ -6,7 +6,7 @@ enum Phase { OFF, OPENING, LOBBY, JOINING, LOADING, PLAYING, RECONNECTING }
 const LETTERS := "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 const CODE_LENGTH := 6
 const PRIVACY := "Your friend sees your name and may see your IP address. Only share codes with people you trust."
-const DUEL_MAPS := ["Training Hall", "Freight Yard", "Turbine Bay", "Skybridge", "Relay Court"]
+const DUEL_MAPS := ["Boxing Ring", "Freight Yard", "Turbine Bay", "Skybridge", "Relay Court"]
 ## Net's mode name -> entry of the solo mode picker, which owns title, text and picture.
 const PICKER_ID := {&"push": "push", &"daily": "daily", &"zombie": "survival", &"arena": "arena", &"duel": "duel",
 	&"roam": "roaming", &"custom": "route", &"course": "route"}

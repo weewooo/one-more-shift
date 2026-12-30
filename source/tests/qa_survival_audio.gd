@@ -82,8 +82,8 @@ func run() -> void:
 			var voice := Sfx._spatial.get_child((Sfx._cursor + Sfx.POOL_SIZE - 1) % Sfx.POOL_SIZE) as AudioStreamPlayer3D
 			check(voice.bus == &"Enemies" and voice.global_position.is_equal_approx(at), "warning position")
 			check((voice.attenuation_filter_cutoff_hz < 4000) == (dir == Vector3.BACK), "rear shelf")
-			check((voice.pitch_scale < 1.0) == (burst == 1), "elite pitch")
-			check((voice.pitch_scale > 1.25) == (burst == 2), "runner pitch")
+			check((voice.pitch_scale < 0.8) == (burst == 1), "elite pitch")
+			check(voice.stream.resource_path.contains(["windup_normal", "windup_heavy", "windup_light"][burst]) or voice.stream is AudioStreamWAV, "body of the warning")
 			refs.append([voice, at, voice.stream])
 			check(Sfx.play_at(room, at, &"enemy_grenade_beep"), "grenade")
 			check(Sfx.play_at(room, at, &"enemy_shot"), "shot")
@@ -127,6 +127,10 @@ func _survival_cues(room: Node3D, cam: Camera3D) -> void:
 	check(not Sfx.survival_cue(room, Vector3.LEFT * 6, &"breach"), "stacked breach")
 	check(Sfx.survival_cue(room, Vector3.RIGHT * 6, &"breach"), "opposite breach")
 	check(not Sfx.survival_cue(room, Vector3.LEFT * 50, &"buy"), "distant shop sound")
-	print("SURVIVAL CUES ", Sfx.SURVIVAL_CUES.size(), " checked")
+	for event in Sfx.STINGS:
+		var before := Sfx.stings
+		check(Sfx.survival_cue(room, Vector3.ZERO, event) and not Sfx.survival_cue(room, Vector3.ZERO, event), "signal " + String(event))
+		check(Sfx.stings == before + 1 and Sfx._sting.playing and Sfx.last_name == Sfx.STINGS[event][0], "signal twice " + String(event))
+	print("SURVIVAL CUES ", Sfx.SURVIVAL_CUES.size(), " and signals ", Sfx.STINGS.size(), " checked")
 	wall.queue_free()
 	await create_timer(0.25).timeout

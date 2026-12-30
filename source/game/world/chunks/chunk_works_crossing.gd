@@ -1,6 +1,8 @@
 extends ChunkLvl
 ## A transfer hall on a raised causeway. The two lower districts each meet the
 ## causeway at three ramps. The open crane bays above them double as jump points.
+## The last cloth shipment (design Astra, MAP-1): the shutter buckled, the mill welded it, porters split the load and carried it into the
+## wood. The red cloth starts on the winder at the entry and comes back as the awning over the last ramp on the right.
 ## The freight gate at the far end is shut. The way out is a tunnel in the wood below the last ramp on the right: lanterns
 ## along the trail lead to it, and its lit mouth shows from the foot of that ramp.
 
@@ -9,6 +11,7 @@ const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const City := preload("res://game/world/chunks/crossing_city.gd")
 const Woods := preload("res://game/world/chunks/crossing_woods.gd")
 const Steel := preload("res://game/world/chunks/dress_d.gd")
+const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const Fixtures := preload("res://game/world/chunks/dress_b.gd")
 const L := 64.0
 const WARM := Color(1.0, 0.79, 0.54)
@@ -37,8 +40,10 @@ func _layout() -> void:
 	skyline(-39, 49)
 	alt("gantry")
 	alt("loading_bays")
-	HallFill.run(self, {"tags": "freight", "walls": false, "islands": 5, "way": 1.6,
-		"island_ids": [&"sandbags", &"crates", &"reel", &"cartons"]})
+	_floors()
+	_cloth_in()
+	_cloth_out()
+	HallFill.run(self, {"tags": "freight", "walls": false, "islands": 0, "pieces": false, "floor": 0.0, "way": 1.6})
 	reverb(Vector3(0, 5.5, -32), Vector3(16, 11, 24), &"hall")
 
 ## The first and last five metres are sheltered factory entrances. The shed
@@ -74,11 +79,16 @@ func _shut_gate(face: float, into: float) -> void:
 	for x: float in [-2.6, 2.6]:
 		kit.b(x, 0, 0.12, 0.3, 4.0, 0.24, &"trim")
 	kit.b(0, 3.7, 0.2, 5.5, 0.5, 0.4, &"trim")
-	kit.b(0, 1.35, 0.2, 5.3, 0.2, 0.12, &"paint_red", 0.0, true)
+	for i in 5:                                             # the slats that jumped out of the left track
+		kit.bar(Vector3(-2.5, 0.3 + i * 0.24, 0.24 + 0.05 * i), Vector3(1.7, 0.62 + i * 0.28, 0.17), 0.05, &"steel_light" if i % 2 else &"corrugated_rust", 0.22)
+	for y: float in [0.95, 2.2]:                                # two rails welded across it
+		kit.b(0, y, 0.32, 5.5, 0.2, 0.12, &"rust", 0.0, true)
+		for x: float in [-2.55, -0.9, 0.9, 2.55]:
+			kit.b(x, y - 0.04, 0.34, 0.3, 0.28, 0.14, &"steel", 0.0, true)
+			kit.b(x, y - 0.5, 0.2, 0.1, 0.5, 0.05, &"corrugated_rust", 0.0, true)
 	kit.b(0, 4.25, 0.12, 0.5, 0.14, 0.2, &"lamp_red", 0.0, true)
-	kit.put(&"crates", Vector3(-1.5, 0, face + into * 1.3), 0.12)
-	kit.put(&"cartons", Vector3(1.4, 0, face + into * 1.2), -0.2)
-	kit.put(&"barricade", Vector3(0, 0, face + into * 3.4), 0.0 if into > 0 else PI)
+	_heap(Vector3(-2.0, 0, face + into * 1.6), 0.0, [&"slab_pale", &"paint_red", &"slab_pale"])
+	_heap(Vector3(2.0, 0, face + into * 1.6), 0.0, [&"paint_red", &"slab_pale", &"paint_ochre"])
 
 ## Clipped corners let the lower road wrap around the slanted masonry returns.
 func _partition(a: Vector3, b: Vector3, h: float, finish: StringName) -> void:
@@ -93,20 +103,17 @@ func _partition(a: Vector3, b: Vector3, h: float, finish: StringName) -> void:
 
 func _post(p: Vector3, h: float) -> void:
 	pillar(p, h, 0.4, &"paint_blue")
-	Steel.column(self, p, 0.4, h)
+	vbox(p, Vector3(0.62, 0.12, 0.62), &"steel")
+	vbox(p, Vector3(0.5, 0.9, 0.5), &"slab_pale")
+	vbox(p + Vector3.UP * 0.9, Vector3(0.56, 0.08, 0.56), &"steel_light")
+	vbox(p + Vector3.UP * (h - 0.3), Vector3(0.56, 0.22, 0.56), &"steel")
 
 func _concourse() -> void:
 	# The road and all three transverse crossings remain level and unobstructed.
 	for s: float in [-1, 1]:
 		for span in [[-60.0, -56.8], [-51.2, -44.0], [-36.0, -34.8], [-29.2, -28.0], [-20.0, -12.8], [-7.2, -4.0]]:
 			railing(Vector3(s * 9.91, 0, span[0]), Vector3(s * 9.91, 0, span[1]))
-		for run in [[-59.0, -56.5], [-51.5, -34.5], [-29.5, -12.5], [-7.5, -5.0]]:
-			ChunkDress.lane(self, s * 1.86, run[0], run[1], 0.083, 0, &"paint_white")
 		for crossing: float in [-10, -32, -54]:
-			var x0 := minf(1.86 * s, 9.91 * s)
-			var x1 := maxf(1.86 * s, 9.91 * s)
-			for offset: float in [-2.46, 2.46]:
-				ChunkDress.lane_x(self, crossing + offset, x0, x1, 0.082, 0, &"paint_white")
 			ChunkDress.stain(self, s * 8.75, crossing + s * 1.18, 2.5, 1.4)
 			if s > 0:
 				_trail_head(crossing)
@@ -172,7 +179,7 @@ func _galleries() -> void:
 			var foot := Vector3(s * 8.52, 0, z)
 			_post(foot, 11.98)
 			vbar(foot + Vector3.UP * 1.75, foot + Vector3(-s * 2.43, 3.59, 0), 0.17, &"trim")
-			vbar(foot + Vector3.UP * 9.1, foot + Vector3(-s * 2.43, 11.85, 0), 0.17, &"trim")
+			vbar(foot + Vector3.UP * 9.1, foot + Vector3(-s * 2.5, 12.0, 0), 0.17, &"trim")
 		# Glass in the elevated control booths leaves the ground-level crossing open.
 		window_x(s * 8.53, -36.52, -27.48, 4, 11.98, -32, 6.35, 0.88, 3.12, &"panel_blue", 0.32)
 		for y: float in [4.88, 7.12]:
@@ -253,21 +260,10 @@ func _roof() -> void:
 		light(Vector3(s * 7.05, 3.25, -32), 7.8, 1.8, COOL)
 
 func _handling() -> void:
-	# Two transfer stations face the approach and the exit. Their feed lanes
-	# stay clear all the way to the designated enemy positions.
-	hazard_scene(&"roller", Vector3(7, 0, -15.8))
-	hazard_scene(&"spikes", Vector3(-7.2, 1, -63.2))
 	slot(Vector3(7, 0, -11.8), &"ground")
 	slot(Vector3(-7.2, 0, -59.2), &"ground")
-	for x: float in [5.36, 8.64]:
-		ChunkDress.lane(self, x, -15.6, -12.65, 0.09)
-	ChunkDress.hazard_edge(self, 5.4, 8.6, -14.84, 0)
 	barrel(Vector3(-6.3, 0, -16.3))
 	barrel(Vector3(6.6, 0, -47.7))
-	prop_cover(Vector3(3.55, 0, -19.2), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
-	prop_cover(Vector3(-3.65, 0, -44.65), &"pallet_boxes", Vector3(1.65, 1.35, 1.25))
-	prop_cover(Vector3(-6.55, 0, -28), &"pallet_drums", Vector3(1.65, 1.25, 1.2))
-	prop_cover(Vector3(6.55, 0, -36), &"crate_wood_long", Vector3(1.65, 1.0, 1.0))
 	prop_cover(Vector3(0, 4, -25.65), &"crate_wood_long", Vector3(1.9, 0.95, 0.88))
 	prop_cover(Vector3(-3.65, 4, -38.3), &"crate_wood_large", Vector3(1.12, 1.08, 1.02))
 	prop_cover(Vector3(-3.7, 8, -25.95), &"crate_wood_long", Vector3(1.5, 0.95, 0.85))
@@ -281,3 +277,204 @@ func _handling() -> void:
 		slot(Vector3(s * 7.05, 4, -32), &"flank")
 		ChunkDress.stain(self, s * 4.4, -32 - s * 8.8, 4.5, 2.7)
 		ChunkDress.stain(self, s * 3.7, -32 - s * 17.6, 2.8, 1.75)
+
+# ---- the shipment ---------------------------------------------------------------------------------------------------
+## One track runs the whole causeway. It ends at a buffer before the welded gate; the turntable in front of it now points down the last ramp.
+const TURN := Vector3(1.4, 0, -53.6)
+
+func _floors() -> void:
+	for f: Array in [[&"slab_pale", -7.6, -2.3, -12.9, -7.8], [&"slab_pale", 3.5, 7.7, -12.8, -8.4], [&"floor_worn", -7.7, -5.5, -17.2, -13.1],
+			[&"floor_worn", -7.6, -1.6, -26.4, -22.6], [&"slab_pale", 1.4, 5.4, -30.6, -25.0], [&"floor_worn", 1.4, 7.4, -40.6, -37.2], [&"slab_pale", -6.8, -1.4, -39.6, -35.0],
+			[&"slab_pale", -7.7, -1.8, -51.6, -47.4], [&"floor_worn", 4.6, 7.8, -56.0, -51.4], [&"floor_worn", -7.7, -1.4, -57.4, -52.4]]:
+		if f[0] == &"slab_pale":                                # laid slabs with a border; a torn pale field looked like a fault
+			HallKit.inlay(self, f[1], f[2], f[3], f[4], 0.0, 0.8, [&"slab_pale", &"floor_worn"], true)
+		else:
+			Ground.coat(self, f[0], f[1], f[2], f[3], f[4], 0.003)
+	# Track with its sunk sleepers, then the plate of the turntable and the short piece that leads to the ramp.
+	for r: Array in [[Vector3(0, 0, -5.6), Vector3(0, 0, -51.2)], [Vector3(0.6, 0, -56.0), Vector3(0, 0, -59.0)], [Vector3(3.9, 0, -53.9), Vector3(9.7, 0, -54.0)]]:
+		var a: Vector3 = r[0]
+		var b: Vector3 = r[1]
+		var n := int(a.distance_to(b) / 0.9)
+		var turn := atan2(b.x - a.x, b.z - a.z)
+		for i in n:
+			vbox(a.lerp(b, (i + 0.5) / n), Vector3(2.1, 0.012, 0.24), &"wood_old", turn)
+		var side := Vector3(cos(turn), 0, -sin(turn)) * 0.72
+		var on := (b - a).normalized() * 0.006
+		for s: float in [-1.0, 1.0]:
+			vbar(a + side * s + Vector3.UP * 0.016, b + side * s + Vector3.UP * 0.016, 0.09, &"steel_light", 0.03)
+			vbar(a - on + side * s * 1.12 + Vector3.UP * 0.01, b + on + side * s * 1.12 + Vector3.UP * 0.01, 0.1, &"cable", 0.018)
+	vcyl(TURN, 2.45, 0.014, &"cable", 30)
+	vcyl(TURN, 2.3, 0.02, &"steel", 30)
+	for i in 12:
+		var a := TAU * i / 12.0
+		vcyl(TURN + Vector3(cos(a), 0, sin(a)) * 2.1, 0.07, 0.03, &"pipe_brass", 8)
+	for s: float in [-0.72, 0.72]:
+		vbar(TURN + Vector3(-2.2, 0.03, s), TURN + Vector3(2.2, 0.03, s), 0.09, &"steel_light", 0.03)
+	Ground.tracks(self, Vector3(-9.4, 0.02, -10.0), Vector3(-4.0, 0.02, -9.6), Vector3(-2.4, 0.02, -12.6), 1.3, 0.2)
+
+## Flat rail wagon, 1.1 m to the top of its load at least: cover on both long sides. loads: bales, rolls, stakes.
+func _wagon(p: Vector3, yaw: float, load_: StringName) -> void:
+	var k := HallKit.new(self)
+	k.at(p, yaw)
+	_prop_cols[_cols.size()] = true
+	_col_xf(k.xf.translated_local(Vector3(0, 0.6, 0)), Vector3(1.9, 1.2, 3.7), false)
+	for s: float in [-1.0, 1.0]:
+		_covers.append(k.xf * Vector3(s * 1.75, 0, 0))
+	for z: float in [-1.15, 1.15]:
+		for x: float in [-0.72, 0.72]:
+			k.drum(Vector3(x, 0.3, z), 0.3, 0.12, &"steel", 0, 16)
+			k.drum(Vector3(x * 1.12, 0.3, z), 0.1, 0.08, &"pipe_brass", 0, 10)
+		k.drum(Vector3(0, 0.3, z), 0.06, 1.5, &"steel_light", 0, 8)
+	k.b(0, 0.42, 0, 1.9, 0.16, 3.7, &"paint_blue", 0.0, true)
+	for i in 9:
+		k.b(0, 0.58, -1.64 + i * 0.41, 1.84, 0.05, 0.37, &"wood" if i % 3 else &"wood_old")
+	for z: float in [-1.92, 1.92]:
+		k.drum(Vector3(0.5, 0.5, z), 0.14, 0.2, &"steel_light", 1, 12)
+		k.drum(Vector3(-0.5, 0.5, z), 0.14, 0.2, &"steel_light", 1, 12)
+	match load_:
+		&"bales":
+			for i in 3:
+				_bale(k, Vector3(0, 0.63, -1.16 + i * 1.16), Vector3(1.6, 0.62 + 0.16 * (i % 2), 1.06), &"paint_red" if i != 1 else &"slab_pale")
+		&"rolls":
+			for x: float in [-0.5, 0.0, 0.5]:
+				k.drum(Vector3(x, 0.88, 0.1 * x), 0.25, 3.3, &"paint_red" if x != 0.0 else &"paint_ochre", 1, 14)
+				k.drum(Vector3(x, 0.88, 0.1 * x), 0.08, 3.5, &"pipe_brass", 1, 8)
+			for x: float in [-0.26, 0.26]:
+				k.drum(Vector3(x, 1.3, 0.0), 0.24, 3.1, &"slab_pale", 1, 14)
+			for z: float in [-1.0, 1.0]:
+				k.bar(Vector3(-0.86, 0.6, z), Vector3(0, 1.6, z), 0.05, &"cable")
+				k.bar(Vector3(0.86, 0.6, z), Vector3(0, 1.6, z), 0.05, &"cable")
+		_:
+			for z: float in [-1.6, 0.0, 1.6]:
+				for x: float in [-0.88, 0.88]:
+					k.b(x, 0.6, z, 0.1, 0.62, 0.1, &"steel")
+			_bale(k, Vector3(0.1, 0.63, 0.9), Vector3(1.5, 0.6, 1.2), &"paint_ochre")
+			k.b(0, 1.0, -0.8, 1.86, 0.08, 0.16, &"wood_old", 0.0, true)
+
+## Cloth pressed into a bale: rounded shoulders, two bands, the folds show at both ends.
+func _bale(k: HallKit, p: Vector3, size: Vector3, mat: StringName) -> void:
+	k.taper(p.x, p.y, p.z, size.x - 0.1, size.z - 0.1, size.x, size.z, size.y * 0.5, mat)
+	k.taper(p.x, p.y + size.y * 0.5, p.z, size.x, size.z, size.x - 0.16, size.z - 0.14, size.y * 0.5, mat)
+	for x: float in [-0.28, 0.28]:
+		k.b(p.x + x * size.x, p.y - 0.004, p.z, 0.07, size.y + 0.015, size.z + 0.012, &"cable", 0.0, true)
+	for s: float in [-1.0, 1.0]:
+		for i in 4:
+			k.b(p.x + s * size.x * 0.49, p.y + 0.1 + i * (size.y - 0.16) / 4.0, p.z, 0.05, 0.04, size.z * 0.8, &"paint_white" if mat != &"slab_pale" else &"paint_ochre", 0.0, true)
+
+## Bales on the ground, set down against a post or a rail, never alone.
+func _heap(p: Vector3, yaw: float, mats: Array) -> void:
+	var k := HallKit.new(self)
+	k.at(p, yaw)
+	_prop_cols[_cols.size()] = true
+	_col_xf(k.xf.translated_local(Vector3(0, 0.6, 0)), Vector3(2.6, 1.2, 1.2), false)
+	for s: float in [-1.0, 1.0]:
+		_covers.append(k.xf * Vector3(0, 0, s * 1.4))
+	k.contact(2.9, 1.5)
+	_bale(k, Vector3(-0.66, 0, 0), Vector3(1.26, 0.64, 1.16), mats[0])
+	_bale(k, Vector3(0.66, 0, 0.04), Vector3(1.26, 0.64, 1.12), mats[1])
+	_bale(k, Vector3(0.1, 0.64, -0.02), Vector3(1.3, 0.6, 1.06), mats[2])
+
+## Near end: weighbridge in the floor, winder with its red web, the first wagon between them.
+func _cloth_in() -> void:
+	vbox(Vector3(4.2, 0, -7.4), Vector3(2.6, 0.02, 3.4), &"steel")
+	for x: float in [3.0, 5.4]:
+		vbox(Vector3(x, 0.0, -7.4), Vector3(0.12, 0.03, 3.4), &"paint_ochre")
+	var dial := HallKit.new(self)
+	dial.at(Vector3(5.9, 0, -7.4), -PI * 0.5)
+	_prop_cols[_cols.size()] = true
+	cover_col(Vector3(6.1, 0, -7.4), Vector3(0.7, 1.2, 1.5))
+	dial.b(0, 0, -0.2, 1.5, 1.2, 0.7, &"paint_blue")
+	dial.b(0, 1.2, -0.2, 0.3, 0.7, 0.24, &"steel")
+	dial.drum(Vector3(0, 2.4, -0.1), 0.66, 0.24, &"pipe_brass", 1, 26)
+	dial.drum(Vector3(0, 2.4, -0.05), 0.56, 0.24, &"paint_white", 1, 26)
+	for i in 10:
+		var a := lerpf(-2.3, 2.3, i / 9.0)
+		dial.bar(Vector3(sin(a) * 0.42, 2.4 + cos(a) * 0.42, 0.09), Vector3(sin(a) * 0.52, 2.4 + cos(a) * 0.52, 0.09), 0.02, &"trim", 0.05)
+	dial.bar(Vector3(0, 2.4, 0.1), Vector3(0.24, 2.76, 0.1), 0.03, &"paint_red", 0.07)
+	_heap(Vector3(-6.9, 0, -5.2), PI * 0.5, [&"paint_red", &"slab_pale", &"paint_ochre"])
+	_heap(Vector3(7.9, 0, -4.4), PI * 0.5, [&"slab_pale", &"paint_red", &"paint_red"])
+	_wagon(Vector3(0, 0, -9.6), 0.0, &"bales")
+	var w := HallKit.new(self)
+	w.at(Vector3(3.9, 0, -15.6))
+	_prop_cols[_cols.size()] = true
+	cover_col(Vector3(3.9, 0, -15.6), Vector3(2.6, 4.1, 1.6))
+	for x: float in [-1.14, 1.14]:
+		w.taper(x, 0, 0, 0.24, 1.6, 0.2, 1.0, 4.1, &"paint_blue")
+		w.b(x, 0, 0, 0.36, 0.2, 1.8, &"trim")
+		w.drum(Vector3(x * 1.1, 3.4, 0), 0.26, 0.16, &"pipe_brass", 0, 16)
+		w.bar(Vector3(x * 1.12, 0.3, -0.6), Vector3(x * 1.12, 3.0, 0.3), 0.06, &"steel_light", 0.12)
+	w.drum(Vector3(0, 3.4, 0), 0.52, 2.04, &"paint_red", 0, 20)
+	for x: float in [-0.9, 0.9]:
+		w.drum(Vector3(x, 3.4, 0), 0.54, 0.1, &"paint_white", 0, 20)
+	w.b(0, 1.55, 0.53, 1.92, 1.9, 0.04, &"paint_red", 0.0, true)
+	for x: float in [-0.92, 0.92]:
+		w.b(x, 1.55, 0.54, 0.09, 1.9, 0.05, &"paint_white", 0.0, true)
+	for y: float in [1.28, 1.52]:
+		w.drum(Vector3(0, y, 0.6 if y > 1.4 else 0.46), 0.12, 2.04, &"steel_light", 0, 12)
+	w.b(0, 0, -0.1, 2.0, 1.1, 1.0, &"steel")
+	Fixtures.strip(self, Vector3(3.9, 4.25, -14.9), 1.6, true, &"lamp_warm")
+	light(Vector3(3.7, 3.9, -13.6), 6.5, 2.8, Color("ffdead"))
+	# Rollers carry the web's bales from the winder to the track.
+	for i in 9:
+		vpipe(Vector3(1.55 + i * 0.26, 0.5, -14.6), Vector3(1.55 + i * 0.26, 0.5, -13.4), 0.09, &"steel_light", 10)
+	for z: float in [-14.66, -13.34]:
+		box(Vector3(2.6, 0, z), Vector3(2.5, 0.56, 0.1), &"paint_blue")
+	# Hall: wagons in turn on the track, heaps under both galleries where the hoists set them down.
+	_wagon(Vector3(0, 0, -25.4), 0.0, &"rolls")
+	_wagon(Vector3(0, 0, -39.2), 0.0, &"stakes")
+	_heap(Vector3(-7.4, 0, -25.0), 0.0, [&"paint_ochre", &"paint_red", &"slab_pale"])
+	_heap(Vector3(7.3, 0, -30.4), PI * 0.5, [&"paint_red", &"slab_pale", &"paint_red"])
+	_heap(Vector3(-7.4, 0, -38.6), PI * 0.5, [&"slab_pale", &"paint_ochre", &"paint_red"])
+	_heap(Vector3(-4.6, 0, -44.0), 0.0, [&"paint_red", &"paint_red", &"slab_pale"])
+	for q: Array in [[-7.4, -25.0], [7.3, -30.4]]:
+		vpipe(Vector3(q[0], 1.5, q[1]), Vector3(q[0], 3.6, q[1]), 0.03, &"cable", 6)
+		vboxc(Vector3(q[0], 1.5, q[1]), Vector3(0.24, 0.3, 0.16), &"paint_ochre")
+	# The concrete of the gallery gets ribs and a red edge.
+	for z: float in [-22.2, -41.8]:
+		var out := 1.0 if z > -30.0 else -1.0
+		for i in 11:
+			vboxc(Vector3(-7.5 + i * 1.5, 3.86, z + out * 0.12), Vector3(0.12, 0.6, 0.16), &"steel_light")
+		vboxc(Vector3(0, 3.5, z + out * 0.1), Vector3(16.6, 0.12, 0.2), &"paint_red")
+
+## Far end: buffer before the welded gate, turntable with the last wagon turned to the wood, red awning and a string of lamps down the ramp.
+func _cloth_out() -> void:
+	var b := HallKit.new(self)
+	b.at(Vector3(0, 0, -59.4))
+	_prop_cols[_cols.size()] = true
+	cover_col(Vector3(0, 0, -59.4), Vector3(3.0, 1.5, 0.9))
+	for x: float in [-1.0, 1.0]:
+		b.b(x, 0, 0, 0.34, 1.5, 0.5, &"steel")
+		b.bar(Vector3(x, 1.3, 0), Vector3(x, 0, -1.3), 0.2, &"steel")
+		b.drum(Vector3(x * 0.72, 0.95, 0.36), 0.2, 0.3, &"steel_light", 1, 14)
+	for i in 6:
+		b.b(-1.25 + i * 0.5, 0.7, 0.24, 0.48, 0.56, 0.1, &"paint_red" if i % 2 == 0 else &"paint_white", 0.0, true)
+	b.b(0, 1.5, 0, 0.4, 0.34, 0.3, &"lamp_red")
+	light(Vector3(0, 1.9, -58.4), 5.0, 1.6, Color("ff5a4a"))
+	_wagon(TURN + Vector3(0.5, 0.02, 0), PI * 0.5, &"bales")
+	_heap(Vector3(-6.6, 0, -49.6), 0.2, [&"paint_red", &"slab_pale", &"paint_red"])
+	_heap(Vector3(-5.6, 0, -57.8), -0.1, [&"slab_pale", &"paint_ochre", &"paint_red"])
+	_heap(Vector3(4.2, 0, -57.6), 0.0, [&"paint_red", &"paint_ochre", &"slab_pale"])
+	var hi := Vector3(2.2, 5.7, -57.2)
+	var lo := Vector3(9.7, 3.9, -57.2)
+	var tilt := Basis(Vector3.BACK, atan2(lo.y - hi.y, lo.x - hi.x))
+	var span := hi.distance_to(lo)
+	for i in 8:
+		var c := hi.lerp(lo, (i + 0.5) / 8.0)
+		vboxc(c, Vector3(span / 8.0 - 0.02, 0.07, 2.3), &"paint_red" if i % 2 == 0 else &"slab_pale", tilt)
+		vboxc(c + tilt * Vector3(0, -0.2, 1.12), Vector3(span / 8.0 - 0.02, 0.36, 0.05), &"paint_red" if i % 2 == 0 else &"slab_pale", tilt)
+	for i in 9:
+		vboxc(hi.lerp(lo, i / 8.0) + tilt * Vector3(0, -0.07, 0), Vector3(0.09, 0.12, 2.3), &"steel", tilt)
+	for z: float in [-1.1, 1.1]:
+		vbar(hi + Vector3(0, -0.12, z), lo + Vector3(0, -0.12, z), 0.12, &"steel", 0.14)
+	for z: float in [-58.2, -56.2]:
+		vbar(Vector3(2.4, 0.0, z), Vector3(2.4, 5.55, z), 0.14, &"steel")
+		vbar(Vector3(9.5, 0.0, z), Vector3(9.5, 3.85, z), 0.14, &"steel")
+	# Lamps from the hall over the turntable to the lanterns of the trail: the brightest line at this end leads down into the wood.
+	HallKit.garland(self, Vector3(2.4, 5.2, -45.8), Vector3(9.5, 4.0, -51.4), 0.5, &"cable", 0.9)
+	HallKit.garland(self, Vector3(9.5, 3.9, -51.4), Vector3(17.0, 0.4, -52.0), 0.4, &"cable", 0.9)
+	HallKit.garland(self, Vector3(9.5, 3.8, -56.2), Vector3(17.0, 0.4, -56.0), 0.4, &"cable", 0.9)
+	vbar(Vector3(9.5, 0.0, -51.4), Vector3(9.5, 4.0, -51.4), 0.14, &"steel")
+	for q: Array in [[17.0, -52.0], [17.0, -56.0]]:
+		vbar(Vector3(q[0], -4.4, q[1]), Vector3(q[0], 0.5, q[1]), 0.16, &"wood_old")
+	light(Vector3(6.4, 3.4, -54.0), 8.0, 3.6, Color("ffb457"))
+	light(Vector3(12.6, 1.6, -54.0), 9.0, 3.8, Color("ffab4e"))

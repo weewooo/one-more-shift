@@ -172,7 +172,7 @@ static func _job_board(m: ZombieMap) -> void:
 		m.vboxc(f * Vector3(s[0], s[1] + 0.14, 0.118), Vector3(0.035, 0.035, 0.02), &"paint_red", f.basis)
 		for k in 3:
 			m.vboxc(f * Vector3(s[0], s[1] + 0.04 - k * 0.07, 0.116), Vector3(0.22 - 0.05 * (k % 2), 0.018, 0.004), &"cable", f.basis * Basis(Vector3.BACK, s[2]))
-	_b(m, f, Vector3(0, 2.52, 0.32), Vector3(1.1, 0.05, 0.08), &"lamp_warm")
+	_b(m, f, Vector3(0, 2.75, 0.34), Vector3(1.1, 0.05, 0.08), &"lamp_warm")   # above the lettering, seen from below
 	m.lamp(f * Vector3(0, 2.2, 1.2), 4.6, 1.6, ZombieMap.WARM)
 	var mark := _marker(m, "JobBoard", f.origin + f.basis.z * 0.16, f.basis.get_euler().y)
 	var text := Label3D.new()
@@ -248,7 +248,11 @@ static func _fuel_tank(m: ZombieMap) -> void:
 	_b(m, f, Vector3(0.62, 1.24, 1.2), Vector3(0.06, 0.2, 0.03), &"paint_red")
 	m.vpipe(f * Vector3(0.6, 1.98, 0.6), f * Vector3(0.6, 4.4, 0.6), 0.09, &"pipe_brass", 10)
 	m.vpipe(f * Vector3(0.6, 4.4, 0.6), f * Vector3(0.6, 4.4, 6.4), 0.09, &"pipe_brass", 10)
+	for z: float in [2.4, 4.4, 6.2]:
+		m.drop(f * Vector3(0.6, 4.45, z), 3.0, 0.03, &"steel")
 	_b(m, f, Vector3(-0.35, 2.3, 0.62), Vector3(1.2, 0.36, 0.06), &"cable")
+	for x: float in [-0.75, 0.05]:
+		_b(m, f, Vector3(x, 2.05, 0.6), Vector3(0.06, 0.34, 0.04), &"trim")
 	m.sign_text("BOILER FUEL", f * Vector3(-0.35, 2.3, 0.66), f.basis.get_euler().y, 0.22, Color("f2cf98"))
 	m.lamp(f * Vector3(0, 2.3, 2.0), 5.0, 1.4, ZombieMap.WARM)
 	var mark := _marker(m, "FuelCan_Target", f.origin + f.basis.z * 1.22, f.basis.get_euler().y)
@@ -307,7 +311,7 @@ static func _zip_motor(m: ZombieMap) -> void:
 	ChunkDress.bevel_box(m, w + Vector3(0, 0.1, -0.02), Vector3(0.4, 0.62, 0.42), &"paint_green", 0.05)
 	m.vboxc(w + Vector3(0, 0.26, -0.25), Vector3(0.2, 0.1, 0.03), &"lamp_dim")
 	m.vbar(w + Vector3(0, 0.4, 0), Vector3(p.x - 1.0, 3.1, p.z + 0.35), 0.05, &"cable")
-	m.vboxc(Vector3(p.x, 3.5, p.z + 0.35), Vector3(2.3, 0.42, 0.08), &"cable")
+	m.vboxc(Vector3(p.x, 3.46, p.z + 0.35), Vector3(2.3, 0.5, 0.08), &"cable")
 	m.sign_text("LOADING DOCK", Vector3(p.x, 3.5, p.z + 0.3), PI, 0.32)
 	_trolley(m, &"Zip_PowerDock")
 	m.lamp(p + Vector3(0, 0.1, -1.0), 5.0, 1.6, ZombieMap.WARM)

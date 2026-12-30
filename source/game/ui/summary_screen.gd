@@ -30,23 +30,28 @@ func setup(d: Dictionary, rec: Dictionary = {}, news: Array = []) -> void:
 	var push: Dictionary = d.get("push", {})
 	var is_push := not push.is_empty()
 	var ranked := bool(push.get("ranked", true))
+	var by_hall := is_push and str(push.get("mode", "")) == "push"      # there the way counts first, then the points
 	var title := UiStyle.masthead("RUN OVER", 48, UiStyle.DANGER)
-	var sub := UiStyle.heading("HALL %02d    /    %d KILLS" % [int(d["room"]), int(d.get("kills", 0))], 24, UiStyle.TEXT_DIM)
+	var kills := "%d KILLS" % int(d.get("kills", 0))
+	var sub := UiStyle.heading(kills if by_hall else "HALL %02d    /    %s" % [int(d["room"]), kills], 24, UiStyle.TEXT_DIM)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	title.add_child(sub)
 	box.add_child(title)
 	box.add_child(HSeparator.new())
-	# hero score
+	# hero: the hall in Push, else the score
 	var hero := HBoxContainer.new()
 	hero.add_theme_constant_override("separation", 18)
-	var score_v := UiStyle.heading(str(int(d["score"])), 96, UiStyle.TEXT)
+	var score_v := UiStyle.heading("%02d" % int(d["room"]) if by_hall else str(int(d["score"])), 96, UiStyle.TEXT)
 	hero.add_child(score_v)
 	var hero_col := VBoxContainer.new()
 	hero_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	hero_col.add_child(UiStyle.heading("SCORE", 20, UiStyle.TEXT_DIM))
+	hero_col.add_child(UiStyle.heading("HALL REACHED" if by_hall else "SCORE", 20, UiStyle.TEXT_DIM))
 	if not ranked:
 		hero_col.add_child(UiStyle.label("UNRANKED   /   Standard required", true, 20))
+	elif by_hall:
+		if has_rec:
+			hero_col.add_child(_best_label("room", rec, news, 20))
 	elif is_push:
 		var nb := bool(push.get("new_best", false))
 		var pb_l := UiStyle.label("NEW BEST" if nb else "best %d" % int(push.get("best", 0)), not nb, 20)
@@ -74,9 +79,9 @@ func setup(d: Dictionary, rec: Dictionary = {}, news: Array = []) -> void:
 	var rows := RunStats.rows(d)
 	for i in rows.size():
 		var r: Array = rows[i]
-		if r[0] == "Score":
-			continue
 		var key: String = RunStats.ROW_KEYS[i] if i < RunStats.ROW_KEYS.size() else ""
+		if key == ("room" if by_hall else "score"):
+			continue
 		var tile := PanelContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.PANEL_LIGHT, UiStyle.EDGE, 1, 2, 14))
@@ -87,11 +92,7 @@ func setup(d: Dictionary, rec: Dictionary = {}, news: Array = []) -> void:
 		tb.add_child(UiStyle.heading(label, 18, UiStyle.TEXT_DIM))
 		tb.add_child(UiStyle.heading(str(r[1]), 38, UiStyle.TEXT))
 		if ranked and has_rec and key != "":
-			var is_new := news.has(key)
-			var pb := UiStyle.label("NEW BEST" if is_new else "best " + RunRecords.format_value(key, rec["best"].get(key, 0)), not is_new, 16)
-			if is_new:
-				pb.add_theme_color_override("font_color", UiStyle.ACCENT)
-			tb.add_child(pb)
+			tb.add_child(_best_label(key, rec, news, 16, "   " + push_rank_text(push) if by_hall and key == "score" else ""))
 		tiles.add_child(tile)
 	box.add_child(tiles)
 	var board := PackedStringArray()
@@ -137,12 +138,19 @@ func setup(d: Dictionary, rec: Dictionary = {}, news: Array = []) -> void:
 	row.add_theme_constant_override("separation", 12)
 	restart_button = _button("Retry", func() -> void: restart_pressed.emit())
 	UiStyle.primary(restart_button)
-	title_button = _button("Title", func() -> void: title_pressed.emit())
+	title_button = _button("Main menu", func() -> void: title_pressed.emit())
 	row.add_child(restart_button)
 	row.add_child(title_button)
 	box.add_child(row)
 	restart_button.grab_focus.call_deferred()
 	UiStyle.intro.call_deferred(box.get_children(), 0.05, 0.025)
+
+func _best_label(key: String, rec: Dictionary, news: Array, size_: int, more := "") -> Label:
+	var is_new := news.has(key)
+	var l := UiStyle.label(("NEW BEST" if is_new else "best " + RunRecords.format_value(key, rec["best"].get(key, 0))) + more.rstrip(" "), not is_new, size_)
+	if is_new:
+		l.add_theme_color_override("font_color", UiStyle.ACCENT)
+	return l
 
 ## Pure: "#3 today" for a Daily Push, "#5 all time" otherwise; "" when the run did not place.
 static func push_rank_text(p: Dictionary) -> String:

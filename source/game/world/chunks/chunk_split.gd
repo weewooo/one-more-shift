@@ -56,8 +56,10 @@ func _slab(x0: float, x1: float, u0: float, u1: float, y: float, mat: StringName
 		vbox(Vector3((x0 + x1) * 0.5, y - th - 0.3, z), Vector3(x1 - x0 - 0.1, 0.28, 0.16), &"steel_light")
 	vbox(Vector3((x0 + x1) * 0.5, y - th, za + 0.04), Vector3(x1 - x0 + 0.06, th + 0.03, 0.08), &"steel")
 	vbox(Vector3((x0 + x1) * 0.5, y - th, zb - 0.04), Vector3(x1 - x0 + 0.06, th + 0.03, 0.08), &"steel")
-	vbox(Vector3(x0 + 0.04, y - th, zc), Vector3(0.08, th + 0.03, zb - za + 0.06), &"steel")
-	vbox(Vector3(x1 - 0.04, y - th, zc), Vector3(0.08, th + 0.03, zb - za + 0.06), &"steel")
+	var e0 := maxf(za - 0.03, -L)                   # the edge beams end with the room, not inside the next one
+	var e1 := minf(zb + 0.03, 0.0)
+	vbox(Vector3(x0 + 0.04, y - th, (e0 + e1) * 0.5), Vector3(0.08, th + 0.03, e1 - e0), &"steel")
+	vbox(Vector3(x1 - 0.04, y - th, (e0 + e1) * 0.5), Vector3(0.08, th + 0.03, e1 - e0), &"steel")
 
 ## Deep returns on the two departures. The west side of the single door stays open to the stair.
 func _recess(x: float, y: float, single: bool) -> void:
@@ -189,7 +191,7 @@ func _separator() -> void:
 		vpipe(_p(x, 8.65, d - 0.11), _p(x, 8.65, d + 0.11), 0.39, &"trim", 16)
 	for side: float in [-1, 1]:
 		var face := _p(x, 0, u + side * 1.39)
-		vbox(face + Vector3.UP * 2.34, Vector3(0.44, 1.5, 0.17), &"trim")
+		vbox(face + Vector3.UP * 2.16, Vector3(0.44, 1.68, 0.17), &"trim")
 		for j in 6:
 			vbox(face + Vector3(0, 2.47 + j * 0.21, 0), Vector3(0.29, 0.15, 0.19), &"lamp_green" if j < 4 else &"steel")
 	anchor(_p(x, 8.15, 26))
@@ -358,7 +360,7 @@ func _lights() -> void:
 	for u in [6.0, 14.0, 22.0]:
 		for x in [-8.0, 8.0]:
 			light(_p(x, H - 2.5, u), 17.0, 3.8, Color(1.0, 0.70, 0.43) if u == 14.0 else Color(0.58, 0.81, 1.0))
-			prop("res://assets/models/env/lights/lamp_hanging_industrial.glb", _p(x, H - 0.1, u))
+			prop("res://assets/models/env/lights/lamp_hanging_industrial.glb", _p(x, H + 0.005, u))
 
 # ---- up variants ----------------------------------------------------------------------------------------------------
 func _gallery() -> void:
@@ -383,7 +385,7 @@ func _gallery() -> void:
 	var a := _p(4.5, UP_Y + 0.006, 14.18)
 	var b := _p(9.6, UP_Y + 0.006, 16.3)
 	ramp(a, b, 2.75, &"steel", 0.34)
-	_rl(4, 5.03, 15, 12.91, UP_Y)
+	_rl(4, 5.03, 15, 12.91, UP_Y + 0.006)
 	_rl(5.03, 10.13, 12.91, 15.03, UP_Y)
 	_rl(10.13, 11, 15.03, 15, UP_Y)
 	vbar(_p(5.03, 5.7, 12.91), _p(10.13, 5.7, 15.03), 0.16, &"paint_blue", 0.52)
@@ -402,8 +404,9 @@ func _gallery() -> void:
 	pillar(_p(-3.5, 0, 21.0), UP_Y - 0.3, 0.6, &"steel_light")
 	for k in 4:
 		var x := -10.0 + k * 3.6
-		vbar(_p(x, UP_Y - 0.7, 19.7), _p(x + 1.8, UP_Y - 2.4, 21.0), 0.1, &"steel", 0.1)
-		vbar(_p(x + 1.8, UP_Y - 2.4, 21.0), _p(x + 3.6, UP_Y - 0.7, 22.3), 0.1, &"steel", 0.1)
+		# Tension bracing right under the catwalk slab.
+		vbar(_p(x, UP_Y - 0.33, 19.7), _p(x + 1.8, UP_Y - 2.4, 21.0), 0.1, &"steel", 0.1)
+		vbar(_p(x + 1.8, UP_Y - 2.4, 21.0), _p(x + 3.6, UP_Y - 0.33, 22.3), 0.1, &"steel", 0.1)
 	# west perch + west stair back down
 	_slab(-W, -11, 15, L, UP_Y, &"steel_light", 0.4)
 	_rl(-11, -11, 15, 19.5, UP_Y)
@@ -423,14 +426,18 @@ func _gallery() -> void:
 	pillar(_p(-11.75, 0, 27.5), 5.6, 0.54, &"steel")
 	_dispatch_bridge()
 	# ground: cover, shelving, hazard
-	prop_cover(_p(-4.6, 0, 16.3), &"storage_cart", Vector3(1.6, 1.38, 1.1))
+	if not bare:
+		prop_cover(_p(-4.6, 0, 16.3), &"storage_cart", Vector3(1.6, 1.38, 1.1))
 	prop_cover(_p(7, 0, 21.5), &"ibc_tote", Vector3(1.4, 1.35, 1.4))
 	prop_cover(_p(6.6, UP_Y, 17.5), &"pallet_boxes", Vector3(1.5, 1.2, 1.0))
-	prop_cover(_p(-13.5, UP_Y, 22), &"storage_cart", Vector3(1.0, 1.25, 1.5), 0.0, true)
+	if not bare:
+		prop_cover(_p(-13.5, UP_Y, 22), &"storage_cart", Vector3(1.0, 1.25, 1.5), 0.0, true)
 	prop_cover(_p(-13.42, 0, 18.5), &"rack_bay_loaded", Vector3(1.292, 4.5, 2.86), 0, true)
-	prop_cover(_p(-12.72, 0, 20.84), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
+	if not bare:
+		prop_cover(_p(-12.72, 0, 20.84), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
 	hazard_scene(&"electric", _p(-W + 0.75, 0, 12.0), _yaw(PI * 0.5))
-	barrel(_p(2.0, 0, 14.0))
+	if not bare:
+		barrel(_p(2.0, 0, 14.0))
 	alt("gallery")
 	alt("catwalk")
 	for p in [_p(-6, 0, 7), _p(3, 0, 16), _p(-3, 0, 24), _p(9, 0, 5)]:
@@ -464,6 +471,9 @@ func _dispatch_bridge() -> void:
 	for x in [-5.0, 0.0]:
 		vbox(_p(x, 5.12, 33), Vector3(3.2, 0.12, 0.22), &"lamp_cool_dim")
 		vbox(_p(x, H - 1.12, 33), Vector3(3.2, 0.12, 0.22), &"lamp_warm")
+		for y: float in [5.24, H - 1.0]:
+			for dx: float in [-1.3, 1.3]:
+				drop(_p(x + dx, y - 0.01, 33), 3.0, 0.03, &"steel")
 	light(_p(-2.5, 4.7, 33), 10, 2.1, Color(0.74, 0.85, 1.0))
 	light(_p(0, 9.4, 33), 13, 2.3)
 	slot(_p(-4, UP_Y, 33), &"flank")
@@ -495,7 +505,9 @@ func _basement() -> void:
 	box(_p((3.0 + W) * 0.5, DN_Y, 5.75), Vector3(W - 3.0, -DN_Y, 0.5), &"concrete")
 	for u in [8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0]:
 		vbox(_p(3.15, DN_Y, u), Vector3(0.3, -DN_Y, 0.5), &"concrete_dark")
-	vbox(_p(2.9, -0.35, 17.5), Vector3(0.35, 0.35, 23), &"steel")
+	# Two pieces: the beam sticks out 7.5 cm, across the head of the stairs from the mid deck that was a lip nobody got over.
+	vbox(_p(2.9, -0.35, 10.4), Vector3(0.35, 0.35, 8.8), &"steel")
+	vbox(_p(2.9, -0.35, 22.7), Vector3(0.35, 0.35, 12.6), &"steel")
 	vbox(_p(2.9, -0.35, 36), Vector3(0.35, 0.35, 8), &"steel")
 	vbox(_p(2.9, -0.35, 30.5), Vector3(0.35, 0.35, 3.0), &"paint_yellow")
 	vbox(_p((3.0 + W) * 0.5, -0.35, 5.8), Vector3(W - 3.0, 0.35, 0.3), &"steel")
@@ -506,7 +518,7 @@ func _basement() -> void:
 	_rl(12.4, W, 6, 6, 0)
 	# An angled, cantilevered platform overlooks the service pit without occupying the marked route.
 	_rl(2.85, 2.85, 6, 7.83, 0)
-	_rl(2.85, 2.85, 11.17, 15, 0)
+	_rl(2.85, 2.85, 11.17, 14.8, 0)
 	var a := _p(2.85, 0.006, 9.5)
 	var b := _p(7, 0.006, 12.5)
 	ramp(a - a.direction_to(b) * 0.98, b, 2.7, &"steel", 0.32)
@@ -516,10 +528,11 @@ func _basement() -> void:
 	for tip in [_p(7.79, -0.3, 11.41), _p(6.21, -0.3, 13.59)]:
 		vbar(_p(3, -3.1, 10.3), tip, 0.18, &"steel_light", 0.2)
 	vbar(_p(7.79, -0.26, 11.41), _p(6.21, -0.26, 13.59), 0.14, &"hazard", 0.32)
-	_rl(2.85, 2.85, 20, 29, 0)
+	_rl(2.85, 2.85, 21.4, 29, 0)
 	_rl(2.85, 2.85, 36, L - 0.5, 0)
 	_pump_station()
-	hazard_scene(&"void", _p(3.0, 0, 17.5), _yaw(PI * 0.5))
+	# Its broken railing takes 4.85 m of the edge (u 16.5 to 21.3). At 17.5 the left half stood across the head of the stairs from the mid deck.
+	hazard_scene(&"void", _p(3.0, 0, 18.9), _yaw(PI * 0.5))
 	# mid deck below the drop hole, stair down to the basement floor
 	_slab(3, 9, 14.5, 20.5, -2.5, &"steel_light", 0.3)
 	for u in [15.0, 20.0]:
@@ -527,6 +540,8 @@ func _basement() -> void:
 		vbar(_p(8.7, DN_Y + 0.2, u), _p(5.0, -2.8, u), 0.09, &"steel", 0.09)
 	_st(5.5, DN_Y, 25.0, 5.5, -2.5, 20.5, 2.6)
 	_rl(8.9, 8.9, 14.5, 20.5, -2.5)
+	# On from the mid deck to the upper floor: the deck links both levels, it is not only a place to land on.
+	_st(7.0, -2.5, 15.6, 3.0, 0, 15.6, 1.5)
 	# basement dressing: columns with caps, pipes, cover, barrels
 	for u in [8.0, 16.0, 24.0]:
 		vbox(_p(13.7, DN_Y, u), Vector3(0.7, 4.6, 0.7), &"concrete_dark")
@@ -536,18 +551,24 @@ func _basement() -> void:
 		ChunkDress.puddle(self, 9.0, _z(u), 2.4, 1.6, DN_Y, 0.3)
 	prop_cover(_p(11.7, DN_Y, 20), &"ibc_tote", Vector3(1.4, 1.35, 1.4))
 	prop_cover(_p(6.5, DN_Y, 9), &"crate_wood_large", Vector3(1.0, 1.0, 2.1))
-	prop_cover(_p(11.7, DN_Y, 25), &"storage_cart", Vector3(1.6, 1.38, 1.1))
-	prop_cover(_p(-4.9, 0, 16.38), &"tool_cart", Vector3(1.27, 0.97, 0.75), _yaw(0.0))
-	prop_cover(_p(-6.3, 0, 22.8), &"pallet_drums", Vector3(1.212, 1.036, 0.996))
-	prop_cover(_p(-5.95, 0, 24.28), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
+	if not bare:
+		prop_cover(_p(11.7, DN_Y, 25), &"storage_cart", Vector3(1.6, 1.38, 1.1))
+	if not bare:
+		prop_cover(_p(-4.9, 0, 16.38), &"tool_cart", Vector3(1.27, 0.97, 0.75), _yaw(0.0))
+	if not bare:
+		prop_cover(_p(-6.3, 0, 22.8), &"pallet_drums", Vector3(1.212, 1.036, 0.996))
+	if not bare:
+		prop_cover(_p(-5.95, 0, 24.28), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
 	# A second opening at the back lets the player flank along the west wall.
 	_workshop(_p(-14.5, 0, 15.7), _p(-10.95, 0, 23), H)
 	wall_x(-10.95, minf(_z(23), _z(27.5)), maxf(_z(23), _z(27.5)), 0, H, [_z(25.25)], &"brick", 0.3, false, 2.4)
 	ramp(_p(-10.95, H, 27.5), _p(-14.5, H, 30.5), 0.3, &"brick", H)
 	prop_cover(_p(-13.42, 0, 11.6), &"rack_bay_loaded", Vector3(1.292, 4.5, 2.86), 0, true)
-	prop_cover(_p(-12.72, 0, 13.94), &"storage_cart", Vector3(1.6, 1.38, 1.1), _yaw(0.0))
+	if not bare:
+		prop_cover(_p(-12.72, 0, 13.94), &"storage_cart", Vector3(1.6, 1.38, 1.1), _yaw(0.0))
 	hazard_scene(&"electric", _p(-W + 0.75, 0, 18.5), _yaw(PI * 0.5))
-	barrel(_p(5.5, DN_Y, 12.5))
+	if not bare:
+		barrel(_p(5.5, DN_Y, 12.5))
 	alt("basement")
 	alt("stairs")
 	for p in [_p(-8, 0, 8), _p(-3, 0, 15), _p(-9, 0, 22), _p(0, 0, 6)]:
@@ -616,6 +637,8 @@ func _workshop(a: Vector3, b: Vector3, height: float) -> void:
 			vbox(p - Vector3.UP * 1.35, Vector3(0.1, 2.7, 0.1), &"steel")
 
 func _lane(points: Array[Vector3]) -> void:
+	if bare:
+		return
 	for i in points.size() - 1:
 		var join := points[i].direction_to(points[i + 1]) * 0.031
 		vbar(points[i] - join, points[i + 1] + join, 0.15, &"paint_yellow", 0.005)
@@ -623,6 +646,8 @@ func _lane(points: Array[Vector3]) -> void:
 ## Both inbound lanes count down in u. Stop the chevrons at each landing,
 ## with no paint over the moving drain plates or beyond a deck edge.
 func _flow(x: float, y: float, u: float, direction := Vector3.FORWARD) -> void:
+	if bare:
+		return
 	var axis := direction.normalized()
 	var across := axis.cross(Vector3.UP)
 	for step in 2:
@@ -673,7 +698,7 @@ func _return_hoist() -> void:
 	vbox(_p(0, 5.86, 0.88), Vector3(6.6, 0.3, 0.76), &"trim")
 	for x: float in [-3.76, -1.54]:
 		vbox(_p(x, 2.67, 15.31), Vector3(0.36, 0.19, 0.056), &"lamp_warm")
-		vbox(_p(x, 8.63, 13.69), Vector3(0.32, 0.54, 0.10), &"lamp_warm")
+		vbox(_p(x, 8.63, 13.65), Vector3(0.32, 0.54, 0.12), &"lamp_warm")
 	# Mark the underside of the existing solid hoist for a crosswalk swing.
 	vbox(_p(-2.65, 7.87, 13.36), Vector3(1.34, 0.06, 0.32), &"lamp_warm")
 	anchor(_p(-2.65, 7.77, 13.36))
@@ -711,7 +736,7 @@ func _return_dial(p: Vector3, r: float) -> void:
 		vbar(centre + ray * 0.66, centre + ray * 0.84, 0.06, &"paint_red" if i >= 10 else &"trim", 0.085)
 	var pivot := centre + Vector3.BACK * 0.06
 	vbar(pivot, pivot + Vector3(-0.49, 0.48, 0) * r, 0.09, &"paint_red", 0.115)
-	vpipe(centre, pivot + Vector3.BACK * 0.08, 0.12 * r, &"steel", 12)
+	vpipe(face, pivot + Vector3.BACK * 0.08, 0.12 * r, &"steel", 12)
 
 func _dress() -> void:
 	var y := 0.004

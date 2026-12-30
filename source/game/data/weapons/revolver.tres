@@ -16,12 +16,13 @@ cam_roll = 1.1
 body_jolt = 0.004
 snap_yaw = 0.64
 snap_rise = 0.02
-snap_ads = 0.5
+snap_ads = 0.50
 snap_wobble = 0.05
 cam_snap_freq = 5.0
 seed = 1
 snap_hold = 0.06
-ads_show = 0.6
+ads_show = 0.33
+ads_roll = 0.58
 heave_back = 0.008
 heave_pitch = 2.0
 heave_time = 0.14
@@ -33,6 +34,7 @@ aim_time = 0.1
 
 [resource]
 script = ExtResource("1")
+display_name = "Marshal .44"
 feel = SubResource("Resource_feel")
 sprint_raise_time = 0.082
 fov_punch = 4.5

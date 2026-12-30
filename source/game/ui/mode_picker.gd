@@ -135,6 +135,7 @@ func open() -> void:
 		selected = choices.keys()[0]
 	_show_mode(selected)
 	(choices[selected] as Button).grab_focus()
+	UiStyle.arrive(self)
 
 func close() -> void:
 	hide()

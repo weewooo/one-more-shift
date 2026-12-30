@@ -5,8 +5,9 @@ func _init() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	ChunkMats.warm()
-	var hall: Node3D = load("res://game/world/chunks/warehouse_hall.tscn").instantiate()   # not preload: the autoloads do not exist yet when this script compiles
+	# Neither preload nor the class name: the autoloads do not exist yet when this script compiles, and both would compile the rooms with it.
+	load("res://game/world/chunks/chunk_mats.gd").warm()
+	var hall: Node3D = load("res://game/world/chunks/warehouse_hall.tscn").instantiate()
 	hall.build_static()
 	root.add_child(hall)
 	await physics_frame

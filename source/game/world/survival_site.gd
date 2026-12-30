@@ -5,13 +5,16 @@ const Rules := preload("res://game/modes/survival_rules.gd")
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const Chalk := preload("res://game/world/survival_chalk.gd")
 const Machine := preload("res://game/world/kiln_machine.gd")
+const Tasks := preload("res://game/world/survival_tasks.gd")
 const Shell := preload("res://game/fx/grenade_visual.gd")
 
 const PRESS_FRAME := "res://assets/models/oms_zombie/trap_press_frame.glb"
 
 var _match: Node
+var tasks: Tasks
 var _guns := {}
 var _perks: Array[Dictionary] = []     ## {glow: material, lamp, sign}
+var _boards: Array[Dictionary] = []    ## lamps over the wall guns {glass, lamp}
 var _crates: Array[Dictionary] = []    ## {root, lid, tray, beam, lamp, down}
 var _tray_model: Node3D
 var _tray_gun := -2
@@ -51,6 +54,10 @@ func setup(match_: Node, plan: Dictionary) -> void:
 	for i in _match.windows.size():
 		var gate: Node3D = _match.windows[i].gate
 		_station(&"window", i, gate.global_position + Vector3.UP * 0.84 + gate.global_basis.z * 0.12, gate.global_basis.z, 0.95)
+	tasks = Tasks.new()
+	tasks.name = "Tasks"
+	add_child(tasks)
+	tasks.setup(_match, self, plan)
 
 func gun(id: StringName) -> WeaponDef:
 	if not _guns.has(id):
@@ -61,7 +68,7 @@ func box_count() -> int:
 	return _crates.size()
 
 func _station(kind: StringName, ref: int, at: Vector3, normal: Vector3, radius: float) -> Dictionary:
-	var s := {"kind": kind, "ref": ref, "at": at, "normal": normal, "radius": radius}
+	var s := {"kind": kind, "ref": ref, "at": at, "normal": normal, "radius": radius, "zone": _match.zone_at(at + normal)}
 	_match.stations.append(s)
 	return s
 
@@ -83,6 +90,20 @@ func _box(parent: Node3D, base: Vector3, size: Vector3, mat: Variant, shadow := 
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
+
+## Fixed bars of one plain colour as a single mesh, one draw instead of one per bar. Bars: [size, transform of the centre]. Not for
+## painted materials, their pattern starts at the middle of every mesh.
+func _bars(parent: Node3D, bars: Array, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	for bar: Array in bars:
+		var box := BoxMesh.new()
+		box.size = bar[0]
+		st.append_from(box, 0, bar[1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 func _solid(parent: Node3D, base: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -180,8 +201,8 @@ func _wall_board(entry: Dictionary, name_: String, label: String) -> Node3D:
 		for y: float in [1.09, 1.97]:
 			_box(root, Vector3(0, y, 0.012), Vector3(1.92, 0.035, 0.05), &"steel_light", false)
 	_text(root, label, Vector3(0, 1.22, 0.032), 0.13, UiStyle.ACCENT)
-	_box(root, Vector3(0, 2.05, 0.1), Vector3(1.3, 0.05, 0.09), &"lamp_white", false)
-	_lamp(root, Vector3(0, 1.9, 0.55), Color("ffe6bd"), 2.8, 0.9)
+	var glass := _box(root, Vector3(0, 2.05, 0.1), Vector3(1.3, 0.05, 0.09), &"lamp_white", false)
+	_boards.append({"glass": glass, "lamp": _lamp(root, Vector3(0, 1.9, 0.55), Color("ffe6bd"), 2.8, 0.9)})
 	return root
 
 func _wall_grenade(entry: Dictionary) -> void:
@@ -395,6 +416,7 @@ func _trap(t: Dictionary, index: int) -> void:
 	_box(root, Vector3(0, 1.76, 0.03), Vector3(0.5, 0.16, 0.16), &"trim", false)
 	_box(root, Vector3(0, 1.79, 0.1), Vector3(0.42, 0.1, 0.06), lamp_mat, false)
 	_station(&"trap", index, root.to_global(Vector3(0, 1.35, 0.16)), root.global_basis.z, 0.6)
+	_trap_sign(root, Vector3(0, 2.13, 0.05), t.kind)
 	# The danger area is always outlined on the floor, so nobody has to guess where it strikes.
 	var area: AABB = t.area
 	var field := Node3D.new()
@@ -409,17 +431,19 @@ func _trap(t: Dictionary, index: int) -> void:
 	paint.roughness = 0.85
 	var brush := RandomNumberGenerator.new()
 	brush.seed = hash(t.id)
+	var strokes := []
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			for along: Vector3 in [Vector3(-sx, 0, 0), Vector3(0, 0, -sz)]:
 				var reach := 0.0
 				for k in 3:
 					var stroke := brush.randf_range(0.22, 0.42)
-					var bit := _box(field, Vector3.ZERO, Vector3(stroke, 0.006, brush.randf_range(0.07, 0.11)), paint, false)
-					bit.position = Vector3(sx * w * 0.5, 0.012 + 0.001 * k, sz * d * 0.5) + along * (reach + stroke * 0.5) + along.cross(Vector3.UP) * brush.randf_range(-0.015, 0.015)
-					bit.rotation.y = (0.0 if along.x != 0.0 else PI * 0.5) + brush.randf_range(-0.035, 0.035)
+					var size := Vector3(stroke, 0.006, brush.randf_range(0.07, 0.11))
+					var at := Vector3(sx * w * 0.5, 0.012 + 0.001 * k, sz * d * 0.5) + along * (reach + stroke * 0.5) + along.cross(Vector3.UP) * brush.randf_range(-0.015, 0.015)
+					strokes.append([size, Transform3D(Basis(Vector3.UP, (0.0 if along.x != 0.0 else PI * 0.5) + brush.randf_range(-0.035, 0.035)), at)])
 					reach += stroke + brush.randf_range(-0.03, 0.09)
-	_feed(root, area, field, lamp_mat)
+	_bars(field, strokes, paint)
+	_trap_sign(field, _feed(root, area, field, lamp_mat) + Vector3.UP * 0.62, t.kind)
 	var live := Node3D.new()
 	field.add_child(live)
 	var parts: Array[Node3D] = []
@@ -501,7 +525,7 @@ func _grate(field: Node3D, w: float, d: float, lamp_mat: Material) -> void:
 	field.add_child(grate)
 
 ## Thick pipe from the switch along the floor into a valve box at the edge of the danger area, so that switch and trap read as one machine.
-func _feed(root: Node3D, area: AABB, field: Node3D, lamp_mat: Material) -> void:
+func _feed(root: Node3D, area: AABB, field: Node3D, lamp_mat: Material) -> Vector3:
 	var half := area.size * 0.5
 	var from := field.to_local(root.to_global(Vector3(0, 0, 0.05)))
 	var bend := Vector3(clampf(from.x, -half.x, half.x), 0, from.z)
@@ -513,7 +537,28 @@ func _feed(root: Node3D, area: AABB, field: Node3D, lamp_mat: Material) -> void:
 		var a: Vector3 = leg[0]
 		var b: Vector3 = leg[1]
 		if a.distance_to(b) > 0.15:
-			_box(field, Vector3((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5), Vector3(absf(a.x - b.x) + 0.13, 0.1, absf(a.z - b.z) + 0.13), &"crane_yellow", false)
+			_box(field, Vector3((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5), Vector3(absf(a.x - b.x) + (0.122 if absf(a.x - b.x) > absf(a.z - b.z) else 0.13), 0.1 if absf(a.x - b.x) > absf(a.z - b.z) else 0.096, absf(a.z - b.z) + (0.126 if absf(a.x - b.x) > absf(a.z - b.z) else 0.118)), &"crane_yellow", false)
+	return end
+
+## What the switch controls, as a sign that needs no words: lightning, a block that comes down, a flame. The same one hangs over
+## the switch and stands on the valve box of the trap. Bars: [centre, size, turn].
+const TRAP_SIGNS := {
+	&"arc": [[Vector2(0.005, 0.07), Vector2(0.045, 0.15), -0.6], [Vector2(0.0, 0.0), Vector2(0.12, 0.042), 0.0], [Vector2(-0.005, -0.07), Vector2(0.045, 0.15), -0.6]],
+	&"press": [[Vector2(0.0, 0.09), Vector2(0.22, 0.09), 0.0], [Vector2(-0.042, -0.05), Vector2(0.045, 0.15), 0.72], [Vector2(0.042, -0.05), Vector2(0.045, 0.15), -0.72]],
+	&"fire": [[Vector2(0.0, 0.0), Vector2(0.08, 0.22), 0.0], [Vector2(-0.062, -0.05), Vector2(0.055, 0.12), 0.32], [Vector2(0.062, -0.035), Vector2(0.055, 0.15), -0.32]],
+}
+func _trap_sign(parent: Node3D, at: Vector3, kind: StringName) -> void:
+	var board := Node3D.new()
+	board.position = at
+	parent.add_child(board)
+	_box(board, Vector3(0, -0.18, 0), Vector3(0.36, 0.36, 0.04), &"cable", false)
+	_box(board, Vector3(0, -0.36, 0), Vector3(0.06, 0.2, 0.03), &"trim", false)      # bracket down to the lamp or the valve box
+	var tone := _glow(TRAP_COLOR.get(kind, Color.WHITE), 0.7)
+	var bits := []
+	for bar: Array in TRAP_SIGNS.get(kind, []):
+		for side: float in [-1.0, 1.0]:
+			bits.append([Vector3(bar[1].x, bar[1].y, 0.014), Transform3D(Basis(Vector3.BACK, float(bar[2]) * side), Vector3(bar[0].x * side, bar[0].y, side * 0.027))])
+	_bars(board, bits, tone)
 
 static var _shards := {}
 static func _flame_shard(k: int) -> SphereMesh:
@@ -559,16 +604,29 @@ func refresh() -> void:
 	for i in _crates.size():
 		_crates[i].root.visible = i == int(_match.box.spot)
 
+## Turns a lever or a lid towards `to`. At rest nothing is written: every write moves the node and all below it once more.
+static func turn(n: Node3D, to: float, step: float) -> bool:
+	var now := n.rotation.x
+	if is_equal_approx(now, to):
+		return false
+	n.rotation.x = move_toward(now, to, step)
+	return true
+
+var _ram_moves := false
+
 func animate(dt: float) -> void:
 	_age += dt
-	_switch.lever.rotation.x = move_toward(_switch.lever.rotation.x, 2.4 if _match.power else -0.35, dt * 7.0)
+	turn(_switch.lever, 2.4 if _match.power else -0.35, dt * 7.0)
+	tasks.animate(dt)
 	_animate_crate(dt)
 	_press_left = maxf(0.0, _press_left - dt)
-	var ram := part(_press_art, "ram")
-	if ram != null:
-		if not ram.has_meta(&"rest"):
-			ram.set_meta(&"rest", ram.position.y)
-		ram.position.y = float(ram.get_meta(&"rest")) - (0.6 * absf(sin(_age * 6.0)) if _press_left > 0.0 else 0.0)
+	if _press_left > 0.0 or _ram_moves:
+		_ram_moves = _press_left > 0.0
+		var ram := part(_press_art, "ram")
+		if ram != null:
+			if not ram.has_meta(&"rest"):
+				ram.set_meta(&"rest", ram.position.y)
+			ram.position.y = float(ram.get_meta(&"rest")) - (0.6 * absf(sin(_age * 6.0)) if _press_left > 0.0 else 0.0)
 	for i in _traps.size():
 		_animate_trap(_traps[i], _match.traps[i], dt)
 	for i in range(_warnings.size() - 1, -1, -1):
@@ -593,11 +651,12 @@ func _animate_crate(dt: float) -> void:
 		var here := i == int(state.spot)
 		c.root.visible = here
 		if not here:
-			c.root.position.y = 0.0
-			c.lid.rotation.x = 0.0
+			if c.root.position.y != 0.0 or c.lid.rotation.x != 0.0:
+				c.root.position.y = 0.0
+				c.lid.rotation.x = 0.0
 			continue
 		var busy: bool = state.state in [1, 2]
-		c.lid.rotation.x = move_toward(c.lid.rotation.x, -1.75 if busy or state.state == 3 else 0.0, dt * 5.0)
+		turn(c.lid, -1.75 if busy or state.state == 3 else 0.0, dt * 5.0)
 		if state.state == 1:
 			# The tray flips through the pool, slower towards the end. An empty crate shows nothing at the end.
 			var left: float = Rules.TUNE.box_roll - state.t
@@ -618,6 +677,12 @@ func _animate_crate(dt: float) -> void:
 func _animate_trap(t: Dictionary, state: Dictionary, dt: float) -> void:
 	var on: bool = state.left > 0.0
 	var ready: bool = _match.power and not on and state.cool <= 0.0
+	# Lever, ram and lamps are at rest a second after the last change. Until the next one there is nothing to write.
+	var now := [on, ready, _match.power]
+	t.still = float(t.get("still", 0.0)) + dt if t.get("was") == now else 0.0
+	t.was = now
+	if not on and t.still > 1.0:
+		return
 	t.glow.emission_energy_multiplier = 2.4 if on else (1.2 if ready else 0.1)
 	t.live.visible = on
 	var tone: Color = SIGNAL.off if not _match.power else (SIGNAL.on if on else (SIGNAL.ready if ready else SIGNAL.cool))

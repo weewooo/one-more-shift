@@ -43,8 +43,9 @@ static func street(c: ChunkLvl, length: float, east: bool) -> void:
 		var normal := Vector3.FORWARD if end > -1 else Vector3.BACK
 		ChunkDress.windows(c, Vector3(-7.4 * s, 0, face), Vector3.LEFT * s, 3, 2.9, [3.7], normal, 1.7, 1.5)
 		c.vbox(Vector3(-10.25 * s, 0, face + normal.z * 0.05), Vector3(10.5, 0.9, 0.1), &"concrete_dark")
-		c.vbox(Vector3(-10.25 * s, 6, end), Vector3(10.5, 0.16, 0.66), &"concrete")
-		c.vbox(Vector3((5 + edge) * s * 0.5, 6, end), Vector3(edge - 5, 0.16, 0.66), &"trim_light")
+		# The coping juts out on the street side only: on the other one the next street has its own.
+		c.vbox(Vector3(-10.25 * s, 6, end + normal.z * 0.04), Vector3(10.5, 0.16, 0.58), &"concrete")
+		c.vbox(Vector3((5 + edge) * s * 0.5, 6, end + normal.z * 0.04), Vector3(edge - 5, 0.16, 0.58), &"trim_light")
 		for x in [-5.25, 5.25]:
 			c.vbox(Vector3(x, 0.7, end), Vector3(0.35, 1.5, 0.51), &"hazard")
 
@@ -87,8 +88,10 @@ func _layout() -> void:
 		transit_prop(self, Vector3(4, 0, -24 + side * 12), true, PI if side < 0 else 0)
 		transit_prop(self, Vector3(-7.65, 0, -24 + side * 13), false, PI if side < 0 else 0)
 		var load_base := Vector3(-11, 0, -24 + side * 7)
-		cover_col(load_base, Vector3(1.7, 1.42, 1.6))
-		ChunkDress.kit(self, &"pallet_boxes", load_base, Vector3(1.7, 1.42, 1.6))
+		if not bare:
+			cover_col(load_base, Vector3(1.7, 1.42, 1.6))
+		if not bare:
+			ChunkDress.kit(self, &"pallet_boxes", load_base, Vector3(1.7, 1.42, 1.6))
 		_carriage(side)
 		_canopy(-24 + side * 8)
 		for x in [7.4, 12.1]:
@@ -100,7 +103,8 @@ func _layout() -> void:
 		slot(p)
 	slot(Vector3(9, DECK, -21), &"elevated")
 	slot(Vector3(CAR, DECK, -29), &"elevated")
-	barrel(Vector3(-9, 0, -21))
+	if not bare:
+		barrel(Vector3(-9, 0, -21))
 	alt("tram roof")
 	alt("service gallery")
 	alt("west loading lane")
@@ -109,7 +113,10 @@ func _layout() -> void:
 	var town := Town.new(self)
 	town.old_tram(Vector3(3.4, 0, -30.0), 0.12)
 	Ground.flush_rails(self, Vector3(4.9, 0, -44.0), Vector3(2.72, 0, -25.6), 1.56)
-	Ground.old_street(self, [[1.2, -6.4, 5.0, 2.6, 0.2], [-9.6, -9.0, 3.6, 2.2, 1.4], [8.4, -39.6, 4.4, 2.4, 0.5], [-0.6, -38.4, 4.0, 2.8, 1.2], [-10.4, -36.6, 4.6, 2.0, 0.1]])
+	if not bare:
+		Ground.old_street(self, [[1.2, -6.4, 5.0, 2.6, 0.2], [-9.6, -9.0, 3.6, 2.2, 1.4], [8.4, -39.6, 4.4, 2.4, 0.5], [-0.6, -38.4, 4.0, 2.8, 1.2], [-10.4, -36.6, 4.6, 2.0, 0.1]])
+	if not bare:
+		HallKit.new(self).put(&"road_works", Vector3(3.5, 0, -7.0), -0.12)      # the repair in the road belongs to somebody
 	vbox(Vector3(1.0, 0.004, -21.0), Vector3(1.6, 0.012, 5.4), &"paint_red")
 	for z: float in [-19.0, -23.0]:
 		for x: float in [-0.1, 2.1]:
@@ -117,7 +124,8 @@ func _layout() -> void:
 			vcyl(Vector3(x, 0.05, z), 0.035, 0.95, &"pipe_brass", 8)
 	for i in 4:
 		HallKit.banner(self, Vector3(-15.2 if i % 2 else 15.2, 7.4, -14.0 - i * 6.0), 1.2, 3.2, &"paint_red" if i % 2 else &"paint_ochre", false)
-	HallFill.run(self, {"walls": false, "tags": "street works", "islands": 4, "way": 1.6, "skip": [&"stall", &"cafe", &"lathe", &"planter"],
+	# Nothing leans on the tram or stands on its track.
+	HallFill.run(self, {"walls": false, "tags": "street works", "keep": [Rect2(CAR - 1.7, -L + 0.5, 4.8, L - 1.0)], "islands": 4, "way": 1.6, "skip": [&"stall", &"cafe", &"lathe", &"planter"],
 		"island_ids": [&"sandbags", &"crates", &"reel", &"barricade"]})
 
 func _carriage(side: float) -> void:
@@ -148,7 +156,7 @@ func _canopy(z: float) -> void:
 	for x in [-8.5, 12.1]:
 		pillar(Vector3(x, 0, z), 8.55, 0.48)
 	box(Vector3(1.8, 8.55, z), Vector3(21.1, 0.45, 0.6), &"steel")
-	ChunkDress.truss_span(self, -8.5, 12.1, z, 10.1, 1)
+	ChunkDress.truss_span(self, -8.5, 12.1, z, 10.06, 1.03)
 	anchor(Vector3(0, 8.48, z))
 	vbox(Vector3(0, 8.46, z), Vector3(2.5, 0.09, 0.49), &"lamp_warm")
 	for x in [-7, -2]:

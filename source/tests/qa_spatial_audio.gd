@@ -46,6 +46,7 @@ func _ready() -> void:
 		levels[label] = result
 		print("SPATIAL %s L %.2f R %.2f mono %.2f dBFS brightness %.2f dB" % [label, result.l, result.r, result.mono, result.bright])
 		_check(result.mono > -80 and result.mono >= maxf(result.l, result.r) - 6.1, label + " mono cancellation")
+	await _warnings()
 	AudioServer.remove_bus_effect(bus, slot)
 	if levels.size() == CASES.size():
 		_check(levels.left.l - levels.left.r > 8, "left shot insufficiently separated")
@@ -63,12 +64,27 @@ func _ready() -> void:
 		print("SPATIAL AUDIO PASSED")
 	AudioDirector.quit_game(int(not failures.is_empty()))
 
-func _shot(at: Vector3) -> Dictionary:
+## The attack warning of the dead must say from which side the claw comes, at arm's length.
+func _warnings() -> void:
+	for role: StringName in [&"infected", &"infected_runner", &"infected_elite"]:
+		var heard := {}
+		for side: String in ["left", "right", "front", "rear"]:
+			var at: Vector3 = $Camera3D.global_position + (CASES[side] as Vector3).normalized() * 1.8
+			heard[side] = await _shot(at, func() -> bool: return Sfx.creature_warning(self, at, role))
+			if heard[side].is_empty():
+				failures.append("no warning %s %s" % [role, side])
+				return
+			print("SPATIAL warning %s %s L %.2f R %.2f brightness %.2f dB" % [role, side, heard[side].l, heard[side].r, heard[side].bright])
+		_check(heard.left.l - heard.left.r > 6 and heard.right.r - heard.right.l > 6, "warning %s does not tell the side" % role)
+		_check(absf(heard.front.l - heard.front.r) < 1 and absf(heard.rear.l - heard.rear.r) < 1, "warning %s off center" % role)
+		_check(heard.front.bright - heard.rear.bright > 1, "warning %s sounds the same in front and behind" % role)
+
+func _shot(at: Vector3, play := Callable()) -> Dictionary:
 	await get_tree().physics_frame
 	capture.clear_buffer()
 	seed(42)
-	Sfx._last.erase(&"enemy_shot")
-	if not Sfx.play_at(self, at, &"enemy_shot", &"", 0.0, -7.0):
+	Sfx._last.clear()          # the same variant for every side
+	if not (play.call() if play.is_valid() else Sfx.play_at(self, at, &"enemy_shot", &"", 0.0, -7.0)):
 		return {}
 	await get_tree().create_timer(0.65).timeout
 	var frames := capture.get_buffer(capture.get_frames_available())

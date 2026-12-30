@@ -32,14 +32,11 @@ func bed(p: Vector3, yaw: float, crop: int) -> void:
 					k.b(x, 0.64, z, 0.03, 1.15, 0.03, &"wood")
 					k.bush(x, 0.75, z, 0.3)
 					for q in 3:
-						k.b(x + 0.1 * sin(q * 2.0 + i), 0.95 + q * 0.2, z + 0.1 * cos(q * 2.0 + i), 0.08, 0.08, 0.08, &"paint_red", 0.5, true)
+						k.b(x + 0.045 * sin(q * 2.0 + i), 0.95 + q * 0.2, z + 0.045 * cos(q * 2.0 + i), 0.08, 0.08, 0.08, &"paint_red", 0.5, true)
 				2:
 					if j == 0:
-						k.b(x, 0.64, z, 0.04, 1.25 + 0.2 * sin(i * 2.0), 0.04, &"moss_dark")
-						var top := 1.92 + 0.2 * sin(i * 2.0)
-						k.drum(Vector3(x, top, z + 0.06), 0.24, 0.04, &"paint_yellow", 1, 12)
-						k.drum(Vector3(x, top, z + 0.09), 0.12, 0.04, &"wood_old", 1, 10)
-						k.bush(x, 0.7, z, 0.22)
+						# Three plants in turn, every one turned and set a little differently.
+						k.model([&"sunflower_a", &"sunflower_b", &"sunflower_c", &"sunflower_b"][i % 4], Vector3(x, 0.62, 0.16 * sin(i * 2.3)), 0.5 * sin(i * 1.7))
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.35, 0), Vector3(2.6, 0.7, 1.1))
 	for s: float in [-1.0, 1.0]:
 		c._covers.append(Transform3D(Basis(Vector3.UP, yaw), p) * Vector3(0, 0, s * 1.35))
@@ -55,7 +52,7 @@ func hives(p: Vector3, yaw: float) -> void:
 		var m: StringName = [&"paint_yellow", &"paint_blue", &"paint_white", &"paint_red"][i]
 		for j in 3:
 			k.b(x, 0.3 + j * 0.27, 0, 0.5, 0.25, 0.52, m, 0.0, true)
-		k.b(x, 1.11, 0, 0.56, 0.07, 0.58, &"steel_light", 0.0, true)
+		k.b(x, 1.08, 0, 0.56, 0.07, 0.58, &"steel_light", 0.0, true)
 		k.b(x, 0.33, 0.27, 0.3, 0.05, 0.03, &"cable", 0.0, true)
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.6, 0), Vector3(2.6, 1.2, 0.7))
 
@@ -71,7 +68,7 @@ func glasshouse(p: Vector3, yaw: float) -> void:
 		for y: float in [0.6, 1.35, 2.08]:
 			k.b(x, y, 0, 0.05, 0.05, 4.0, &"paint_white", 0.0, true)
 		k.b(x, 0, 0, 0.1, 0.6, 4.0, &"brick")
-		k.b(x * 0.72, 0.85, 0, 0.55, 0.05, 3.7, &"wood", 0.0, true)
+		k.b(x * 0.77, 0.58, 0, 0.62, 0.32, 3.7, &"wood", 0.0, true)
 		for i in 7:
 			k.taper(x * 0.72, 0.9, -1.6 + i * 0.53, 0.18, 0.18, 0.24, 0.24, 0.16, &"brick")
 			k.bush(x * 0.72, 1.05, -1.6 + i * 0.53, 0.2)
@@ -79,6 +76,7 @@ func glasshouse(p: Vector3, yaw: float) -> void:
 	k.bar(Vector3(0, 2.92, -2.0), Vector3(0, 2.92, 2.0), 0.08, &"paint_white")
 	c._col_only(pose.translated_local(Vector3(0, 2.55, 0)), Vector3(3.0, 0.7, 4.0))
 	k.b(0, 2.5, 0, 0.2, 0.2, 0.2, &"lamp_warm", 0.0, true)
+	k.bar(Vector3(0, 2.68, 0), Vector3(0, 2.92, 0), 0.03, &"cable")
 	c.light(pose * Vector3(0, 2.1, 0), 5.5, 1.8, WARM)
 
 ## Letters of light on a steel frame, `text` in block strokes, faces +Z. Letter height 2.6 m.
@@ -103,6 +101,8 @@ func letters(p: Vector3, yaw: float, text: String) -> void:
 			var a := Vector3(x0 + float(s[0]) * 1.2, 2.65 + float(s[1]) * 1.3, 0)
 			var b := Vector3(x0 + float(s[2]) * 1.2, 2.65 + float(s[3]) * 1.3, 0)
 			k.bar(a, b, 0.34, &"paint_red", 0.22)
+			for q: Vector3 in [a, b]:                               # every stroke is bolted to the frame behind it
+				k.b(q.x, q.y - 0.04, -0.2, 0.08, 0.08, 0.36, &"trim", 0.0, true)
 			var fwd := (b - a).normalized() * 0.1
 			k.bar(a + Vector3(0, 0, 0.13) + fwd, b + Vector3(0, 0, 0.13) - fwd, 0.13, &"lamp_warm" if not dead else &"paint_white", 0.05)
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 4.0, -0.15), Vector3(w, 3.2, 0.5))

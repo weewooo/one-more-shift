@@ -6,9 +6,9 @@ shader_type spatial;
 #include "res://game/fx/painted/painted_core.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
-uniform vec3 paint_dark : source_color = vec3(0.42, 0.17, 0.14);
-uniform vec3 paint_light : source_color = vec3(0.66, 0.29, 0.23);
-uniform vec3 band_yellow : source_color = vec3(0.60, 0.52, 0.35);
+uniform vec3 paint_dark : source_color = vec3(0.56, 0.10, 0.06);
+uniform vec3 paint_light : source_color = vec3(0.84, 0.19, 0.10);
+uniform vec3 band_yellow : source_color = vec3(0.80, 0.62, 0.26);
 uniform float band_y0 = 0.60;
 uniform float band_y1 = 0.70;
 uniform float warn_energy = 0.0;
@@ -56,5 +56,6 @@ void fragment() {
 	ALBEDO = pt_color(brush, col, col);
 	ROUGHNESS = mix(rough, 0.55, label + inband * 0.5);
 	METALLIC = (1.0 - blue) * 0.15 * (1.0 - label);
-	EMISSION = warn_color * warn_energy * inband * (0.4 + stripe);
+	// The red is a signal: in blue shade it turned purple and looked like any other drum. A little light of its own keeps it red.
+	EMISSION = warn_color * warn_energy * inband * (0.4 + stripe) + paint * paint * 0.16 * blue * (1.0 - label);
 }

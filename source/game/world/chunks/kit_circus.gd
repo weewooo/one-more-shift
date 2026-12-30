@@ -26,7 +26,7 @@ func cage(p: Vector3, l: float) -> void:
 		_solid(pose, Vector3(x, 1.3, 0), Vector3(0.16, 2.6, l))
 		for e: float in [-1.0, 1.0]:
 			k.b(x, 0, e * l * 0.5, 0.26, 2.6, 0.26, &"paint_ochre")
-			k.drum(Vector3(x, 2.72, e * l * 0.5), 0.13, 0.26, &"paint_red", 1, 10)
+			k.drum(Vector3(x, 2.72, e * l * 0.5), 0.125, 0.25, &"paint_red", 1, 10)
 		# Open door, folded back along the outside.
 		var side := s * 1.5 - s * 0.05
 		for i in 5:
@@ -72,6 +72,7 @@ func cannon(p: Vector3, yaw: float) -> void:
 		k.drum(Vector3(x, 0.62, 0.3), 0.62, 0.16, &"paint_red", 0, 16)
 		k.drum(Vector3(x * 1.05, 0.62, 0.3), 0.2, 0.16, &"paint_ochre", 0, 8)
 		k.bar(Vector3(x * 0.72, 0.62, 0.3), Vector3(x * 0.4, 0.16, 2.2), 0.16, &"wood")
+	k.b(0, 0.55, 0.3, 1.95, 0.14, 0.14, &"steel", 0.0, true)          # axle
 	var a := Vector3(0, 0.75, 0.9)
 	var e := Vector3(0, 1.95, -1.9)
 	k.pipe(a, e, 0.46, &"paint_blue", 14)
@@ -108,6 +109,9 @@ func trunk(p: Vector3, yaw: float, i: int) -> void:
 ## Striped canvas hung under the roof from a ridge to both sides, `n` strips of 1.5 m from z0 on.
 func canopy(z0: float, n: int, ridge: float, drop: float, reach: float) -> void:
 	var tilt := atan2(drop, reach)
+	for i in range(0, n + 1, 2):                                       # wires hold the ridge under the roof
+		c.vbar(Vector3(0, ridge - 0.02, z0 - i * 1.5), Vector3(0, ridge + 1.2, z0 - i * 1.5), 0.02, &"cable")
+		c.drop(Vector3(0, ridge + 1.2, z0 - i * 1.5), 3.0, 0.02)
 	for s: float in [-1.0, 1.0]:
 		var turn := Basis(Vector3.BACK, -s * tilt)
 		for i in n:

@@ -5,6 +5,11 @@ extends Node
 const GUN := preload("res://game/data/weapons/revolver.tres")
 const Field := preload("res://game/data/duel_tuning.gd")
 const GunRack := preload("res://game/net/gun_rack.gd")
+const Board := preload("res://game/ui/duel_board.gd")
+const Words := preload("res://game/ui/online_text.gd")
+## Sounds of the duel, and what plays until the own file `<name>.ogg` exists.
+const CUES := {&"duel_tick": &"sniper_dry", &"duel_start": &"forge_claim", &"duel_round_won": &"forge_ready",
+	&"duel_round_lost": &"shop_denied", &"duel_match_won": &"max_ammo", &"duel_match_lost": &"enemy_wave"}
 const NET_CALLS: Array[StringName] = [&"round_starts", &"claim"]
 const GOAL := 5
 const READY := 2.0
@@ -17,10 +22,16 @@ var team: Node
 var score := [0, 0]
 var state := State.WAIT
 var round_no := 0
+var _begun := 0                  ## the round this PC has set up for its player
 var outside := [0.0, 0.0]        ## s a player has been off the field
 var clock := 0.0
 var _trail: Array = []           ## host: [time, place] of his own figure
-var _label: Label
+var _board: Board
+var _shown := State.WAIT         ## state and score the screen has already told
+var _told := [0, 0]
+var _digit := 0
+var winners := ""                ## seat of the winner of every round, in order, for the result
+var played: Array[StringName] = []   ## every cue of this match (tests)
 var _boxed := false
 var _shots := [0, 0]
 var _hits := [0, 0]
@@ -28,9 +39,10 @@ var _hits := [0, 0]
 func _ready() -> void:
 	team = net.crew
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	NetShare.sync(self, &"duel", [&"score", &"state", &"outside"], func() -> void: _lock())
+	NetShare.sync(self, &"duel", [&"score", &"state", &"outside", &"round_no"], _arrived)
 	net.body_changed.connect(_body_changed)
 	net.started.connect(_go)
+	net.finished.connect(func(_r: Dictionary) -> void: cue(&"duel_match_won" if score[net.seat] > score[1 - net.seat] else &"duel_match_lost"))
 	var room: Node = net.world.get_node_or_null(^"TestRoom")
 	if room != null:
 		room.set_physics_process(false)
@@ -41,22 +53,20 @@ func _ready() -> void:
 	var me: Player = net.local
 	GunRack.arm(me.weapon_holder, [GUN.duplicate()])
 	for n: Node in [me.kick, me.lash, me.grenade]:
+		n.set_meta(&"mode_off", true)              # stays off after a death too (Player._revive), the HUD hides it
 		n.process_mode = Node.PROCESS_MODE_DISABLED
 	me.grapple.pull_target = Callable()
 	me.health.set_physics_process(false)          # nobody heals in a duel
 	team.regenerate = false
+	for screen: HudFeedback in net.world.find_children("*", "HudFeedback", true, false):
+		screen.quiet = true                       # ROUND LOST says it, not YOU DIED
 	_draw_field()
 	var layer := CanvasLayer.new()
 	layer.layer = 8
 	add_child(layer)
-	_label = UiStyle.label("", false, 24)
-	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_label.offset_top = 18
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.add_theme_constant_override("outline_size", 6)
-	_label.add_theme_color_override("font_outline_color", UiStyle.INK)
-	layer.add_child(_label)
+	_board = Board.new()
+	_board.goal = GOAL
+	layer.add_child(_board)
 	Events.shot_fired.connect(func(_w: Resource) -> void: _shots[net.seat] += 1)
 	_place(net.seat)
 	_lock()
@@ -103,19 +113,27 @@ func _next_round() -> void:
 	clock = READY
 	NetShare.emit(self, &"round_starts", [round_no])
 
+## Guest: new shared values. If his line was broken when a round began, he never got the call for it.
+func _arrived() -> void:
+	if round_no != _begun and round_no > 0:
+		var now := state
+		if _begun == 0:                 # back after a closed connection: the points so far are no news
+			_told = score.duplicate()
+			_shown = state
+		round_starts(round_no)
+		state = now
+	_lock()
+
 ## Both sides: back to the own end, full gun.
 func round_starts(number: int) -> void:
 	round_no = number
+	_begun = number
 	clock = READY
 	state = State.READY
 	_trail.clear()
 	var me: Player = net.local
-	var d := me.health.damageable
-	d.reset()
-	if me.dead:
-		me._revive()
+	team.fresh_life()
 	GunRack.arm(me.weapon_holder, [GUN.duplicate()])
-	me.health._publish()
 	_place(net.seat)
 	_lock()
 
@@ -131,6 +149,7 @@ func _point(seat: int) -> void:
 	if net.seat != 0 or state != State.FIGHT:
 		return
 	score[seat] += 1
+	winners += str(seat)
 	clock = PAUSE
 	state = State.OVER if score[seat] >= GOAL else State.PAUSE
 	_lock()
@@ -178,7 +197,8 @@ func _check_field(i: int, dt: float) -> void:
 
 func _result() -> void:
 	var names: Array = [net._seats[0].card.name, net._seats[1].card.name if net._seats[1] != null else "Guest"]
-	net.finish({"title": "%s WINS   %d : %d" % [String(names[0 if score[0] > score[1] else 1]).to_upper(), score.max(), score.min()],
+	var best := 0 if score[0] > score[1] else 1
+	net.finish({"title": "%s WINS   %d : %d" % [String(names[best]).to_upper(), score.max(), score.min()], "winner": best, "rounds": winners,
 		"rows": [["Points", score[0], score[1]], ["Hits", _hits[0], _hits[1]]]})
 
 # --- hits --------------------------------------------------------------------------------------------------------------
@@ -239,13 +259,36 @@ func _draw_field() -> void:
 		add_child(line)
 
 func _process(_dt: float) -> void:
-	var note := "FIRST TO %d" % GOAL
-	match state:
-		State.WAIT: note = "WAITING FOR YOUR RIVAL"
-		State.READY: note = "READY   %d" % ceili(clock)
-		State.PAUSE: note = "NEXT ROUND"
-		State.OVER: note = "VICTORY" if score[net.seat] >= GOAL else "DEFEAT"
-		State.FIGHT:
-			if outside[net.seat] > 0.0:
-				note = "GO BACK   %d s" % ceili(Field.LIMIT_SECONDS - outside[net.seat])
-	_label.text = "YOU   %d    /    %d   RIVAL\n%s" % [score[net.seat], score[1 - net.seat], note]
+	var me: int = net.seat
+	if state != _shown or score != _told:
+		_tell(me)
+	_board.mine = score[me]
+	_board.theirs = score[1 - me]
+	_board.rival = Words.name_of(Words.friend(net), "RIVAL").to_upper()
+	_board.waiting = state == State.WAIT
+	_board.countdown = ceili(clock) if state == State.READY else 0
+	if _board.countdown != _digit:
+		_digit = _board.countdown
+		if _digit > 0:
+			cue(&"duel_tick")
+	var out: float = Field.LIMIT_SECONDS - float(outside[me])
+	_board.outside = out if state == State.FIGHT and outside[me] > 0.0 else -1.0
+	_board.outside_share = out / Field.LIMIT_SECONDS
+
+## What just happened, once and on both PCs. Score and state of the host arrive together.
+func _tell(me: int) -> void:
+	if score[0] + score[1] == _told[0] + _told[1] + 1:      # more at once: he came back into a running match
+		var won: bool = score[me] > _told[me]
+		_board.verdict(won, state == State.OVER)
+		cue(&"duel_round_won" if won else &"duel_round_lost")
+	elif state == State.FIGHT and _shown != State.FIGHT:
+		_board.go()
+		cue(&"duel_start")
+	if state == State.READY:
+		_board.clear_verdict()
+	_told = score.duplicate()
+	_shown = state
+
+func cue(what: StringName) -> void:
+	played.append(what)
+	Sfx.play(what if Sfx.exists(what) else CUES[what], 0.0)

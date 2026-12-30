@@ -10,6 +10,19 @@ const GROUP := &"launchable"
 const PROP_GROUP := &"lashable"
 const APEX_VY := 2.5   ## |vertical speed| under this after a double jump counts as the apex
 
+const FALL_CREDIT := 3.0   ## s after a bullet in which a fall against something still belongs to that gun
+
+## A man who was shot, falls over and dies at a wall was killed by the gun. Changes the info of that last hit. Whoever was kicked,
+## pulled or blown there (`thrown`) stays a wall kill with its name and points. Infected keep their own rules, only the name changes.
+static func fall_credit(info: Dictionary, shot: Dictionary, seconds: float, thrown: bool, infected := false) -> void:
+	if thrown or seconds > FALL_CREDIT or not shot.get("player_shot", false):
+		return
+	for key: String in ["weapon", "attacker"] if infected else ["weapon", "attacker", "player_shot", "distance"]:
+		if shot.has(key):
+			info[key] = shot[key]
+	info.erase("environment")
+	info["tags"] = (shot.get("tags", []) as Array).filter(func(t: Variant) -> bool: return str(t) != "headshot")
+
 static func gravity() -> float:
 	return float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 
@@ -19,18 +32,22 @@ static func effective_gravity(n: Node, fallback_scale: float) -> float:
 ## All current targets (deduplicated).
 static func targets(tree: SceneTree) -> Array[Node3D]:
 	var out: Array[Node3D] = []
+	var seen := {}
 	for n in tree.get_nodes_in_group(GROUP):
-		if n is Node3D and not out.has(n) and can_target(n):
+		if n is Node3D and can_target(n):
 			out.append(n)
+			seen[n] = true
 	for n in tree.get_nodes_in_group(PROP_GROUP):
-		if n is Node3D and not out.has(n):
+		if n is Node3D and not seen.has(n):
 			out.append(n)
+			seen[n] = true
 	for hb in tree.get_nodes_in_group(&"aim_target"):
 		var d: Variant = hb.get("damageable")
 		if d is Node and d.get_parent() is Node3D:
 			var o := d.get_parent() as Node3D
-			if o.has_method("launch") and not out.has(o) and can_target(o):
+			if o.has_method("launch") and not seen.has(o) and can_target(o):
 				out.append(o)
+				seen[o] = true
 	return out
 
 static func can_target(n: Node) -> bool:
@@ -71,6 +88,8 @@ static func hold_impulse(velocity: Vector3, scale: float, t: CombatTuning = null
 static func _body_scale(n: Node, root: Node) -> float:
 	if n is Rifleman and n.physical._reeling:
 		return 1.0
+	if n is Rifleman and n.physical.corpse != null:
+		return n.physical.corpse._last       # a dead body keeps its own count
 	return n.physical._lt_prev if n is Rifleman else float(root.get_meta(&"lt_prev", 1.0))
 
 static func lash_velocity(n: Node) -> Vector3:

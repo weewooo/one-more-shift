@@ -20,6 +20,7 @@ static func warm() -> void:
 	_painted(&"concrete_wet", &"concrete", Color("455757"), 0.68, 0.65)
 	_painted(&"lab", &"tiles", Color("9cab99"), 0.72, 0.5, {"second": 0.55})
 	_painted(&"asphalt", &"asphalt", Color("393c3a"), 0.85, 0.6)
+	_painted(&"asphalt_patch", &"asphalt", Color("2f3233"), 0.86, 0.6)      # repairs and stains of a street: close to it, never paler
 	# Yards and lots. The shapes laid on the tarmac (zmap_ground.gd) are its darker and paler neighbours.
 	for row in [[&"tarmac", "6e7172", 0.88], [&"tarmac_new", "4f5458", 0.9], [&"tarmac_old", "87877f", 0.9], [&"tarmac_track", "5a5e62", 0.86],
 			[&"tar", "22272b", 0.8]]:
@@ -31,7 +32,7 @@ static func warm() -> void:
 			[&"floor_blue", &"concrete_plain", "6f97a6", "93a8ae"], [&"floor_sand", &"concrete_plain", "a48a5c", "7b7466"],
 			[&"floor_dark", &"concrete_plain", "3f4a50", "5b6467"], [&"floor_worn", &"concrete_plain", "878f8c", "747b78"],
 			[&"meat", &"plaster", "c08a78", "a5594c"], [&"meat_fat", &"plaster", "d9c2a8", "c08a78"],
-			[&"track_soft", &"concrete_plain", "666d6f", "585f62"], [&"sack", &"canvas", "a5906a", "7f7058"],
+			[&"track_soft", &"concrete_plain", "666d6f", "585f62"],
 			[&"rime", &"plaster", "d3e8ee", "a9cbd8"]]:
 		_painted(row[0], row[1], Color(row[2]), 0.88, 0.7, {"tint2": Color(row[3])})
 	# One wall colour per zone of the zombie map, dark roofs over all of them, burnt sheet metal.
@@ -42,6 +43,17 @@ static func warm() -> void:
 	_painted(&"wall_dark", &"concrete_wall", Color("4c4650"), 0.86, 0.65)
 	_painted(&"wall_plum", &"concrete_wall", Color("776a76"), 0.86, 0.65)
 	_painted(&"tiles_red", &"tiles", Color("7a5a50"), 0.74, 0.5, {"second": 0.55})
+	# Glazed wall tiles, drawn tile by tile (room_paint.gd).
+	for row in [[&"glaze_teal", "3f8288"], [&"glaze_mid", "57989a"], [&"glaze_deep", "2b5f6b"], [&"glaze_pale", "9fc4c0"], [&"glaze_ivory", "d8d6c2"], [&"glaze_navy", "1c3145"]]:
+		_painted(row[0], &"painted_steel", Color(row[1]), 0.6, 0.35)
+	_painted(&"ring_canvas", &"canvas", Color("c9c2ab"), 0.9, 0.7)
+	_painted(&"street_wet", &"tarmac", Color("4d6a78"), 0.4, 0.6, {"macro": 0.6})   # sky on a wet road
+	_painted(&"flood", &"plaster", Color("20484a"), 0.34, 0.5)                    # standing water: flat and dark, no mirror
+	_painted(&"wall_drowned", &"concrete_wall", Color("2f4a48"), 0.8, 0.7)         # wall that stood under water
+	_painted(&"paint_coral", &"painted_steel", Color("d8796a"), 0.76, 0.45)
+	_painted(&"bronze", &"painted_steel", Color("a8763c"), 0.62, 0.5, {"metal": 0.12})
+	_painted(&"bronze_dark", &"painted_steel", Color("6f4d33"), 0.7, 0.5, {"metal": 0.1})
+	_painted(&"tiles_teal", &"tiles", Color("2f7d80"), 0.7, 0.5, {"second": 0.55})
 	_flat(&"ice", Color("8fd0e4"), 0.3, 0.0)
 	_flat(&"spill", Color("7c3f22"), 0.4, 0.0)
 	_painted(&"corrugated", &"corrugated", Color("788e90"), 0.72, 0.75, {"metal": 0.06})
@@ -87,7 +99,13 @@ static func warm() -> void:
 	_painted(&"dry_grass", &"grass", Color("a08a52"), 0.94, 0.7)
 	_painted(&"dry_dark", &"grass", Color("6f6a42"), 0.95, 0.7)
 	_painted(&"plaster", &"plaster", Color("a89476"), 0.85, 0.75)
-	_painted(&"canvas", &"canvas", Color("5d6a55"), 0.9, 0.9)
+	# Long folds at full strength read as wood grain on anything smaller than a tent, so cloth stays quiet and folds are modelled.
+	_painted(&"canvas", &"canvas", Color("5d6a55"), 0.9, 0.5, {"second": 0.4})
+	_painted(&"sack", &"cloth", Color("a5906a"), 0.9, 0.45, {"tile_m": 1.1, "second": 0.3, "tint2": Color("7f7058")})
+	# Modelled props and hanging cloth (dress/prop_kit.gd), coloured by their vertices.
+	_painted(&"prop_hard", &"painted_steel", Color.WHITE, 0.8, 0.4, {"vertex_tint": 1.0, "second": 0.15})
+	# hue: the warm strokes of the texture turned grey sacking and car sheets red-brown in the shade.
+	_painted(&"prop_cloth", &"cloth", Color.WHITE, 0.9, 0.35, {"vertex_tint": 1.0, "second": 0.12, "tile_m": 1.4, "hue": 0.2, "macro": 0.6})
 	_painted(&"crane_yellow", &"painted_steel", Color("bd8236"), 0.8, 0.5)       # old machine enamel, with a rubbed tone beside it
 	_painted(&"crane_worn", &"painted_steel", Color("8f6c42"), 0.88, 0.6)
 	_painted(&"paint_ochre", &"painted_steel", Color("a08750"), 0.88, 0.45)        # worn hand-painted markings
@@ -125,6 +143,9 @@ static func warm() -> void:
 	_emit(&"lamp_cool", Color("bcdcff"), 2.8)
 	_emit(&"pane_sun", Color("ffdfae"), 1.9)
 	_emit(&"lamp_cool_dim", Color("b8d4f2"), 0.9)
+	_emit(&"water_lit", Color("74cfc6"), 0.42)      # fish baths, lit from below
+	_emit(&"lamp_rose", Color("ff9d92"), 1.6)
+	_emit(&"melt", Color("ff7a2e"), 2.6)            # metal in the furnace throat
 	_emit(&"lamp_green", Color("5cf0a0"), 2.2)
 	_emit(&"pane_warm", Color("d7b78d"), 0.38)
 	_emit(&"pane_cool", Color("afcde0"), 0.58)
@@ -133,6 +154,7 @@ static func warm() -> void:
 		var glass: StandardMaterial3D = _m[key]
 		glass.albedo_texture = glazing
 		glass.emission_texture = glazing
+	preload("res://game/world/dress/prop_kit.gd").warm()
 	var look := preload("res://game/fx/data/profile_hall.tres")
 	if look.hard_wanted():
 		harden(look.hard_edge)

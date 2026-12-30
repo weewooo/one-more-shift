@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Everything is drawn procedurally (no textures). Sizes scale with viewport height (1080 = 1.0).
 
 const ZombieOverlay := preload("res://game/ui/survival_hud.gd")
+const Juice := preload("res://game/fx/juice.gd")
 const HM_DURATION := 0.28
 const LOW_HP := 0.3
 const VITAL_HISTORY := 2.4
@@ -35,6 +36,8 @@ var _pickup: WeaponDef
 var _pickup_text := ""
 var _pickup_rounds := -1
 var _pickup_pad := false
+var _heal := 0.0         ## health of the last medkit, shown for a moment
+var _heal_t := 9.0
 var survival: Control
 
 func _ready() -> void:
@@ -77,6 +80,9 @@ func _on_health(cur: float, mx: float) -> void:
 		_hp_events.append(Vector2(_t, change))
 	if cur < hp:
 		_ghost_hold = 0.45
+	elif cur - hp >= Juice.HEAL_FROM and hp > 0.0 and is_equal_approx(mx, hp_max) and Juice.on(&"pickup"):
+		_heal = cur - hp + (_heal if _heal_t < 0.2 else 0.0)
+		_heal_t = 0.0
 	hp = cur
 	hp_max = maxf(mx, 1.0)
 
@@ -95,11 +101,15 @@ func _on_ammo(m: int, r: int) -> void:
 	mag = m
 	reserve = r
 
-## Hitmarker for the player's own shots only: body = small white X, head = bigger orange X, kill = biggest red X.
-func _on_hit(_target: Node, info: Dictionary) -> void:
+## Hitmarker for the player's own shots only: body = small white X, head = bigger orange X. A kill belongs to fx/kill_mark.gd.
+func _on_hit(target: Node, info: Dictionary) -> void:
 	if not info.get("player_shot", false) or not NetShare.mine(info):
 		return
-	if info.get("lethal", false):
+	if info.get("lethal", false) and Juice.on(&"kill") and Juice.living(target):
+		_hm_time = 0.0
+		_cross.queue_redraw()
+		return
+	if info.get("lethal", false) and not Juice.on(&"kill"):
 		_hm_kind = 3
 	elif info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD:
 		_hm_kind = 2
@@ -110,6 +120,7 @@ func _on_hit(_target: Node, info: Dictionary) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_heal_t += dt
 	_weapon_label_time = maxf(0.0, _weapon_label_time - dt)
 	while not _hp_events.is_empty() and _t - _hp_events.front().x >= VITAL_HISTORY:
 		_hp_events.pop_front()
@@ -142,11 +153,11 @@ var _drawn := []
 ## Text and icons are only drawn again while something on the panel changes. A slow refresh covers rare changes such as a
 ## new key binding or HUD size.
 func _panel_moves() -> bool:
-	if hp_shown != hp or hp_ghost != hp_shown or _weapon_label_time > 0.0 or not _hp_events.is_empty() or _training != null \
+	if hp_shown != hp or hp_ghost != hp_shown or _heal_t < Juice.HEAL_END or _took() < 0.7 or _weapon_label_time > 0.0 or not _hp_events.is_empty() or _training != null \
 			or (hp > 0.0 and hp <= hp_max * LOW_HP) or (is_instance_valid(_locomotion) and _locomotion.roll_cooldown > 0.0):
 		_drawn = []
 		return true
-	var now := [hp, hp_max, mag, reserve, _weapon, _other, _pickup, _pickup_text, survival != null and survival.has_prompt(), _panel.size]
+	var now := [hp, hp_max, mag, reserve, _weapon, _other, _pickup, _pickup_text, survival != null and survival.has_prompt(), _panel.size, _other_dry()]
 	if now == _drawn:
 		return false
 	_drawn = now
@@ -252,8 +263,16 @@ func _draw_health(p: Rect2, k: float) -> void:
 	UiStyle.hud_text(_panel, "HP", anchor, maxi(10, roundi(15.0 * k)), UiStyle.TEXT_DIM)
 	var grenade := grenade_center(_panel.size, k)
 	if hp > 0.0 and is_instance_valid(_locomotion):
-		UiStyle.ability(_panel, grenade + Vector2(86.0 * k, 0.0), k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
-	if critical:
+		var roll := grenade if HudFeedback.no_grenade(get_tree()) else grenade + Vector2(86.0 * k, 0.0)
+		UiStyle.ability(_panel, roll, k, &"combat_roll", _locomotion.roll_cooldown, Locomotion.ROLL_COOLDOWN)
+	if _heal_t < Juice.HEAL_END:
+		var still: bool = GameSettings.get_value(&"flash_reduction") == true
+		var a := 1.0 - clampf((_heal_t - Juice.HEAL_HOLD) / (Juice.HEAL_END - Juice.HEAL_HOLD), 0.0, 1.0)
+		if not still and _heal_t < 0.22:                  # a bright edge where the bar grows
+			var x := 160.0 * k * frac
+			_cell(base + Vector2(x, 0.0), 3.0 * k, 16.0 * k, 4.3 * k, Color(Color.WHITE, 1.0 - _heal_t / 0.22))
+		UiStyle.hud_text(_panel, "+%d HP" % roundi(_heal), Vector2(base.x + 174.0 * k, grenade.y + 6.0 * k + _rise(_heal_t, k)), maxi(12, roundi(20.0 * k)), Color(UiStyle.VITAL, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
+	elif critical:
 		UiStyle.hud_text(_panel, "CRITICAL", Vector2(base.x + 174.0 * k, grenade.y + 6.0 * k), maxi(10, roundi(16.0 * k)), tone)
 	elif not _hp_events.is_empty() and GameSettings.get_value(&"flash_reduction") != true:
 		_draw_vitals(Vector2(base.x + 174.0 * k, grenade.y), k, tone)
@@ -287,6 +306,11 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	var col := UiStyle.TEXT
 	if low:
 		col = UiStyle.DANGER if mag == 0 else UiStyle.ACCENT
+	var two := is_instance_valid(_holder) and _holder.two_guns_only()
+	if two and _holder.all_dry():
+		_draw_both_empty(p, k)
+		return
+	var empty := two and mag == 0 and reserve == 0
 	var base_y := p.end.y - 10.0 * k
 	var big := maxi(21, roundi(40.0 * k * (1.0 + 0.08 * _punch)))
 	var small := maxi(11, roundi(21.0 * k))
@@ -299,10 +323,13 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	var other_x := icon_x - 60.0 * k
 	var width := right - other_x
 	UiStyle.hud_shadow(_panel, Rect2(other_x - 54.0 * k, p.position.y - 28.0 * k, width + 108.0 * k, 138.0 * k))
-	UiStyle.hud_text(_panel, reserve_text, Vector2(reserve_x, base_y), small, UiStyle.TEXT_DIM)
+	var fresh := clampf(1.0 - _took() / Juice.TAKE_TINT, 0.0, 1.0) if Juice.on(&"pickup") else 0.0
+	UiStyle.hud_text(_panel, reserve_text, Vector2(reserve_x, base_y), small, col if empty else UiStyle.TEXT_DIM.lerp(UiStyle.ACCENT, fresh))
 	UiStyle.hud_text(_panel, mag_text, Vector2(mag_x, base_y), big, col, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
 	if _other != null:
-		_draw_icon(_other, Rect2(Vector2(other_x, base_y - 19.0 * k), Vector2(36.0, 16.0) * k), Color(UiStyle.TEXT_DIM, 0.78))
+		_draw_icon(_other, Rect2(Vector2(other_x, base_y - 19.0 * k), Vector2(36.0, 16.0) * k), UiStyle.TEXT if empty else Color(UiStyle.TEXT_DIM, 0.78))
+		if _other_dry():
+			UiStyle.hud_text(_panel, "0", Vector2(other_x - 8.0 * k - UiStyle.text_width("0", small), base_y), small, UiStyle.DANGER)
 		var split := Vector2(icon_x - 14.0 * k, base_y - 2.0 * k)
 		_panel.draw_line(split, split + Vector2(5, -21) * k, Color(UiStyle.TEXT, 0.53), maxf(1.0, 1.6 * k), true)
 	if weapon != null:
@@ -320,7 +347,7 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 	if low:
 		var message := "RELOAD  [%s]" % Keybinds.prompt(&"reload")
 		if reserve == 0:
-			message = "NO AMMO" if mag == 0 else "NO RESERVE"
+			message = "NO RESERVE" if mag > 0 else ("EMPTY" if empty else "NO AMMO")
 		var fs := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(message, label_size), 1.0)))
 		UiStyle.hud_text(_panel, message, row, maxi(8, fs), col, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif zombie and reserve >= 0 and mag + reserve <= ceili(1.5 * capacity):
@@ -329,6 +356,8 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		UiStyle.hud_text(_panel, message, row, maxi(9, fs), UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif not zombie and is_instance_valid(_holder) and Time.get_ticks_msec() - int(_holder.last_take.get("at", -9999)) < 1400:
 		var got := "+%d %s" % [_holder.last_take.rounds, String(_holder.last_take.id).to_upper()]
+		if Juice.on(&"pickup"):
+			row.y += _rise(_took(), k)
 		UiStyle.hud_text(_panel, got, row, label_size, UiStyle.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 	elif not zombie and _weapon_label_time > 0.0:
 		var alpha := minf(1.0, _weapon_label_time * 3.0)
@@ -342,13 +371,39 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		_panel.draw_rect(track.grow(maxf(1.0, k)), Color(UiStyle.INK, 0.75))
 		UiStyle.segments(_panel, track, capacity if capacity <= 12 else 1, float(mag) / capacity, col)
 
+## Push: the gun in the other slot has nothing left.
+func _other_dry() -> bool:
+	return is_instance_valid(_holder) and _holder.two_guns_only() and _holder.states.size() == 2 \
+			and WeaponHolder.ScarceAmmo.dry(_holder.states[1 - _holder.current])
+
+## Push, nothing left at all: both guns side by side, each with its zero. ui/empty_guns.gd shows the way out.
+func _draw_both_empty(p: Rect2, k: float) -> void:
+	var big := maxi(21, roundi(40.0 * k))
+	var zero := UiStyle.text_width("0", big, UiStyle.head_font())
+	var group := 64.0 * k + 8.0 * k + zero
+	var x := p.end.x - 2.0 * group - 20.0 * k
+	var base_y := p.end.y - 10.0 * k
+	UiStyle.hud_shadow(_panel, Rect2(x - 54.0 * k, p.position.y - 28.0 * k, p.end.x - x + 108.0 * k, 138.0 * k))
+	for s in _holder.states:
+		icon(_panel, s.def, Rect2(Vector2(x, base_y - 27.0 * k), Vector2(64.0, 26.0) * k), UiStyle.TEXT)
+		UiStyle.hud_text(_panel, "0", Vector2(x + 72.0 * k, base_y), big, UiStyle.DANGER, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())
+		x += group + 20.0 * k
+	UiStyle.hud_text(_panel, "BOTH EMPTY", Vector2(p.position.x, p.end.y - 47.0 * k), maxi(11, roundi(17.0 * k)), UiStyle.DANGER, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
+## Seconds since rounds were picked up by walking over them.
+func _took() -> float:
+	return (Time.get_ticks_msec() - int(_holder.last_take.get("at", -9999))) * 0.001 if is_instance_valid(_holder) else 99.0
+
+## New words come up from below into their place.
+func _rise(age: float, k: float) -> float:
+	return 0.0 if GameSettings.get_value(&"flash_reduction") == true else Juice.TAKE_RISE * k * Juice.motion() * (1.0 - Juice.out(age / Juice.TAKE_TIME))
+
 func _weapon_name(def: Resource) -> String:
 	if def == null:
 		return "-"
 	var n: Variant = def.get("display_name")
 	return String(n).to_upper() if n != null else "WEAPON"
 
-func _weapon_id(def: Resource) -> String:
+static func _weapon_id(def: Resource) -> String:
 	if def == null:
 		return ""
 	var i: Variant = def.get("id")
@@ -465,6 +520,9 @@ const ICONS := {
 }
 
 func _draw_icon(def: Resource, r: Rect2, col: Color) -> void:
+	icon(_panel, def, r, col)
+
+static func icon(c: CanvasItem, def: Resource, r: Rect2, col: Color) -> void:
 	var id := _weapon_id(def)
 	match id:
 		"kiln_arc": id = "dmr"
@@ -477,9 +535,9 @@ func _draw_icon(def: Resource, r: Rect2, col: Color) -> void:
 			pts.append(r.position + p * r.size)
 		pieces.append(pts.duplicate())
 		pts.append(pts[0])
-		_panel.draw_polyline(pts, Color(UiStyle.INK, col.a * 0.82), maxf(2.0, r.size.y * 0.13), true)
+		c.draw_polyline(pts, Color(UiStyle.INK, col.a * 0.82), maxf(2.0, r.size.y * 0.13), true)
 	for piece in pieces:
-		_panel.draw_colored_polygon(piece, col)
+		c.draw_colored_polygon(piece, col)
 
 # ---------- crosshair ----------
 func _draw_cross() -> void:

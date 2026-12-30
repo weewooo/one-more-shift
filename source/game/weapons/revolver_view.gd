@@ -10,6 +10,10 @@ extends Node3D
 ## Interrupt rules: reload > inspect; fire, ADS, sprint, reload and swap cancel inspect; swap cancels reload (holder).
 
 const HIP_POS := Vector3(0.17, -0.157, -0.61)
+## Shotguns are held a little up and out at the hip, otherwise their firing hand lies below the picture (m).
+const HIP_SHIFT := {&"pump": Vector3(0.0, 0.020, -0.055), &"kiln_scatter": Vector3(0.0, 0.020, -0.055)}
+## Turn of the one-handed guns at the hip (degrees), away while aiming and loading: the arm comes in from the lower right.
+const HIP_TURN := {&"revolver": Vector3(1.65, 16.0, 3.5), &"pistol": Vector3(1.0, 14.0, 2.0)}
 ## Per style: glb, model scale + offset inside the view (scale is relative to real size: the glbs are authored in real metres,
 ## revolver.glb ~10 % oversized vs. a 6" .44 magnum (295 x 155 mm), pump_v2.glb uses real metres; keep both near real size so
 ## the revolver never reads bigger than the shotgun), camera distance of the sight when aiming, flash size, and tints for materials whose base-colour texture is missing.
@@ -111,7 +115,6 @@ var moves: ReloadMoves     ## hands, gun and magazine of the current reload
 var _reload_t := -1.0      ## s into the current reload, < 0 = none
 var _plan: Array[float] = []
 var snap := RecoilSnap.new()
-const WRIST := 0.14        ## m from the wrist to the sight line
 const FLASH_TIME := 0.055
 const FLASH_HIP := 1.5
 const FLASH_ADS := 0.62
@@ -465,6 +468,7 @@ func on_ready(weight: float) -> void:
 ## Empty trigger: the wrist jerks for a shot that does not come.
 func on_dry() -> void:
 	inspect_t = -1.0
+	arms.squeeze()
 	_settle.impulse(Vector3(-34.0, 9.0, 0.0) * (1.0 - 0.6 * _ads_t))
 
 ## The hand that works the action pulls the view along.
@@ -772,28 +776,29 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		for i in 2:
 			L["rack"][i] *= 1.0 + 3.0 * snap.feel.action_beat
 	layers = L
-	var pos := HIP_POS.lerp(ads_pos(), _ads_t * (1.0 - 0.8 * rw))
+	var gun := model_id if model_id != &"" else style
+	var pos := HIP_POS.lerp(ads_pos(), _ads_t * (1.0 - 0.8 * rw)) + (HIP_SHIFT.get(gun, Vector3.ZERO) as Vector3) * (1.0 - _ads_t) * (1.0 - rw)
 	var rot := Vector3.ZERO
 	for key in L:
 		pos += L[key][0]
 		rot += L[key][1]
-	# Cant the resting revolver slightly inwards. Roll the entire rig together, including the grips.
-	if style == &"revolver":
-		rot += Vector3(1.65, 8.0, 3.5) * (1.0 - _ads_t) * (1.0 - rw)
+	# One hand holds it: cant the resting gun inwards. Roll the entire rig together, including the grips.
+	rot += (HIP_TURN.get(gun, Vector3.ZERO) as Vector3) * (1.0 - _ads_t) * (1.0 - rw)
 	# Recoil already rotates the camera. Keep the optical axis on its ray while banking.
 	var lock := _ads_t * (1.0 - rw) * (1.0 - _draw)
 	rot.x *= 1.0 - lock
 	rot.y *= 1.0 - lock
 	rot.z = lerpf(rot.z, (snap.rot.z * snap.feel.ads_roll - 5.0 * _pose_wall) * fx, lock)
+	# While aimed the gun turns about its sight point, not about its own origin: the sight stays on the shot ray and most of
+	# the kick goes straight back. Only `ads_show` of the lift and of the muzzle rise is left to see.
 	var show := snap.feel.ads_show * lock * fx
-	var jump := Vector2(snap.rot.x + snap.heave_rot.x, snap.pos.y) * show
-	jump.y += sin(deg_to_rad(jump.x)) * WRIST   # the gun turns about the wrist below the sight, so the sight itself climbs
+	rot.x += (snap.rot.x + snap.heave_rot.x) * show
 	rotation = Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y), deg_to_rad(rot.z))
-	var sight := basis * sight_local()
+	var rest := sight_local()
+	var sight := basis * rest
 	pos.x = lerpf(pos.x, -sight.x, lock)
-	pos.y = lerpf(pos.y, -sight.y, lock) + jump.y
-	# The muzzle climbs out of the sight picture for a moment. The dot of a reflex sight stays on the shot ray.
-	rotation.x += deg_to_rad(jump.x)
+	pos.y = lerpf(pos.y, -sight.y, lock) + snap.pos.y * show
+	pos.z += (rest.z - sight.z) * lock
 	# Short sight housing dip. Collimator projection below keeps the dot on the shot ray.
 	var tail := 1.0 - _entry_age
 	pos += _entry_offset * (9.48148 * _entry_age * tail * tail * tail * lock * fx)

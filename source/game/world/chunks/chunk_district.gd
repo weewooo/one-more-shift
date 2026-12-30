@@ -46,10 +46,13 @@ func _portal(p: Vector3, direction: Vector3, tint: StringName) -> void:
 	for i in 3:
 		var tip := base + Vector3.UP * 0.022 - direction * (1.1 + 1.22 * i)
 		for s: float in [-1, 1]:
-			vbar(tip, tip - direction * 0.56 + side * s * 0.73, 0.15, &"paint_yellow", 0.018)
+			if not bare:
+				vbar(tip, tip - direction * 0.56 + side * s * 0.73, 0.15, &"paint_yellow", 0.018)
 	anchor(base + Vector3.UP * 4.65)
 
 func _barricade(x: float, z: float, tint: StringName) -> void:
+	if bare:
+		return
 	var p := Vector3(x, 0, z)
 	var size := Vector3(2.42, 1.03, 1.03)
 	_cover_n += 1
@@ -134,7 +137,8 @@ func _station() -> void:
 		var z := -11.9 + sin(i*1.35)*0.32
 		_soft(land,Vector3(x,0.011+i*0.0014,z),1.0,1.1+i*0.36,&"soil_soft")
 		for s: float in [-1,1]:
-			_verge(land,Vector3(x,0,z+s*(1.15+i*0.18)),i,0.54)
+			if absf(x - 5.8) > 2.1 or z + s * (1.15 + i * 0.18) > -13.2:      # the receiving door stays free
+				_verge(land,Vector3(x,0,z+s*(1.15+i*0.18)),i,0.54)
 	land.finish()
 	# The edge of the crossing lines up with the west carriageway.
 	for i in 8:
@@ -161,7 +165,18 @@ func _station() -> void:
 func _warehouse() -> void:
 	# Continue through the wide receiving door, or flank via either open bay.
 	# Stairs inside cross the rear wall to a gallery over the loading doors.
-	wall_z(-15, -8, 8, 0, 8.5, [-5.8, 0.0, 5.8], &"panel_blue", 0.5, true, 4.25, 3.54)
+	# The gallery inside looks out through two open bays over the signs: without them its stairs led to a blind wall.
+	wall_z(-15, -8, 8, 0, 3.95, [-5.8, 0.0, 5.8], &"panel_blue", 0.5, true, 4.25, 3.54)
+	# Low enough to shoot down over it into the whole yard, high enough to duck behind.
+	box(Vector3(0, 3.95, -15), Vector3(16, 0.75, 0.5), &"panel_blue", true)
+	box(Vector3(0, 7.35, -15), Vector3(16, 1.15, 0.5), &"panel_blue", true)
+	box(Vector3(0, 4.7, -15), Vector3(7.1, 2.65, 0.5), &"panel_blue", true)
+	for s: float in [-1, 1]:
+		box(Vector3(7.8 * s, 4.7, -15), Vector3(0.4, 2.65, 0.5), &"panel_blue", true)
+		for y: float in [4.7, 7.27]:
+			vbox(Vector3(5.575 * s, y, -15), Vector3(4.05, 0.08, 0.62), &"trim")
+		for x: float in [3.59, 7.56]:
+			vbox(Vector3(x * s, 4.78, -15), Vector3(0.08, 2.49, 0.62), &"trim")
 	wall_z(-23.75, -9, 9, 0, 8.5, [], &"brick_dark")
 	floor_(-9, 9, -24, -14.2, 8.85, &"corrugated", 0.35)
 	for s: float in [-1, 1]:
@@ -171,8 +186,7 @@ func _warehouse() -> void:
 		var x := 3.0 * s
 		vbox(Vector3(x,0,-14.53),Vector3(0.32,8.47,0.39),&"steel")
 		vbox(Vector3(x,0.35,-14.53),Vector3(0.37,0.78,0.42),&"hazard")
-		ChunkDress.bay_window_cool(self, Vector3(5.76*s,6.23,-14.71), 4.55,2.4,Vector3.BACK)
-		Fixtures.strip(self, Vector3(5.8*s,3.98,-14.49), 3.42,true,&"lamp_dim")
+		Fixtures.strip(self, Vector3(5.8*s,3.98,-14.6), 3.42,true,&"lamp_dim")
 		anchor(Vector3(x,7.36,-14.25))
 		var ledge := 7.8*s
 		floor_(minf(ledge,4*s),maxf(ledge,4*s),-22.9,-18.14,3.95,&"steel_light",0.31)
@@ -185,13 +199,13 @@ func _warehouse() -> void:
 	slot(Vector3(0,0,-17.25))
 	slot(Vector3(1.77,3.95,-16.93), &"elevated")
 	ChunkDress.truss_span(self,-8.47,8.47,-20,8.12,0.65)
-	Fixtures.strip(self, Vector3(0,7.28,-20),4.4,true,&"lamp_warm")
+	Fixtures.strip(self, Vector3(0,7.33,-20),4.4,true,&"lamp_warm")
 	light(Vector3(0,3.21,-17.44),9,2.3,Color("ffcc88"))
 	light(Vector3(0,7.07,-20),10,2.52,Color("ffd4ad"))
 	anchor(Vector3(0,7.12,-20.35))
 
 func _build_extra_dynamic() -> void:
-	if chunk_id != &"railway_fork":
+	if chunk_id != &"railway_fork" or bare:          # the place draws its own big letter there
 		return
 	for x: float in [-5.8, 0, 5.8]:
 		var panel := Label3D.new()
@@ -199,7 +213,7 @@ func _build_extra_dynamic() -> void:
 		panel.font_size = 82
 		panel.pixel_size = 0.009 if x else 0.008
 		panel.outline_size = 18
-		panel.position = Vector3(x, 4.55 if x else 5.4, -14.25)
+		panel.position = Vector3(x, 4.55 if x else 5.4, -14.72)
 		panel.modulate = Color("99daff") if x < 0 else (Color("ffd593") if x > 0 else Color("f7f1df"))
 		_dyn.add_child(panel)
 
@@ -222,6 +236,12 @@ func _bend(woods: bool) -> void:
 				pillar(Vector3(x, 0, z), 3, 0.46, &"wood")
 			vbar(Vector3(x, 3, -28), Vector3(x, 1.3, -23.42), 0.27, &"wood")
 		railing(Vector3(-7.2, 3.3, -28.9), Vector3(5.2, 3.3, -28.9))
+		# Down again on the side of the way out: over the trestle one gets past the fight on the ground.
+		stairs(Vector3(-5.9, 0, -15.5), Vector3(-5.9, 3.3, -23), 2.2, &"wood")
+		for y: float in [0.0, 0.31, 0.62]:
+			vcyl(Vector3(-3.0, 3.46 + y, -23.3), 0.15, 4.4, &"log", 8, Basis(Vector3.BACK, -PI * 0.5))
+		_prop_cols[_cols.size()] = true
+		colbox(Vector3(-0.8, 3.3, -23.3), Vector3(4.4, 0.93, 0.3))
 		slot(Vector3(-3.2, 3.3, -26), &"elevated")
 		# The spike frame hangs on a cast retaining block, clear of the broken rock behind it.
 		box(Vector3(-4, 0, -33.0), Vector3(5.4, 3.6, 1.0), &"concrete_dark", true)
@@ -407,7 +427,7 @@ func _roadworks(gap: Vector2, z: float) -> void:
 		if i % 2:
 			vbox(p + Vector3.UP * 0.62, Vector3(0.9, 0.12, 0.255), &"paint_yellow")
 		var cone := p + Vector3(1.5, 0, 0.9)
-		vbox(cone, Vector3(0.34, 0.04, 0.34), &"trim")
+		vbox(cone, Vector3(0.33, 0.045, 0.33), &"trim")
 		vcyl(cone + Vector3.UP * 0.04, 0.13, 0.5, &"paint_red", 8, Basis.IDENTITY, 0.03)
 
 func _town_face(n: Vector3, face: float, lo: float, hi: float, h: float, gaps: Array) -> void:
@@ -511,13 +531,13 @@ func _storefront(w: float, depth: float) -> void:
 			if i % 3 == 0:
 				_street_light(face-s*0.58,z+2.17,-s)
 			for j in (0 if w > 15 else 4):
-				vbox(Vector3(face-s*0.15,0.18+j*0.23,z),Vector3(0.22,0.16,4.76),&"trim")
+				vbox(Vector3(face-s*0.1,0.18+j*0.23,z),Vector3(0.22,0.16,4.76),&"trim")
 			var height := 10.4 + (i*3+int(s)+1)%5
 			box(Vector3(face, 10, z), Vector3(0.78, height-10, 5.82), &"brick")
 			for y: float in ([6.4, height-1.6] if w > 15 else [2.4, 6.4, height-1.6]):
-				ChunkDress.bay_window_cool(self, Vector3(face-s*(0.43 if y > 10 else 0.04), y, z), 4.4, 1.86, Vector3.LEFT*s, i)
+				ChunkDress.bay_window_cool(self, Vector3(face-s*(0.385 if y > 10 else -0.005), y, z), 4.4, 1.86, Vector3.LEFT*s, i)
 			vbox(Vector3(face-s*0.72, 3.8, z), Vector3(1.55, 0.28, 4.96), &"panel_green" if i%2 else &"paint_red")
-			vbox(Vector3(face-s*0.36, 0.35, z+2.55), Vector3(0.65, 6, 0.22), &"trim")
+			vbox(Vector3(face-s*0.36, 0, z+2.55), Vector3(0.65, 6.35, 0.22), &"trim")
 		ChunkDress.lane(self, s*1.4, -12, -2, 0.085, 0, &"paint_white")
 	_road_wear(w, depth)
 
@@ -549,9 +569,9 @@ func _shops(s: float, w: float, depth: float, h: float) -> void:
 		for edge: float in [-2.6, -0.4]:
 			vbox(Vector3(front - s * 0.02, 0, z + edge), Vector3(0.56, 2.9, 0.12), &"trim")
 		if i % 2 == 0:
-			cover_col(Vector3(s * (w + 3.6), 0, z + 0.9), Vector3(0.8, 1.05, 2.6))
-			ChunkDress.bevel_box(self, Vector3(s * (w + 3.6), 0.48, z + 0.9), Vector3(0.74, 0.96, 2.5), &"panel_green" if s < 0 else &"panel_blue", 0.03)
-			ChunkDress.bevel_box(self, Vector3(s * (w + 3.6), 1.0, z + 0.9), Vector3(0.84, 0.1, 2.64), &"wood", 0.02)
+			cover_col(Vector3(s * (w + 5.35), 0, z + 0.9), Vector3(0.8, 1.05, 2.6))
+			ChunkDress.bevel_box(self, Vector3(s * (w + 5.35), 0.48, z + 0.9), Vector3(0.74, 0.96, 2.5), &"panel_green" if s < 0 else &"panel_blue", 0.03)
+			ChunkDress.bevel_box(self, Vector3(s * (w + 5.35), 1.0, z + 0.9), Vector3(0.84, 0.1, 2.64), &"wood", 0.02)
 			Fixtures.strip(self, Vector3(s * (w + 3.4), 3.66, z), 2.4, false, &"lamp_warm" if i % 4 == 0 else &"lamp_cool")
 			light(Vector3(s * (w + 3.4), 3.2, z), 8.0, 2.0, Color("ffd8a1") if i % 4 == 0 else Color("b9d5ff"))
 		else:
@@ -612,7 +632,7 @@ func _house(woods: bool) -> void:
 		for z: float in [-15.25,-27.75]:
 			var into := -1.0 if z > -20 else 1.0
 			if story == 0.0:
-				Fixtures.wall(self,true,z,into,-5.5,5.5,0,3.7,dado,1.3,5.5,[Vector2(0,1.8)],&"trim",false)
+				Fixtures.wall(self,true,z,into,-5.5,5.5,0,3.7,dado,1.3,5.5,[Vector2(0,3.1)],&"trim",false)
 			else:
 				Fixtures.wall(self,true,z,into,-1.5,1.5,4,7.5,dado,1.0,3.0,[],&"trim",false)
 		for s: float in [-1,1]:
@@ -629,8 +649,22 @@ func _house(woods: bool) -> void:
 		floor_(-6,6,-14.75,-12.2,4,&"steel_light",0.26)
 		railing(Vector3(-5.9,4,-12.25),Vector3(2.4,4,-12.25))
 		anchor(Vector3(4.25,4,-12.26))
+	# Way down behind the house: upstairs is a way through, not only a room.
+	# Clear of the beam and the corner post of the facade (z -28.5), which stood in the edge of the flight.
+	floor_(1.6, 5.1, -30.35, -28.25, 4, deck, 0.24)
+	stairs(Vector3(12.1, 0, -29.45), Vector3(5.1, 4, -29.45), 1.8, &"wood" if woods else &"steel_light")
+	railing(Vector3(1.65, 4, -30.3), Vector3(4.8, 4, -30.3))
+	railing(Vector3(1.65, 4, -28.3), Vector3(1.65, 4, -30.3))
+	for x: float in [1.8, 4.9]:
+		box(Vector3(x, 0, -30.15), Vector3(0.2, 3.76, 0.2), &"wood" if woods else &"steel")
+	# The other opening leads out on a balcony of the same depth, its rail is no longer in the doorway.
+	floor_(-5.1, -1.5, -30.35, -28.25, 4, deck, 0.24)
+	for x: float in [-5.05, -1.55]:
+		railing(Vector3(x, 4, -28.6), Vector3(x, 4, -30.3))
+		box(Vector3(x + (0.15 if x < -3.0 else -0.15), 0, -30.15), Vector3(0.2, 3.76, 0.2), &"wood" if woods else &"steel")
+	railing(Vector3(-5.05, 4, -30.3), Vector3(-1.55, 4, -30.3))
 	_barricade(3.1,-24.3,&"paint_white")
-	for y: float in [3.45, 7.21]:
+	for y: float in [3.63, 7.43]:
 		Fixtures.strip(self,Vector3(0,y,-20),2.4,true,&"lamp_warm")
 		light(Vector3(0,y-0.34,-20),8,2,Color("ffce93"))
 	anchor(Vector3(0,7.48,-14.38))
@@ -649,14 +683,14 @@ func _verge(land: Forest, p: Vector3, index: int, scale_: float) -> void:
 
 func _awning(x: float, z: float, d: float) -> void:
 	for i in 9:
-		var a := Vector3(x+d*0.1,3.62,z+0.38*(i-4))
-		var b := a + Vector3(d*1.61,-0.65,0)
+		var a := Vector3(x-d*0.02,3.67,z+0.38*(i-4))
+		var b := Vector3(x+d*1.71,2.97,a.z)
 		var fabric := &"panel_green" if i%2 else &"panel_sand"
 		vbar(a,b,0.378,fabric,0.075)
 		vbox(b-Vector3.UP*0.17,Vector3(0.062,0.2,0.377),fabric)
 	for s: float in [-1,1]:
-		var a := Vector3(x+d*0.09,2.18,z+s*1.67)
-		vbar(a,a+Vector3(d*1.48,0.74,0),0.07,&"trim")
+		var a := Vector3(x-d*0.02,2.18,z+s*1.67)
+		vbar(a,Vector3(x+d*1.64,3.02,a.z),0.07,&"trim")
 
 func _street_light(x: float, z: float, d: float) -> void:
 	var foot := Vector3(x,0,z)
@@ -670,18 +704,18 @@ func _facade(woods: bool) -> void:
 	var beam := &"earth_dark" if woods else &"trim"
 	for s: float in [-1,1]:
 		for z: float in [-14.68,-28.32]:
-			for x: float in [1.48,5.74]:
+			for x: float in [1.6,5.74]:
 				vbox(Vector3(x*s,0,z),Vector3(0.31,7.53,0.32),beam)
 			vbox(Vector3(3.43*s,3.67,z),Vector3(6.32,0.29,0.35),beam)
 		for i in 9:
 			vbox(Vector3(s*3.71,0.2+i*0.365,-14.725),Vector3(3.97,0.045,0.06),beam)
 		# Slatted shutters and sloping braces framing the loading porch.
 		var x := s*3.78
-		vbox(Vector3(x,0.92,-14.58),Vector3(2.27,1.94,0.17),beam)
+		vbox(Vector3(x,0.92,-14.63),Vector3(2.27,1.94,0.27),beam)
 		for j in 7:
 			vbox(Vector3(x,0.99+j*0.248,-14.45),Vector3(2.1,0.202,0.12),&"panel_green" if woods else &"panel_blue")
 		vbox(Vector3(x,0.79,-14.36),Vector3(2.55,0.16,0.62),&"concrete")
-		vbar(Vector3(s*1.52,2.56,-14.52),Vector3(s*1.52,3.52,-12.56),0.17,beam)
+		vbar(Vector3(s*1.55,2.46,-14.72),Vector3(s*1.55,3.66,-12.27),0.17,beam)
 		if woods:
 			vbar(Vector3(s*6.49,7.98,-14.23),Vector3(0,10.68,-14.23),0.28,beam)
 			for i in 4:
@@ -691,4 +725,4 @@ func _facade(woods: bool) -> void:
 			vbox(Vector3(s*1.54,0,-12.68),Vector3(0.24,3.56,0.24),beam)
 	if woods:
 		vbox(Vector3(0,3.54,-13.53),Vector3(4.41,0.25,2.72),&"panel_green")
-	Fixtures.strip(self,Vector3(0,3.31,-14.14),1.71,true,&"lamp_dim")
+	Fixtures.strip(self,Vector3(0,3.465,-14.14),1.71,true,&"lamp_dim")

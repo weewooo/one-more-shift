@@ -42,10 +42,11 @@ func _layout() -> void:
 	var kit := HallKit.new(self)
 	var town := Town.new(self)
 	town.wash_portal(Vector3(0.6, 0, -18.4), 0.0)
-	kit.put(&"post", Vector3(1.4, 0, -30.4))
+	if not bare:
+		kit.put(&"post", Vector3(1.4, 0, -30.4))
 	HallKit.garland(self, Vector3(-15.4, 6.4, -9), Vector3(15.4, 6.0, -13), 1.3)
 	# The run along the west wall and both ramps into the trench stay clear.
-	HallFill.run(self, {"tags": "freight works", "shut": [Rect2(-16, -49.5, 2.6, 47)], "keep": [Rect2(-7, -48, 4, 45)], "islands": 5, "way": 1.6, "skip": [&"lathe", &"desk", &"lockers"],
+	HallFill.run(self, {"tags": "freight works", "shut": [Rect2(-16, -49.5, 2.6, 47)], "keep": [Rect2(-7, -48, 4, 45), Rect2(1.6, -48, 3.5, 46)], "islands": 5, "way": 1.6, "skip": [&"lathe", &"desk", &"lockers"],
 		"island_ids": [&"crates", &"sandbags", &"reel", &"barricade"]})
 	barrel(Vector3(6, 0, -12))
 	reverb(Vector3(0, 4, -26), Vector3(32, 16, L), &"outdoor")
@@ -121,7 +122,7 @@ func _perimeter() -> void:
 		ChunkDress.wall_pipe(self, x, -side, 7.3, -51.5, -0.5, 0.12, &"rust")
 		vbox(Vector3(x - side * 0.13, 11.68, -26), Vector3(0.27, 0.24, 51), &"trim")
 	# Reflective inset strips keep direction visible under the crane frames.
-	for z in range(-6, -47, -5):
+	for z: int in [] if bare else range(-6, -47, -5):
 		var tip := Vector3(-15.462, 2.9, z - 1.0)
 		for dy: float in [-0.62, 0.62]:
 			var tail := Vector3(-15.462, 2.9 + dy, z)
@@ -141,7 +142,7 @@ func _siding() -> void:
 		vbar(Vector3(x, 0.035, -4), Vector3(x, 0.035, -48), 0.084, &"steel_light", 0.035)
 		vbar(Vector3(x, 0.035, -10), Vector3(x + 3.6, 0.035, -24), 0.084, &"steel_light", 0.035)
 		vbar(Vector3(x + 3.6, 0.035, -24), Vector3(x + 3.6, 0.035, -48), 0.084, &"steel_light", 0.035)
-	for x: float in [3.2, 6.8]:
+	for x: float in [] if bare else [3.2, 6.8]:                    # the place brings red buffers for both tracks
 		box(Vector3(x, 0, -47.7), Vector3(2.28, 0.83, 0.6), &"steel")
 		vbox(Vector3(x, 0.5, -47.7), Vector3(2.34, 0.27, 0.64), &"hazard")
 		for s: float in [-1, 1]:
@@ -216,7 +217,7 @@ func _crane() -> void:
 			var p := Vector3(x, 0, z)
 			pillar(p, 9.5, 0.48, &"paint_yellow")
 			DressD.column(self, p, 0.48, 9.5)
-			vbar(p + Vector3.UP * 7.5, p + Vector3(-signf(x) * 1.8, 9.5, 0), 0.24, &"steel")
+			vbar(p + Vector3.UP * 7.5, p + Vector3(-signf(x) * 1.9, 9.62, 0), 0.24, &"steel")
 		box(Vector3(x, 9.5, -26), Vector3(0.55, 0.5, 19.5), &"steel")
 	for z: float in [-17, -35]:
 		box(Vector3(-2.1, 10, z), Vector3(19.8, 0.58, 0.64), &"paint_yellow")
@@ -235,7 +236,7 @@ func _freight() -> void:
 		var size := Vector3(2.6, 2.6, 6.4)
 		box(p, size, &"panel_green" if z < -26 else &"panel_sand", true)
 		ChunkDress.container_detail(self, p, size, signf(z + 26))
-	for p in [Vector3(3.2, 0, -8), Vector3(3.2, 0, -34), Vector3(-9, 0, -19), Vector3(12.8, DECK, -20)]:
+	for p: Vector3 in [Vector3(-9, 0, -19), Vector3(12.8, DECK, -20)] if bare else [Vector3(3.2, 0, -8), Vector3(3.2, 0, -34), Vector3(-9, 0, -19), Vector3(12.8, DECK, -20)]:
 		var size := Vector3(1.55, 1.28, 1.72)
 		cover_col(p, size)
 		DC.crate(self, p, size, p.x < 0)

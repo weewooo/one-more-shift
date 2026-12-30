@@ -11,7 +11,7 @@ const BARREL := 4
 const GLASS := 8
 const GRENADE := 16
 const TEXTS := {
-	HOOK: "{grapple}   Pull an enemy or swing from an anchor",
+	HOOK: "{grapple}   Pull an enemy or swing from an anchor.  Hold: carry him",
 	KICK: "{kick}   Kick enemies into spikes or red barrels",
 	BARREL: "Shoot red barrels or kick them into a wall to detonate",
 	GLASS: "Shoot a window to break it, then jump through",

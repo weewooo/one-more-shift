@@ -7,7 +7,7 @@ const MAGIC := 0x4F4D          ## "OM"
 ## V13: every player owns his body, the host owns the rest (docs/multiplayer/ARCHITECTURE.md). V12 and older had a second
 ## set of co-op rules. The lobby server has its own compatibility version, see webrtc_transport.gd.
 ## V15: Push lays another chain for the same seed (docs/PUSH_HALLS.md).
-const PROTOCOL := 15
+const PROTOCOL := 16
 const TICK_RATE := 120
 
 ## HELLO and REFUSE keep their first fields for ever: they tell two different versions that they differ.

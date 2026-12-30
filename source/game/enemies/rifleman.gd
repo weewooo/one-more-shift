@@ -106,7 +106,6 @@ var _dead_t := 0.0
 var _fade := -1.0
 var _getup_t := 0.0
 var _getup_len := 0.0
-var _blend_t := 0.0
 var _last_clip := &""
 var board: SquadBoard
 var look: EnemyLook
@@ -164,12 +163,20 @@ var crawl_dist := 0.0
 const WOUND_TUNE: WoundTuning = preload("res://game/data/gore/wound_tuning.tres")
 var _wound_info := {}
 const HitReact := preload("res://game/enemies/hit_react.gd")
+const HitAfter := preload("res://game/enemies/hit_after.gd")
+const GunCarry := preload("res://game/enemies/gun_carry.gd")
+var gun_carry := GunCarry.new()      ## where the gun is from the first stagger until he aims again
 const Push := preload("res://game/data/enemies/bullet_push.gd")
 const Footing := preload("res://game/enemies/footing.gd")
 const Struggle := preload("res://game/enemies/struggle.gd")
 var footing := Footing.new()        ## balance under fire: what is left of it
 var hit_react := HitReact.new()     ## living body under fire
+var after := HitAfter.new()         ## the way from the physical body back into the animation
+var _pose_step := 0.0               ## s of the pose written in this tick, 0 = none
+var _getup_c := 0.0                 ## s of the clip that are over
+var _getup_wait := 0.0              ## a hit while he gets up holds him for a moment
 var _shot_frame := -10              ## physics frame of the last bullet that hit
+var _shot_info := {}
 var _sidearm := 0.0           ## hand that holds the drawn sidearm: -1 left, 1 right, 0 = none
 var _draw_t := -1.0           ## s until the sidearm is out
 var _rounds_left := -1        ## bursts left in the gun of a man who cannot reload, -1 = enough
@@ -234,7 +241,6 @@ var _bend := Vector3.ZERO    ## cached sidestep around running mates
 var _bend_at := 0
 var flanks_done := 0         ## diagnostics: flank routes walked to the end
 const MUSCLE_FAR := 26.0      ## m, farther away the pose layer alone answers a shot
-var _blend_len := 0.4
 var _soft_fall := false      ## physical reaction to a hit, not a launch
 var _keep_mind := false      ## stumbled but stayed on its feet: keeps contact and target
 var stumbles := 0
@@ -337,6 +343,7 @@ func _ready() -> void:
 	react = EnemyReact.new(config)
 	injury.infected = hunt != null
 	injury.boss = config.role == &"infected_elite"
+	injury.born_low = config.crawls
 	var _tp := GenProf.t()
 	_build_model()
 	GenProf.mark("enemy.model", _tp)
@@ -387,6 +394,8 @@ func _ready() -> void:
 	trauma.wounded.connect(_on_wounded)
 	trauma.severed.connect(_on_severed)
 	trauma.attach(self)
+	if config.crawls:
+		_set_height(0.62)
 	# A frame can be drawn before the first tick. It must never show the bind pose. The first call only starts the tree.
 	anim.advance(0.0)
 	anim.advance(0.001)
@@ -623,6 +632,9 @@ func _fit_grip(lod: int) -> void:
 func _update_gear() -> void:
 	if config.melee_range > 0.0:
 		return
+	if gun_carry.live and mode in [Mode.RAGDOLL, Mode.GETUP, Mode.ALIVE] and not _one_hand_gun():
+		_gear.global_transform = gun_carry.placed(self)
+		return
 	# The support hand can leave the gun while airborne. Keep the trigger
 	# hand fixed to its physical forearm until the stand-up blend takes over.
 	if mode == Mode.RAGDOLL:
@@ -635,9 +647,7 @@ func _update_gear() -> void:
 			ahead = ahead.lerp(-global_basis.z + Vector3.UP * 0.06, 1.0 - _aim_w).normalized()
 		var held_alone := Basis.looking_at(ahead, Vector3.RIGHT if absf(ahead.normalized().y) > 0.98 else Vector3.UP)
 		var at := Transform3D(held_alone, fist - held_alone.y * 0.04)
-		if physical.simulating:
-			at = at.interpolate_with((physical.by_name[_gun_arm()] as PhysicalBone3D).global_transform * _fall_grip, physical.sim.influence)
-		_gear.global_transform = at
+		_gear.global_transform = _still_loose(at)
 		return
 	var right := skeleton.to_global(skeleton.get_bone_global_pose(_right_hand).origin)
 	var frame := global_basis * _grip_frame
@@ -647,10 +657,17 @@ func _update_gear() -> void:
 			var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.98 else Vector3.UP
 			frame = Basis.looking_at(axis, up)
 	var held := Transform3D(frame, right - frame.y * 0.04)
-	if mode == Mode.GETUP and physical.simulating:
-		var arm := physical.by_name[_gun_arm()] as PhysicalBone3D
-		held = held.interpolate_with(arm.global_transform * _fall_grip, physical.sim.influence)
-	_gear.global_transform = held if _grip_fitted and mode == Mode.ALIVE else _keep_out(held)
+	held = _still_loose(held)
+	_gear.global_transform = held if _grip_fitted and mode == Mode.ALIVE and after.loose() < 0.01 else _keep_out(held)
+
+## Right after a fall or a stagger the gun still hangs in his fist as the ragdoll held it, then it goes over into the grip of the pose.
+func _still_loose(held: Transform3D) -> Transform3D:
+	var share := after.loose()
+	if share < 0.001:
+		return held
+	var arm := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(EnemyRig.P + _gun_arm()))
+	var turn := held.basis.orthonormalized().slerp((arm.basis * _fall_grip.basis).orthonormalized(), share)
+	return Transform3D(turn, held.origin + held.basis.y * 0.04 - turn.y * 0.04)      # it turns about the hand and never leaves it
 
 func _gun_arm() -> String:
 	return "LeftForeArm" if _sidearm < 0.0 else "RightForeArm"
@@ -677,7 +694,6 @@ func _keep_out(held: Transform3D) -> Transform3D:
 	var hand := held.origin + frame.y * 0.04
 	var clear := EnemyLook.clear_trunk(frame, hand, trunk.origin, trunk.basis, _gun_hull, 0.6)
 	return Transform3D(clear[0], (clear[1] as Vector3) - (clear[0] as Basis).y * 0.04)
-
 
 # ---------------------------------------------------------------- Launchable contract
 
@@ -857,6 +873,7 @@ func _enter_ragdoll(inherited := Vector3.ZERO) -> void:
 		var arm_id := skeleton.find_bone(EnemyRig.P + _gun_arm())
 		var arm_pose := skeleton.global_transform * skeleton.get_bone_global_pose(arm_id)
 		_fall_grip = arm_pose.affine_inverse() * _gear.global_transform
+		gun_carry.begin(self)
 	if hunt != null:
 		hunt.entering = false
 		if hunt.rising:
@@ -866,6 +883,7 @@ func _enter_ragdoll(inherited := Vector3.ZERO) -> void:
 	_cancel_knife()
 	look.clear_wounds()
 	mode = Mode.RAGDOLL
+	after.drop()
 	anim.tree.active = false
 	collision_layer = 0
 	collision_mask = 0
@@ -926,8 +944,27 @@ func _on_caught() -> void:
 		global_position = physical.getup_pose()["pos"]
 	var back := physical.torso_basis().z.slide(Vector3.UP)
 	var gp := {"pos": global_position, "yaw": atan2(back.x, back.z) if back.length() > 0.3 else global_rotation.y, "clip": &"combat"}
+	var fight: Struggle = physical.steady
 	_keep_mind = true
 	_start_getup(gp)
+	_finish_getup()
+	# On his own legs again, but not himself: he goes on bent and slow, the gun comes up last.
+	if fight != null:
+		_hv = fight.speed.limit_length(config.run_speed)
+		_shake(((0.9 if hunt != null else 1.5) + (0.06 if hunt != null else 0.18) * mini(fight.m._hits - 1, 4)) * fight.pace, 1.0)
+	else:
+		_shake(0.4 if hunt != null else 0.9, 0.7)
+	# The new pose is there in the same tick, else one picture would show the bare goal of the muscles.
+	_anim_left = 0
+	_pose_frame = -1
+	_tick_pose(1.0 / Engine.physics_ticks_per_second * local_time.scale)
+
+func _shake(seconds: float, much: float) -> void:
+	hit_react.armed = hunt == null and not _dropped and config.melee_range <= 0.0
+	hit_react.walking = false
+	hit_react.shake(seconds, much)
+	if hunt == null:
+		_stun = maxf(_stun, seconds * 0.85)
 
 func _on_settled() -> void:
 	if mode == Mode.RAGDOLL and damageable.alive:
@@ -941,6 +978,10 @@ func _start_getup(standing := {}) -> void:
 		gp["clip"] = &"combat"
 		if hunt != null:
 			anim.wounds(trauma, false)
+	# The ragdoll ends here, its last pose goes over into the animation (hit_after.gd).
+	if physical.simulating:
+		after.take(physical, not standing.is_empty() and injury.legs_lost() == 0 and not injury.crawling(), (physical.steady.pace if physical.steady != null else _slowness()) * (1.15 if standing.is_empty() else (0.85 if hunt != null else 1.1)))
+	physical.stop()
 	mode = Mode.GETUP
 	global_position = gp["pos"]
 	global_rotation = Vector3(0, gp["yaw"], 0)
@@ -949,48 +990,97 @@ func _start_getup(standing := {}) -> void:
 	_hv = Vector3.ZERO
 	_vy = 0.0
 	$Body.disabled = false
-	collision_layer = 8
 	collision_mask = 1 | 8
+	# He has just been put where he lies, metres away from his last place. The physics takes that for a movement within one tick (500 m/s)
+	# and a loose thing beside him flew off for kilometres. So he can be touched again one tick later.
+	if not get_tree().physics_frame.is_connected(_touchable):
+		get_tree().physics_frame.connect(_touchable, CONNECT_ONE_SHOT)
 	anim.tree.active = true
+	hit_react.let_go()
 	anim.to_state(gp["clip"])
 	_last_clip = gp["clip"]
 	_anim_state = gp["clip"]
 	_getup_t = 0.0
-	# After a stumble he scrambles up, after a throw he takes his time.
-	var rate := 1.7 if _soft_fall and hunt == null else 1.0
-	_blend_len = config.getup_blend * (1.5 if _soft_fall and standing.is_empty() else 1.0)
+	_getup_c = 0.0
+	_getup_wait = 0.0
 	for way in ["Back", "Front"]:
-		anim.tree.set("parameters/Getup%sScale/scale" % way, config.getup_speed * rate)
-	_getup_len = anim.length_of(gp["clip"]) / maxf(config.getup_speed * rate, 0.1)
+		anim.tree.set("parameters/Getup%sScale/scale" % way, config.getup_speed)
+	_getup_len = anim.length_of(gp["clip"]) / maxf(config.getup_speed, 0.1)
 	if injury.crawling() or not standing.is_empty():
 		_getup_len = config.getup_blend + (0.3 if standing.is_empty() else 0.2)
-	_blend_t = 0.0
+	elif hunt == null:
+		# The recordings begin with a man who lies still. He has lain long enough.
+		anim.state_node.xfade_time = 0.0
+		anim.advance(0.0)
+		_getup_c = float(RISE[gp["clip"]][0][0]) / config.getup_speed
+		anim.advance(_getup_c)
+	if standing.is_empty():
+		_tick_getup(0.0)
+
+func _touchable() -> void:
+	if mode == Mode.GETUP or mode == Mode.ALIVE:
+		collision_layer = 8
 
 func _tick_getup(dt: float) -> void:
 	react.tick(dt)
 	if injury.crawling() or _keep_mind:
 		anim.set_locomotion(Vector3.ZERO, false, dt, 0.0)
-	anim.advance(dt)
+	_getup_wait = maxf(0.0, _getup_wait - dt)
+	var step := dt * _rise_rate() * (0.15 if _getup_wait > 0.0 else 1.0)
+	anim.advance(step)
 	if injury.crawling() and hunt == null:
 		_pose_crawl()
 	_pose_stump(dt, Vector3.ZERO, 0)
+	after.apply(dt, -global_basis.z, true)
+	gun_carry.step(self, dt)
 	_getup_t += dt
-	_blend_t += dt / maxf(_blend_len, 0.05)
-	if physical.simulating:
-		physical.sim.influence = 1.0 - smoothstep(0.0, 1.0, minf(_blend_t, 1.0))
-		if physical._steady != null:
-			physical._steady.settle(dt)
-		if _blend_t >= 1.0:
-			physical.stop()
-	if _getup_t >= _getup_len - 0.2 or _gun_would_rise():
+	_getup_c += step
+	var on_foot := not injury.crawling() and injury.legs_lost() == 0
+	if _getup_c >= _getup_len - 0.2 or _gun_would_rise():
 		_finish_getup()
+		if on_foot:      # up, but he still has to find his feet: out of the clip as out of a ragdoll
+			after.carry(dt, (0.8 if hunt != null else 1.25) * _slowness())
+			if hunt == null:
+				anim.state_node.xfade_time = 0.0
+			else:
+				(anim as InfectedAnim)._snap_t = 0.0
+		if on_foot:
+			_shake(0.9 if hunt != null else 1.2 * _slowness(), 1.0)
+	elif on_foot:
+		after.watch(skeleton)
+
+## Drawn once per body: a different one for everybody, the same one on both PCs.
+var nature := -1
+
+func _nature() -> int:
+	return nature if nature >= 0 else (equipment_seed if equipment_seed >= 0 else hash(home))
+
+## Some need longer than others, always the same ones.
+func _slowness() -> float:
+	return lerpf(0.85, 1.2, fposmod(_nature() * 0.618, 1.0))
+
+## He gets up in stages, not in one go: [s of the clip, clip seconds per second from there on]. On his back: sits up, gathers himself on one
+## hand, comes to one knee, pushes himself up. On his belly: hands under the chest, up on all fours, one foot ahead, up.
+const RISE := {&"getup_back": [[2.3, 1.8], [3.5, 1.25], [4.2, 1.5], [5.05, 0.75]], &"getup_front": [[1.0, 2.3], [2.1, 1.75], [3.2, 1.5], [3.9, 1.75], [4.75, 1.0]]}
+## The infected know no pain, they only sway on hand and knee: shares of their own speed over the length of the clip.
+const RISE_DEAD := [[0.0, 0.7], [0.35, 0.42], [0.62, 0.62]]
+
+func _rise_rate() -> float:
+	if injury.crawling() or _keep_mind or not String(_last_clip).begins_with("getup"):
+		return 1.0
+	var plan: Array = RISE_DEAD if hunt != null else RISE[_last_clip]
+	var at := _getup_c / maxf(_getup_len, 0.1) if hunt != null else _getup_c * config.getup_speed
+	var rate: float = plan[0][1]
+	for i in range(1, plan.size()):
+		rate = lerpf(rate, plan[i][1], smoothstep(float(plan[i][0]) - (0.08 if hunt != null else 0.15), float(plan[i][0]) + (0.08 if hunt != null else 0.15), at))
+	return rate if hunt != null else rate / _slowness() / config.getup_speed
 
 ## The recorded clips end with both arms over the head. As soon as his legs carry him, the gun goes from the hip to the shoulder instead.
 func _gun_would_rise() -> bool:
-	if hunt != null or not String(_last_clip).begins_with("getup") or injury.crawling() or _getup_t < 0.8:
+	if hunt != null or not String(_last_clip).begins_with("getup") or injury.crawling():
 		return false
 	var hips := skeleton.find_bone(EnemyRig.P + "Hips")
-	return skeleton.get_bone_global_pose(hips).origin.y > skeleton.get_bone_global_rest(hips).origin.y * 0.62
+	return skeleton.get_bone_global_pose(hips).origin.y > skeleton.get_bone_global_rest(hips).origin.y * 0.70
 
 func _finish_getup() -> void:
 	mode = Mode.ALIVE
@@ -998,6 +1088,7 @@ func _finish_getup() -> void:
 	anim.to_state(&"combat")
 	_anim_state = &"combat"
 	launch_tags = []
+	var shot_down := _soft_fall and not _keep_mind
 	_soft_fall = false
 	if injury.legs_lost() > 0:      # he has just been down, a leg hit from before the fall must not bring him to his knee again
 		react.stagger_t = 0.0
@@ -1006,6 +1097,11 @@ func _finish_getup() -> void:
 		footing.up_again()
 	if _keep_mind or injury.crawling():
 		_keep_mind = false
+		return
+	if shot_down and brain.aware:
+		# Brought down by bullets he knows very well where they came from. He does something about it: cover, or on with the fight.
+		_has_spot = false
+		brain.notify_hurt(brain.last_known, damageable.health / damageable.max_health)
 		return
 	# Waking up gives no knowledge of the player's current floor. Use only a recent report.
 	var memory := brain.last_known
@@ -1095,7 +1191,6 @@ func _tick_corpse(delta: float) -> void:
 		_fade = 0.0
 		for bone in physical.bones:
 			bone.collision_layer = 0
-
 	if _fade >= 0.0:
 		_fade += delta
 		if _mesh != null:
@@ -1123,8 +1218,11 @@ func _on_impact(amount: float, dir: Vector3, point: Vector3, hazard: String) -> 
 		damageable.take_damage(damageable.max_health * 10.0, {"source": "hazard", "environment": hazard, "point": point, "dir": dir,
 				"impulse": 0.0, "tags": Launch.merge_tags(launch_tags, ["environment:" + hazard])})
 		return
-	damageable.take_damage(amount, {"source": "impact", "environment": "wall", "point": point, "dir": dir, "impulse": 0.0,
-			"tags": Launch.merge_tags(launch_tags, ["environment:wall"])})
+	var info := {"source": "impact", "environment": "wall", "point": point, "dir": dir, "impulse": 0.0,
+			"tags": Launch.merge_tags(launch_tags, ["environment:wall"])}
+	if amount * damageable.damage_mult >= damageable.health:
+		Launch.fall_credit(info, _shot_info, float(Engine.get_physics_frames() - _shot_frame) / Engine.physics_ticks_per_second, not launch_tags.is_empty(), hunt != null)
+	damageable.take_damage(amount, info)
 	Sfx.play_at(self, point, &"hit_body", &"", 0.1, clampf((amount - 1.0) * 0.1, 0.0, 6.0))
 
 # ---------------------------------------------------------------- damage
@@ -1141,15 +1239,14 @@ func _on_damaged(amount: float, info: Dictionary) -> void:
 	_last_hurt_frame = Engine.get_physics_frames()
 	if info.has("zone"):
 		_shot_frame = _last_hurt_frame
+		_shot_info = info
 	trauma.record(info, self)      # kicks, blasts and traps wound too, whatever the gore setting shows
 	if is_rising():
 		hunt.recoil = clampf(amount / 32.0, 0.15, 1.0)
 		return
-	if physical.simulating and mode == Mode.GETUP and _keep_mind and info.has("zone") and not info.get("lethal", false):
-		# Struck again in the moment in which he straightens up: down into it once more.
-		physical.stop()
-		mode = Mode.ALIVE
-		_keep_mind = false
+	if mode == Mode.GETUP and info.has("zone") and not info.get("lethal", false):
+		_hit_while_rising(info)
+		return
 	if physical.simulating:
 		if not info.get("lethal", false) and info.has("zone"):
 			if physical.fight != null and footing.hit(info, EnemyLook.region_of(_struck_bone(info))) == Footing.FALLS:
@@ -1498,13 +1595,13 @@ func _answer_shot(amount: float, info: Dictionary, dir: Vector3) -> void:
 	hit_react.low = injury.crawling()
 	hit_react.armed = hunt == null and not _dropped and config.melee_range <= 0.0
 	hit_react.walking = _hv.length() > 0.6
-	var had := footing.left
-	var stands := footing.hit(info, region) if injury.legs_lost() == 0 and not has_shield() and is_on_floor() else Footing.FIRM
+	var had := footing.left * (1.0 - 0.4 * hit_react.shaken)      # what he has not got over yet counts too
+	var stands := footing.hit(info, region) if injury.legs_lost() == 0 and not injury.crawling() and not has_shield() and is_on_floor() else Footing.FIRM
 	var close := not _player_ok() or global_position.distance_squared_to(_player.global_position) < MUSCLE_FAR * MUSCLE_FAR
 	if stands == Footing.FALLS or stands == Footing.STANDS and close and _muscles_seen() and Struggle.room():
 		_sway.call_deferred(dir, 0.3 if stands == Footing.FALLS else clampf((0.45 if hunt != null else 0.9) + push / 70.0, 0.5, 0.8 if hunt != null else 2.0), bone, point, push, had)
 	else:
-		hit_react.stretch = 0.75 if hunt != null else 1.0
+		hit_react.stretch = 1.05 if hunt != null else 1.7 * _slowness()
 		hit_react.strike(skeleton, bone, point, dir, push)
 		if region == &"legs" and hunt == null:
 			look.wound(region, bone, point)
@@ -1525,20 +1622,49 @@ func _answer_shot(amount: float, info: Dictionary, dir: Vector3) -> void:
 ## Any shot near the player: he is a ragdoll with muscles until he has his balance back (struggle.gd). `seconds` under 0.5 = he goes
 ## down and gets up again. Only for a few bodies at once and only where the player sees it, else the pose layer alone answers.
 func _sway(dir: Vector3, seconds: float, bone: String, point: Vector3, push := 14.0, left := 1.0) -> void:
-	if mode != Mode.ALIVE or _dead or is_rising() or injury.legs_lost() > 0 or not is_inside_tree():
+	if mode != Mode.ALIVE or _dead or is_rising() or injury.legs_lost() > 0 or injury.crawling() or not is_inside_tree():
 		return
 	var limbs := physical.gait_motion(anim)
 	_soft_fall = true
 	physical.soft = false
 	_enter_ragdoll(_hv)
 	physical.stop()
-	physical.sway(_hv, dir, push, bone, point, hit_react, left, hash(Vector2i(equipment_seed, stumbles + falls)))      # the same luck on both PCs
+	physical.sway(_hv, dir, push, bone, point, hit_react, left, hash(Vector2i(_nature(), stumbles + falls)))      # the same luck on both PCs
 	physical.carry_on(limbs)
+	if physical.fight != null:
+		physical.fight.m.will = _will()
 	if seconds < 0.5 and physical.fight != null:
 		physical.fight.give_way()
 		falls += 1
 	else:
 		stumbles += 1
+
+## Where he stumbles on to: a soldier the way he was going, the infected always towards their prey.
+func _will() -> Vector2:
+	var way := _hv.slide(Vector3.UP).limit_length(1.0)
+	if hunt != null and _player_ok():
+		way = (_player.global_position - global_position).slide(Vector3.UP).normalized() * clampf(config.run_speed * 0.35, 0.7, 1.4)
+	elif hunt == null:
+		way *= 0.85
+	return Vector2(way.x, way.z) if way.length() > 0.35 else Vector2.ZERO
+
+## Shot while he gets up: the struck part jerks and he stays where he is for a moment. A heavy blow throws him down again.
+func _hit_while_rising(info: Dictionary) -> void:
+	var bone := _struck_bone(info)
+	var push := Push.of_hit(info)
+	var dir: Vector3 = info.get("dir", Vector3.ZERO)
+	var at: Vector3 = info.get("point", aim_point())
+	if injury.legs_lost() == 0 and not injury.crawling() and Footing.cost(info, EnemyLook.region_of(bone)) * footing.weight >= Footing.BLOW:
+		mode = Mode.ALIVE
+		_keep_mind = false
+		_hv = Vector3.ZERO
+		_sway.call_deferred(dir, 0.3, bone, at, push, 0.3)
+		return
+	var joint := skeleton.find_bone(EnemyRig.P + bone)
+	if joint >= 0 and not dir.is_zero_approx():
+		var arm := at - skeleton.to_global(skeleton.get_bone_global_pose(joint).origin)
+		after.jerk(skeleton, bone, arm.cross(dir.normalized()).normalized() * minf(HitReact.felt(push) * 0.45, 9.0))
+	_getup_wait = 0.3 if hunt == null else 0.15
 
 ## Weapon rays name the bone. Without a name the nearest hit zone counts.
 func _struck_bone(info: Dictionary) -> String:
@@ -1633,12 +1759,12 @@ func _physics_process(delta: float) -> void:
 			if physical.soft:
 				_tick_soft(dt)
 			physical.tick(delta, damageable.alive, is_suspended())
+			gun_carry.step(self, dt)
 		Mode.GETUP:
 			_tick_getup(dt)
 			physical.tick(delta, false, false)
 		Mode.DYING:
 			physical.tick(delta, false, false)
-
 	# Use this tick's hand pose. A single stale frame can leave a visible gap during a hit.
 	if not _dropped and _gear.visible:
 		_update_gear()
@@ -2058,8 +2184,7 @@ func _rush(dt: float) -> Array:
 			return [_cover_plan.evade(self, dt, to_p), to_p]
 		_melee_t = config.melee_windup
 		if hunt != null:
-			hunt.strike = to_p.normalized()
-			Sfx.creature_warning(self, eye(), config.role)
+			hunt.strike = to_p.normalized()      # heard through horde_voices.gd, on both PCs
 		else:
 			_mark.text = "!"
 			_mark.modulate = Color(1.0, 0.85, 0.1)
@@ -2103,8 +2228,7 @@ func _stab(dist: float) -> void:
 				"enemy": config.display_name, "melee": true})
 		melee_strikes += 1
 		melee_hit.emit(self)
-		var sound := &"hit_body" if config.weapon == &"claws" else &"enemy_stab"
-		Sfx.play_at(self, _player_chest(), sound, &"hit_body", 0.1, -2.0)
+		Sfx.play_at(self, _player_chest(), &"hit_body" if config.weapon == &"claws" else &"enemy_stab", &"hit_body", 0.1, -2.0)
 
 func _tick_alive(dt: float) -> void:
 	_hit_cd = maxf(0.0, _hit_cd - dt)
@@ -2163,8 +2287,6 @@ func _tick_alive(dt: float) -> void:
 		spotted.emit(self)
 		if config.weapon != &"claws":
 			Sfx.play_at(self, eye(), &"enemy_spotted", &"", 0.05, -5.0)
-		else:
-			Sfx.creature_warning(self, eye(), config.role, false)
 		_say(&"contact", false)
 		_turn_hold = 0.09 if _posted else 0.2
 		if _player_ok() and _flat_dist(_player.global_position) < 5.0:
@@ -2605,6 +2727,8 @@ func _move(dt: float, want: Vector3, face: Vector3) -> void:
 	velocity = pace * _stride_n   # one move covers the whole window
 	move_and_slide()
 	velocity /= _stride_n
+	if get_slide_collision_count() > 0:
+		LooseProp.brush(self, pace)
 	var travel := get_position_delta()
 	var blocked := travel.length() < _stride_n * local_time.scale * get_physics_process_delta_time() * 0.25
 	if _stride_n > 1:
@@ -3339,6 +3463,14 @@ func _choose_pose(dt: float) -> void:
 
 ## Skeleton update. Runs in the tick, but never twice for one rendered frame: nobody would see the first pose.
 func _tick_pose(dt: float) -> void:
+	_pose_step = 0.0
+	_write_pose(dt)
+	if after.live and _pose_step > 0.0:
+		after.apply(_pose_step, -global_basis.z)
+	if gun_carry.live and _pose_step > 0.0:
+		gun_carry.step(self, _pose_step)
+
+func _write_pose(dt: float) -> void:
 	_lod_acc += dt
 	_anim_left -= 1
 	var frame := Engine.get_process_frames()
@@ -3348,6 +3480,7 @@ func _tick_pose(dt: float) -> void:
 	var lod := anim_lod()
 	_anim_left = _anim_period(lod)
 	var step := _lod_acc
+	_pose_step = step
 	_lod_acc = 0.0
 	var local := global_basis.inverse() * _lod_motion / maxf(step, 0.0001)
 	_lod_motion = Vector3.ZERO
@@ -3367,7 +3500,7 @@ func _tick_pose(dt: float) -> void:
 			_aim_w = 0.0
 		return
 	var aimed := ai_enabled and not _dropped and config.melee_range <= 0.0 and brain.is_hostile() and _player_ok() \
-			and _flinch_t <= 0.0 and not react.staggered() and _throw_t <= 0.0 and _dodge_t <= 0.0 \
+			and _flinch_t <= 0.0 and not react.staggered() and hit_react.shaken < 0.4 and _throw_t <= 0.0 and _dodge_t <= 0.0 \
 			and not (in_cover() and not _peeking and not _blind) and local.slide(Vector3.UP).length() < config.strafe_speed * 1.25
 	_aim_w = anim.set_locomotion(local, aimed, step, _turn_rate)
 	if hunt != null:
@@ -3403,6 +3536,8 @@ func _tick_pose(dt: float) -> void:
 		_aim_layer(lod)
 		_fit_grip(lod)
 	if hit_react.active() and lod < 2 and not injury.crawling():
+		if look.holding and config.melee_range <= 0.0:      # a hand that stays on the wound is there already when the reaction lets go of it
+			look.guard_wound(_aim_w)
 		hit_react.apply_arms(skeleton, hit_react.armed)
 	elif lod == 0 and config.melee_range <= 0.0 and _burst_left <= 0 and _tele_t <= 0.0 \
 			and _throw_t <= 0.0:

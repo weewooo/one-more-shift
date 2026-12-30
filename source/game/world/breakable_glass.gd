@@ -210,6 +210,8 @@ static func _gather(tree: SceneTree) -> void:
 	_flying_tick = tick
 	for g in [&"launchable", &"lashable"]:
 		for t in tree.get_nodes_in_group(g):
+			if t is LashableProp and not t._launched:      # a hall holds sixty things that lie still
+				continue
 			if t is Node3D and Launch.is_launched(t):
 				_flying[t.get_instance_id()] = [t, Launch.point_of(t)]
 

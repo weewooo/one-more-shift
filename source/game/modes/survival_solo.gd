@@ -5,6 +5,7 @@ const Match := preload("res://game/modes/survival_match.gd")
 const Rules := preload("res://game/modes/survival_rules.gd")
 const Maps := preload("res://game/modes/survival_maps.gd")
 const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
+const Special := preload("res://game/modes/survival_special.gd")
 const Shock := preload("res://game/modes/survival_shock.gd")
 const Difficulty := preload("res://game/settings/difficulty.gd")
 
@@ -39,6 +40,7 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	game.setup(self, map, seed_value, wave)
 	FallGuard.add_clip_box(run.arena, map.bounds.grow(0.5))
 	EnemyKit.prepare_infected(run.arena, 38)      # 24 alive, 6 maimed, 6 corpses, 2 spare
+	EnemyKit.prepare(run.arena, Rules.TYRANT.model_path, 6)      # Tyrant, bloaters and screamers share this rig
 	_place()
 	run.mods.regen_enabled = true
 	run.mods.regen_rate_mult = Rules.TUNE.health_regen
@@ -52,7 +54,7 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	boots.kick_damage = Rules.TUNE.kick_damage
 	player.kick.tuning = boots
 	player.grenade.supply = func(take: bool) -> bool: return game.has_grenade(0, take)
-	player.grenade.prepare = Rules.arm_grenade
+	player.grenade.prepare = _arm
 	game.round_began.connect(_round_began)
 	game.round_cleared.connect(func(_n: int) -> void: game.cue(&"clear", player.global_position))
 	var ev := get_node("/root/Events")
@@ -63,6 +65,16 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	player.health.damageable.damaged.connect(_on_player_damaged)
 	Sfx.survival_cue(player, player.global_position, &"opening")
 	return true
+
+## The numbers of this mode for a thrown grenade. Where it goes off decides whether gas burns.
+func _arm(shell: Node) -> void:
+	Rules.arm_grenade(shell)
+	shell.finished.connect(func() -> void:
+		if shell.remaining <= 0.0:
+			_blasted(shell.global_position))
+
+func _blasted(at: Vector3) -> void:
+	game.events.ignite(0, at)
 
 func _place() -> void:
 	var spots: Array = map.layout().spawns
@@ -97,6 +109,7 @@ func _physics_process(dt: float) -> void:
 		game.release(0)
 	else:
 		game.use(0, eye(0), aim(0), cmd.held(InputCmd.B.PICKUP), cmd.pressed(InputCmd.B.PICKUP), dt)
+	game.hurry(0, cmd.live and not player.dead and cmd.held(InputCmd.B.GRAPPLE), dt)
 	run.mods.update_reload(player.locomotion.is_sliding())
 	run.mods.damage_mult = 60.0 if game.one_hit_left > 0.0 else 1.0
 	_drive_zombies()
@@ -123,11 +136,6 @@ func _drive_zombies() -> void:
 			e.brain.notify_hurt(player.global_position, 1.0)   # never while ALERT, that would restart its reaction
 		e.brain.last_known = player.global_position
 		e.brain.since_seen = minf(e.brain.since_seen, 1.0)
-	if game.phase == Match.Phase.FIGHT and game.remaining() <= Rules.TUNE.straggler_count and game.wave > 1:
-		for e: Rifleman in list:
-			if not e.has_meta(&"hurried"):
-				e.set_meta(&"hurried", true)
-				e.config.run_speed = maxf(e.config.run_speed * Rules.TUNE.straggler_pace, Rules.TUNE.straggler_least)
 
 func _sync_run() -> void:
 	run.wave = game.wave
@@ -263,6 +271,21 @@ func move_back(_i: int, at: Vector3) -> void:
 	player.global_position = at
 	player.reset_physics_interpolation()
 
+## On a zip line: the body follows the cable, walls and floors do not hold it.
+func carry(_i: int, at: Vector3, velocity: Vector3) -> void:
+	if not player.has_meta(&"zip_mask"):
+		player.reset_traversal()
+		player.set_meta(&"zip_mask", player.collision_mask)
+		player.collision_mask = 0
+	player.global_position = at
+	player.velocity = velocity
+
+func let_go(_i: int) -> void:
+	if player.has_meta(&"zip_mask"):
+		player.collision_mask = player.get_meta(&"zip_mask")
+		player.remove_meta(&"zip_mask")
+		player.velocity = player.velocity.limit_length(4.0)
+
 ## Clears arm's length around the player when going down and getting up.
 func _shove() -> void:
 	for e: Rifleman in units():
@@ -310,12 +333,14 @@ func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
 	e.set_meta(&"husk_look", posmod(_count + game.wave * 2 + run.seed_, 5))
 	e.set_meta(&"zombie_kind", kind)
 	e.position = run.arena.to_local(entry.outside)
+	Special.prepare(e, kind)
 	run.arena.add_child(e)
+	Special.dress(e, kind)
 	_units_at = -Vector2i.ONE
 	e.damageable.health = e.damageable.max_health * share
 	e.damageable.damaged.connect(_limit.bind(e))
 	e.trauma.severed.connect(func(zone: StringName, _event: Dictionary) -> void:
-		if zone != &"head":
+		if zone != &"head" and not e.is_dead():
 			game.limb_off(_seat_hitting(e)))
 	e.home = entry.inside
 	reenter(e, entry)
@@ -325,6 +350,7 @@ func spawn(kind: int, entry: Dictionary, share: float, pace: int) -> Node3D:
 		e.add_child(shock)
 		shock.setup(e, player)
 		game.announce("BLOOM TYRANT", &"warn")
+		game.tyrant_came.emit(e)
 	return e
 
 ## Whose hit is being resolved, for the points of a lost limb.
@@ -358,6 +384,36 @@ func slay(unit: Node3D, _seat: int, how: StringName) -> void:
 		unit.damageable.take_damage(unit.damageable.max_health * Rules.TUNE.tyrant_share * 0.5, {"source": "trap", "zombie_how": how, "point": unit.global_position + Vector3.UP, "dir": Vector3.UP})
 		return
 	unit.damageable.take_damage(unit.damageable.health + 1.0, {"source": "trap", "zombie_how": how, "point": unit.global_position + Vector3.UP, "dir": Vector3.UP})
+
+## Damage without a weapon: a bursting bloater. Whoever survives it is thrown away from it.
+func harm(unit: Node3D, seat: int, amount: float, from: Vector3) -> void:
+	var out := (unit.global_position - from) * Vector3(1, 0, 1)
+	out = out.normalized() if out.length() > 0.05 else Vector3.RIGHT
+	var info := {"source": "burst", "zombie_how": &"env", "point": unit.global_position + Vector3.UP * 0.9, "dir": (out + Vector3.UP * 0.4).normalized(), "impulse": 6.0}
+	if seat >= 0 and seats() > 1 and body(seat) != null:
+		info["attacker"] = body(seat)
+	unit.damageable.take_damage(amount, info)
+	if is_instance_valid(unit) and unit.damageable.alive and unit.mode == Rifleman.Mode.ALIVE and kind_of(unit) != Rules.Kind.TYRANT and not unit.is_crawling():
+		unit.launch(out * 4.5 + Vector3.UP * 2.5, {"source": "burst", "tags": []})
+
+## Stops an attack and holds the body for a moment.
+func daze(unit: Node3D, seconds: float) -> void:
+	var e := unit as Rifleman
+	if e.mode == Rifleman.Mode.ALIVE and not e.is_dead():
+		e.react.shot = false
+		e.react.stagger_kind = EnemyReact.Stagger.STUMBLE
+		e.react.stagger_t = maxf(e.react.stagger_t, seconds)
+		e._apply_stagger(e.react.stagger_kind, e.global_basis.z)
+
+## The last zombie of a round falls a little slower than the world. His own clock, nothing else is touched.
+func linger(unit: Node3D) -> void:
+	var clock := unit.get(&"local_time") as LocalTime
+	if clock != null:
+		clock.hit_stop(Rules.TUNE.last_kill_pace, Rules.TUNE.last_kill_seconds)
+
+func corpse_at(unit: Node3D) -> Vector3:
+	var e := unit as Rifleman
+	return e.physical.hips_pos() if e.mode == Rifleman.Mode.RAGDOLL or e.is_dead() else e.global_position
 
 func _is_player_hit(info: Dictionary) -> bool:
 	var tags: Array = info.get("tags", [])

@@ -10,6 +10,7 @@ var enabled := true
 var menu := true
 var level := 0
 var _rest := 0.0
+var _under := 0.0                ## s left in which a sting of the zombie mode plays over it
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -20,7 +21,12 @@ func _ready() -> void:
 		return
 	finished.connect(func(): _rest = REST_SECONDS)
 
+## 10 dB down for a signal of `seconds`.
+func duck(seconds: float) -> void:
+	_under = maxf(_under, seconds)
+
 func _process(dt: float) -> void:
+	_under -= dt
 	if not enabled:
 		return
 	if stream == null:
@@ -34,5 +40,7 @@ func _process(dt: float) -> void:
 			play()
 		return
 	var target: float = MENU_DB if menu else LEVEL_DB[level]
+	if _under > 0.0:
+		target -= 10.0
 	# Fast attenuation when danger appears, gradual recovery after the fight.
 	volume_db = move_toward(volume_db, target, dt * (48.0 if target < volume_db else 6.0))

@@ -95,7 +95,7 @@ namespace OneMoreShift {
                 Check(item.Value == Profile.Sha(Profile.Child(p.Root, item.Key)), "Rollback failed for " + item.Key);
             foreach (var item in p.Links)
                 Check(p.Shortcut(item.Key, item.Value, false), "Rollback failed for " + item.Key);
-            if (version == "0.4.1") {
+            if (version == "0.4.2") {
                 Upgrade.UpdateAndRestart(p, "2147483647"); // Already exited. Test profiles never launch the game.
                 var changed = Profile.Child(p.Root, "BUILD.txt");
                 byte[] saved = File.ReadAllBytes(changed);
@@ -155,6 +155,7 @@ namespace OneMoreShift {
                 Operation.Perform(p, !full, delegate(int value) { });
                 Check(p.Registered(), "Uninstall record missing.");
                 var installed = Profile.Child(p.Root, Profile.Game);
+                if (!full) VerifyUpgrade(p, "0.4.2", report);
                 VerifyUpgrade(p, full ? "0.4.0" : "0.4.1", report);
                 VerifyUpgrade(p, full ? "0.3.5.1" : "0.3.5.2", report);
                 VerifyUpgrade(p, full ? "0.3.4.1" : "0.3.5", report);

@@ -16,6 +16,7 @@ var _tension := 0.0
 var _hp := 1.0                     ## health fraction (0..1), from Events.health_changed
 var _hp_cur := -1.0
 var _beat_t := 0.0
+var _hits_due := {}                ## hit sound -> [s until it is heard, weight of the gun 0..1]
 const HEARTBEAT_BELOW := 0.35      ## health fraction where the heartbeat starts
 
 func _ready() -> void:
@@ -54,6 +55,13 @@ static func heartbeat_for(hp: float) -> Vector2:
 	var d := 1.0 - hp / HEARTBEAT_BELOW
 	return Vector2(lerpf(1.15, 0.5, d), lerpf(-12.0, 0.0, d))
 
+## Zombie mode: below 30 % health at once 110 beats a minute, 145 near death. There a wound means the crowd is on him.
+static func horde_heartbeat_for(hp: float) -> Vector2:
+	if hp <= 0.0 or hp >= 0.3:
+		return Vector2.ZERO
+	var d := 1.0 - hp / 0.3
+	return Vector2(60.0 / lerpf(110.0, 145.0, d), lerpf(-6.0, 0.0, d))
+
 ## Sideways movement is panned spatially. Pitch distinguishes a forward
 ## push from a retreat even on mono speakers.
 static func dash_pitch(local: Vector3) -> float:
@@ -85,15 +93,34 @@ func _on_landed(impact: float) -> void:
 func _on_hit(target: Node, info: Dictionary) -> void:
 	if not info.get("player_shot", false) or target == player or not NetShare.mine(info):
 		return
-	Sfx.play({&"head": &"hit_skull", &"limb": &"hit_limb"}.get(CombatPunch.part(info), &"hit_flesh"), 0.05)
+	var cue: StringName = {&"head": &"hit_skull", &"limb": &"hit_limb"}.get(CombatPunch.part(info), &"hit_flesh")
+	var gun := info.get("weapon") as WeaponDef
+	var weight := clampf((gun.hit_impulse - 0.9) / 0.9, 0.0, 1.0) if gun != null else 0.0
+	if weight <= 0.0:
+		Sfx.play(cue, 0.05)
+	elif not _hits_due.has(cue):
+		_hits_due[cue] = [FxDirector.tuning.hit_delay * weight, weight]
+
+## A hit in the same moment as the shot of a heavy gun drowns in it: it comes a blink later, harder, and the gun gives way.
+func _play_hits(dt: float) -> void:
+	for cue: StringName in _hits_due.keys():
+		var due: Array = _hits_due[cue]
+		due[0] -= dt
+		if due[0] <= 0.0:
+			_hits_due.erase(cue)
+			FxDirector.mix.make_room(due[1])
+			Sfx.play(cue, 0.05, FxDirector.tuning.hit_heavy_db * float(due[1]))
 
 func _physics_process(dt: float) -> void:
-	var beat := heartbeat_for(_hp)
+	if not _hits_due.is_empty():
+		_play_hits(dt)
+	var undead: bool = get_tree().get_meta(&"oms_survival", false)
+	var beat := horde_heartbeat_for(_hp) if undead else heartbeat_for(_hp)
 	if beat.x > 0.0 and not get_tree().paused:
 		_beat_t -= dt
 		if _beat_t <= 0.0:
 			_beat_t = beat.x
-			Sfx.play(&"heartbeat", 0.01, beat.y)
+			Sfx.play(&"zombie_heartbeat" if undead else &"heartbeat", 0.01, beat.y)
 	else:
 		_beat_t = 0.0
 	var wall := locomotion.state == Locomotion.State.WALLRUN

@@ -65,6 +65,8 @@ func _layout() -> void:
 		_flight_ends(flight.a, flight.b, flight.width)
 
 func _turn(tip: Vector3, direction: Vector3, paint: StringName) -> void:
+	if bare:
+		return
 	var side := direction.cross(Vector3.UP)
 	for step in 2:
 		var p := tip - direction * (0.46 * step) + Vector3.UP * 0.016
@@ -116,13 +118,15 @@ func _up() -> void:
 			vbar(Vector3(x, y, -13.5), Vector3(x, y, -13.08), 0.15, &"trim")
 	for z in [-6.9, -3.2]:
 		vbar(Vector3(-6.5, 5.2, z), Vector3(-1.9, 7.61, z), 0.2, &"steel")
-	_prop_cover(Vector3(-4.9, 8, -4.55), &"storage_cart", Vector3(1.6, 1.38, 1.1))
+	if not bare:
+		_prop_cover(Vector3(-4.9, 8, -4.55), &"pallet_boxes", Vector3(1.6, 1.38, 1.1))
 	slot(Vector3(-3.0, 8, -5.8), &"elevated")
 	for p in [Vector3(-6, 0, -12.5), Vector3(6, 0, -12.5), Vector3(-6, 0, -0.8), Vector3(6, 0, -0.8)]:
 		pillar(p, 11.8, 0.5, &"wood_old")
 	# cover: real cargo (pallets, IBC, drums); collision = the stacked envelope
-	cover_col(Vector3(-2.5, 0, -7.0), Vector3(2.4, 1.1, 1.2))
-	ChunkDress.cargo_block(self, Vector3(-2.5, 0, -7.0), 2, 1, 1, 1)
+	if not bare:
+		cover_col(Vector3(-2.5, 0, -7.0), Vector3(2.4, 1.1, 1.2))
+		ChunkDress.cargo_block(self, Vector3(-2.5, 0, -7.0), 2, 1, 1, 1)
 	var mine := Mine.new(self)
 	mine.cage(Vector3(2.25, 0, -5.4), 15.3)
 	mine.wheel(Vector3(2.25, 15.3, -5.4), 0.95, 0.2, 6)
@@ -135,12 +139,13 @@ func _up() -> void:
 	cover_col(Vector3(-0.9, 0, -9.4), Vector3(1.8, 1.5, 2.4))
 	HallKit.garland(self, Vector3(-6.2, 3.3, -8.0), Vector3(6.2, 3.4, -3.0), 0.7, &"cable", 1.2)
 	HallKit.garland(self, Vector3(-6.2, 7.3, -3.0), Vector3(6.2, 7.2, -9.0), 0.7, &"cable", 1.2)
-	_prop_col(Vector3(0, 4, -12.9), &"tool_cart", Vector3(1.27, 0.97, 0.75))
-	_covers.append(Vector3(0, 4, -11.6))
-	# The guard and the back wall leave cover only to either side of the tote.
-	_prop_col(Vector3(3.5, 12, -12.5), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
-	_covers.append(Vector3(2.1, 12, -12.5))
-	_covers.append(Vector3(4.9, 12, -12.5))
+	if not bare:
+		_prop_col(Vector3(0, 4, -12.9), &"tool_cart", Vector3(1.27, 0.97, 0.75))
+		_covers.append(Vector3(0, 4, -11.6))
+		# The guard and the back wall leave cover only to either side of the tote.
+		_prop_col(Vector3(3.5, 12, -12.5), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
+		_covers.append(Vector3(2.1, 12, -12.5))
+		_covers.append(Vector3(4.9, 12, -12.5))
 	for z in [-5.0, -10.0]:
 		boxc(Vector3(0, 16.6, z), Vector3(13, 0.5, 0.6), &"steel")
 		anchor(Vector3(-3, 16.3, z))
@@ -195,8 +200,9 @@ func _relay_room() -> void:
 		vpipe(Vector3(-4.08, 16.3, z), Vector3(-4.24, 16.3, z), 0.03, &"steel_light")
 	ChunkDress.bay_window_cool(self, Vector3(4.5, 14.45, -18.55), 3.45, 1.7, Vector3.LEFT)
 	DressD.grille(self, Vector3(-4.5, 14.45, -23.2), 1.0, 2.8, 1.3)
-	_prop_cover(Vector3(2.95, 12, -22.6), &"storage_cart", Vector3(1.6, 1.38, 1.1))
-	_prop_cover(Vector3(-2.6, 12, -24.1), &"tool_cart", Vector3(1.27, 0.97, 0.75))
+	if not bare:
+		_prop_cover(Vector3(2.95, 12, -22.6), &"pallet_boxes", Vector3(1.6, 1.38, 1.1))
+		_prop_cover(Vector3(-2.6, 12, -24.1), &"tool_cart", Vector3(1.27, 0.97, 0.75))
 	for z in [-17.0, -20.9, -24.8]:
 		ChunkDress.ceiling_beam(self, -4.5, 4.5, z, 17, 0.32, 0.3)
 		if z == -20.9:
@@ -251,10 +257,10 @@ func _top() -> void:
 	colbox(Vector3(-8, -9.409, -11), Vector3(2.4, 2.6, 3.6))
 	ChunkDress.cargo_block(self, Vector3(-8, -9.409, -11), 2, 3, 2, 2, 1.2, 1.2, 1.3)
 	var mine := Mine.new(self)
-	mine.winder(Vector3(6.6, -12, -14.6), [Vector3(0.6, 7.3, -33.0), Vector3(2.6, 7.3, -33.4)])
+	mine.winder(Vector3(6.6, -12, -15.3), [Vector3(0.6, 7.3, -33.0), Vector3(2.6, 7.3, -33.4)])
 	for x: float in [0.6, 2.6]:
 		mine.wheel(Vector3(x, 6.6, -33.4), 1.3, 0.24, 6)
-		vbar(Vector3(x, 5.4, -34.6), Vector3(x, -3.4, -34.6), 0.07, &"cable")
+		vbar(Vector3(x, 6.2, -34.62), Vector3(x, -3.4, -34.6), 0.07, &"cable")
 	light(Vector3(5.0, -6.6, -10.6), 12.0, 2.8, WARM)
 	for i in 3:
 		HallKit.new(self).at(Vector3(-3.0, -11.9, -9.0 - i * 3.0)).ore_tub(&"rock_dark")
@@ -264,10 +270,11 @@ func _top() -> void:
 	_prop_cols[_cols.size()] = true
 	colbox(Vector3(8, -12, -30), Vector3(3.6, 7.0, 3.6), true)
 	ChunkDress.tank_caged(self, Vector3(8, -12, -30), 3.6, 7.0, &"steel_light")
-	cover_col(Vector3(-8, -12, -17.5), Vector3(2.4, 1.3, 2.4))
-	ChunkDress.cargo_block(self, Vector3(-8, -12, -17.5), 2, 2, 1, 1, 1.2, 1.2, 1.3)
-	cover_col(Vector3(6, -12, -36), Vector3(2.6, 1.2, 1.6))
-	ChunkDress.cargo_block(self, Vector3(6, -12, -36), 2, 1, 1, 2, 1.3, 1.6, 1.2)
+	if not bare:
+		cover_col(Vector3(-8, -12, -17.5), Vector3(2.4, 1.3, 2.4))
+		ChunkDress.cargo_block(self, Vector3(-8, -12, -17.5), 2, 2, 1, 1, 1.2, 1.2, 1.3)
+		cover_col(Vector3(6, -12, -36), Vector3(2.6, 1.2, 1.6))
+		ChunkDress.cargo_block(self, Vector3(6, -12, -36), 2, 1, 1, 2, 1.3, 1.6, 1.2)
 	for z in [-8.0, -18.0, -30.0]:
 		boxc(Vector3(0, 8.4, z), Vector3(23, 0.6, 0.7), &"steel", false, false)
 		anchor(Vector3(-6, 6.8, z))
@@ -318,12 +325,14 @@ func _top() -> void:
 	ChunkDress.stain(self, -7.2, -16.3, 3.2, 1.8, -12)
 	ChunkDress.stain(self, 5.7, -33.45, 3.8, 2.55, -12, true)
 	HallKit.garland(self, Vector3(-11.3, 2.6, -14), Vector3(11.3, 2.2, -19), 1.8)
-	HallKit.banner(self, Vector3(0, 6.6, -29.5), 3.2, 4.4, &"paint_ochre")
+	if not bare:
+		HallKit.banner(self, Vector3(0, 6.6, -29.5), 3.2, 4.4, &"paint_ochre")
 	# Lamp room on the landing: here the shift hung up its helmets for the last time.
 	var room := HallKit.new(self)
 	room.put(&"lockers", Vector3(4.4, 0, -2.6), -PI * 0.5)
 	room.put(&"bench", Vector3(4.2, 0, -5.6), -PI * 0.5)
-	room.put(&"sacks", Vector3(-4.0, 0, -2.0), 0.3)
+	if not bare:
+		room.put(&"sacks", Vector3(-4.0, 0, -2.0), 0.3)
 	room.at(Vector3(-4.6, 0, -4.9), PI * 0.5)
 	room.b(0, 0.95, 0, 2.4, 0.1, 0.16, &"wood_old")
 	for x: float in [-1.1, 1.1]:
@@ -331,8 +340,9 @@ func _top() -> void:
 	room.b(0, 1.75, 0, 2.4, 0.1, 0.16, &"wood_old")
 	for i in 6:
 		room.cyl(-0.95 + (i % 3) * 0.95, 1.0 + 0.8 * (i / 3), 0.12, 0.17, 0.15, [&"paint_yellow", &"paint_red", &"paint_white"][i % 3], 9, 0.08)
-	Ground.coat(self, &"floor_worn", -2.2, 2.2, -7.5, -0.9)
-	Ground.coat(self, &"floor_worn", -5.4, 4.6, -39.6, -5.4, -11.997)
+	if not bare:
+		Ground.coat(self, &"floor_worn", -2.2, 2.2, -7.5, -0.9)
+		Ground.coat(self, &"floor_worn", -5.4, 4.6, -39.6, -5.4, -11.997)
 	Ground.field(self, &"cinder", Vector3(-3.0, -12, -12.0), Vector2(1.9, 5.6), 0.0, 0.006, 3)
 	Ground.field(self, &"cinder", Vector3(4.6, -12, -20.6), Vector2(2.4, 1.4), 0.3, 0.007, 5)
 	Ground.crack(self, Vector3(-1.0, -12, -28.0), 0.9, 4.6)

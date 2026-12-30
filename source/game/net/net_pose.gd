@@ -9,7 +9,8 @@ const LIVE := 0x40             ## he plays, no menu is open
 const JUMP := 0x80             ## he was moved: do not draw the way there
 
 static func write(time: float, p: Player, zero: Vector3, jumped: bool, uses: int, shots: int, kicks: int) -> PackedByteArray:
-	var rope := p.grapple.is_attached()
+	var held := p.lash.hanging() if p.lash != null else null
+	var rope := p.grapple.is_attached() or held != null
 	var flags := int(p.locomotion.state) & STATE
 	flags |= (CROUCH if p.locomotion.crouching else 0) | (ROPE if rope else 0) | (LIVE if p.cmd.live else 0) | (JUMP if jumped else 0)
 	var v := p.velocity
@@ -20,7 +21,7 @@ static func write(time: float, p: Player, zero: Vector3, jumped: bool, uses: int
 	var gun := p.weapon_holder.state() if not p.weapon_holder.states.is_empty() else null
 	w.u8(1 + roundi(gun.reload_progress() * 254.0) if gun != null and gun.reloading else 0)
 	if rope:
-		w.vec3(p.grapple.anchor + zero)
+		w.vec3((Launch.point_of(held) if held != null else p.grapple.anchor) + zero)
 	return w.data()
 
 ## {time, pose} or {} when it makes no sense.

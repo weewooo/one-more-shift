@@ -169,6 +169,12 @@ static func camera_attributes(p: FxProfile, post_enabled := true, q: FxQuality =
 	ca.auto_exposure_max_sensitivity = p.ae_max_sensitivity
 	return ca
 
+## The next picture sets the exposure at once instead of gliding there: the engine starts over when it is switched on.
+static func adapt_now(attributes: CameraAttributes) -> void:
+	if attributes != null and attributes.auto_exposure_enabled:
+		attributes.auto_exposure_enabled = false
+		attributes.auto_exposure_enabled = true
+
 static func _apply_sun(scene: Node, p: FxProfile, q: FxQuality) -> void:
 	for n in scene.find_children("*", "DirectionalLight3D", true, false):
 		var sun := n as DirectionalLight3D

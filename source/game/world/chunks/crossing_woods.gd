@@ -265,7 +265,7 @@ static func _gable(c: ChunkLvl, land: Forest, sign_: float) -> void:
 		var h := 1.53 * (1.0 - absf(x) / 3.0)
 		c.vbox(p + Vector3(x, 3.24, 0) + out * 0.018, Vector3(0.065, h, 0.065), &"earth_dark")
 	c.vbar(a + out * 0.13, b + out * 0.13, 0.16, &"earth_dark")
-	c.vbar(p + Vector3.UP * 3.07, p + Vector3.UP * 3.07 + out * 0.48, 0.076, &"trim")
+	c.vbar(p + Vector3.UP * 3.07 - out * 0.1, p + Vector3.UP * 3.05 + out * 0.48, 0.076, &"trim")
 	_lantern(c, p + out * 0.43 + Vector3.UP * 3.03, 1.64)
 
 static func _lantern(c: ChunkLvl, p: Vector3, energy: float) -> void:

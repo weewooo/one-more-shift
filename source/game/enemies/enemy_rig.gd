@@ -71,6 +71,12 @@ static func foot_shape(sk: Skeleton3D, side: String) -> CollisionShape3D:
 	cs.transform = Transform3D(Basis(Quaternion(Vector3.UP, ahead)), (ankle + toe) * 0.5)
 	return cs
 
+## Physics only, nothing to see below it. The interpolation between two ticks goes through every visible node that moves, and with
+## fifteen bodies these were about 800 of them in every frame. Rays, contacts and sensors do not care.
+static func _unseen(n: Node3D) -> void:
+	n.visible = false
+	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
 ## Hit zones: BoneAttachment3D per part with a Hitbox (layer 2, group aim_target) bound to `damageable`.
 static func build_hitboxes(sk: Skeleton3D, damageable: Damageable) -> Array[Hitbox]:
 	var out: Array[Hitbox] = []
@@ -85,6 +91,7 @@ static func build_hitboxes(sk: Skeleton3D, damageable: Damageable) -> Array[Hitb
 		hb.zone = WeaponDef.Zone.HEAD if int(part[5]) == 1 else WeaponDef.Zone.BODY
 		hb.damageable = damageable
 		hb.name = "Hitbox"
+		_unseen(hb)
 		var sh := shape_for(sk, part, float(part[6]))
 		var cs := CollisionShape3D.new()
 		cs.shape = sh[0]
@@ -101,6 +108,7 @@ static func build_hitboxes(sk: Skeleton3D, damageable: Damageable) -> Array[Hitb
 static func build_ragdoll(sk: Skeleton3D, node_owner: Node) -> PhysicalBoneSimulator3D:
 	var sim := PhysicalBoneSimulator3D.new()
 	sim.name = "Ragdoll"
+	_unseen(sim)
 	sk.add_child(sim)
 	for part in PARTS:
 		var pb := PhysicalBone3D.new()

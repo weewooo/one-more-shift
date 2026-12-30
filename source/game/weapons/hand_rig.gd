@@ -9,14 +9,15 @@ const DIGITS: Array[StringName] = [&"index", &"middle", &"ring", &"little", &"th
 const MESHES := {1: [preload("res://assets/models/oms_hands/glove_r.res"), preload("res://assets/models/oms_hands/sleeve_r.res")],
 	-1: [preload("res://assets/models/oms_hands/glove_l.res"), preload("res://assets/models/oms_hands/sleeve_l.res")]}
 ## Furthest the forearm may leave the line of the hand (rad): down, up, towards the back, towards the palm.
-const WRIST := [deg_to_rad(38.0), deg_to_rad(22.0), deg_to_rad(30.0), deg_to_rad(30.0)]
+const WRIST := [deg_to_rad(48.0), deg_to_rad(30.0), deg_to_rad(60.0), deg_to_rad(35.0)]
+const BALL := 17              ## helper joint in the ball of the thumb: turns half as far as the root of the thumb, no angles of its own
 const FOREARM := 1
 
 var side := 1
 var skeleton := Skeleton3D.new()
 var glove := MeshInstance3D.new()
 var sleeve := MeshInstance3D.new()
-var angles := PackedFloat32Array()
+var angles := PackedFloat32Array()    ## of the last pose, only fingers() changes them
 var wrist_bend := Vector2.ZERO        ## how far the elbow asked for more than the wrist allows (rad), for tests
 var _rest: Array[Transform3D] = []
 
@@ -48,11 +49,15 @@ func _init(which := 1, mats := {}) -> void:
 		piece.layers = ViewMaterials.LAYER
 		for i in piece.mesh.get_surface_count():
 			piece.set_surface_override_material(i, mats.get(piece.mesh.surface_get_name(i)))
-	angles.resize(POSE_SIZE)
-	fingers(angles)
+	var flat := PackedFloat32Array()
+	flat.resize(POSE_SIZE)
+	fingers(flat)
 
+## A hand that holds still costs nothing.
 func fingers(pose: PackedFloat32Array) -> void:
-	angles = pose
+	if pose == angles:
+		return
+	angles = pose.duplicate()
 	for d in 5:
 		for k in 3:
 			var turn := Quaternion(Vector3.UP, side * pose[d * 4 + 1 + k])
@@ -62,6 +67,8 @@ func fingers(pose: PackedFloat32Array) -> void:
 					turn *= Quaternion(Vector3.BACK, side * pose[20])
 			var bone := 2 + d * 3 + k
 			skeleton.set_bone_pose_rotation(bone, _rest[bone].basis.get_rotation_quaternion() * turn)
+			if d == 4 and k == 0 and _rest.size() > BALL:
+				skeleton.set_bone_pose_rotation(BALL, _rest[BALL].basis.get_rotation_quaternion() * Quaternion.IDENTITY.slerp(turn, 0.5))
 
 ## Turns the forearm towards the elbow (parent space), but never further than a wrist bends.
 func forearm(elbow: Vector3) -> void:

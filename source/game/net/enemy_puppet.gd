@@ -4,6 +4,12 @@ extends RefCounted
 
 const OWN_TAGS := ["kick", "slide_kick", "lash", "sling", "player_grenade"]
 const PULL := 5.0                ## 1/s, how fast a thrown body follows the host
+const LIES := 15.0 / 120.0        ## s between two words about a dead man (LIES_EVERY in net_units.gd)
+const TAKE := 40.0               ## 1/s, how fast it takes over the speed of the host's body
+const RUSH := 14.0               ## m/s, the most it hurries after it
+const REST := 0.15               ## m, near enough for a body that lies
+const BEHIND := 0.4              ## s, then it hangs behind something and is moved through
+const AIR := Vector2(0.7, 1.3)   ## m of the hips above the floor: a dead man is drawn upwards too from the second on, down to the first
 const TELEPORT := 4.0            ## m, beyond this it is moved at once
 
 var net: Node
@@ -21,6 +27,11 @@ var _up_for := 0.0
 var _early := 0.0                ## s left in which the packets may still show him standing, they are older than the news of the fall
 var _own := 0.0                  ## s in which the guest's own kick or hook leads this body
 var _hold_at := 0
+var _behind := 0.0
+var _air := 0.0                  ## s left in which the dead man is drawn through the air
+var _air_told := Vector3.INF     ## where the host had his hips at the last word, where they are by now, and how fast they move
+var _air_at := Vector3.INF
+var _air_pace := Vector3.ZERO
 var _felt := -1000               ## tick of the guest's own last bullet that this body has answered
 
 static func make(net_: Node, units_: Node, card: Dictionary) -> RefCounted:
@@ -57,6 +68,7 @@ func _build(net_: Node, units_: Node, card: Dictionary) -> bool:
 	for key: Variant in metas:
 		body.set_meta(StringName(key), metas[key])
 	body.set_meta(&"net_unit", id)
+	body.nature = id
 	body.position = (card["at"] as Vector3) - net.world_offset()
 	body.rotation.y = float(card["yaw"])
 	if int(card.get("slot", -1)) > 0:
@@ -81,10 +93,13 @@ func push(time: float, s: Dictionary) -> void:
 	s["vel"] = Vector3.ZERO
 	if not old.is_empty() and (int(old["flags"]) & units.F_MODE == Rifleman.Mode.RAGDOLL) != (int(s["flags"]) & units.F_MODE == Rifleman.Mode.RAGDOLL):
 		s["vel"] = old["vel"]            # a fallen body reports its hips, a standing one its feet: the step between them is no speed
+		s["turned"] = true
 	elif not old.is_empty() and time > stream.newest_time():
 		var v: Vector3 = ((s["pos"] as Vector3) - (old["pos"] as Vector3)) / (time - stream.newest_time())
 		if v.length() < 40.0:
 			s["vel"] = v
+			if old.has("turned"):
+				old["vel"] = v           # thrown: his speed from the first moment on, not the one he had on his feet
 		else:
 			s["jump"] = true
 	stream.push(time, s)
@@ -129,6 +144,11 @@ func held() -> void:
 		_hold_at = net.tick + NetRules.UNITS_EVERY
 		NetShare.ask(units, &"claim_hold", [id, Launch.point_of(body) + net.world_offset(), Launch.body_velocity(body)])
 
+## m between this body and the one on the host.
+func gap() -> float:
+	var s := stream.newest()
+	return ((s["pos"] as Vector3) - net.world_offset()).distance_to(body.physical.hips_pos()) if not s.is_empty() and body.physical.simulating else 0.0
+
 # --- what the host tells -----------------------------------------------------------------------------------------------
 
 func hurt(amount: float, info: Dictionary, health: float, code: int) -> void:
@@ -168,8 +188,18 @@ func hurt(amount: float, info: Dictionary, health: float, code: int) -> void:
 func lies(hips: Vector3) -> void:
 	if body.damageable.alive or _own > 0.0 or body.physical.corpse == null or not body.physical.corpse.has_method(&"guide"):
 		return
-	# guide() ignores bodies that are far away. Then this one crawls after the other in steps it accepts.
 	var here: Vector3 = body.physical.hips_pos()
+	# He hangs on the hook or flies: drawn there like a living one. guide() only knows the way over the floor.
+	var high: bool = body.physical.corpse.balance == null and body.physical._ray(hips, Vector3.DOWN, AIR.x if _air > 0.0 else AIR.y).is_empty()
+	if high:
+		_air_pace = ((hips - _air_told) / LIES).limit_length(20.0) if _air > 0.0 else (body.physical.by_name["Hips"] as PhysicalBone3D).linear_velocity
+		_air_told = hips
+		_air_at = hips
+		_air = 0.4
+		body.physical.corpse.wake()
+		return
+	_air = 0.0
+	# guide() ignores bodies that are far away. Then this one crawls after the other in steps it accepts.
 	body.physical.corpse.call(&"guide", here + (hips - here).limit_length(3.5))
 
 func sway(pace: Vector3, dir: Vector3, seconds: float, bone: String, point: Vector3) -> void:
@@ -207,6 +237,7 @@ func fire(to: Vector3) -> void:
 	var head: Vector3 = net.local.global_position + Vector3.UP * 1.55
 	var close := EnemyBrain.suppression(from, to, head)
 	if close > 0.02:
+		body.get_node(^"/root/AudioDirector").flies_by(from, to)
 		Events.player_suppressed.emit(close)
 
 # --- per tick ----------------------------------------------------------------------------------------------------------
@@ -224,6 +255,12 @@ func _step(dt: float) -> bool:
 	var e := body
 	_own = maxf(0.0, _own - dt)
 	var s := stream.sample(net.view_time())
+	if e._dead and _air > 0.0 and _own <= 0.0:
+		_air -= dt
+		if _air < 0.4 - LIES * 1.6:      # no news: he hangs still
+			_air_pace = Vector3.ZERO
+		_air_at += _air_pace * dt
+		_draw(_air_at, _air_pace, dt)
 	if s.is_empty() or e._dead:
 		return e.mode == Rifleman.Mode.ALIVE and not e._dead
 	var flags: int = s["flags"]
@@ -234,7 +271,7 @@ func _step(dt: float) -> bool:
 	_mind(s, flags)
 	match e.mode:
 		Rifleman.Mode.RAGDOLL:
-			_follow_fall(at, there, dt)
+			_follow_fall(at, s["vel"] if net.view_time() - stream.newest_time() < NetRules.EXTRAPOLATE else Vector3.ZERO, there, dt)
 			return false
 		Rifleman.Mode.GETUP:
 			if there != Rifleman.Mode.RAGDOLL:
@@ -344,7 +381,33 @@ func _climb(flags: int, at: Vector3, dt: float) -> void:
 		return
 	e.hunt.advance(e, dt)
 
-func _follow_fall(at: Vector3, there: int, dt: float) -> void:
+## Draws the simulated body to where the host has it, by its speed alone. Moving only the bones left them the speed of their own fall:
+## 7.6 m/s down against 1.5 m x PULL up, so a man on the host's hook floated at the guest's floor.
+func _draw(at: Vector3, pace: Vector3, dt: float) -> void:
+	var p := body.physical
+	if not p.simulating or p.is_pinned():
+		return
+	var gap: Vector3 = at - p.hips_pos()
+	var far := gap.length()
+	if far > TELEPORT:
+		_behind = 0.0
+		for b in p.bones:
+			b.global_position += gap
+			b.linear_velocity = pace
+		return
+	if far < REST and p.floor_near and pace.length() < 0.5:
+		return
+	var change := (pace + (gap * PULL).limit_length(RUSH) - (p.by_name["Hips"] as PhysicalBone3D).linear_velocity) * minf(1.0, dt * TAKE)
+	if p.floor_near:
+		change.y = maxf(0.0, change.y)   # he lands by his own weight, pressing him down would push arm and gun into the floor
+	for b in p.bones:
+		b.linear_velocity += change
+	_behind = _behind + dt if far > 0.8 else 0.0
+	if _behind > BEHIND:
+		for b in p.bones:
+			b.global_position += gap * minf(1.0, dt * PULL)
+
+func _follow_fall(at: Vector3, pace: Vector3, there: int, dt: float) -> void:
 	var e := body
 	if e.physical.soft:
 		return
@@ -354,13 +417,7 @@ func _follow_fall(at: Vector3, there: int, dt: float) -> void:
 		e.physical.allow_settle = false
 		if _own > 0.0:
 			return
-		var gap: Vector3 = at - e.physical.hips_pos()
-		if gap.length() > TELEPORT:
-			for b in e.physical.bones:
-				b.global_position += gap
-		elif gap.length() > 0.15:
-			for b in e.physical.bones:
-				b.global_position += gap * minf(1.0, dt * PULL)
+		_draw(at, pace, dt)
 		return
 	_early -= dt
 	if _early > 0.0:

@@ -9,6 +9,7 @@ const SUN := Color("ffdfba")
 const SUN_ENERGY := 2.9                      ## on top of the graded value
 const SUN_REACH := 60.0
 const EDGE := 0.35                           ## shadow edge, a drawn line instead of a gradient
+const NIGHT := 0.4                            ## share of the air light left in a zone without lamps
 const BLEND := 0.8                           ## seconds from one mood to the next
 ## zone: [shade, energy, haze, haze density]
 const AIR := {
@@ -70,7 +71,12 @@ func _goal() -> Array:
 		_map.show_from(p)
 		var id: StringName = _map.zone_at(Vector2(p.x, p.z))
 		if id != &"":
-			return AIR[id]
+			if not _map.zone_dark(id):
+				return AIR[id]
+			var night: Array = AIR[id].duplicate()
+			night[1] *= NIGHT
+			night[2] = (night[2] as Color).darkened(1.0 - NIGHT)
+			return night
 	return _now if not _now.is_empty() else AIR[Plan.START]
 
 ## Failing tubes and emergency lamps, only while their zone is live and near.

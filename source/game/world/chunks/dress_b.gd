@@ -12,7 +12,7 @@ static func _sz(zwall: bool, depth: float, h: float, len: float) -> Vector3:
 ## Wall extent minus door gaps (gaps = [Vector2(center, width)]).
 static func _segs(a0: float, a1: float, gaps: Array) -> Array:
 	var gs := gaps.duplicate()
-	gs.sort_custom(func(p: Vector2, q: Vector2) -> bool: return p.x < q.x)
+	gs.sort_custom(func(p: Vector2, q: Vector2) -> bool: return p.x - p.y * 0.5 < q.x - q.y * 0.5)
 	var out := []
 	var cur := a0
 	for g: Vector2 in gs:
@@ -34,6 +34,11 @@ static func _in_gap(t: float, gaps: Array, pad: float) -> bool:
 static func wall(c: ChunkBase, zwall: bool, face: float, inward: float, a0: float, a1: float, y0: float, y1: float, dado: StringName,
 		dado_h := 1.15, step := 3.2, gaps := [], pil: StringName = &"trim", grime := true, crown := true) -> void:
 	var s := inward
+	gaps = gaps.duplicate()
+	for o: Array in c.door_marks:                  # never across the opening of a door in this wall, frame included
+		var at: Vector3 = o[0]
+		if o[1] == zwall and absf((at.z if zwall else at.x) - face) < 0.6 and at.y > y0 - 0.3 and at.y < y0 + dado_h:
+			gaps.append(Vector2(at.x if zwall else at.z, o[2] + 0.44))
 	for seg: Vector2 in _segs(a0, a1, gaps):
 		var l := seg.y - seg.x
 		var tc := (seg.x + seg.y) * 0.5
@@ -74,8 +79,8 @@ static func door(c: ChunkBase, zwall: bool, face: float, inward: float, t: float
 		c.vboxc(_p(zwall, face, s * 0.05, tt, y0 + h * 0.5), _sz(zwall, 0.1, h, 0.16), &"trim")
 		for k in int(h / 0.5):
 			c.vboxc(_p(zwall, face, s * 0.105, tt, y0 + 0.25 + k * 0.5), _sz(zwall, 0.012, 0.22, 0.17), &"paint_yellow" if k % 2 == 0 else &"cable")
-	if sign_lit:
-		c.vboxc(_p(zwall, face, s * 0.07, t, y0 + h + 0.42), _sz(zwall, 0.06, 0.17, 0.5), &"trim")
+	if sign_lit and not c.is_way_in(_p(zwall, face, 0.0, t, y0)):
+		c.vboxc(_p(zwall, face, s * 0.05, t, y0 + h + 0.42), _sz(zwall, 0.1, 0.17, 0.5), &"trim")
 		c.vboxc(_p(zwall, face, s * 0.105, t, y0 + h + 0.42), _sz(zwall, 0.012, 0.1, 0.42), &"lamp_green")
 
 ## Beam along z at x (I-section), underside at y_top - depth ... y_top.
@@ -102,8 +107,8 @@ static func pipe_joint(c: ChunkBase, p: Vector3, r: float, mat: StringName) -> v
 
 ## Suspended lamp: chain from the ceiling, steel shade, bulb. p = bulb centre.
 static func pendant(c: ChunkBase, p: Vector3, y_ceil: float, mat: StringName = &"lamp_warm") -> void:
-	c.vbar(Vector3(p.x - 0.04, y_ceil, p.z), Vector3(p.x - 0.04, p.y + 0.38, p.z), 0.02, &"steel")
-	c.vbar(Vector3(p.x + 0.04, y_ceil, p.z), Vector3(p.x + 0.04, p.y + 0.38, p.z), 0.02, &"steel")
+	c.vbar(Vector3(p.x - 0.04, y_ceil, p.z), Vector3(p.x - 0.04, p.y + 0.33, p.z), 0.02, &"steel")
+	c.vbar(Vector3(p.x + 0.04, y_ceil, p.z), Vector3(p.x + 0.04, p.y + 0.33, p.z), 0.02, &"steel")
 	c.vboxc(Vector3(p.x, y_ceil - 0.03, p.z), Vector3(0.3, 0.06, 0.3), &"trim")
 	c.vcyl(Vector3(p.x, p.y + 0.02, p.z), 0.4, 0.34, &"steel", 14, Basis.IDENTITY, 0.1)
 	c.vcyl(Vector3(p.x, p.y - 0.14, p.z), 0.11, 0.2, mat, 10)
@@ -111,7 +116,7 @@ static func pendant(c: ChunkBase, p: Vector3, y_ceil: float, mat: StringName = &
 ## Flush strip light in a steel housing on the ceiling (underside y). along_x: strip runs along x else along z.
 static func strip(c: ChunkBase, ctr: Vector3, len: float, along_x: bool, mat: StringName = &"lamp_white") -> void:
 	var sz := Vector3(len, 0.08, 0.26) if along_x else Vector3(0.26, 0.08, len)
-	c.vboxc(ctr + Vector3(0, 0.04, 0), sz + Vector3(0.06, 0.0, 0.06), &"trim")
+	c.vboxc(ctr + Vector3(0, 0.055, 0), sz + Vector3(0.06, 0.03, 0.06), &"trim")
 	c.vboxc(ctr - Vector3(0, 0.002, 0), Vector3(sz.x - 0.08, 0.05, sz.z - 0.08) if along_x else Vector3(sz.x - 0.08, 0.05, sz.z - 0.08), mat)
 
 ## Wall-mounted cage lamp: back plate, arm, lamp. wall point p (on the wall face), n = unit normal into the room (axis aligned).
@@ -120,7 +125,7 @@ static func wall_lamp(c: ChunkBase, p: Vector3, n: Vector3, mat: StringName = &"
 	c.vboxc(p + n * 0.03, Vector3(0.05, 0.34, 0.2) if absf(n.x) > 0.5 else Vector3(0.2, 0.34, 0.05), &"trim")
 	c.vbar(p + n * 0.05, p + n * 0.28 + Vector3(0, 0.1, 0), 0.03, &"steel")
 	ChunkDress.cage_light(c, p + n * 0.34 + Vector3(0, 0.06, 0), yaw if absf(n.x) > 0.5 else 0.0, mat)
-	c.vboxc(p + n * 0.34 + Vector3(0, -0.12, 0), Vector3(0.08, 0.1, 0.08), &"steel")
+	c.vboxc(p + n * 0.34 + Vector3(0, -0.045, 0), Vector3(0.08, 0.1, 0.08), &"steel")
 
 ## Red fire extinguisher on a wall bracket with sign.
 static func extinguisher(c: ChunkBase, zwall: bool, face: float, inward: float, t: float, y := 1.0) -> void:
@@ -129,7 +134,7 @@ static func extinguisher(c: ChunkBase, zwall: bool, face: float, inward: float, 
 	c.vboxc(_p(zwall, face, s * 0.025, t, y + 0.9), _sz(zwall, 0.012, 0.24, 0.24), &"paint_white")
 	c.vcyl(_p(zwall, face, s * 0.14, t, y), 0.075, 0.5, &"paint_red", 10)
 	c.vcyl(_p(zwall, face, s * 0.14, t, y + 0.5), 0.03, 0.1, &"steel", 8)
-	c.vboxc(_p(zwall, face, s * 0.14, t, y + 0.4), _sz(zwall, 0.03, 0.04, 0.2), &"trim")
+	c.vboxc(_p(zwall, face, s * 0.075, t, y + 0.4), _sz(zwall, 0.16, 0.04, 0.2), &"trim")      # reaches the wall
 
 ## Wall panel box (electrical / junction): dark front, lit indicator, conduit stub up.
 static func junction_box(c: ChunkBase, zwall: bool, face: float, inward: float, t: float, y: float, w := 0.5, h := 0.7, mat: StringName = &"steel_light") -> void:
@@ -172,6 +177,8 @@ static func trailer(c: ChunkBase, base: Vector3, size: Vector3, mat: StringName 
 	for sx in [-0.5, 0.5]:
 		c.vbar(base + Vector3(sx * hw, y0 + 0.2, zr - 0.05), base + Vector3(sx * hw, size.y - 0.2, zr - 0.05), 0.04, &"steel")
 	c.vboxc(base + Vector3(0, 0.62, zr - 0.12), Vector3(size.x - 0.2, 0.14, 0.1), &"trim_light")
+	for sx in [-0.55, 0.55]:
+		c.vbar(base + Vector3(sx * hw, 0.62, zr - 0.1), base + Vector3(sx * hw, 0.62, -hl + 0.45), 0.08, &"trim")
 	for sx in [-1.0, 1.0]:
 		c.vboxc(base + Vector3(sx * (hw - 0.2), 1.1, zr - 0.04), Vector3(0.18, 0.28, 0.04), &"lamp_red")
 	# landing legs (front) and tandem axle at the rear
@@ -181,7 +188,8 @@ static func trailer(c: ChunkBase, base: Vector3, size: Vector3, mat: StringName 
 		for z in [-hl + 1.1, -hl + 2.45]:
 			wheel(c, base + Vector3(sx * (hw - 0.12), 0.5, z), 0.5, 0.3)
 		c.boxc(base + Vector3(sx * (hw - 0.12), 1.02, -hl + 1.78), Vector3(0.38, 0.06, 2.4), &"steel")
-	c.vboxc(base + Vector3(0, 0.42, -hl + 1.78), Vector3(size.x - 0.3, 0.14, 0.14), &"trim")
+	for z in [-hl + 1.1, -hl + 2.45]:                                  # axles from wheel to wheel
+		c.vboxc(base + Vector3(0, 0.5, z), Vector3(size.x - 0.3, 0.14, 0.14), &"trim")
 
 ## Truck cab inside its cover box (base = bottom centre, size = collision box, windscreen toward +z).
 static func cab(c: ChunkBase, base: Vector3, size: Vector3, mat: StringName = &"paint_blue") -> void:
@@ -196,7 +204,7 @@ static func cab(c: ChunkBase, base: Vector3, size: Vector3, mat: StringName = &"
 	for sx in [-1.0, 1.0]:
 		c.vboxc(base + Vector3(sx * (hw + 0.005), size.y - 0.72, 0.15), Vector3(0.04, 0.78, size.z - 0.7), &"glass_dark")
 		c.vboxc(base + Vector3(sx * (hw + 0.01), 1.0, 0.0), Vector3(0.03, 0.05, size.z - 0.3), &"trim_light")
-		c.vbar(base + Vector3(sx * (hw + 0.06), size.y - 1.15, hl - 0.25), base + Vector3(sx * (hw + 0.38), size.y - 0.7, hl - 0.25), 0.04, &"steel")
+		c.vbar(base + Vector3(sx * (hw + 0.01), size.y - 1.15, hl - 0.25), base + Vector3(sx * (hw + 0.4), size.y - 0.8, hl - 0.25), 0.04, &"steel")
 		c.vboxc(base + Vector3(sx * (hw + 0.4), size.y - 0.95, hl - 0.25), Vector3(0.06, 0.34, 0.16), &"trim")
 		wheel(c, base + Vector3(sx * (hw - 0.05), 0.5, 0.35), 0.52, 0.32)
 	c.vboxc(base + Vector3(0, size.y + 0.04, 0.0), Vector3(size.x + 0.06, 0.08, size.z + 0.06), &"steel")
@@ -207,7 +215,7 @@ static func cab(c: ChunkBase, base: Vector3, size: Vector3, mat: StringName = &"
 		c.vboxc(base + Vector3(0, 0.66 + i * 0.15, hl + 0.035), Vector3(size.x - 0.95, 0.04, 0.02), &"steel")
 	for sx in [-1.0, 1.0]:
 		c.vboxc(base + Vector3(sx * (hw - 0.3), 0.85, hl + 0.02), Vector3(0.3, 0.2, 0.04), &"lamp_white")
-	c.vboxc(base + Vector3(0, 0.38, hl + 0.06), Vector3(size.x + 0.1, 0.22, 0.12), &"steel")
+	c.vboxc(base + Vector3(0, 0.38, hl - 0.01), Vector3(size.x + 0.1, 0.22, 0.26), &"steel")
 	c.vcyl(base + Vector3(hw - 0.2, size.y + 0.0, -hl + 0.1), 0.06, 0.9, &"steel", 8)
 	ChunkDress._patch(c, base + Vector3(0, 1.3, hl + 0.026), Vector3(size.x * 0.5, 0.5, 0.004), &"grime")
 
@@ -229,7 +237,7 @@ static func gantry(c: ChunkBase, post: Vector3, beam_x0: float, beam_x1: float, 
 	c.vboxc(post + Vector3(0, 0.05, 0), Vector3(1.1, 0.1, 1.1), &"trim_light")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			c.vboxc(post + Vector3(sx * 0.4, 0.17, sz * 0.4), Vector3(0.07, 0.07, 0.07), &"steel")
+			c.vboxc(post + Vector3(sx * 0.4, 0.13, sz * 0.4), Vector3(0.07, 0.07, 0.07), &"steel")
 	for sz in [-1.0, 1.0]:
 		c.vbar(post + Vector3(0, 0.1, sz * 0.2), post + Vector3(0, 1.3, sz * 0.2), 0.06, &"steel")
 	# knee braces between post and beam

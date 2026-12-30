@@ -1,11 +1,16 @@
 extends ChunkBase
-## Factory floor 32 x 46 m. A roller line runs between the west tank farm and a chamfered ventilation plant.
+## Car body line, 32 x 46 m: a welding jaw stuck to a sill and somebody tripped the line stop. Raw shells hang on their yellow
+## carriers, one of them half painted, two stand lowered at the welding cell and at the inspection jig.
+## The branch variants keep the older dressing of the same hall.
 ## variant: pass | fork | merge (same port rules as the hall).
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Machine := preload("res://game/world/chunks/sw_foundry.gd")
+const Paint := preload("res://game/world/chunks/room_paint.gd")
+const Slow := preload("res://game/world/chunks/slow_turn.gd")
+const TRIAL := Vector3(0, 3.55, -8.3)         ## the half painted body over the way in
 const W := 16.0
 const L := 46.0
 const H := 14.0
@@ -56,15 +61,18 @@ func _layout() -> void:
 		var clamp_pos := outlet.lerp(wall, 0.5)
 		vbar(clamp_pos, Vector3(clamp_pos.x, H, clamp_pos.z), 0.035, &"trim")
 	# cover from real props: cargo blocks (collision = visible stock) and conveyor sections
-	cover_col(Vector3(-6, 0, -26), Vector3(3.6, 2.2, 2.4))
-	ChunkDress.cargo_block(self, Vector3(-6, 0, -26), 3, 2, 2, 1, 1.2, 1.2, 1.1)
-	var east_stock := Vector3(9.4 if variant == "merge" else 6.5, 0, -10.1)
-	cover_col(east_stock, Vector3(2.4, 2.2, 3.6))
-	ChunkDress.cargo_block(self, east_stock, 2, 3, 2, 4, 1.2, 1.2, 1.1)
-	Machine.bed(self, Vector3(0, 0, -15), 12.0, 0.22)
-	Machine.feed(self, Vector3(0.63, 0.93, -13.4), PI * 0.5)
+	if variant != "pass" and not bare:
+		cover_col(Vector3(-6, 0, -26), Vector3(3.6, 2.2, 2.4))
+		ChunkDress.cargo_block(self, Vector3(-6, 0, -26), 3, 2, 2, 1, 1.2, 1.2, 1.1)
+		var east_stock := Vector3(9.4 if variant == "merge" else 6.5, 0, -10.1)
+		cover_col(east_stock, Vector3(2.4, 2.2, 3.6))
+		ChunkDress.cargo_block(self, east_stock, 2, 3, 2, 4, 1.2, 1.2, 1.1)
+	if not bare:
+		Machine.bed(self, Vector3(0, 0, -15), 12.0, 0.22)
+		Machine.feed(self, Vector3(0.63, 0.93, -13.4), PI * 0.5)
 	_extraction_plant()
-	_press_line(west)
+	if not bare:
+		_press_line(west)
 	# catwalks y = 5.5 (east, west, cross)
 	for s in [-1.0, 1.0]:
 		floor_(minf(s * 11.0, s * W), maxf(s * 11.0, s * W), -31, -12, CW, &"steel_light", 0.4)
@@ -83,11 +91,7 @@ func _layout() -> void:
 	for edge in [-19.35, -17.15]:
 		ChunkDress.ceiling_beam(self, -11.0, 11.0, edge, CW - 0.3, 0.24)
 		vboxc(Vector3(0, CW - 0.1, edge), Vector3(22, 0.16, 0.32), &"trim")
-	# control booth on the east catwalk with a breakable window facing the floor
-	wall_z(-24.15, 11, W, CW, CW + 4.2, [13.5], &"steel_light", 0.3)
-	wall_z(-30.85, 11, W, CW, CW + 4.2, [], &"steel_light", 0.3)
-	window_x(11.15, -31, -24, CW, CW + 4.2, -27.5, 4.0, 0.9, 2.6, &"steel_light", 0.3)
-	floor_(11, W, -31, -24, CW + 4.4, &"steel", 0.3)
+	_booth()
 	# crane rail with anchors
 	boxc(Vector3(0, H - 1.0, -16), Vector3(2 * W - 1, 0.7, 0.7), &"steel")
 	boxc(Vector3(0, H - 1.0, -27), Vector3(2 * W - 1, 0.7, 0.7), &"steel")
@@ -96,8 +100,13 @@ func _layout() -> void:
 		anchor(Vector3(x, H - 1.5, -27))
 	alt("catwalk")
 	alt("mezzanine")
-	for p in [Vector3(-9, 0, -8), Vector3(9, 0, -21.5), Vector3(0, 0, -29), Vector3(-9, 0, -20)]:
-		slot(p, &"ground")
+	if variant == "pass":
+		_body_line()
+		for p: Vector3 in [Vector3(-8.5, 0, -7), Vector3(10.4, 0, -10.2), Vector3(3.4, 0, -18), Vector3(-9, 0, -20), Vector3(9.4, 0, -22), Vector3(-1.8, 0, -27.4), Vector3(-8.2, 0, -33.4)]:
+			slot(p, &"ground")
+	else:
+		for p in [Vector3(-9, 0, -8), Vector3(9, 0, -21.5), Vector3(0, 0, -29), Vector3(-9, 0, -20)]:
+			slot(p, &"ground")
 	slot(Vector3(13.5, CW, -16), &"elevated")
 	slot(Vector3(-13.5, CW, -26), &"elevated")
 	slot(Vector3(0, CW, -18.2), &"flank")
@@ -110,11 +119,12 @@ func _layout() -> void:
 	_service_bay()
 	reverb(Vector3(0, 7, -L * 0.5), Vector3(2 * W, 14, L), &"hall")
 	_factory_dress(ins, outs)
-	if variant == "fork":
+	if variant == "fork" and not bare:
 		_dispatch_gates()
-	elif variant == "merge":
+	elif variant == "merge" and not bare:
 		_merge_signals()
-	HallFill.run(self, {"tags": "works", "islands": 3, "levels": [0.0, CW], "island_ids": [&"drums", &"barricade", &"reel"]})
+	if variant != "pass":
+		HallFill.run(self, {"tags": "works", "islands": 3, "levels": [0.0, CW], "island_ids": [&"drums", &"barricade", &"reel"]})
 
 ## Converging guide lights on the existing bridge and the far dispatch lintel.
 ## Both inbound lanes see the same centre mark, even past the tall tanks.
@@ -138,6 +148,47 @@ func _build_extra_dynamic() -> void:
 	if variant == "pass":
 		# The two support saddles fit directly under the finishing crane's cross rails.
 		preload("res://game/world/hazards/cargo_drop.gd").mount(_dyn, Vector3(0, 0, -38), 10.0)
+		var turn := Basis(Vector3.UP, -PI * 0.25)
+		for y: float in [1.38, 4.12]:
+			var fan := Slow.new()
+			fan.transform = Transform3D(turn, Vector3(9.35, CW - 0.4, -15.45) + turn * Vector3(0, y, 0.67))
+			fan.axis = Vector3.BACK
+			fan.speed = 0.9 if y < 2.0 else -0.6
+			var blades := MeshInstance3D.new()
+			blades.mesh = _rotor()
+			fan.add_child(blades)
+			_dyn.add_child(fan)
+		# The trial still sways a little on its rods. The pivot is the rail.
+		var trial := Slow.new()
+		trial.position = Vector3(TRIAL.x, 11.25, TRIAL.z)
+		trial.axis = Vector3.RIGHT
+		trial.sway = 0.006
+		trial.beat = 0.16
+		for part: Array in [["coupe_blank", 0.0], ["sill_carrier", -0.18]]:
+			var scene := ChunkLvl._scene("res://assets/models/oms_rooms/" + part[0] + ".glb")
+			if scene != null:
+				var model := scene.instantiate() as Node3D
+				PropMats.style_environment(model)
+				model.position = TRIAL + Vector3.UP * part[1] - trial.position
+				trial.add_child(model)
+		_dyn.add_child(trial)
+
+static var _blades: ArrayMesh
+static func _rotor() -> ArrayMesh:
+	if _blades == null:
+		var e := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+		for i in 8:
+			var rotor := Basis(Vector3.BACK, i * TAU / 8.0)
+			ChunkBase.append_box(e, Transform3D(rotor * Basis(Vector3.RIGHT, 0.44), rotor * Vector3(0.56, 0, 0.11)), Vector3(0.78, 0.24, 0.04))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = e["v"]
+		arrays[Mesh.ARRAY_NORMAL] = e["n"]
+		arrays[Mesh.ARRAY_INDEX] = e["i"]
+		_blades = ArrayMesh.new()
+		_blades.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_blades.surface_set_material(0, ChunkMats.get_mat(&"steel"))
+	return _blades
 
 # Slit steel leaves the line on a coiler. The cross-travel crane serves the opposite cradles.
 func _finishing_bay() -> void:
@@ -169,9 +220,13 @@ func _finishing_bay() -> void:
 		_coil(bed + Vector3.UP * 1.34, 1.09)
 	# Gantry rails sit in saddles on four columns. The lifting yoke hangs above the middle cradle.
 	for x in [-10.2, 10.2]:
-		for z in [-32.2, -43.0]:
-			pillar(Vector3(x, 0, z), 9.3, 0.44)
-			vbox(Vector3(x, 0.2, z), Vector3(0.48, 0.86, 0.48), &"hazard")
+		pillar(Vector3(x, 0, -32.2), 9.3, 0.44)
+		vbox(Vector3(x, 0.2, -32.2), Vector3(0.48, 0.86, 0.48), &"trim")
+		# The far columns would stand in the way to the branch doors: short posts on brackets from the side wall.
+		box(Vector3(x, 6.6, -43.0), Vector3(0.44, 2.7, 0.44), &"steel")
+		box(Vector3(signf(x) * 12.7, 6.0, -43.0), Vector3(5.6, 0.6, 0.5), &"trim")
+		vbar(Vector3(signf(x) * 11.0, 6.05, -43.0), Vector3(signf(x) * 15.4, 3.6, -43.0), 0.3, &"trim")
+		for z: float in [-32.2, -43.0]:
 			vbox(Vector3(x, 9.1, z), Vector3(0.85, 0.2, 0.85), &"trim")
 		box(Vector3(x, 9.3, -37.6), Vector3(0.44, 0.62, 12.2), &"steel")
 		box(Vector3(x, 9.92, -37.6), Vector3(0.62, 0.08, 12.2), &"trim_light")
@@ -243,10 +298,12 @@ func _extraction_plant() -> void:
 	for y in [1.38, 4.12]:
 		var hub := tower + turn * Vector3(0, y, 0.67)
 		vpipe(hub, hub + turn.z * 0.09, 1.04, &"trim", 24)
-		for i in 8:
+		for i in (0 if variant == "pass" else 8):      # the body line's fans still turn, see _build_extra_dynamic
 			var rotor := turn * Basis(Vector3.BACK, i * TAU / 8.0)
 			vboxc(hub + rotor * Vector3(0.56, 0, 0.11), Vector3(0.78, 0.24, 0.04), &"steel", rotor * Basis(Vector3.RIGHT, 0.44))
 		vpipe(hub, hub + turn.z * 0.22, 0.24, &"steel_light", 12)
+		for y_: float in [-0.5, 0.5]:                                # two hoops hold the bars of the guard
+			vboxc(hub + turn * Vector3(0, y_, 0.228), Vector3(1.74, 0.03, 0.02), &"trim_light", turn)
 		for i in range(-4, 5):
 			var half := sqrt(1.0 - i * i * 0.04)
 			vboxc(hub + turn * Vector3(i * 0.2, 0, 0.24), Vector3(0.024, 2 * half, 0.025), &"trim_light", turn)
@@ -293,8 +350,8 @@ func _conveyor(c: Vector3, length: float) -> void:
 	for i in n:
 		var z := c.z - length * 0.5 + seg * (i + 0.5)
 		Machine.roller(self, Vector3(c.x, 0, z))
-	vbox(Vector3(c.x - 0.78, 0.0, c.z), Vector3(0.1, 0.012, length), &"hazard")
-	vbox(Vector3(c.x + 0.78, 0.0, c.z), Vector3(0.1, 0.012, length), &"hazard")
+	vbox(Vector3(c.x - 0.78, 0.0, c.z), Vector3(0.1, 0.012, length), &"steel_light")
+	vbox(Vector3(c.x + 0.78, 0.0, c.z), Vector3(0.1, 0.012, length), &"steel_light")
 
 func _factory_dress(ins: Array, outs: Array) -> void:
 	var D := ChunkDress
@@ -306,7 +363,7 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 			vboxc(Vector3(s * (xin - 0.1), y, -L * 0.5), Vector3(0.1, 0.14, L - 1.2), &"trim")
 		for k in 4:
 			D.bay_window_cool(self, Vector3(s * (xin - 0.01), 10.9, -6.2 - k * 11.2), 4.6, 1.9, Vector3.RIGHT * -s, k + int(s))
-		D.wall_pipe(self, s * xin, -s, 7.0, -L + 1.0, -1.0, 0.16, &"rust", 0.55)
+		D.wall_pipe(self, s * xin, -s, 7.0, -L + 1.0, -1.0, 0.16, &"rust", 0.32)
 		D.wall_pipe(self, s * xin, -s, 7.5, -L + 1.0, -1.0, 0.06, &"paint_red", 0.3)
 	for x in ins:
 		D.door_surround(self, x, -0.5, -1.0, 0.0, DOOR_W, DOOR_H, false)
@@ -325,13 +382,16 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 			if (lx < 0) == (lz == -28.0):
 				light(Vector3(lx, 7.65, lz), 13, 2.8, Color("ffcf96"))
 	# floor: safety lanes around the tanks, conveyor, walkway; oil stains
-	if variant != "fork":
+	if variant == "pass":
+		_body_floor()
+	elif variant == "merge":
 		D.lane_x(self, -L + 2.0, -W + 1.0, W - 1.0, 0.16)
-	for s in [-1.0, 1.0]:
+	for s in ([] if variant == "pass" else [-1.0, 1.0]):
 		D.lane(self, s * 12.0, -L + 1.0, -1.0, 0.14)
 		for i in 5:
 			D.lane(self, s * 2.86, -2.0 - i * 3.0, -3.8 - i * 3.0, 0.1, 0.0, &"paint_white")
-	D.hazard_edge(self, -0.83, 0.83, -7.78, 0.0)
+	if variant != "pass":
+		D.hazard_edge(self, -0.83, 0.83, -7.78, 0.0)
 	D.stain(self, -2.0, -8.0, 4.0, 3.0, 0.0, true)
 	D.stain(self, 4.0, -16.0, 3.0, 5.0)
 	D.stain(self, -7.0, -22.0, 5.0, 3.0, 0.0, true)
@@ -429,3 +489,133 @@ func _dispatch_gates() -> void:
 			var turn := Vector3(side * lateral, 0.015, -43.49)
 			for dz in [-0.38, 0.38]:
 				vbar(turn, turn + Vector3(-side * 0.55, 0, dz), 0.15, lens, 0.003)
+
+# ---- car body line ------------------------------------------------------------------------------------------------------
+## Glazed control cabin on its own legs over the east gallery: folded roof cap, apron, deep sills, bays of glass to the hall.
+func _booth() -> void:
+	const TOP := 4.2
+	wall_z(-24.15, 11, W, CW, CW + TOP, [13.5], &"panel_blue", 0.3)
+	wall_z(-30.85, 11, W, CW, CW + TOP, [], &"panel_blue", 0.3)
+	window_x(11.15, -31, -24, CW, CW + TOP, -27.5, 5.6, 1.15, 3.05, &"panel_blue", 0.3)
+	floor_(11, W, -31, -24, CW + TOP + 0.2, &"trim", 0.2)
+	box(Vector3(13.4, CW + TOP + 0.2, -27.5), Vector3(5.1, 0.16, 7.3), &"steel_light")
+	vbox(Vector3(10.95, CW - 0.5, -27.5), Vector3(0.14, 0.62, 7.3), &"trim")
+	vbox(Vector3(10.97, CW + 0.12, -27.5), Vector3(0.1, 0.96, 7.1), &"paint_white")
+	vbox(Vector3(10.92, CW + 1.08, -27.5), Vector3(0.32, 0.1, 6.0), &"steel_light")
+	vbox(Vector3(10.94, CW + 3.05, -27.5), Vector3(0.26, 0.18, 6.0), &"trim")
+	for z: float in [-30.3, -28.9, -27.5, -26.1, -24.7]:
+		vbox(Vector3(11.02, CW + 1.15, z), Vector3(0.16, 1.9, 0.13), &"trim")
+	for z: float in [-24.0, -31.0]:
+		for x: float in [11.0, 15.4]:
+			vbox(Vector3(x, CW - 0.4, z), Vector3(0.26, TOP + 0.6, 0.26), &"trim")
+	for z: float in [-24.6, -30.4]:
+		pillar(Vector3(11.75, 0, z), CW - 0.4, 0.4, &"trim")
+		vbox(Vector3(11.75, 0, z), Vector3(0.62, 0.24, 0.62), &"concrete")
+		vbar(Vector3(11.75, 3.9, z), Vector3(10.95, CW - 0.42, z), 0.16, &"trim")
+	vbox(Vector3(13.3, CW + TOP - 0.06, -27.5), Vector3(2.2, 0.06, 0.3), &"lamp_white")
+	light(Vector3(13.3, CW + 3.4, -27.5), 6.0, 1.6, Color("ffd7a0"))
+
+func _shell_car(p: Vector3, moving := false) -> void:
+	if not moving:
+		Paint.model(self, "coupe_blank_primer", p)
+	_prop_cols[_cols.size()] = true
+	colbox(p, Vector3(4.1, 0.86, 1.62))
+	_prop_cols[_cols.size()] = true
+	colbox(p + Vector3(-0.25, 0.86, 0), Vector3(2.1, 0.46, 1.4))
+
+## Carrier with its two rods up to the trolley rail.
+func _hanger(p: Vector3, moving := false) -> void:
+	const rail := 11.25
+	if not moving:
+		Paint.model(self, "sill_carrier", p)
+	for x: float in [-1.25, 1.25]:
+		vbar(p + Vector3(x, 1.98, 0.55), Vector3(p.x + x, rail - 0.12, p.z), 0.09, &"trim")
+	vboxc(Vector3(p.x, rail - 0.1, p.z), Vector3(2.95, 0.2, 0.3), &"crane_yellow")
+
+func _body_line() -> void:
+	# Trolley rail under the roof: from the press feed past the welding cell, over the bridge, back to the inspection jig.
+	var way := [Vector3(0, 11.45, -12.0), Vector3(0, 11.45, -8.3), Vector3(3.25, 11.45, -8.3), Vector3(3.25, 11.45, -9.65), Vector3(9.6, 11.45, -9.65), Vector3(9.6, 11.45, -21.6), Vector3(-6, 11.45, -21.6), Vector3(-6, 11.45, -26.2)]
+	for i in way.size() - 1:
+		var a: Vector3 = way[i]
+		var b: Vector3 = way[i + 1]
+		vbar(a, b, 0.3, &"panel_blue", 0.34)
+		vbar(a - Vector3.UP * 0.2, b - Vector3.UP * 0.2, 0.42, &"trim", 0.07)
+		vboxc(b, Vector3(0.46, 0.46, 0.46), &"trim")
+		var n := maxi(1, int(a.distance_to(b) / 4.0))
+		for k in n:
+			var at := a.lerp(b, (k + 0.5) / n)
+			vbar(at, Vector3(at.x, H, at.z), 0.14, &"trim")
+	# The colour trial, half coated, right over the way in. Two more bodies further on.
+	for car: Array in [[TRIAL, true], [Vector3(9.6, 8.25, -20.2), false], [Vector3(-1.6, 6.9, -21.6), false]]:
+		_shell_car(car[0], car[1])
+		_hanger(car[0] - Vector3.UP * 0.18, car[1])
+	# Welding cell: lowered body on its lift table, steel back, two arms with the cabinet between their feet.
+	_jig(Vector3(6.5, 0, -9.65))
+	for x: float in [5.15, 7.85]:
+		cover_col(Vector3(x, 0, -7.3), Vector3(1.1, 1.6, 1.1))
+		Paint.model(self, "seam_welder", Vector3(x, 0, -7.73), PI)
+	cover_col(Vector3(6.5, 0, -7.3), Vector3(1.3, 1.08, 1.0))
+	ChunkDress.bevel_box(self, Vector3(6.5, 0.54, -7.3), Vector3(1.28, 1.08, 1.0), &"panel_blue", 0.05)
+	vbox(Vector3(6.5, 0.7, -6.79), Vector3(0.9, 0.24, 0.04), &"trim")
+	for i in 3:
+		vbox(Vector3(6.2 + i * 0.3, 0.76, -6.765), Vector3(0.12, 0.12, 0.03), [&"lamp_red", &"paint_white", &"lamp_green"][i])
+	light(Vector3(5.15, 1.5, -8.6), 6.5, 2.8, Color("bcdcff"))
+	vboxc(Vector3(5.15, 1.12, -8.76), Vector3(0.14, 0.14, 0.06), &"lamp_white")
+	for i in 9:
+		var d := Vector3(cos(i * 0.72), sin(i * 0.72), 0.35 * sin(i * 2.1)).normalized()
+		vbar(Vector3(5.15, 1.12, -8.74) + d * 0.05, Vector3(5.15, 1.12, -8.74) + d * (0.28 + 0.1 * (i % 3)), 0.022, &"lamp_cool")
+	# Inspection jig in the west.
+	_jig(Vector3(-6, 0, -26))
+	for c: Vector3 in [Vector3(-4.65, 0, -4.6), Vector3(4.65, 0, -4.4), Vector3(-4.65, 0, -30.6)]:
+		cover_col(c, Vector3(2.7, 1.28, 1.35))
+		Paint.model(self, "skin_cart", c, 0.0 if c.x < 0.0 else PI)
+	var kit := HallKit.new(self)
+	kit.put(&"skip", Vector3(-5.4, 0, -8.35))
+	kit.put(&"compressor", Vector3(-6.0, 0, -17.6))
+	kit.put(&"compressor", Vector3(9.7, 0, -24.6), PI * 0.5)
+	kit.put(&"skip", Vector3(12.0, 0, -35.4))
+	kit.put(&"compressor", Vector3(5.0, 0, -41.8))
+	for piece: Array in [[&"cabinets", -1.0, -15.7], [&"bench", -1.0, -28.0], [&"rack", -1.0, -9.4], [&"rack", 1.0, -10.6], [&"lockers", 1.0, -41.0], [&"bench", 1.0, -32.8]]:
+		kit.put(piece[0], Vector3(piece[1] * (15.3 - HallKit.PIECES[piece[0]][1] * 0.5), 0, piece[2]), -PI * 0.5 * piece[1], false)
+	kit.put(&"bench", Vector3(4.6, 0, -45.0), 0.0, false)
+	kit.put(&"lockers", Vector3(-6.0, 0, -45.1), 0.0, false)
+	for item: Array in [[&"clock", 15.4, -8.0, -1], [&"breaker", -15.4, -32.6, 1], [&"board", 15.4, -36.8, -1]]:
+		kit.at(Vector3(item[1], 0, item[2]), PI * 0.5 * item[3])
+		kit.draw(item[0])
+	for item: Array in [[&"wall_tools", -15.5, -18.6, 1], [&"wall_cables", 15.5, -6.0, -1], [&"fire_station", -15.5, -12.6, 1], [&"wall_pipes", 15.5, -38.2, -1]]:
+		kit.hang(item[0], Vector3(item[1], 0, item[2]), PI * 0.5 * item[3])
+	kit.put(&"control_desk", Vector3(12.4, CW, -28.4), -PI * 0.5)
+	for item: Array in [[&"floor_hose", 3.1, -11.8, 0.4], [&"floor_hatch", -2.2, -31.4, 0.0], [&"floor_drain", 8.6, -40.6, 0.0]]:
+		kit.at(Vector3(item[1], 0.02, item[2]), item[3])
+		kit.draw(item[0])
+
+## Lift table with a lowered body, its carrier still under the sills, and an opaque ribbed back that stops bullets.
+func _jig(p: Vector3) -> void:
+	cover_col(p, Vector3(4.2, 0.46, 1.7))
+	ChunkDress.bevel_box(self, p + Vector3.UP * 0.33, Vector3(4.2, 0.26, 1.7), &"panel_blue", 0.04)
+	vbox(p, Vector3(3.6, 0.22, 1.2), &"trim")
+	for x: float in [-1.25, 1.25]:
+		vbar(p + Vector3(x - 0.5, 0.05, 0.86), p + Vector3(x + 0.5, 0.4, 0.86), 0.07, &"steel_light")
+	_shell_car(p + Vector3.UP * 0.46)
+	_hanger(p + Vector3.UP * 0.284)
+	_prop_cols[_cols.size()] = true
+	box(p + Vector3(0, 0, -1.09), Vector3(4.2, 1.81, 0.16), &"panel_blue")
+	vbox(p + Vector3(0, 1.75, -1.09), Vector3(4.26, 0.1, 0.24), &"steel_light")
+	for i in 8:
+		vbox(p + Vector3(-1.9 + i * 0.54, 0.0, -1.09), Vector3(0.1, 1.74, 0.21), &"trim")
+
+func _body_floor() -> void:
+	# One pour of concrete with service aprons under everything that is worked on, wheel sweeps, the ring of the magnet.
+	for p: Array in [[-5.0, -13.0, 6.0, 6.0], [5.5, -24.0, 6.0, 6.0], [-6.0, -26.0, 7.0, 4.6], [6.5, -8.8, 7.0, 5.6], [4.5, -34.6, 5.4, 11.5], [-4.5, -38.0, 5.6, 12.0]]:
+		var n := int(absf(p[0] * 5.0 + p[1] * 3.0)) + 1100
+		Paint.patch(self, p[0], p[1], p[2], p[3], 0, &"floor_blue", n, 0.0, 0.004, 0.1)
+		Paint.patch(self, p[0] + 0.4, p[1] - 0.3, p[2] * 0.6, p[3] * 0.5, 0, &"concrete", n + 1, 0.4, 0.008, 0.25)
+	var i := 0
+	for p: Array in [[-9.4, -10.0, 2.8, 12.0], [-9.4, -34.0, 2.6, 14.0], [9.6, -5.4, 3.0, 7.0], [9.6, -37.0, 2.8, 12.0], [0.2, -4.6, 6.0, 4.0], [0.6, -26.4, 6.4, 6.4], [0.4, -43.2, 6.0, 3.6], [13.4, -40.0, 3.4, 8.0], [-13.2, -22.0, 3.6, 7.0]]:
+		i += 1
+		Paint.patch(self, p[0], p[1], p[2], p[3], 0, &"floor_worn", 1200 + i, 0.0, 0.005 + 0.001 * (i % 2), 0.2)
+		Paint.patch(self, p[0] - 0.3, p[1] + 0.5, p[2] * 0.4, p[3] * 0.4, 0, &"wall_dark", 1220 + i, 0.6, 0.0105, 0.3)
+	Paint.arc(self, Vector3(0, 0, -38), Paint.FLOOR_U, Paint.FLOOR_V, 1.85, 2.0, 0, 1, &"paint_yellow", 40, 0.014)
+	for x: float in [-1.0, 1.0]:
+		for k in 3:
+			Paint.ribbon(self, Vector3.ZERO, Paint.FLOOR_U, Paint.FLOOR_V, PackedVector2Array([Vector2(x * (2.6 + k * 0.5), 2.0 + k), Vector2(x * (3.0 + k * 0.4), 5.5 + k * 3.0), Vector2(x * (2.7 + k * 0.3), 10.0 + k * 4.0)]), PackedFloat32Array([0.02, 0.09, 0.02]), &"rubber", 0.0125)

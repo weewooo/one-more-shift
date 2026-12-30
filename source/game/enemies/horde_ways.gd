@@ -15,7 +15,6 @@ const DETOUR_BEHIND := 1.8        ## the same for the way to the far side of the
 const LANE := 1.9                 ## m to the side at most, for the slow ones
 const WIDE := 4.2                 ## the same for everybody else: in the open they come as a broad front
 const SIMPLE_SPEED := 2.1         ## a shambler of the first rounds just comes, broad but without tricks
-const WARN := 10.0                ## m, who comes by another way growls from here on
 const WALL := 1                   ## physics layer of the world
 
 static var gates: Array[Vector3] = []     ## open doors of the map, set by the match
@@ -97,7 +96,6 @@ var _choose := 0.0                ## until another way may be considered
 var _plain := 0.0                 ## > 0: got stuck, for a while the plain path without a lane
 var _trouble := 0.0               ## > 0: got stuck a moment ago already
 var _near := false
-var _unheard := false             ## comes by another way and has not made himself heard yet
 var _look := 0.0
 var _aim := Vector3.INF
 var _open := false                ## the way to the own place is free
@@ -137,9 +135,6 @@ func velocity(e: Rifleman, prey: Vector3, flow: Vector3, speed: float) -> Vector
 	var far := gap.length()
 	var pack := _pack(e)
 	_near = far < NEAR
-	if _unheard and far < WARN:
-		_unheard = false          # nobody stands behind the player without a sound
-		Sfx.creature_warning(e, e.eye(), e.config.role, false)
 	if far < NEAR and absf(prey.y - at.y) < 1.2 and _plain <= 0.0:
 		var spot := _place(e, pack, at, prey, gap, far)
 		if spot.is_finite():
@@ -285,7 +280,6 @@ func _search(e: Rifleman, pack: Pack, at: Vector3, prey: Vector3, flow: Vector3,
 		if first.size() > 1 and second.size() > 1 and (first[-1] - first[-2]).normalized().dot((second[1] - second[0]).normalized()) < -0.5:
 			continue
 		via = foot
-		_unheard = true
 		_via_i = first.size() - 1
 		path = first + second.slice(1)
 		pack.middles[id] = foot

@@ -55,11 +55,13 @@ func _goods() -> void:
 	var kit := HallKit.new(self)
 	for z: float in [-19.4, -22.6, -29.4, -32.6]:
 		kit.put(&"rack", Vector3(12.0, 0, z), PI * 0.5 if z > -26.0 else -PI * 0.5)
-	kit.put(&"cartons", Vector3(-7.4, 0, -46.2), 0.2)
-	kit.put(&"sacks", Vector3(-13.4, 0, -38.4), 0.1)
+	if not bare:
+		kit.put(&"cartons", Vector3(-7.4, 0, -46.2), 0.2)
+		kit.put(&"sacks", Vector3(-13.4, 0, -38.4), 0.1)
 	HallKit.garland(self, Vector3(-15.4, 6.0, -9.0), Vector3(15.4, 6.0, -21.7), 0.7, &"cable", 2.2)
 	HallKit.garland(self, Vector3(15.4, 6.0, -38.7), Vector3(-15.4, 6.0, -47.2), 0.7, &"cable", 2.2)
-	HallKit.banner(self, Vector3(0, 8.0, -21.75), 2.6, 1.7, &"paint_red")
+	if not bare:
+		HallKit.banner(self, Vector3(0, 8.0, -21.75), 2.6, 1.7, &"paint_red")
 
 func _ground() -> void:
 	# Leave full-height cutouts at both approaches. No collision plane crosses the ramp or stairs.
@@ -93,13 +95,15 @@ func _yard() -> void:
 		ChunkDress.side_wall(self, s * 15.5, -s, -51.5, -0.5, 0, 8.4, &"paint_blue", 1.45, 8.5)
 		for wz: float in [-4.75, -13.25, -21.75, -30.25, -38.75, -47.25]:
 			ChunkDress.bay_window_cool(self, Vector3(s * 15.5, 6.35, wz), 6.5, 2.3, Vector3.LEFT * s)
-		vbox(Vector3(s * 2.35, 0, -26), Vector3(0.11, 0.012, 46), &"paint_white")
-		for az: float in [-8.0, -20.0, -32.0, -44.0]:
+		if not bare:
+			vbox(Vector3(s * 2.35, 0, -26), Vector3(0.11, 0.012, 46), &"paint_white")
+		for az: float in [] if bare else [-8.0, -20.0, -32.0, -44.0]:
 			vbox(Vector3(s * 2.6, 0, az), Vector3(0.39, 0.012, 0.11), &"paint_white")
 	for z: float in [-7.0, -21.4, -31.0, -46.6]:
 		_floor_arrow(Vector3(0, 0.016, z), Vector3.FORWARD, &"paint_yellow")
-	_pallet(Vector3(4.65, 0, -12.8), true)
-	_pallet(Vector3(-5.3, 0, -39.4), false)
+	if not bare:
+		_pallet(Vector3(4.65, 0, -12.8), true)
+		_pallet(Vector3(-5.3, 0, -39.4), false)
 	_pallet(Vector3(6.4, 0, -30.8), false)
 
 ## The perimeter walls used to end within grapple reach of the galleries. Tie them
@@ -171,6 +175,8 @@ func _pallet(base: Vector3, tarp: bool) -> void:
 
 ## Painted double chevron on the actual walking surface.
 func _floor_arrow(p: Vector3, dir: Vector3, paint: StringName) -> void:
+	if bare:
+		return
 	var side := dir.cross(Vector3.UP)
 	for offset: float in [0, 0.43]:
 		var tip := p + dir * offset
@@ -209,7 +215,7 @@ func _shelter(s: float) -> void:
 	light(Vector3(x, 3.23, front + s * 1.5), 8.5, 2.55, WARM)
 	# Wall rails descend at the same grade as the ramp or stair.
 	for side: float in [-1, 1]:
-		var rx := x + side * 1.88
+		var rx := x + side * 1.905
 		vpipe(Vector3(rx, 1, front), Vector3(rx, PIT + 1, rear), 0.068, &"paint_yellow")
 		for t: float in [0.07, 0.47, 0.87]:
 			var p := Vector3(rx, PIT * t + 1, lerpf(front, rear, t))

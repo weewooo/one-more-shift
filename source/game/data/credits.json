@@ -764,7 +764,7 @@
 			"asset": "assets/audio/{smg_*,ar_*,pump_*,sniper_*,kick_whoosh_*,kick_impact_*,lash_*,explosion_*,skillshot,rope_creak_*,land_heavy_*,glass_*,grenade_bounce,hit_helmet,enemy_spotted_*,enemy_callout_*,enemy_pain_*,enemy_death_*,enemy_step*,enemy_grenade_beep,enemy_throw,enemy_stab}.ogg (T2.9, audio/scripts/build_weapons.py)",
 			"name": "audio/{smg_*,ar_*,pump_*,sniper_*,kick_whoosh_*,kick_impact_*,lash_*,explosion_*,skillshot,rope_creak_*,land_heavy_*,glass_*,grenade_bounce,hit_helmet,enemy_spotted_*,enemy_callout_*,enemy_pain_*,enemy_death_*,enemy_step*,enemy_grenade_beep,enemy_throw,enemy_stab}.ogg",
 			"title": "",
-			"author": "authors per sound_candidates.md (freesound_community, Universfield, ivanisms, DRAGON-STUDIO, others) / OpenGameArt uploaders; Kenney",
+			"author": "authors per sound_candidates.md (freesound_community, Universfield, ivanisms, DRAGON-STUDIO, others) / OpenGameArt uploaders (gunshot-sounds: Tabasco, page CC0; the archive itself names Vincent Sevedge, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/); Kenney",
 			"source": "Pixabay clips listed in docs/research/sound_candidates.md section T2.9 (https://pixabay.com/sound-effects/<slug>/); OpenGameArt https://opengameart.org/content/gun-reload-sounds, /shotgun-reload-sound-effects, /gunshot-sounds",
 			"license": "Pixabay Content License (raw files not redistributed); CC0 (OGA, Kenney)",
 			"attribution": ""
@@ -779,12 +779,30 @@
 			"attribution": ""
 		},
 		{
-			"asset": "assets/audio/{gun_pistol,gun_revolver,gun_pump,gun_smg,gun_ar,gun_carbine,gun_dmr,gun_sniper,gun_lmg,gun_kiln_arc,gun_kiln_scatter,gun_midge,gun_splitter,gun_ridgeback}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg (FEEL)",
-			"name": "audio/{gun_pistol,gun_revolver,gun_pump,gun_smg,gun_ar,gun_carbine,gun_dmr,gun_sniper,gun_lmg,gun_kiln_arc,gun_kiln_scatter,gun_midge,gun_splitter,gun_ridgeback}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg",
+			"asset": "assets/audio/{gun_ar,gun_pump,gun_splitter,gun_kiln_scatter}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg (FEEL)",
+			"name": "audio/{gun_ar,gun_pump,gun_splitter,gun_kiln_scatter}_1..3.ogg, hit_{flesh,limb,skull}_1..3.ogg",
 			"title": "",
 			"author": "as the source rows",
-			"source": "derived from this repo's assets/audio (revolver, pump, smg, ar and sniper shots, impacts, hit and hazard sounds, see their rows) plus synthesized punches (tools/build_gun_sounds.py)",
+			"source": "derived from this repo's assets/audio (revolver, pump, smg, ar and sniper shots, impacts, hit and hazard sounds, see their rows) plus synthesized punches (tools/build_gun_sounds.py; the gun shots as built by its version of commit a607c467)",
 			"license": "as the source rows: Pixabay Content License / CC0 / own synthesis (transformed derivative only)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/gun_midge_1..3.ogg (FEEL, new mixes SND-1)",
+			"name": "audio/gun_midge_1..3.ogg",
+			"title": "",
+			"author": "as the source rows",
+			"source": "derived from this repo's assets/audio: gun_midge from gun_ar (FEEL row above), revolver_shot (T1.14, GP-2.3) and smg_shot (T2.9, GP-2.3); plus own synthesized bass pulses",
+			"license": "as the source rows: Pixabay Content License / CC0 / own synthesis (transformed derivative only)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{gun_smg,gun_pistol,gun_carbine,gun_lmg,gun_dmr,gun_revolver,gun_ridgeback,gun_sniper,gun_kiln_arc}_*.ogg, tacker_shot_1..4.ogg, gun_action_{light,medium,heavy}_1..4.ogg, {smg_tail_indoor,ar_tail_indoor,gun_tail_indoor_1..3,gun_tail_outdoor_1..3}.ogg (GUN-1)",
+			"name": "audio/{gun_smg,gun_pistol,gun_carbine,gun_lmg,gun_dmr,gun_revolver,gun_ridgeback,gun_sniper,gun_kiln_arc}_*.ogg, tacker_shot_1..4.ogg, gun_action_{light,medium,heavy}_1..4.ogg, {smg_tail_indoor,ar_tail_indoor,gun_tail_indoor_1..3,gun_tail_outdoor_1..3}.ogg",
+			"title": "",
+			"author": "as sound_candidates.md T2.9 (freesound_community, Universfield, ivanisms, DRAGON-STUDIO, others) and T1.14 (vabadus, ryansitz, Dredile)",
+			"source": "derived from the Pixabay recordings of docs/research/sound_candidates.md section T2.9 and of the T1.14 row, plus own synthesized pressure pulses; recording, cut and layer of every file: docs/research/gun_sound_recipes.md",
+			"license": "Pixabay Content License / own synthesis (transformed derivative only, raw files not redistributed)",
 			"attribution": ""
 		},
 		{
@@ -858,6 +876,60 @@
 			"source": "mocap.cs.cmu.edu through https://github.com/una-dinosauria/cmu-mocap (BVH conversion by B. Hahne)",
 			"license": "Free for use in research and commercial projects worldwide (READMEFIRST.txt of the conversion)",
 			"attribution": "This work is based on \"CMU Graphics Lab Motion Capture Database\". The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The original page was unreachable on 2026-12-23. Takes 09_01, 09_02, 09_08, 09_09, 16_35, 16_36, 16_45, 16_46, 35_17 to 35_21, 35_24. Changes: retargeted, cut, looped, steps lengthened, posture and arms changed. The raw BVH files are not in the repository."
+		},
+		{
+			"asset": "assets/audio/{ambience/amb_drip_detail,ambience/amb_factory,ambience/amb_metal_detail,ambience/amb_wind_detail,door_open,double_jump,duel_match_lost,duel_match_won,duel_round_lost,duel_round_won,duel_start,duel_tick,enemy_burst,enemy_callout,enemy_crawl_slap,enemy_death,enemy_fly_whoosh,enemy_grenade_beep,enemy_shot,enemy_spotted,enemy_step,enemy_step_heavy,enemy_swell,enemy_throw,enemy_whiz,footstep_metal,grapple_reel_loop,grenade_bounce,hazards/hazard_car_alarm,hazards/hazard_door_rip,hazards/hazard_fan_chop,hazards/hazard_impale,hazards/hazard_press_slam,hazards/hazard_void_whoosh,hazards/hazard_zap,hit_helmet,hit_skull,hook_escape,hook_lock,hook_open,hook_strain_loop,impact_glass,impact_metal,impact_ricochet,impact_wood,juice_ammo_clip,juice_floor_drop,juice_gate_strike,juice_hall_bell,juice_med_latch,juice_press_lock,juice_ratchet,juice_relay_down,juice_relay_up,juice_vise_lock,jump,kick_impact,kill_mark,lash_yank,mantle,panel_rattle,prop_ball_bounce,prop_ball_kick,prop_bin_clang,prop_bottle_hiss,prop_bottle_hit,prop_cart_hit,prop_cart_roll_loop,prop_chair_roll,prop_drum_bong,prop_drum_roll_loop,prop_paint_splash,prop_tyre_bounce,rope_creak,skillshot,slide_loop,wall_scrape_loop,wallrun_step,zom_breaker,zom_dark_end,zom_dark_start,zom_gas_cough,zom_gas_end,zom_gas_hiss,zom_gas_warn,zom_job_done,zom_job_missed,zom_job_new,zom_power_on,zom_zip_land,zom_zip_ready,zom_zip_ride,zom_zip_start}*.ogg, assets/models/props_lash/sfx/{prop_cable_snap,prop_card_hit,prop_chain_rattle,prop_metal_hit,prop_plastic_hit,prop_wood_hit}*.ogg (FXS-1; for these files it replaces the older rows)",
+			"name": "audio/{ambience/amb_drip_detail,ambience/amb_factory,ambience/amb_metal_detail,ambience/amb_wind_detail,door_open,double_jump,duel_match_lost,duel_match_won,duel_round_lost,duel_round_won,duel_start,duel_tick,enemy_burst,enemy_callout,enemy_crawl_slap,enemy_death,enemy_fly_whoosh,enemy_grenade_beep,enemy_shot,enemy_spotted,enemy_step,enemy_step_heavy,enemy_swell,enemy_throw,enemy_whiz,footstep_metal,grapple_reel_loop,grenade_bounce,hazards/hazard_car_alarm,hazards/hazard_door_rip,hazards/hazard_fan_chop,hazards/hazard_impale,hazards/hazard_press_slam,hazards/hazard_void_whoosh,hazards/hazard_zap,hit_helmet,hit_skull,hook_escape,hook_lock,hook_open,hook_strain_loop,impact_glass,impact_metal,impact_ricochet,impact_wood,juice_ammo_clip,juice_floor_drop,juice_gate_strike,juice_hall_bell,juice_med_latch,juice_press_lock,juice_ratchet,juice_relay_down,juice_relay_up,juice_vise_lock,jump,kick_impact,kill_mark,lash_yank,mantle,panel_rattle,prop_ball_bounce,prop_ball_kick,prop_bin_clang,prop_bottle_hiss,prop_bottle_hit,prop_cart_hit,prop_cart_roll_loop,prop_chair_roll,prop_drum_bong,prop_drum_roll_loop,prop_paint_splash,prop_tyre_bounce,rope_creak,skillshot,slide_loop,wall_scrape_loop,wallrun_step,zom_breaker,zom_dark_end,zom_dark_start,zom_gas_cough,zom_gas_end,zom_gas_hiss,zom_gas_warn,zom_job_done,zom_job_missed,zom_job_new,zom_power_on,zom_zip_land,zom_zip_ready,zom_zip_ride,zom_zip_start}*.ogg, assets/models/props_lash/sfx/{prop_cable_snap,prop_card_hit,prop_chain_rattle,prop_metal_hit,prop_plastic_hit,prop_wood_hit}*.ogg",
+			"title": "",
+			"author": "Kenney; Pixabay users as listed there",
+			"source": "Recordings already listed above: Kenney Impact Sounds and RPG Audio, the Pixabay clips of docs/research/sound_candidates.md (sections T2.8 and T2.9; which one is in which sound: section FXS-1 there), partly with synthesized layers",
+			"license": "CC0 (Kenney); Pixabay Content License (transformed derivatives only, raw files not redistributed)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/zombie_{idle,notice,windup,hit,death,bite}_{light,normal,heavy}_1..4.ogg (ZV-1)",
+			"name": "audio/zombie_{idle,notice,windup,hit,death,bite}_{light,normal,heavy}_1..4.ogg",
+			"title": "",
+			"author": "authors per sound_candidates.md; Kenney",
+			"source": "https://pixabay.com/sound-effects/<slug>/ (slugs, authors: docs/research/sound_candidates.md): people-male-exertion-grunts-352689, people-male-surprise-reaction-242637 (Universfield), people-grunt-1-85280, people-male-grunting-in-pain-45746, people-male-hurt-sound-95206, people-male-hurt7-48124, people-various-male-grunts-27448, people-voice-male-grunt-98362, hamp-rope-creaks-49202; [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) chop",
+			"license": "Pixabay Content License (transformed derivatives only, raw files not redistributed); CC0",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/zombie_far_loop.ogg, zombie_heartbeat.ogg, zombie_swipe_miss_1..4.ogg (ZV-1)",
+			"name": "audio/zombie_far_loop.ogg, zombie_heartbeat.ogg, zombie_swipe_miss_1..4.ogg",
+			"title": "",
+			"author": "authors per sound_candidates.md; Kenney; heartbeat: project",
+			"source": "https://pixabay.com/sound-effects/<slug>/ (slugs, authors: docs/research/sound_candidates.md): the grunts of the row above, people-male-death-scream-123078 (Universfield); [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio) cloth1-4, knifeSlice",
+			"license": "Pixabay Content License (transformed derivatives only); CC0; heartbeat original synthesis",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/zombie_sting_{start_1..3,end_1..3,tyrant,power,over}.ogg (ZV-1)",
+			"name": "audio/zombie_sting_{start_1..3,end_1..3,tyrant,power,over}.ogg",
+			"title": "",
+			"author": "authors per sound_candidates.md; Kenney; music: project",
+			"source": "https://pixabay.com/sound-effects/<slug>/ (slugs, authors: docs/research/sound_candidates.md): metal-clanks-63680, metal-clang-sound-81634, high-clank-86142, metal-scraping-metal-108325, chain-rattle-large-59340, ratchet-88147, tools-ratchet-33787 (freesound_community), impact-thud-372473, electric-discharge-386160 (DRAGON-STUDIO), ground-impact-352053 (Universfield), electric-zap-001-6374; [Kenney](https://kenney.nl/assets) Impact Sounds, RPG Audio, Interface Sounds",
+			"license": "Pixabay Content License (transformed derivatives only); CC0; whistle, brass, piano and motor original synthesis",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{ar_charge,ar_dry,carbine_charge,carbine_dry,carbine_equip,carbine_mag_in,dmr_charge,dmr_dry,dmr_equip,dmr_mag_in,gun_last_heavy,gun_last_light,gun_last_medium,gun_low_mag,gun_ready_heavy,gun_ready_light,gun_ready_medium,kiln_arc_charge,kiln_arc_dry,kiln_arc_equip,kiln_arc_mag_in,kiln_arc_mag_out,kiln_scatter_dry,kiln_scatter_equip,kiln_scatter_reload_close,kiln_scatter_reload_insert,kiln_scatter_reload_open,lmg_charge,lmg_dry,lmg_equip,lmg_mag_in,lmg_mag_out,midge_charge,midge_dry,midge_equip,midge_mag_in,midge_mag_out,pistol_charge,pistol_dry,pistol_equip,pistol_mag_in,pistol_mag_out,pump_dry,pump_equip,pump_rack,pump_shell_insert,revolver_dry_fire,revolver_equip,revolver_reload_close,revolver_reload_insert,revolver_reload_open,ridgeback_dry,ridgeback_equip,ridgeback_lever,ridgeback_reload_close,ridgeback_reload_insert,ridgeback_reload_open,smg_charge,smg_dry,smg_equip,sniper_bolt_close,sniper_bolt_open,sniper_dry,sniper_equip,sniper_round_insert,splitter_equip,splitter_reload_close,splitter_reload_open,tacker_charge,tacker_dry,tacker_equip,tacker_mag_in,tacker_mag_out}*.ogg (SND-1; for these files it replaces the older rows)",
+			"name": "audio/{ar_charge,ar_dry,carbine_charge,carbine_dry,carbine_equip,carbine_mag_in,dmr_charge,dmr_dry,dmr_equip,dmr_mag_in,gun_last_heavy,gun_last_light,gun_last_medium,gun_low_mag,gun_ready_heavy,gun_ready_light,gun_ready_medium,kiln_arc_charge,kiln_arc_dry,kiln_arc_equip,kiln_arc_mag_in,kiln_arc_mag_out,kiln_scatter_dry,kiln_scatter_equip,kiln_scatter_reload_close,kiln_scatter_reload_insert,kiln_scatter_reload_open,lmg_charge,lmg_dry,lmg_equip,lmg_mag_in,lmg_mag_out,midge_charge,midge_dry,midge_equip,midge_mag_in,midge_mag_out,pistol_charge,pistol_dry,pistol_equip,pistol_mag_in,pistol_mag_out,pump_dry,pump_equip,pump_rack,pump_shell_insert,revolver_dry_fire,revolver_equip,revolver_reload_close,revolver_reload_insert,revolver_reload_open,ridgeback_dry,ridgeback_equip,ridgeback_lever,ridgeback_reload_close,ridgeback_reload_insert,ridgeback_reload_open,smg_charge,smg_dry,smg_equip,sniper_bolt_close,sniper_bolt_open,sniper_dry,sniper_equip,sniper_round_insert,splitter_equip,splitter_reload_close,splitter_reload_open,tacker_charge,tacker_dry,tacker_equip,tacker_mag_in,tacker_mag_out}*.ogg",
+			"title": "",
+			"author": "as sound_candidates.md T2.9 (freesound_community, Universfield, ivanisms, DRAGON-STUDIO, others) and T1.14 (vabadus, ryansitz, Dredile)",
+			"source": "derived from the Pixabay recordings of docs/research/sound_candidates.md section T2.9 and of the T1.14 row; recording, cut and layer of every file: docs/research/gun_sound_recipes.md, parts \"Handling\"",
+			"license": "Pixabay Content License / own synthesis (transformed derivative only, raw files not redistributed)",
+			"attribution": ""
+		},
+		{
+			"asset": "assets/audio/{shop_max_ammo,shop_lever_dead,forge_bolt,forge_lever_dead,splitter_reload_insert_1..3}.ogg (SND-1 copies)",
+			"name": "audio/{shop_max_ammo,shop_lever_dead,forge_bolt,forge_lever_dead,splitter_reload_insert_1..3}.ogg",
+			"title": "",
+			"author": "as the rows of those files",
+			"source": "copies of the former ar_charge, pump_dry, sniper_bolt_close, sniper_dry, pump_shell_insert_1..3 of this repo, kept for the signals of shop and forge and for the Splitter",
+			"license": "as the rows of those files (transformed derivative only)",
+			"attribution": ""
 		}
 	]
 }

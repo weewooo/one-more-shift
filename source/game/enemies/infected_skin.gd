@@ -7,6 +7,7 @@ const HEAD := "res://assets/models/oms_husks/"
 const PARTS := ["Core", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg", "Head"]
 const LOOKS := 5                    ## people the wave director can ask for. Every sixth one is a turned soldier (look 5).
 const SOLDIER := 5
+const SPECIAL := [["elite_bloat", 1], ["elite_lean", 4]]      ## body and look of bloater and screamer (survival_special.gd)
 const TYRANTS := ["bruiser"]        ## candidates: lean, bruiser, bloat
 const HEADS := ["husk_a", "husk_b", "husk_c", "husk_d", "husk_e", "husk_f"]      ## missing files fall back to HEAD_SPARE
 const HEAD_TYRANT := "husk_tyrant"
@@ -68,9 +69,10 @@ static func apply(e: Node) -> void:
 	var body: MeshInstance3D = e._mesh
 	body.mesh = kit.mesh
 	body.skin = _skin(e.config.model_path, e.skeleton)
-	body.material_override = material(look, posmod(hash(token * 7 + look), DYES.size() * COMPLEXIONS.size()), bloody, id.get_slice("_", 1) if stage == "elite" else "")
+	var big := id.begins_with("elite_")      # the special zombies of the round mode wear a big body with an ordinary head
+	body.material_override = material(look, posmod(hash(token * 7 + look), DYES.size() * COMPLEXIONS.size()), bloody, id.get_slice("_", 1) if big else "")
 	body.set_meta(&"infected_parts", kit.parts)
-	body.set_meta(&"wound_fit", FIT[stage])
+	body.set_meta(&"wound_fit", FIT["elite" if big else stage])
 	warm()
 
 ## Joins body and head of every person ahead of the match. Each one costs up to 20 ms when it first appears in a fight.
@@ -81,6 +83,8 @@ static func prepare(rig: Skeleton3D, model_path: String) -> void:
 			if ResourceLoader.exists(BODY + "%s_%d_Body.res" % [stage, look]):
 				_kit("%s_%d" % [stage, look], look, bloody, false, rig)
 	_kit("elite_" + TYRANTS[0], 0, bloody, true, rig)
+	for guest: Array in SPECIAL:
+		_kit(guest[0], guest[1], bloody, false, rig)
 	_skin(model_path, rig)
 
 ## Load the remaining bodies on worker threads, so that later spawns only pick up finished resources.

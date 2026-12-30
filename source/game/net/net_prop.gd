@@ -7,7 +7,8 @@ static func bind(node: Node3D, props: Array, on_change := Callable(), moves := f
 	if NetShare.online():
 		_bind.call_deferred(node, props, on_change, moves)     # the owner sets the place after adding it
 
-static func _bind(node: Node3D, props: Array, on_change: Callable, moves: bool) -> void:
+## `node` has no type: a thing that was freed again in the same frame would be refused before the first line can ask for it.
+static func _bind(node: Variant, props: Array, on_change: Callable, moves: bool) -> void:
 	if not is_instance_valid(node) or not node.is_inside_tree() or not NetShare.online() or node.has_meta(&"net_local"):
 		return
 	NetShare.sync(node, NetShare.place_key(node), props, on_change)

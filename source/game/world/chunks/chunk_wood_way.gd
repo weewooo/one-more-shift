@@ -53,8 +53,9 @@ func _mouth(x: float, z: float, into: float) -> void:
 		colbox(Vector3((x + s * 3.4 + s * w) * 0.5, 0, z + into * 0.25), Vector3(absf(s * w - x - s * 3.4), 14.0, 0.5))
 	colbox(Vector3(x, 5.4, z + into * 0.25), Vector3(6.8, 8.6, 0.5))
 	rock.wall([[x - 4.2, z + into * 1.9, 0, -into, 0.4, 4.4], [x, z + into * 2.0, 0, -into, 0.5, 4.6], [x + 4.2, z + into * 1.9, 0, -into, 0.4, 4.4]], false)
+	vboxc(Vector3(x, 4.45, z + into * 1.2), Vector3(9.0, 0.45, 1.9), &"rock_dark")            # the rock over the gate lies on a ledge
 	light(Vector3(x, 3.4, z + into * 2.4), 8.0, 2.3, WARM)
-	vbox(Vector3(x, 3.3, z + into * 1.0), Vector3(0.24, 0.3, 0.24), &"lamp_warm")
+	vbox(Vector3(x, 3.56, z + into * 0.92), Vector3(0.24, 0.3, 0.24), &"lamp_warm")             # on the lintel beam, clear of the opening
 
 func _path(line: Array) -> void:
 	for i in line.size() - 1:
@@ -112,7 +113,7 @@ func _trail() -> void:
 	_covers.append(pose * Vector3(-2.0, 0, 0))
 	anchor(Vector3(1.7, 4.0, -37.0))
 	# Two log wagons behind it, the load of the second one slid off.
-	for w: Array in [[Vector3(0.9, 0.12, -27.0), 0.12, 6], [Vector3(-3.4, 0.12, -19.0), 0.7, 3]]:
+	for w: Array in [[Vector3(0.9, 0.0, -27.0), 0.12, 6], [Vector3(-3.4, 0.0, -19.0), 0.7, 3]]:
 		var at := Transform3D(Basis(Vector3.UP, w[1]), w[0])
 		k.at(w[0], w[1])
 		k.b(0, 0.55, 0, 1.6, 0.18, 4.6, &"wood_old", 0.0, true)
@@ -135,7 +136,7 @@ func _trail() -> void:
 	for i in 5:
 		ChunkDress._mask_quad(self, Vector3(-16.6 + i * 1.5, 0.03 + 0.002 * i, -24.6 - 0.3 * sin(i * 1.4)), Vector3(1.6, 0, 0.2), Vector3(-0.1, 0, 1.1), &"wet_film")
 	for i in 4:
-		vboxc(Vector3(-20.0 + i * 0.7, 3.3 - i * 0.95, -24.4 + 0.2 * sin(i * 2.0)), Vector3(0.75, 0.05, 0.9), &"steel_light", Basis(Vector3.BACK, -0.95))
+		vboxc(Vector3(-20.0 + i * 0.7, 3.3 - i * 0.95, -24.4 + 0.2 * sin(i * 2.0)), Vector3(1.34, 0.05, 0.9), &"steel_light", Basis(Vector3.BACK, -0.95))
 	for b: Array in [[-13.6, -21.6, 1.1], [-13.0, -27.4, 0.9], [-17.4, -27.0, 1.3], [6.4, -13.4, 1.2], [-9.4, -31.0, 1.0], [5.8, -44.8, 1.3], [12.6, -36.4, 1.1], [-7.8, -44.0, 1.2]]:
 		land.boulder(Vector3(b[0], 0, b[1]), Vector3(b[2], b[2] * 0.95, b[2] * 1.05))
 	_path([[0, -0.6], [1.0, -8], [5.0, -16], [7.0, -28], [7.4, -38], [9.0, -46], [9.0, -53.4]])
@@ -147,10 +148,12 @@ func _trail() -> void:
 		_lantern(p)
 	for item: Array in [[&"sandbags", 4.6, -24.4, 0.0], [&"logs", -6.6, -27.4, 0.3], [&"tent", -10.2, -38.0, 0.9], [&"crates", 9.4, -39.8, 0.3], [&"tarp", 11.6, -14.0, 0.6]]:
 		k.put(item[0], Vector3(item[1], 0, item[2]), item[3])
+	for p: Array in [[&"floor_firewood", -7.8, -36.4, 0.5], [&"floor_leaves", 3.0, -12.6, 0.8], [&"floor_leaves", -6.0, -30.6, 2.2]]:
+		k.at(Vector3(p[1], 0.01, p[2]), p[3]).draw(p[0])
 	for p: Array in [[4.4, -26.4], [-1.6, -24.6], [9.6, -28.4, &"flank"], [-8.8, -20.0, &"flank"], [-3.0, -32.0], [6.4, -36.6], [-6.4, -39.2, &"flank"], [0.0, -43.4], [10.6, -42.4], [-1.0, -47.8]]:
 		slot(Vector3(p[0], 0, p[1]), p[2] if p.size() > 2 else &"ground")
-	barrel(Vector3(-1.8, 0, -29.8))
-	barrel(Vector3(9.0, 0, -33.0))
+	barrel(Vector3(-1.8, 0, -29.8), &"gas")
+	barrel(Vector3(9.0, 0, -33.0), &"gas")
 	set_meta(&"locker_spot", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(8.6, 0, -8.0)))
 	alt("spring hollow")
 	alt("hollow trunk")
@@ -173,7 +176,10 @@ func _hollow_log(p: Vector3, yaw: float) -> void:
 		if c.y < 0.1:
 			continue
 		boxx(Transform3D(Basis(turn * Vector3(-sin(a), cos(a), 0), up, turn * Vector3.BACK), c), Vector3(1.02, 0.3, long + 0.8 * sin(i * 2.7)), &"log")
-	ramp(p + turn * Vector3(0, 0, long * 0.5 + 4.8), p + turn * Vector3(0, 2.96, long * 0.5 - 0.2), 0.9, &"log", 0.35)
+	# Along its back: up on one side, down on the other. The top was open before, so the ramp led into a gap.
+	boxx(Transform3D(turn, p + Vector3.UP * 2.85), Vector3(1.1, 0.22, long - 0.4), &"log")
+	for s: float in [-1.0, 1.0]:
+		ramp(p + turn * Vector3(0, 0, s * (long * 0.5 + 4.8)), p + turn * Vector3(0, 2.96, s * (long * 0.5 - 0.2)), 0.9, &"log", 0.35)
 	for i in 3:
 		land.ferns(p + turn * Vector3(0.4 - i * 0.4, 2.95, -2.5 + i * 2.0), 0.4)
 
@@ -194,7 +200,7 @@ func _lodge() -> void:
 		ramp(Vector3(17.0, BED, z + into * 3.2), Vector3(17.0, 0, z), 16.0, &"earth_dark", 0.5)
 	vbox(Vector3(17.6, -0.36, -25.0), Vector3(14.8, 0.02, 21.4), &"puddle")
 	for i in 16:
-		var p := Vector3(10.6 + 0.6 * sin(i * 2.0), -0.3, -15.6 - i * 1.25)
+		var p := Vector3(10.6 + 0.6 * sin(i * 2.0), -0.4, -15.6 - i * 1.25)
 		for j in 3:
 			vbar(p + Vector3(j * 0.16, 0, 0.1 * j), p + Vector3(j * 0.2, 1.1 + 0.3 * sin(i + j * 2.0), 0.14 * j), 0.035, &"moss")
 	floor_(8.4, 17.2, -26.0, -24.0, 0.28, &"wood_old", 0.14)
@@ -220,12 +226,14 @@ func _lodge() -> void:
 		_lantern(p)
 	for item: Array in [[&"sandbags", 2.6, -14.4, 0.0], [&"logs", -7.0, -18.6, PI * 0.5], [&"crates", 6.0, -31.0, 0.3], [&"barricade", -1.6, -41.6, 0.4], [&"timber", -13.0, -40.4, 0.5], [&"tarp", 5.6, -36.4, 0.2]]:
 		k.put(item[0], Vector3(item[1], 0, item[2]), item[3])
+	for p: Array in [[&"floor_firewood", -8.6, -24.6, 1.2], [&"floor_leaves", 3.6, -24.8, 0.4], [&"floor_leaves", -6.4, -14.6, 2.0]]:
+		k.at(Vector3(p[1], 0.01, p[2]), p[3]).draw(p[0])
 	for p: Array in [[2.6, -16.6], [5.6, -23.0], [-9.6, -20.0, &"flank"], [3.4, -34.0], [-12.6, -29.0, &"flank"], [13.4, -38.6, &"flank"], [-4.4, -39.0], [0.6, -43.4], [-10.4, -38.4]]:
 		slot(Vector3(p[0], 0, p[1]), p[2] if p.size() > 2 else &"ground")
 	slot(Vector3(-13.0, 6.2, -14.8), &"elevated")
 	slot(Vector3(-4.6, 0.5, -31.0), &"ground")
-	barrel(Vector3(-1.4, 0, -20.0))
-	barrel(Vector3(4.0, 0, -44.4))
+	barrel(Vector3(-1.4, 0, -20.0), &"gas")
+	barrel(Vector3(4.0, 0, -44.4), &"gas")
 	set_meta(&"locker_spot", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-7.6, 0, -8.8)))
 	alt("jetty")
 	alt("lookout")
@@ -260,7 +268,7 @@ func _house(p: Vector3) -> void:
 	for s: float in [-1.0, 1.0]:
 		ramp(p + Vector3(0.5 + s * 6.6, Y + 2.9, 0), p + Vector3(0.5, Y + 6.2, 0), Z * 2.0 + 1.5, &"panel_green", 0.2)
 		for z: float in [-Z - 0.7, Z + 0.7]:
-			vbar(p + Vector3(0.5 + s * 6.5, Y + 2.8, z), p + Vector3(0.5, Y + 6.1, z), 0.2, &"wood")
+			vbar(p + Vector3(0.5 + s * 6.5, Y + 2.89, z), p + Vector3(0.5, Y + 6.19, z), 0.2, &"wood")          # barge board, stands 9 cm over the shingles
 	for z: float in [-Z + 0.17, Z - 0.17]:
 		for i in range(-7, 8):
 			var h := 2.6 * (1.0 - absf(i) / 8.0)
@@ -286,7 +294,7 @@ func _house(p: Vector3) -> void:
 	k.b(0, 0.012, 0, 2.5, 0.006, 1.5, &"paint_ochre")
 	k.b(0, 0.018, 0, 2.1, 0.006, 1.1, &"paint_green")
 	vbox(p + Vector3(0.4, Y + 2.7, 0.4), Vector3(0.34, 0.26, 0.34), &"lamp_warm")
-	vbar(p + Vector3(0.4, Y + 2.9, 0.4), p + Vector3(0.4, Y + 4.4, 0.4), 0.03, &"cable")
+	vbar(p + Vector3(0.4, Y + 2.9, 0.4), p + Vector3(0.4, Y + 6.0, 0.4), 0.03, &"cable")
 	light(p + Vector3(0.4, Y + 2.3, 0.4), 8.0, 2.4, WARM)
 	HallKit.garland(self, p + Vector3(6.3, Y + 2.7, -5.2), p + Vector3(6.3, Y + 2.7, 5.2), 0.3, &"cable", 0.9)
 
@@ -294,7 +302,7 @@ func _tower(p: Vector3) -> void:
 	const TOP := 6.2
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			vbar(p + Vector3(x * 2.1, 0, z * 2.1), p + Vector3(x * 1.6, TOP + 3.0, z * 1.6), 0.24, &"log", 0.24)
+			vbar(p + Vector3(x * 2.1, 0, z * 2.1), p + Vector3(x * 1.6, TOP + 3.3, z * 1.6), 0.24, &"log", 0.24)
 			_col_only(Transform3D(Basis.IDENTITY, p + Vector3(x * 1.9, TOP * 0.5, z * 1.9)), Vector3(0.28, TOP, 0.28))
 	for y: float in [2.0, 4.2]:
 		for s: float in [-1.0, 1.0]:
@@ -306,8 +314,12 @@ func _tower(p: Vector3) -> void:
 	box(p + Vector3(3.9, 0, 1.8), Vector3(0.24, TOP - 0.2, 0.24), &"log")
 	for run: Array in [[Vector3(-2.25, TOP, -2.25), Vector3(2.25, TOP, -2.25)], [Vector3(-2.25, TOP, -2.25), Vector3(-2.25, TOP, 2.25)], [Vector3(-2.25, TOP, 2.25), Vector3(4.05, TOP, 2.05)], [Vector3(2.25, TOP, -2.25), Vector3(2.25, TOP, -0.1)], [Vector3(4.05, TOP, 0.05), Vector3(4.05, TOP, 2.0)]]:
 		railing(p + run[0], p + run[1])
+	# Boards behind the rail on the sides of the path: a lookout needs something to duck behind.
+	for side: Array in [[Vector3(2.12, TOP, -1.2), Vector3(0.1, 0.92, 2.1)], [Vector3(0.0, TOP, -2.12), Vector3(4.08, 0.92, 0.1)]]:
+		box(p + side[0], side[1], &"wood_old")
 	for s: float in [-1.0, 1.0]:
 		ramp(p + Vector3(s * 2.8, TOP + 2.7, 0), p + Vector3(0, TOP + 4.3, 0), 5.4, &"panel_green", 0.14)
 	vbox(p + Vector3(0, TOP + 2.6, 0), Vector3(0.3, 0.3, 0.3), &"lamp_warm")
+	vbar(p + Vector3(0, TOP + 2.85, 0), p + Vector3(0, TOP + 4.2, 0), 0.03, &"cable")
 	light(p + Vector3(0, TOP + 2.2, 0), 8.0, 2.2, WARM)
 	anchor(p + Vector3(0, TOP + 2.7, -2.0))

@@ -156,9 +156,18 @@ static func patched(code: String) -> String:
 	var end := _closing(code, fragment)
 	if end < 0:
 		return ""
+	# What faces the sky gets the whole sun: there the same red is three times as bright as on the chest and glows on everybody who lies.
+	# The liquid on floors has a limit in its light() for that, here the paint itself gets darker towards the sky.
+	# Its shine is painted: a broad one over the whole mark reads as pink.
 	code = code.insert(end, """
 	if (wound_paint.a > 0.001) {
-		ALBEDO = mix(ALBEDO, wound_paint.rgb, wound_paint.a);
+		float wound_wet = (1.0 - smoothstep(0.42, 0.56, wound_rough)) * step(0.5, wound_paint.a);
+		if (wound_wet > 0.01) {
+			wound_paint.rgb = mix(wound_paint.rgb, vec3(0.50, 0.42, 0.42), 0.45 * wound_wet * wound_spark(NORMAL, VIEW, normalize((VIEW_MATRIX * vec4(0.42, 0.80, -0.42, 0.0)).xyz)));
+			wound_rough = 0.80;
+		}
+		float wound_sky = smoothstep(0.1, 0.9, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+		ALBEDO = mix(ALBEDO, wound_paint.rgb * mix(0.92, 0.58, wound_sky), wound_paint.a);
 		ROUGHNESS = mix(ROUGHNESS, wound_rough, wound_paint.a);
 		SPECULAR = mix(SPECULAR, 0.30, wound_paint.a);
 		METALLIC *= 1.0 - wound_paint.a;

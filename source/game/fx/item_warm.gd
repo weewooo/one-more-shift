@@ -80,6 +80,7 @@ static func _mesh(home: Node, mesh: Mesh, material: Material, overlay: Material 
 static func _flames(stage: Node3D) -> void:
 	FlamePuff.burst(stage, Vector3(0, 1, 0.5), Vector3.UP)
 	_mesh(stage, BoxMesh.new(), null, Burn.soot())
+	_mesh(stage, BoxMesh.new(), null, LashFeel.edge())       # whoever hangs on the hook
 	# The bolt itself lives a quarter of a second, too short for the stage: its material on something that stays.
 	ArcBolt.strike(stage, Vector3(-0.5, 1.3, 0.5), Vector3(0.5, 1.3, 0.5))
 	_mesh(stage, BoxMesh.new(), ArcBolt._mat)

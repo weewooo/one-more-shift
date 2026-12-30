@@ -31,7 +31,7 @@ static func _debris(m: ZombieMap, seed_: int) -> void:
 	for s: float in [-1.0, 1.0]:
 		for i in 4:
 			var y := 0.55 + i * 0.72
-			m.vboxc(Vector3(rng.randf_range(-0.1, 0.1), y, s * (0.1 + 0.03 * i)), Vector3(3.3, 0.24, 0.06), &"wood" if i % 2 else &"packing_board", Basis(Vector3.BACK, rng.randf_range(-0.24, 0.24)))
+			m.vboxc(Vector3(rng.randf_range(-0.1, 0.1), y, s * 0.066), Vector3(3.3, 0.24, 0.06), &"wood" if i % 2 else &"packing_board", Basis(Vector3.BACK, rng.randf_range(-0.24, 0.24)))
 		var x := -1.35
 		while x < 1.4:
 			var size := Vector3(rng.randf_range(0.5, 0.8), rng.randf_range(0.35, 0.95), 0.3)

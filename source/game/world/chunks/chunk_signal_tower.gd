@@ -39,8 +39,10 @@ func _layout() -> void:
 		Transit.transit_prop(self, Vector3(3.35 * s, 0, z), false, PI if s < 0 else 0)
 		var base := Vector3(5 * s, 0, z + 4 * s)
 		var size := Vector3(1.42, 1.15, 1.2)
-		cover_col(base, size)
-		ChunkDress.kit(self, &"ibc_tote", base, size)
+		if not bare:
+			cover_col(base, size)
+		if not bare:
+			ChunkDress.kit(self, &"ibc_tote", base, size)
 		var lamp := Vector3(4.5, 9.55, -25 + 6.7 * s)
 		boxc(lamp + Vector3.LEFT * 3, Vector3(7, 0.46, 0.56), &"steel")
 		anchor(lamp + Vector3(-5, -0.29, 0))
@@ -55,13 +57,17 @@ func _layout() -> void:
 	alt("inclined crossing")
 	alt("rear fire escape")
 	var kit := HallKit.new(self)
-	kit.put(&"post", Vector3(-3.4, 0, -33.6))
+	if not bare:
+		kit.put(&"post", Vector3(-3.4, 0, -33.6))
+	if not bare:
+		kit.put(&"road_works", Vector3(4.3, 0, -6.2), 0.15)      # the repair in the road belongs to somebody
 	# The signal box is on strike: a camp on the tracks, fires, placards, the banner over the street.
 	var town := Town.new(self)
 	town.shelter(Vector3(-4.6, 0, -16.4), 0.35, 3.8, 5.2)
 	town.shelter(Vector3(5.6, 0, -40.0), -0.3, 3.8, 5.2)
 	town.fire_drum(Vector3(-0.6, 0, -13.2))
-	Ground.old_street(self, [[2.4, -5.6, 4.6, 2.8, 0.3], [-5.0, -8.0, 4.0, 2.2, 1.3], [6.8, -27.4, 4.8, 2.6, 0.2], [-3.2, -43.6, 5.0, 2.4, 0.9], [-7.4, -29.0, 3.4, 2.2, 1.5]])
+	if not bare:
+		Ground.old_street(self, [[2.4, -5.6, 4.6, 2.8, 0.3], [-5.0, -8.0, 4.0, 2.2, 1.3], [6.8, -27.4, 4.8, 2.6, 0.2], [-3.2, -43.6, 5.0, 2.4, 0.9], [-7.4, -29.0, 3.4, 2.2, 1.5]])
 	_leaflets(Vector3(0.6, 0, -8.6))
 	town.fire_drum(Vector3(3.2, 0, -34.6))
 	town.noodle_cart(Vector3(4.6, 0, -9.8), -0.6, &"paint_ochre")
@@ -74,7 +80,7 @@ func _layout() -> void:
 	kit.put(&"newsbox", Vector3(-11.9, 0, -18.0), PI * 0.5, false)
 	HallKit.garland(self, Vector3(-15.4, 6.8, -10.5), Vector3(15.0, 6.6, -12.5), 1.2, &"cable", 1.7)
 	HallKit.garland(self, Vector3(-15.4, 6.8, -39.0), Vector3(15.0, 6.6, -41.0), 1.2, &"cable", 1.7)
-	HallFill.run(self, {"walls": false, "tags": "street", "islands": 2, "way": 1.6, "skip": [&"stall", &"skip", &"lathe"],
+	HallFill.run(self, {"walls": false, "tags": "street", "keep": [Rect2(-2.4, -49, 4.8, 48)], "islands": 2, "way": 1.6, "skip": [&"stall", &"skip", &"lathe"],
 		"island_ids": [&"sandbags", &"crates", &"barricade", &"tarp", &"bricks"]})
 
 ## Leaflets of the strike, trodden into the street.

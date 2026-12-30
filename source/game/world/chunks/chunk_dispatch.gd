@@ -112,7 +112,7 @@ func _shell() -> void:
 func _wall_finish() -> void:
 	var outer := _p(0, 0, 0.5).z
 	var into := 1.0 if outbound else -1.0
-	DressB.wall(self, true, outer, into, -15.5, 15.5, 0, 11, &"paint_blue", 1.35, 5.2, [Vector2(0, 2.0)], &"trim", false)
+	DressB.wall(self, true, outer, into, -15.5, 15.5, 0, 11, &"paint_blue", 1.35, 5.2, [Vector2(0, 3.1)], &"trim", false)
 	ChunkDress.door_surround(self, 0, outer, into, 0, DOOR_W, DOOR_H)
 	for x: float in [-10.4, -5.2, 5.2, 10.4]:
 		ChunkDress.bay_window_cool(self, Vector3(x, 7.7, outer), 3.9, 2.1, Vector3.BACK * into, int(absf(x)))
@@ -163,7 +163,7 @@ func _channel() -> void:
 	_deck(-12, -7, 20, L, 0, &"steel_light", 0.35)
 	railing(_p(-12.2, 0, 20), _p(-7, 0, 20))
 	for u in [21.0, 25.0, 29.0]:
-		vbox(_p(-9.5, -0.5, u), Vector3(2.4, 0.13, 0.3), &"lamp_warm")
+		vbox(_p(-9.5, -0.47, u), Vector3(2.4, 0.13, 0.3), &"lamp_warm")
 		light(_p(-9.5, -0.75, u), 6, 1.6)
 	ChunkDress.puddle(self, -10.3, _p(0, 0, 24).z, 1.4, 2.9, PIT, 0.32)
 	prop_cover(_p(-11.25, PIT, 25), &"tool_chest", Vector3(0.85, 1.0, 1.2))
@@ -182,7 +182,7 @@ func _gallery() -> void:
 		box(_p(5.32, 0, u), Vector3(0.48, 3.5, 0.48), &"steel")
 		vbar(_p(5.32, 2.05, u), _p(7.5, 3.5, u), 0.2, &"steel")
 		vbox(_p(5.32, 0.8, u), Vector3(0.5, 0.18, 0.5), &"paint_yellow")
-		vbox(_p(10, 3.32, u), Vector3(4, 0.15, 0.28), &"lamp_dim")
+		vbox(_p(10, 3.36, u), Vector3(4, 0.15, 0.28), &"lamp_dim")
 		light(_p(10, 3.15, u), 9, 2.1)
 	prop_cover(_p(10.25, DECK, 26), &"electrical_cabinet_wide", Vector3(1.8, 1.35, 0.7))
 	alt("dispatch gallery")
@@ -204,8 +204,10 @@ func _sorter() -> void:
 	post.spiral(_p(-4.4, 0, 24.0), 8.0, 1.0, 2.5)
 	post.belt(_p(15.2, 8.3, 24.0), _p(-3.2, 8.3, 24.0), 1.25)
 	for x: float in [2.0, 10.5]:
+		# The belt hangs from two short beams that lie on the roof beam behind it.
 		for s: float in [-0.7, 0.7]:
-			vbar(_p(x, 8.2, 24.0 + s), _p(x, 11.0, 24.0 + s), 0.07, &"trim")
+			vbar(_p(x, 8.2, 24.0 + s), _p(x, 9.62, 24.0 + s), 0.07, &"trim")
+		vbar(_p(x, 9.62, 23.1), _p(x, 9.62, 25.1), 0.1, &"trim")
 	for i in 9:
 		var u := 11.2 + i * 1.15
 		post.k.at(_p(-4.4, 1.05, u), 0.2 * sin(i * 2.0))
@@ -241,7 +243,7 @@ func _console() -> void:
 	post.k.at(_p(-12.05, 1.25, 26.3), PI * 0.5)
 	for i in 8:
 		for j in 3:
-			post.k.b(-1.6 + i * 0.46, j * 0.42, 0.05, 0.38, 0.34, 0.05, [&"lamp_green", &"pane_cool", &"lamp_red", &"pane_cool", &"lamp_dim"][(i * 3 + j) % 5], 0.0, true)
+			post.k.b(-1.6 + i * 0.46, j * 0.42, 0.0, 0.38, 0.34, 0.14, [&"lamp_green", &"pane_cool", &"lamp_red", &"pane_cool", &"lamp_dim"][(i * 3 + j) % 5], 0.0, true)
 	post.k.put(&"desk", _p(-10.9, 0, 26.3), PI * 0.5)
 	light(_p(-10.2, 2.4, 26.3), 6.0, 2.0, Color("cfe6ff"))
 	post.heap(_p(3.9, 0, 14.4), -0.3, 2.8, 1.8, 1.4, 2)

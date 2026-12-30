@@ -83,6 +83,16 @@ extends Resource
 @export var gun_kinds: Array[StringName] = [&"bullet", &"puncture", &"tear"]      ## a deadly shot leaves the head on the body, with a hole and a torn exit
 @export var open_kinds: Array[StringName] = [&"blast", &"slice", &"crush"]   ## shredder, saw, press, grenade: bone and open body
 
+@export_group("Marks")                      ## what a player still sees at 15 m: the red on the cloth, on the hands and on the way
+@export var soak_seconds := 7.0            ## until the mark around a wound has soaked as far as it goes
+@export var hand_reach := 0.19             ## m from the palm to the wound: the hand gets bloody
+@export var graze_depth := 0.75            ## way through the body below this share of the part's radius = only a graze
+@export var graze_blood := 0.40            ## share of cloud, drops and stains
+@export var graze_soak := 0.55             ## share of the mark on the cloth
+@export var leaks := 6                     ## wounded who drip at the same time
+@export var leak_times: Array[float] = [0.35, 0.65, 1.0, 1.5, 2.2, 3.2]   ## s after the hit
+@export var leak_step := 0.35              ## m to the last spot, closer ones only drip
+
 @export_group("Pieces")
 @export var piece_speed := 4.2
 @export var piece_lift := 2.6

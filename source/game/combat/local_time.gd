@@ -12,6 +12,7 @@ var _fx := {}   ## id -> {"scale": float, "left": float}   (left < 0 = until cle
 ## Add or refresh an effect. duration <= 0 means "until clear(id)".
 func push(id: StringName, s: float, duration := 0.0) -> void:
 	_fx[id] = {"scale": clampf(s, 0.02, 1.0), "left": duration if duration > 0.0 else -1.0}
+	set_physics_process(true)
 
 ## Hit stop: this entity alone freezes at once (no easing in) for `duration` real seconds, then eases back out.
 func hit_stop(s: float, duration: float) -> void:
@@ -55,8 +56,11 @@ func tick(dt: float) -> void:
 				_fx.erase(k)
 	scale = move_toward(scale, target_scale(), dt / maxf(ease_time, 0.001))
 
+## A hall holds sixty loose things with a clock each. A clock without an effect stands still until the next push().
 func _physics_process(dt: float) -> void:
 	tick(dt)
+	if _fx.is_empty() and scale == 1.0:
+		set_physics_process(false)
 
 ## Scaled delta for an owner's own simulation.
 func dt(real_dt: float) -> float:

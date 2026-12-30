@@ -6,7 +6,7 @@ const WALKER := preload("res://game/data/enemies/infected.tres")
 const RUNNER := preload("res://game/data/enemies/infected_runner.tres")
 const TYRANT := preload("res://game/data/enemies/infected_elite.tres")
 
-enum Kind { WALKER, RUNNER, TYRANT }
+enum Kind { WALKER, RUNNER, TYRANT, CRAWLER, BLOATER, SCREAMER }   ## on the wire, append only
 enum Pace { SHAMBLE, WALK, JOG, SPRINT }
 enum Drop { AMMO, ONE_HIT, DOUBLE, CLEAR, BOARDS }
 
@@ -82,9 +82,42 @@ static func pace(wave: int, index: int) -> int:
 	return Pace.WALK
 
 static func kind(wave: int, index: int) -> int:
-	if boss(wave) and index == 2:
-		return Kind.TYRANT
+	var special: int = specials(wave).get(index, -1)
+	if special >= 0:
+		return special
 	return Kind.RUNNER if pace(wave, index) == Pace.SPRINT else Kind.WALKER
+
+static var _specials := {}
+static var _specials_of := -1
+## Arrival number -> special type. Crawlers come as one pack, bloaters and screamers one by one, spread over the round. Whoever
+## finds his place taken comes right after it.
+static func specials(wave: int) -> Dictionary:
+	if wave == _specials_of:
+		return _specials
+	var out := {}
+	var total := quota(wave)
+	if boss(wave):
+		out[2] = Kind.TYRANT
+	for j in crawlers(wave):
+		out[total * 3 / 10 + j] = Kind.CRAWLER
+	for row: Array in [[Kind.BLOATER, bloaters(wave), 0.2], [Kind.SCREAMER, screamers(wave), 0.45]]:
+		for j: int in row[1]:
+			var at := int(total * (row[2] + 0.5 * j / row[1]))
+			while out.has(at):
+				at += 1
+			out[at] = row[0]
+	_specials = out
+	_specials_of = wave
+	return out
+
+static func crawlers(wave: int) -> int:
+	return mini(TUNE.crawler_pack.y, TUNE.crawler_pack.x + (wave - TUNE.crawler_first) / 4) if TUNE.crawler_first > 0 and wave >= TUNE.crawler_first else 0
+
+static func bloaters(wave: int) -> int:
+	return mini(TUNE.bloater_most, 1 + (wave - TUNE.bloater_first) / 5) if wave >= TUNE.bloater_first else 0
+
+static func screamers(wave: int) -> int:
+	return mini(TUNE.screamer_most, 1 + (wave - TUNE.screamer_first) / 6) if wave >= TUNE.screamer_first else 0
 
 const WOUNDS: WoundTuning = preload("res://game/data/gore/wound_tuning.tres")
 
@@ -99,7 +132,7 @@ static func own_tempo(id: int) -> float:
 
 ## `at` 0..1 is the zombie's own place inside the speed range of its class.
 static func config(wave: int, what: int, step := Pace.WALK, at := 0.5) -> EnemyConfig:
-	var source: EnemyConfig = [WALKER, RUNNER, TYRANT][what]
+	var source: EnemyConfig = [WALKER, RUNNER, TYRANT, WALKER, WALKER, WALKER][what]
 	var cfg := source.duplicate() as EnemyConfig
 	match what:
 		Kind.WALKER:
@@ -111,13 +144,28 @@ static func config(wave: int, what: int, step := Pace.WALK, at := 0.5) -> EnemyC
 			cfg.run_speed = lerpf(TUNE.pace_speed[Pace.SPRINT].x, TUNE.pace_speed[Pace.SPRINT].y, at)
 		Kind.TYRANT:
 			cfg.max_health = roundf(health(wave) * (TUNE.tyrant_health + TUNE.tyrant_health_step * maxi(0, wave - TUNE.boss_every)))
+		Kind.CRAWLER:
+			cfg.max_health = roundf(health(wave) * TUNE.crawler_health)
+			cfg.run_speed = lerpf(TUNE.crawler_speed.x, TUNE.crawler_speed.y, at)
+			cfg.crawls = true
+		Kind.BLOATER:
+			cfg.model_path = TYRANT.model_path
+			cfg.max_health = roundf(health(wave) * TUNE.bloater_health)
+			cfg.run_speed = lerpf(TUNE.bloater_speed.x, TUNE.bloater_speed.y, at)
+			cfg.vault_time = TYRANT.vault_time
+			cfg.gait_rate = TYRANT.gait_rate
+			cfg.step_sound = TYRANT.step_sound
+		Kind.SCREAMER:
+			cfg.model_path = TYRANT.model_path
+			cfg.max_health = health(wave)
+			cfg.run_speed = lerpf(TUNE.screamer_speed.x, TUNE.screamer_speed.y, at)
 	# Wound limits grow with health only up to a cap. Past it a late zombie or the Tyrant would die of its wounds long before
 	# its health is gone, so the threshold carries on from there.
 	cfg.trauma_threshold *= maxf(1.0, cfg.max_health / (WOUNDS.health_reference * WOUNDS.toughness_max))
 	cfg.gait_rate *= lerpf(0.9, 1.1, at)
 	cfg.walk_speed = cfg.run_speed * 0.8
 	if what != Kind.TYRANT:
-		cfg.melee_damage = minf(TUNE.claw_damage_limit, TUNE.claw_damage + TUNE.claw_damage_step * (wave - 1)) * (0.8 if what == Kind.RUNNER else 1.0)
+		cfg.melee_damage = minf(TUNE.claw_damage_limit, TUNE.claw_damage + TUNE.claw_damage_step * (wave - 1)) * (0.8 if what == Kind.RUNNER else TUNE.crawler_claw if what == Kind.CRAWLER else 1.0)
 	else:
 		cfg.melee_damage = 60.0
 	# Later rounds shake off a knockdown faster, so boots and lash buy time but never hold a round.
@@ -137,6 +185,10 @@ static func combat() -> CombatRules:
 	r.strong_magnet = false
 	r.strong_hazard_damage = TUNE.tyrant_share
 	return r
+
+## Pause after a finished round.
+static func rest(wave: int) -> float:
+	return TUNE.boss_rest if boss(wave) else TUNE.long_rest if wave >= 3 else TUNE.round_rest
 
 static func clear_value(wave: int) -> int:
 	return TUNE.round_points + TUNE.round_points_step * wave

@@ -2,7 +2,7 @@ class_name CraneHook
 extends StaticBody3D
 ## Warehouse crane hook on a cable. Static steel the Q hook can attach to (swing point), and a hazard "hook":
 ## a launched enemy that touches it dies with tag `environment:hook` (hung up by the crane).
-@export var cable_top := 13.9
+@export var cable_top := 15.1
 @export var hazard_type := "hook"
 
 func _ready() -> void:

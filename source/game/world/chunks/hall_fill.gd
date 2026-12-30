@@ -29,10 +29,13 @@ var ground := PackedByteArray()     ## floor at this level
 var boxes: Array[AABB] = []
 var walls: Array[bool] = []         ## parallel to boxes: upright, square to the room and not a prop
 var rng := RandomNumberGenerator.new()
+var skins: Array[AABB] = []         ## long thin faces on the walls (dado, rails): things hang in front of them, not in them
 var seen := {}                      ## 1 m cell -> boxes of drawn parts: signs, lamps, windows, pipes without collision
 var plan: Array = []                ## [kind, id, position, yaw]
 
 static func run(c: ChunkBase, opts := {}) -> void:
+	if preload("res://game/world/chunks/kit_fit.gd").furnish(c):
+		opts = opts.merged({"islands": 0, "floor": 0.0}, true)               # the plan of the room brings its own cover
 	var key := key_of(c)
 	_lock.lock()
 	var ready: Variant = _plans.get(key)
@@ -53,7 +56,9 @@ static func run(c: ChunkBase, opts := {}) -> void:
 			kit.put(item[1], item[2], item[3], true)
 		elif item[0] == 2:
 			kit.at(item[2], item[3])
-			kit.call(item[1])
+			if Kit.MOUNT.has(item[1]):
+				kit.mount(item[1])
+			kit.draw(item[1])
 		else:
 			c.slot(item[2], item[1])
 
@@ -75,9 +80,11 @@ func _make(c: ChunkBase, opts: Dictionary) -> Array:
 		if y == opts.get("levels", [0.0])[0]:
 			_islands(y, opts)
 		if opts.get("walls", true):
-			_on_walls(y)
+			_on_walls(y, opts)
+			if y == opts.get("levels", [0.0])[0]:
+				_on_high_walls(y)
 		_posts(y, opts)
-		_on_floor(y, opts.get("floor", 1.0))
+		_on_floor(y, opts)
 	return plan
 
 ## Every drawn triangle and model of the finished room, small parts only: big planes are floors and walls.
@@ -94,11 +101,26 @@ func _look() -> void:
 		_see(ChunkBase.model_aabb(item.model, (item.model as Node3D).transform))
 
 func _see(b: AABB) -> void:
+	if minf(b.size.x, b.size.z) < 0.02 and b.size.y > 0.04:
+		skins.append(b)
 	if b.size.x * b.size.z > 30.0 or b.size.x + b.size.z > 14.0:
 		return
 	for x in range(floori(b.position.x), floori(b.end.x) + 1):
 		for z in range(floori(b.position.z), floori(b.end.z) + 1):
 			seen.get_or_add(Vector2i(x, z), []).append(b)
+
+## How far the dressing of the wall (dado, cap rail) stands out in front of `face`, 0.2 m at most.
+func _proud(dir: Vector3, face: float, lo: float, hi: float, y0: float, y1: float) -> float:
+	var axis := 0 if dir.x != 0.0 else 2
+	var sgn := dir.x + dir.z
+	var out := 0.0
+	for b in skins:
+		if b.size[axis] > 0.02 or b.end.y < y0 or b.position.y > y1 or b.end[2 - axis] < lo or b.position[2 - axis] > hi:
+			continue
+		var d := (b.position[axis] - face) * sgn
+		if d > out and d < 0.2:
+			out = d
+	return out
 
 ## Nothing drawn stands out of the wall by more than a skirting between knee and head height.
 func _clear(b: AABB) -> bool:
@@ -210,6 +232,14 @@ func _survey(y: float, opts: Dictionary) -> void:
 		var e := port.pos + into * reach + side * 1.5
 		_keep(a, e)
 		_keep(port.pos - side * 3.0, port.pos + into * 3.2 + side * 3.0)
+	# Doors inside the room: nothing in the opening and 1.6 m deep on both sides. The outer ones are ports, see above.
+	for d: Array in room.door_marks:
+		var at: Vector3 = d[0]
+		if absf(at.y - y) > 1.0 or (room._ent + room._ext).any(func(port: ConnectorDef) -> bool: return Vector2(port.pos.x - at.x, port.pos.z - at.z).length() < 1.2):
+			continue
+		var half: float = d[2] * 0.5
+		var deep := Vector3(half, 0, 1.85) if d[1] else Vector3(1.85, 0, half)
+		_paint(state, at.x - deep.x, at.x + deep.x, at.z - deep.z, at.z + deep.z, SHUT, false)
 	for s: Dictionary in room._slots:
 		_ring(s.pos, 0.8, y)
 	for h: Dictionary in room._hazards:
@@ -252,6 +282,7 @@ func _open(x0: float, x1: float, z0: float, z1: float, soft := false) -> float:
 				good += 1
 	return float(good) / ((e.x - a.x + 1) * (e.y - a.y + 1))
 
+## Share of a strip that is wall. Outside the room is none: a door in the outer wall ends there.
 func _walled(x0: float, x1: float, z0: float, z1: float) -> float:
 	var a := _cell(minf(x0, x1) + 0.02, minf(z0, z1) + 0.02)
 	var e := _cell(maxf(x0, x1) - 0.02, maxf(z0, z1) - 0.02)
@@ -260,7 +291,7 @@ func _walled(x0: float, x1: float, z0: float, z1: float) -> float:
 	for iz in range(a.y, e.y + 1):
 		for ix in range(a.x, e.x + 1):
 			all += 1
-			if ix < 0 or iz < 0 or ix >= nx or iz >= nz or tall[iz * nx + ix] == 1:
+			if ix >= 0 and iz >= 0 and ix < nx and iz < nz and tall[iz * nx + ix] == 1:
 				good += 1
 	return float(good) / maxi(1, all)
 
@@ -279,6 +310,29 @@ func _wall_face(dir: Vector3, face: float, lo: float, hi: float, y: float) -> fl
 			best = minf(best, depth)
 	return face if best == INF else face - best * sgn
 
+## One even wall behind the whole width between the heights y0 and y1: no step, niche, sill or opening behind any part of a piece.
+func _even(dir: Vector3, face: float, lo: float, hi: float, y0: float, y1: float) -> bool:
+	var axis := 0 if dir.x != 0.0 else 2
+	var sgn := dir.x + dir.z
+	var least := INF
+	var most := -INF
+	var n := maxi(3, ceili((hi - lo) / 0.2))
+	for k in n + 1:
+		var u := lerpf(lo + 0.02, hi - 0.02, float(k) / n)
+		var here := INF
+		for i in walls.size():
+			var b := boxes[i]
+			if not walls[i] or b.position.y > y0 or b.end.y < y1 or b.end[2 - axis] < u or b.position[2 - axis] > u:
+				continue
+			var depth := (face - (b.end[axis] if sgn > 0.0 else b.position[axis])) * sgn
+			if depth > -0.03 and depth < 0.27:
+				here = minf(here, depth)
+		if here == INF:
+			return false
+		least = minf(least, here)
+		most = maxf(most, here)
+	return most - least < 0.05
+
 func _headroom(p: Vector3, size: Vector3) -> bool:
 	var body := AABB(p - Vector3(size.x * 0.5, -0.2, size.z * 0.5), Vector3(size.x, size.y - 0.15, size.z))
 	for b in boxes:
@@ -286,16 +340,19 @@ func _headroom(p: Vector3, size: Vector3) -> bool:
 			return false
 	return true
 
+## One of the words in `own` names this room. An empty list fits everywhere.
+static func _belongs(own: String, opts: Dictionary) -> bool:
+	if own.is_empty():
+		return true
+	for t in String(opts.get("tags", "works")).split(" "):
+		if own.split(" ").has(t):
+			return true
+	return false
+
 func _pool(opts: Dictionary) -> Array:
-	var tags: PackedStringArray = String(opts.get("tags", "works")).split(" ")
 	var out: Array = opts.get("only", [])
 	if out.is_empty():
-		for id: StringName in Kit.PIECES:
-			var own: PackedStringArray = String(Kit.PIECES[id][3]).split(" ")
-			for t in tags:
-				if own.has(t):
-					out.append(id)
-					break
+		out = Kit.PIECES.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.PIECES[id][3], opts))
 	return out.filter(func(id: StringName) -> bool: return not opts.get("skip", []).has(id))
 
 ## The four wall directions: a piece stands with its back to the wall and looks into the room.
@@ -323,7 +380,7 @@ func _along_walls(y: float, opts: Dictionary) -> void:
 				var here := Vector2i(line, int(at / G)) if along_z else Vector2i(int(at / G), line)
 				var behind := here - Vector2i(int(dir.x), int(dir.z))
 				var i0 := here.y * nx + here.x
-				if state[i0] != FREE or ground[i0] == 0 or (behind.x >= 0 and behind.y >= 0 and behind.x < nx and behind.y < nz and tall[behind.y * nx + behind.x] == 0):
+				if state[i0] != FREE or ground[i0] == 0 or behind.x < 0 or behind.y < 0 or behind.x >= nx or behind.y >= nz or tall[behind.y * nx + behind.x] == 0:
 					at += G
 					continue
 				var placed := false
@@ -357,7 +414,10 @@ func _try_wall(id: StringName, y: float, dir: Vector3, line: int, at: float) -> 
 	if _open(foot[0], foot[1], foot[2], foot[3]) < 0.999 or _open(front[0], front[1], front[2], front[3], true) < 0.97:
 		return false
 	var wall := face - sgn * 0.2
-	if (_walled(wall, wall + 0.05, lo, hi) if along_z else _walled(lo, hi, wall, wall + 0.05)) < 0.95:
+	# A hand more than the piece itself: beside a window or a door the plan is only 0.25 m sharp.
+	if (_walled(wall, wall + 0.05, lo - 0.15, hi + 0.15) if along_z else _walled(lo - 0.15, hi + 0.15, wall, wall + 0.05)) < 0.99:
+		return false
+	if not _even(dir, face, lo, hi, y + 0.5, y + maxf(1.7, minf(s[2], 2.0))):
 		return false
 	# The dado and bay posts stand up to 0.1 m proud of the wall.
 	var c: float = _wall_face(dir, face, lo, hi, y) + sgn * (0.12 + s[1] * 0.5)
@@ -411,8 +471,9 @@ func _islands(y: float, opts: Dictionary) -> void:
 		_ring(p, 3.2, y)
 		n += 1
 
-func _on_walls(y: float) -> void:
-	var ids: Array = Kit.WALLS.keys()
+func _on_walls(y: float, opts: Dictionary) -> void:
+	var ids: Array = Kit.WALLS.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.WALL_TAGS.get(id, ""), opts))
+	_mix(ids)
 	var k := rng.randi() % ids.size()
 	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 		var along_z := dir.x != 0.0
@@ -434,28 +495,88 @@ func _on_walls(y: float) -> void:
 				if not fits:
 					at += 0.5
 					continue
-				var c := _wall_face(dir, face, lo, lo + w, y) + sgn * 0.09
-				var n0 := c + sgn * 0.02
-				var n1 := c + sgn * 0.42
-				var air := AABB(Vector3(minf(n0, n1), y + 1.2, lo), Vector3(0.4, 1.7, w)) if along_z else AABB(Vector3(lo, y + 1.2, minf(n0, n1)), Vector3(w, 1.7, 0.4))
-				if not _clear(air):
+				# Posts of the bay stand 0.18 m proud and end the place, dado and cap rail (0.12 m) only push the piece out.
+				var c := _wall_face(dir, face, lo, lo + w, y)
+				var n0 := c + sgn * 0.13
+				var n1 := c + sgn * 0.52
+				var up := maxf(1.65, float(Kit.MOUNT[id][1]) - 0.9)
+				var air := AABB(Vector3(minf(n0, n1), y + 1.25, lo), Vector3(0.39, up, w)) if along_z else AABB(Vector3(lo, y + 1.25, minf(n0, n1)), Vector3(w, up, 0.39))
+				if not _clear(air) or not _even(dir, face, lo, lo + w, y + maxf(0.5, Kit.MOUNT[id][0]), y + maxf(1.7, Kit.MOUNT[id][1])):
 					at += 0.5
 					continue
+				var stand := _proud(dir, c, lo, lo + w, y + 0.35, y + 2.4) + 0.004
+				if stand > 0.15:                    # further off the wall it would look like floating
+					at += 0.5
+					continue
+				c += sgn * stand
 				plan.append([2, id, Vector3(c, y, lo + w * 0.5) if along_z else Vector3(lo + w * 0.5, y, c), atan2(dir.x, dir.z)])
 				k += 1
 				at += w + rng.randf_range(1.6, 4.5)
 
-func _on_floor(y: float, amount: float) -> void:
-	var ids: Array = Kit.FLOORS.keys()
-	var n := int(nx * nz * G * G / 34.0 * amount)
+func _mix(list: Array) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t: Variant = list[i]
+		list[i] = list[j]
+		list[j] = t
+
+## Halls and stairwells with bare walls of 7 m and more: something large above head height, 6 to 10 m apart, never the same twice
+## in a row and at most six in a room.
+func _on_high_walls(y: float) -> void:
+	var ids: Array = Kit.HIGH.keys()
+	_mix(ids)
+	var n := 0
+	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var axis := 0 if dir.x != 0.0 else 2
+		var sgn := dir.x + dir.z
+		for i in walls.size():
+			var b := boxes[i]
+			if not walls[i] or b.end.y < y + 7.0 or b.position.y > y + 3.0 or b.size[2 - axis] < 6.0:
+				continue
+			var at := b.position[2 - axis] + rng.randf_range(0.8, 4.0)
+			while n < 6 and at < b.end[2 - axis] - 2.6:
+				var id: StringName = ids[n % ids.size()]
+				var w: float = Kit.HIGH[id][0]
+				var high: float = y + Kit.HIGH[id][1]
+				var face := b.end[axis] if sgn > 0.0 else b.position[axis]
+				var lo := face + 0.21 * sgn
+				var hi := face + 0.85 * sgn
+				var air := AABB(Vector3(minf(lo, hi), high - 0.95, at), Vector3(0.64, 1.9, w)) if axis == 0 else AABB(Vector3(at, high - 0.95, minf(lo, hi)), Vector3(w, 1.9, 0.64))
+				var inside := air.position[axis] > o[axis] and air.end[axis] < o[axis] + (nx if axis == 0 else nz) * G and at + w < b.end[2 - axis] - 0.6
+				var lift: float = y + Kit.HIGH[id][2]
+				if not inside or not _clear(air) or boxes.any(func(other: AABB) -> bool: return other.intersects(air)) \
+						or not _even(dir, face, at, at + w, lift + Kit.MOUNT[id][0], lift + Kit.MOUNT[id][1]):
+					at += 1.0
+					continue
+				var c := face + sgn * (_proud(dir, face, at, at + w, high - 0.8, high + 0.8) + 0.004)
+				plan.append([2, id, Vector3(c, lift, at + w * 0.5) if axis == 0 else Vector3(at + w * 0.5, lift, c), atan2(dir.x, dir.z)])
+				_see(air)
+				n += 1
+				at += w + rng.randf_range(6.0, 10.0)
+
+func _on_floor(y: float, opts: Dictionary) -> void:
+	var ids: Array = Kit.FLOORS.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.FLOOR_TAGS.get(id, ""), opts))
+	if y != opts.get("levels", [0.0])[0]:
+		ids = ids.filter(func(id: StringName) -> bool: return not id in Kit.IN_GROUND)
+	if ids.is_empty():
+		return
+	var n := int(nx * nz * G * G / 34.0 * float(opts.get("floor", 1.0)))
 	var done := 0
 	for t in n * 5:
 		if done >= n:
 			break
 		var id: StringName = ids[(done + t / 5) % ids.size()]
 		var r: float = Kit.FLOORS[id] * 0.5
-		var p := Vector3(rng.randf_range(o.x + r, o.x + nx * G - r), y + 0.021, rng.randf_range(o.z + r, o.z + nz * G - r))
+		var p := Vector3(rng.randf_range(o.x + r, o.x + nx * G - r), y + 0.004, rng.randf_range(o.z + r, o.z + nz * G - r))
 		if _open(p.x - r, p.x + r, p.z - r, p.z + r) < 0.999:
+			continue
+		var twin := false                  # the same thing twice in one view, or all over the place, looks stamped
+		var same := 0
+		for item: Array in plan:
+			if item[1] == id and absf((item[2] as Vector3).y - p.y) < 1.0:
+				same += 1
+				twin = twin or (item[2] as Vector3).distance_to(p) < 9.0
+		if twin or same >= 3:
 			continue
 		plan.append([2, id, p, rng.randf() * TAU])
 		_ring(p, r + 1.2, y)

@@ -37,12 +37,15 @@ func board_path() -> String:
 func records_path() -> String:
 	return RunRecords.path_for(mode)
 
-## Banner and hunter warnings of the straight chain.
+## Banner, hunter warnings and the help with two empty guns, straight chain only.
 func watch(enc: PushEncounters) -> void:
 	var banner := (load("res://game/ui/push_banner.gd") as GDScript).new() as CanvasLayer
 	banner.name = "PushBanner"
 	add_child(banner)
 	banner.call("listen", enc)
+	var empty := (load("res://game/ui/empty_guns.gd") as GDScript).new() as CanvasLayer
+	empty.name = "EmptyGuns"
+	add_child(empty)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE

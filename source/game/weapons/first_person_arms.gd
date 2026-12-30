@@ -166,19 +166,38 @@ static func view_scale(view: Node3D) -> float:
 	var mdl := view.get_node_or_null("Model") as Node3D
 	return mdl.scale.x if mdl != null else 1.0
 
-## Camera-space shoulders, bone lengths and elbow poles of the two-bone IK that aims the forearms. HandRig keeps the wrists straight.
-const SHOULDER := [Vector3(0.24, -0.46, 0.06), Vector3(-0.24, -0.46, 0.06)]
 const PALM_HEIGHT := 0.03          ## middle of the palm above the ledge it lies on
-const POLE := [Vector3(0.75, -1.3, -0.1), Vector3(-0.75, -1.3, -0.1)]
-const UPPER := 0.34
-const FORE := 0.35
+## One body for all guns, seen from the eye (m), the same rule as blender/oms_hands/arms.py: real arm lengths, elbows hanging down. The
+## body leans with the gun, so an arm always keeps the same bend (REACH = shoulder to wrist). HandRig keeps the wrists straight.
+const UPPER := 0.30
+const FORE := 0.27
+const SHORT: Array[StringName] = [&"pistol", &"midge", &"revolver", &"splitter"]   ## held like a pistol, arms further out in front
+const SHOULDER_L := Vector2(-0.12, -0.22)
+const SHOULDER_R := Vector2(0.14, -0.20)
+const REACH_SHORT := [0.50, 0.48]  ## right, left
+const REACH := 0.44
 const RETURN := 0.16          ## s from an interrupted reload back to the hold
+## Trigger finger: how far its joints close for a shot (rad) and how the pull lets go again. The trigger has no clock of its own,
+## it is moved by the finger tip.
+const PULL := [0.0, 0.025, 0.22, 0.26]
+const STAY := 0.08            ## s the finger stays at the back after a shot, shorter it goes unseen in the kick
+const LET_GO := 0.08          ## s from there to the open finger, shorter on fast guns so that every shot has its own pull
+const HELD := 0.82            ## pull that stays while an automatic gun is held down, every shot jerks it back to 1
+const TENSION := 0.035        ## rad the other fingers close with it
+const TRIGGER_TRAVEL := 0.009 ## m (view size) a trigger moves at most
 
 var grips := {}               ## grip name -> [part that carries the hand, Transform3D in view space, finger angles]
 var moves: ReloadMoves        ## of the running reload
+var cores: Array[Node3D] = [] ## fill of a ribbed grip, hidden together with the gun
 var _parts := {}              ## part name -> [node, its transform in the view at rest]
 var _view: Node3D
+var _short := false
+var _pull_time := 99.0        ## s since the last shot
 var _squeeze := 0.0
+var _fresh := false           ## shot since the last picture: the full pull is seen for one frame
+var _trigger: Node3D          ## moved by the finger tip
+var _trigger_rest := Transform3D.IDENTITY
+var _trigger_turns := false   ## hangs on a pin (turns) instead of sliding
 var _index_clear := 0.0
 var _last := {}               ## hand -> state of the last frame, for the way back from a cancelled reload
 var _from := {}
@@ -206,6 +225,44 @@ func _bind(view: Node3D) -> void:
 				if g[0] != &"":
 					node = node.find_child(g[0], true, false) as Node3D
 				_parts[g[0]] = [node, _within(node)] if node != null else _parts[&""]
+	_short = id in SHORT
+	_fill_ribs(id, at)
+	_trigger = (view.get(&"_inst") as Node3D).find_child("Trigger", true, false) as Node3D
+	if _trigger != null:
+		_trigger_rest = _trigger.transform
+		_trigger_turns = view.get(&"style") in [&"revolver", &"pump", &"sniper"]
+
+## Grips of open ribs would show the palm behind them.
+func _fill_ribs(id: StringName, at: Vector3) -> void:
+	if not Grips.CORES.has(id):
+		return
+	var c: Array = Grips.CORES[id]
+	var corners := PackedVector3Array()
+	for k in [0, 3]:
+		for x: float in [-c[6], c[6]]:
+			for z: float in [c[k + 1], c[k + 2]]:
+				corners.append(Vector3(x, c[k], z))
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var middle := Vector3.ZERO
+	for v in corners:
+		middle += v / 8.0
+	for face: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]:
+		var normal := (corners[face[1]] - corners[face[0]]).cross(corners[face[2]] - corners[face[0]]).normalized()
+		var out := normal.dot(corners[face[0]] - middle) > 0.0
+		surface.set_normal(normal if out else -normal)
+		for i: int in ([0, 2, 1, 0, 3, 2] if out else [0, 1, 2, 0, 2, 3]):   # clockwise = front
+			surface.add_vertex(corners[face[i]])
+	var core := MeshInstance3D.new()
+	core.name = "GripCore"
+	core.mesh = surface.commit()
+	core.material_override = rubber
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.extra_cull_margin = 4.0
+	core.layers = ViewMaterials.LAYER
+	core.position = at
+	_view.add_child(core)
+	cores.append(core)
 
 ## Transform of a part of the gun in the space of the view.
 func _within(node: Node3D) -> Transform3D:
@@ -248,14 +305,52 @@ static func _mix(a: PackedFloat32Array, b: PackedFloat32Array, w: float) -> Pack
 func begin_reload(plan: ReloadMoves) -> void:
 	moves = plan
 
-## The trigger finger closes a little with every shot.
+## A shot or a dry click: the finger is at the back in the same frame, also when it lay along the frame before.
 func squeeze() -> void:
 	_squeeze = 1.0
+	_pull_time = 0.0
+	_fresh = true
+	_index_clear = 0.0
+
+## 0..1 how far the trigger is pulled (tests).
+func pulled() -> float:
+	return _squeeze
+
+func _pull_step(view: Node3D, dt: float, player: Player) -> void:
+	if _fresh:
+		_fresh = false
+		return
+	_pull_time += dt
+	var gun := view.get(&"weapon") as WeaponDef
+	var gap := gun.fire_interval if gun != null else STAY + LET_GO
+	if gun != null and gun.auto and player != null and _squeeze > 0.0:
+		var c := InputSource.cmd_of(player)
+		if c.live and c.held(InputCmd.B.FIRE):   # held down: one long pull, every shot jerks it back to 1
+			_squeeze = move_toward(_squeeze, minf(HELD, _squeeze), dt * (1.0 - HELD) / maxf(gap * 0.7, 0.02))
+			return
+	if _pull_time >= STAY - 0.001:
+		_squeeze = move_toward(_squeeze, 0.0, dt / clampf(gap * 0.95 - STAY, 0.03, LET_GO))
+
+## The trigger goes where the finger tip goes. `from` and `to` = pad at rest and now, in the space of the view.
+func _move_trigger(from: Vector3, to: Vector3) -> void:
+	if _trigger == null:
+		return
+	var frame := _within(_trigger.get_parent() as Node3D)
+	var size := frame.basis.get_scale().x
+	var back := clampf(((to - from) * frame.basis.orthonormalized()).z, 0.0, TRIGGER_TRAVEL)
+	_trigger.transform = _trigger_rest
+	if _trigger_turns:
+		var arm := maxf(absf((frame.affine_inverse() * from).y - _trigger_rest.origin.y), 0.012 / size)
+		_trigger.basis = Basis(Vector3.RIGHT, -atan(back / size / arm)) * _trigger_rest.basis
+	else:
+		_trigger.position.z += back / size
 
 ## Hides / shows the gloves and sleeves (scope overlay covers the screen).
 func set_shown(on: bool) -> void:
 	right.visible = on
 	left.visible = on
+	for core in cores:
+		core.visible = on
 
 ## 0..1 how far the left hand is committed to the hook / lash (the view adds a small body pose for it).
 func cast_amount() -> float:
@@ -292,14 +387,28 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		for hand: HandRig in hands:
 			hands[hand] = _between(hands[hand], _from[hand], smoothstep(0.0, RETURN, _return_time))
 	_last = hands.duplicate()
-	# trigger finger: off the trigger while loading, pulls with the shot
-	_squeeze = move_toward(_squeeze, 0.0, dt * 9.0)
-	_index_clear = move_toward(_index_clear, 1.0 if loading and not moves.trigger_ready(reload_t) else 0.0, dt * 11.0)
-	var fr: PackedFloat32Array = (hands[right][1] as PackedFloat32Array).duplicate()
-	var off: PackedFloat32Array = grips[&"point"][2]
+	# trigger finger: on the trigger, along the frame while loading, running, kicking and throwing, pulls with the shot
+	_pull_step(view, dt, player)
+	var away := loading and not moves.trigger_ready(reload_t)
+	if view is RevolverView and _squeeze <= 0.0:
+		away = away or view.sprint_pose() > 0.45 or view.get(&"_throwing") or view._kick_since(player) < 0.45
+	_index_clear = move_toward(_index_clear, 1.0 if away else 0.0, dt * 11.0)
+	var open: PackedFloat32Array = (hands[right][1] as PackedFloat32Array).duplicate()
+	var off: PackedFloat32Array = grips.get(&"clear", grips[&"point"])[2]
 	for i in 4:
-		fr[i] = lerpf(fr[i] + (0.16 * _squeeze if i > 1 else 0.0), off[i], smoothstep(0.0, 1.0, _index_clear) * on_grip)
+		open[i] = lerpf(open[i], off[i], smoothstep(0.0, 1.0, _index_clear) * on_grip)
+	var fr := open.duplicate()
+	for i in 16:
+		fr[i] += _squeeze * on_grip * (PULL[i] if i < 4 else (TENSION if i % 4 > 1 else 0.0))
 	hands[right] = [hands[right][0], fr]
+	right.transform = hands[right][0]
+	if _squeeze > 0.0:
+		right.fingers(open)
+		var rest_pad := right.transform * right.pad(0)
+		right.fingers(fr)
+		_move_trigger(rest_pad, right.transform * right.pad(0))
+	elif _trigger != null and _trigger.transform != _trigger_rest:
+		_trigger.transform = _trigger_rest
 	hands[left] = _free_hand(view, hands[left], dt, player)
 	var inv := view.transform.affine_inverse()
 	for i in 2:
@@ -307,8 +416,15 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 		hand.transform = hands[hand][0]
 		hand.fingers(hands[hand][1])
 		var wrist := hand.transform * hand._rest[HandRig.FOREARM].origin
-		var shoulder: Vector3 = inv * SHOULDER[i]
-		hand.forearm(TwoBoneIK.elbow(shoulder, wrist, UPPER, FORE, inv * POLE[i]))
+		hand.forearm(inv * elbow(view.transform * wrist, i == 1, _short))
+
+## Elbow of the arm that ends in this wrist, seen from the eye. Pure (tested).
+static func elbow(wrist: Vector3, is_left: bool, short: bool) -> Vector3:
+	var at := SHOULDER_L if is_left else (SHOULDER_R if short else Vector2(0.15 + 0.7 * wrist.x, SHOULDER_R.y))   # beside a stock the arm needs room
+	var reach: float = REACH_SHORT[int(is_left)] if short else REACH
+	var side := Vector2(wrist.x, wrist.y).distance_squared_to(at)
+	var shoulder := Vector3(at.x, at.y, wrist.z + sqrt(maxf(reach * reach - side, 0.03)))
+	return TwoBoneIK.elbow(shoulder, wrist, UPPER, FORE, shoulder + 3.0 * Vector3(0.10 if is_left else (0.0 if short else clampf(2.6 * wrist.x, 0.0, 0.45)), -1.0, 0.0))
 
 ## Hook, lash, ledge and grenade take the left hand away from the gun.
 func _free_hand(view: Node3D, state: Array, dt: float, player: Player) -> Array:
@@ -349,6 +465,10 @@ func _free_hand(view: Node3D, state: Array, dt: float, player: Player) -> Array:
 		var tremble := Vector3(sin(_throw_t * 61.0), cos(_throw_t * 53.0), 0.0) * 0.0025 if taut else Vector3.ZERO
 		cast_cam = cast_cam.lerp(Vector3(-0.15, -0.16, -0.4), _pull * 0.7) + tremble
 		var turn := Basis.from_euler(Vector3(0.1 + 0.3 * _pull + 0.55 * recoil, -0.34, -0.55))
+		var haul := player.lash.haul if player != null and player.lash != null else Vector3.ZERO       # somebody hangs on the rope and pulls
+		if haul != Vector3.ZERO:
+			cast_cam += haul * Vector3(0.045, 0.035, 0.03)
+			turn = Basis.from_euler(Vector3(haul.y * 0.14, -haul.x * 0.16, -haul.x * 0.10)) * turn
 		state = _between(state, [Transform3D(turn, inv * cast_cam), grips[&"fist"][2]], _lash)
 	emitter.position.z = LAUNCHER_Z + 0.012 * recoil   # the receiver slides back in the fist on the shot
 	# mantle: the free hand lies flat on the edge itself, palm down, and stays there while the body rises over it

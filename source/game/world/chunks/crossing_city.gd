@@ -76,7 +76,7 @@ static func _perimeter(c: ChunkLvl) -> void:
 				var y := 2.57 + floor_index * 3.38
 				D.window(c, Vector3(face, y, z), 1.29, 1.84, Vector3.RIGHT, (row * 2 + i + floor_index) % 7 == 1)
 			if i != 0:
-				c.vbox(Vector3(face + 0.09, 0.92, z - pitch * 0.5), Vector3(0.2, 13.45, 0.21), &"concrete_dark")
+				c.vbox(Vector3(face + 0.09, 0.84, z - pitch * 0.5), Vector3(0.2, 13.53, 0.21), &"concrete_dark")
 		for offset: float in [-0.225, 0.225]:
 			var window := Vector3(face, -0.93, mid + offset * width)
 			if (row % 2 == 0) == (offset < 0):
@@ -178,7 +178,7 @@ static func _gatehouse(c: ChunkLvl, z0: float, z1: float, gate: float, loft: boo
 		B.wall_pipe_x(c, wall_z, -side, G + 2.88, left + 0.29, right - 0.29, 0.055, &"steel", 0.125)
 		for px: float in [left + 0.29, right - 0.29]:
 			var elbow := Vector3(px, G + 2.88, sill.z)
-			c.vpipe(elbow, elbow + Vector3.BACK * (side * 0.18), 0.056, &"steel")
+			c.vpipe(elbow, elbow + Vector3.BACK * (side * 0.18), 0.052, &"steel")
 			B.pipe_joint(c, elbow, 0.054, &"trim_light")
 		c.vbox(Vector3(x, G, wall_z - side * 0.062), Vector3(width, 0.55, 0.124), &"concrete_dark")
 		c.vbox(Vector3(x, G + 0.55, wall_z - side * 0.074), Vector3(width, 0.085, 0.148), &"trim_light")
@@ -308,7 +308,7 @@ static func _cafe(c: ChunkLvl) -> void:
 	D.vent_stack(c, Vector3(-24.4, 7.32, -20.2), 1.85, 0.27)
 	c.colbox(Vector3(-24.4, 7.32, -20.2), Vector3(0.54, 1.85, 0.54))
 	# Counter and grinder leave a 2.5 m central crossing. The adjacent shelves are wall mounted.
-	var counter := Vector3(-24.26, G, -20.52)
+	var counter := Vector3(-24.36, G, -20.82)
 	c.cover_col(counter, Vector3(1.47, 1.04, 2.76))
 	D.bevel_box(c, counter + Vector3.UP * 0.51, Vector3(1.35, 1.02, 2.64), &"paint_blue", 0.044)
 	D.bevel_box(c, counter + Vector3.UP * 1.02, Vector3(1.49, 0.102, 2.78), &"wood", 0.038)
@@ -371,7 +371,10 @@ static func _terrace(c: ChunkLvl) -> void:
 	for z in [-43.25, -36.75]:
 		D.bevel_box(c, Vector3(-15.575, 1.35, z), Vector3(7.78, 0.19, 0.18), &"paint_green", 0.022)
 	# Keep the middle of the deck open across the full width of the adjacent gallery.
-	c.railing(Vector3(-19.2, TERRACE, -43.12), Vector3(-15.9, TERRACE, -43.12))
+	# Third flight at the way out: up here is a short cut over the street, not a place to turn round.
+	c.railing(Vector3(-16.55, TERRACE, -43.12), Vector3(-15.9, TERRACE, -43.12))
+	c.railing(Vector3(-19.2, TERRACE, -43.12), Vector3(-18.65, TERRACE, -43.12))
+	c.stairs(Vector3(-17.6, G, -50.9), Vector3(-17.6, TERRACE, -43.3), 2.0, &"steel_light")
 	c.railing(Vector3(-19.2, TERRACE, -42.97), Vector3(-19.2, TERRACE, -40.05))
 	c.railing(Vector3(-18.65, TERRACE, -36.85), Vector3(-16.15, TERRACE, -36.85))
 	c.vbox(Vector3(-11.86, TERRACE, -40), Vector3(0.13, 0.009, 6.32), &"paint_yellow")

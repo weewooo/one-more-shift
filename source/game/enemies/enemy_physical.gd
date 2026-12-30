@@ -27,7 +27,7 @@ var joints := Joints.new()
 var _strength: Strength           ## a living fall that is still being caught, see tumble()
 var _side := ""
 var fight: Struggle                ## a living body with weak muscles after a hit, see sway()
-var _steady: Struggle              ## has just caught himself, see Struggle.settle()
+var steady: Struggle               ## the fight he has just won, read by Rifleman._on_caught()
 var gait_pose := []                ## what the gait alone wrote last, see gait_motion()
 var swayed := false                ## this ragdoll began with sway(): his own feet, not a launch
 var sim: PhysicalBoneSimulator3D
@@ -438,7 +438,7 @@ func stop() -> void:
 	end_reel()
 	_drop_balance()
 	swayed = false
-	_steady = null
+	steady = null
 	soft = false
 	tone = 0.0
 	balance = 0.0
@@ -517,7 +517,7 @@ func tumble(side: String, velocity: Vector3) -> void:
 func sway(own: Vector3, dir: Vector3, push: float, bone: String, point: Vector3, react: RefCounted, left: float, chance: int) -> void:
 	start(own, 0.0)
 	swayed = true
-	down = randf_range(-0.5, -0.1)
+	down = randf_range(-0.65, -0.45) if react.get("infected") else randf_range(-0.2, 0.2)      # on top of recover_delay: s on the floor
 	fight = Struggle.new()
 	if not fight.begin(self, react, gait_pose, own, true, chance):
 		_give_up()
@@ -536,6 +536,8 @@ func _give_up() -> void:
 		# He goes over the way he was tipping, and the legs come after.
 		var turn := Vector3.UP.cross(on) * (2.6 if on.dot(torso_basis().z) > 0.4 else 0.8) * lt.scale      # ahead his own way tips him enough
 		var base := hips_pos().y
+		if on.dot(torso_basis().z) < 0.2:      # ahead and to the side both hands go for the floor at once
+			_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.FLOOR}
 		if on.dot(torso_basis().z) > 0.4:
 			# On his back one arm reaches behind him. Both would turn him over in the air.
 			_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.LIMP} if randf() < 0.5 else {"Left": Strength.Do.LIMP, "Right": Strength.Do.FLOOR}
@@ -553,7 +555,7 @@ func _fight_on(delta: float) -> void:
 	if not fight.done:
 		return
 	if fight.caught:
-		_steady = fight
+		steady = fight
 		fight = null
 		caught.emit()
 	else:

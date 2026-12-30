@@ -23,6 +23,7 @@ const GRIP := 46.0              ## 1/s, how fast an arm at full strength gets mo
 const REFLEX := 0.10           ## s until the muscles answer a blow
 const HEAVE := 0.30             ## m his weight shifts per rad of trunk against the hips
 const LEAN := 0.66              ## rad
+const LONGEST := 2.6            ## s of fighting for his balance
 const FALL_TIME := 0.34         ## s from the lost step until nothing holds him any more
 
 static var busy: Array = []
@@ -37,6 +38,7 @@ var steps := 0
 var wall := false
 var weak := "Left"              ## leg that gives way first
 var living := true
+var pace := 1.0                 ## > 1: he needs longer than others
 var m := Model.new()
 var strength: float:
 	get: return m.s
@@ -53,6 +55,7 @@ var _at: Vector3:                ## his weight on the ground
 	get: return _v3(m.c)
 var _lean := Vector3.ZERO       ## tilt of the trunk, rad, towards this side
 var _pain := Vector3.ZERO       ## fold over a wound below the ribs, the same way
+var _hunch := 0.0               ## rad he bends over in pain, whatever way he tips: nobody who is shot stays hanging backwards
 var _hip := Vector3.ZERO        ## pelvis knocked out of the line, m
 var _hip_v := Vector3.ZERO
 var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      ## where they stand, ankles in the world
@@ -94,7 +97,13 @@ func begin(body: EnemyPhysical, reaction: Hit, base: Array, own: Vector3, alive:
 	_arms = _luck.randf_range(0.7, 1.15)
 	m.chance = _luck
 	m.heavy = react.heavy * _luck.randf_range(0.85, 1.2) * (1.3 if react.infected else 1.0)      # the infected are stubborn
-	m.most_back = 1.0 if react.infected else 3.0
+	# How long he needs is his own: strength comes back late and slowly, for the infected sooner.
+	var slow := _luck.randf_range(0.85, 1.2)
+	pace = slow
+	m.waits = (0.14 if react.infected else 0.34) * slow
+	m.one_back = (0.85 if react.infected else 1.5) * slow
+	m.more_back = 0.18 if react.infected else 0.35
+	m.most_back = (1.4 if react.infected else 2.6) * slow
 	_row = _luck.randf() * TAU
 	_home = _sk.global_transform
 	var hips := body.by_name["Hips"] as PhysicalBone3D
@@ -144,7 +153,7 @@ func finish(ok: bool, reason := "") -> void:
 	caught = ok
 	why = reason
 	busy.erase(self)
-	react.reset()
+	react.let_go()
 
 static func _v2(p: Vector3) -> Vector2:
 	return Vector2(p.x, p.z)
@@ -269,15 +278,25 @@ func _tick_on(delta: float) -> void:
 		fall = _v3(m.way)
 		finish(false, "torn")          # something holds him: the rest is weight
 		return
-	# He has it again: weight over both feet, no speed left, strength enough for the gun.
-	if living and m.calm > (0.18 if react.infected else 0.35) and m.v.length() < 0.2 and strength > (0.6 if react.infected else 0.85):
-		finish(true, "caught")
+	# He has it again: he stands with his weight over both feet, or he puts his foot down for the second time on his own way. What is still
+	# missing (straight back, gun up) comes in hit_after.gd and hit_react.gd, without physics.
+	if living and not m.fallen and strength > (0.6 if react.infected else 0.75):
+		if m.calm > (0.18 if react.infected else 0.35) and m.v.length() < 0.2 or m.strides >= 2 and m.landed >= 0 and m.v.length() < m.will.length() + 0.8:
+			finish(true, "caught")
+	# Nobody fights for his balance for ever: after a while he either has it or he goes down.
+	if living and not done and not m.fallen and age > LONGEST and _since > 0.6:
+		if strength > 0.45 and (m.landed >= 0 or m.calm > 0.1) and m.v.length() < 1.6:
+			finish(true, "caught")
+		elif age > LONGEST + 1.0:
+			m.fall(m.v if m.v.length() > 0.1 else m.ahead)
 
 func _ahead_basis() -> Basis:
 	return Basis(Vector3.UP, _yaw) * react._body.global_basis.orthonormalized() if react._body != null else Basis.IDENTITY
 
 ## The balance goes on by one step, the feet follow it.
 func _walk(dt: float) -> void:
+	if _tick % 8 == 0 and m.will != Vector2.ZERO and _body._ray(_at + Vector3.UP * (_floor + 0.5 - _at.y) + _v3(m.will.normalized()) * 0.75, Vector3.DOWN, 1.1).is_empty():
+		m.will = Vector2.ZERO      # an edge: nobody stumbles on over it of his own will
 	m.step(dt)
 	if not m.held:
 		_block()
@@ -287,8 +306,13 @@ func _walk(dt: float) -> void:
 	_dip_v += (-45.0 * _dip - 13.4 * _dip_v) * dt
 	_dip += _dip_v * dt
 	_pain = _pain.move_toward(Vector3.ZERO, dt * (0.4 if living else 0.12))
+	if living:
+		var bend := (0.16 + 0.5 * (1.0 - strength)) * (0.55 if react.infected else 1.0) if _since > 0.12 and _giving < 0.0 else 0.0
+		_hunch = lerpf(_hunch, bend, 1.0 - exp(-dt * (5.0 if bend > _hunch else 2.5)))
 	# He tips with the trunk first and pushes the hips the other way.
 	var tilt := _v3(m.going() - middle - m.ahead * 0.05) * 1.85
+	if living and _since > 0.3:      # nobody who is that weak holds still: he rolls slowly over his feet
+		tilt += Vector3(sin(_row * 0.29), 0.0, cos(_row * 0.23 + 1.0)) * 0.16 * (1.0 - strength)
 	_lean = _lean.lerp(tilt.limit_length(LEAN), 1.0 - exp(-dt * 6.0))
 	_row += dt * (7.0 + 3.0 * _arms)
 	_go = [Vector3.ZERO, Vector3.ZERO]
@@ -331,7 +355,7 @@ func _block() -> void:
 
 ## Where the skeleton stands now: his weight less what the trunk hangs over, turned about his own pelvis.
 func _here() -> Transform3D:
-	var pelvis := _at - (_lean + _pain * 0.6) * HEAVE + _hip
+	var pelvis := _at - (_lean + _pain * 0.6 - _ahead_basis().z * _hunch * 0.6) * HEAVE + _hip
 	return Transform3D(Basis(Vector3.UP, _yaw), Vector3(pelvis.x, _middle.y, pelvis.z)) * Transform3D(Basis.IDENTITY, -_middle) * _home
 
 func _lay_base() -> void:
@@ -345,12 +369,12 @@ func _goal(dt: float) -> void:
 	var pose := react.pose
 	var turn := _ahead_basis().inverse()
 	var tilt := turn * (Vector3.UP.cross(_lean))
-	var fold := turn * (Vector3.UP.cross(_pain))
+	var fold := turn * (Vector3.UP.cross(_pain - _ahead_basis().z * _hunch))
 	pose[Hit.HIPS] = tilt * 0.28 + fold * 0.5
 	pose[Hit.SPINE] = tilt * 0.4 + fold * 0.3
 	pose[Hit.CHEST] = tilt * 0.38 + fold * 0.25
 	# Ahead and to the side the eyes stay level as long as they can. Backwards he arches: hips ahead, chin up.
-	var arch := clampf(_lean.dot(_ahead_basis().z) * 2.5, 0.0, 1.0)
+	var arch := clampf(_lean.dot(_ahead_basis().z) * 2.5, 0.0, 1.0) * (1.0 - clampf(_hunch * 1.6, 0.0, 0.7))
 	pose[Hit.CHEST] += tilt * 0.3 * arch
 	pose[Hit.HIPS] -= tilt * 0.25 * arch
 	pose[Hit.NECK] = tilt * lerpf(-0.25, 0.25, arch) + fold * 0.1
@@ -365,6 +389,8 @@ func _goal(dt: float) -> void:
 		var o := 1.0 if i == 1 else -1.0
 		var phase := _row if i == 0 else _row * 0.83 + 2.6      # each in its own time
 		var hand := Vector3(o * 0.72, -0.28 + 0.42 * gone * _arms, -0.12) + against * 0.42 * gone + Vector3(o * 0.16 * cos(phase), 0.42 * sin(phase), 0.38 * cos(phase)) * gone
+		if i == 1 and react.armed:      # this one carries the gun: it hangs low in front of him and hardly swings
+			hand = hand.lerp(Vector3(0.3, -0.85, -0.35), 0.7)
 		var on := smoothstep(0.12, 0.6, gone)
 		var wound := 0.0
 		if not react.infected and react.wound >= 0 and i == react.hand_for() and _since > 0.35:
@@ -483,15 +509,3 @@ func _pull(delta: float, s: float, hold: float) -> void:
 		pb.angular_velocity = spin
 		pb.linear_velocity = go
 
-## He has it again: the muscles hold him while the drawn pose goes over into the animated one, else he would sag in between.
-func settle(delta: float) -> void:
-	var s := _body.lt.scale
-	for pb in _body.bones:
-		var goal := _sk.global_transform * _sk.get_bone_global_pose(pb.get_bone_id())
-		var turn := Quaternion(goal.basis.orthonormalized() * pb.global_basis.orthonormalized().inverse())
-		if turn.w < 0.0:
-			turn = -turn
-		var gap := turn.get_angle()
-		var own: Vector3 = _com[String(pb.bone_name).trim_prefix(EnemyRig.P)]
-		pb.angular_velocity = turn.get_axis() * minf(gap * 9.0, 7.0) * s if gap > 0.002 else Vector3.ZERO
-		pb.linear_velocity = ((goal * own - pb.global_transform * own) * 9.0).limit_length(3.0) * s

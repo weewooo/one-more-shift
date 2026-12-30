@@ -170,8 +170,9 @@ func _button(key: String, title: String, press: Callable, paint: Callable) -> Bu
 static func model_name(id: StringName) -> String:
 	return MODEL_NAMES.get(id, String(id).capitalize())
 
+## What the name does not say already, often nothing.
 static func fire_mode(d: WeaponDef) -> String:
-	return "%d-round burst" % d.burst_size if d.burst_size > 1 else String(KINDS.get(d.id, d.display_name))
+	return "%d-round burst" % d.burst_size if d.burst_size > 1 else String(KINDS.get(d.id, ""))
 
 static func burst_rates(d: WeaponDef) -> String:
 	var interval := maxf(d.fire_interval, 0.01)
@@ -197,6 +198,7 @@ func open() -> void:
 	_layout()
 	refresh()
 	holds[0].grab_focus.call_deferred()
+	UiStyle.arrive(self)
 
 func close() -> void:
 	if not visible:
@@ -838,7 +840,8 @@ func _explain() -> String:
 	match place:
 		&"gun":
 			var d := _def(id)
-			return "%s   /   %s" % [model_name(id), burst_rates(d) if d.burst_size > 1 else fire_mode(d)]
+			var more := burst_rates(d) if d.burst_size > 1 else fire_mode(d)
+			return model_name(id) + ("   /   " + more if more != "" else "")
 		&"sight":
 			return OPTIC_INFO.get(id, "")
 		&"skin":

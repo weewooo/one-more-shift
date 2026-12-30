@@ -59,6 +59,8 @@ func _ready() -> void:
 	var lamp := _mesh(_wheel, spoke, _lamp)
 	lamp.position = Vector3(0, 0.25, 0.029)
 	lamp.scale = Vector3(0.6, 0.69, 0.25)
+	# The hub is the target: glowing orange-red means "shoot here", the same as on the hanging loads. Green belongs to the way out.
+	_pipe(self, 0.085, 0.014, 0.392, _lamp)
 	var sign := Label3D.new()
 	sign.text = "STEAM"
 	sign.font = UiStyle.hud_font()
@@ -90,7 +92,7 @@ func _pipe(parent: Node3D, radius: float, length: float, z: float, surface: Mate
 
 func _show_pressure() -> void:
 	_wheel.rotation.z = -TAU * remaining / RECHARGE
-	_lamp.albedo_color = Color("83ffcd") if remaining == 0.0 else Color("ea6435")
+	_lamp.albedo_color = Color("ff5a3c") if remaining == 0.0 else Color("3a4448")
 
 func apply_hit(amount: float, info: Dictionary = {}) -> bool:
 	if remaining > 0.0 or amount <= 0.0 or not info.get("player_shot", false):

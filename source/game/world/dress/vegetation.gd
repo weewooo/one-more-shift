@@ -258,6 +258,8 @@ func finish() -> void:
 			mm.set_instance_transform(i, xfs[i])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
+		if ChunkBase.tracing:
+			mi.set_meta(&"boxes", xfs)      # headless checks cannot read instance transforms back
 		mi.name = "%s_%s" % [parts[0], parts[1]]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if def["shadow"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

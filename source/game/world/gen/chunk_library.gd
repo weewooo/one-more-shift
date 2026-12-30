@@ -68,6 +68,7 @@ static func step(keep: bool) -> bool:
 	return _list.is_empty()
 
 static func _read_book() -> bool:
+	ChunkBase.Lifts.read()
 	var book: Resource = load(BOOK) if ResourceLoader.exists(BOOK) else null
 	var rooms: Dictionary = book.rooms(IDS) if book != null else {}
 	if rooms.is_empty():

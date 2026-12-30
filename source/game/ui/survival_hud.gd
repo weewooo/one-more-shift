@@ -21,6 +21,11 @@ var _notice := ""
 var _notice_tone := GREEN
 var _notice_left := 0.0
 var _round_flash := 0.0
+var _stamp_left := 0.0             ## the stamp of a finished round
+var _stamp := ""
+var _stamp_pay := ""
+const ROUND_SHOW := 2.6
+const STAMP_SHOW := 2.4
 var _points := -1
 var _deltas: Array[Dictionary] = []   ## {v, t}
 var _hurt := 0
@@ -28,6 +33,8 @@ var _hurt_left := 0.0
 var _zone := ""
 var _zone_left := 0.0
 var _scan := 0.0
+var _job_was := 0
+var _job_left := 0.0               ## s for which a finished or missed job still shows
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -46,7 +53,13 @@ func bind(game_: Node, seat_: int) -> void:
 	_radar.seat = seat
 	game.sold.connect(_sold)
 	game.announced.connect(_announced)
-	game.round_began.connect(func(_n: int) -> void: _round_flash = 2.6)
+	game.round_began.connect(func(_n: int) -> void:
+		_round_flash = ROUND_SHOW
+		_stamp_left = 0.0)
+	game.round_cleared.connect(func(n: int) -> void:
+		_stamp = "ROUND %02d CLEARED" % n
+		_stamp_pay = "+%d" % game.bonus
+		_stamp_left = STAMP_SHOW)
 
 func _damage(amount: float, _info: Dictionary) -> void:
 	_hurt = (_hurt if _hurt_left > 0.6 else 0) + ceili(amount)
@@ -97,8 +110,11 @@ func _process(dt: float) -> void:
 		if id != &"" and str(game.zones[id].name) != _zone:
 			_zone = str(game.zones[id].name)
 			_zone_left = 3.0
-	for key: StringName in [&"_receipt_left", &"_notice_left", &"_round_flash", &"_hurt_left", &"_zone_left"]:
+	for key: StringName in [&"_receipt_left", &"_notice_left", &"_round_flash", &"_stamp_left", &"_hurt_left", &"_zone_left", &"_job_left"]:
 		set(key, maxf(0.0, float(get(key)) - dt))
+	if game.jobs.state != _job_was:
+		_job_was = game.jobs.state
+		_job_left = 3.0
 	_place_radar()
 	queue_redraw()
 
@@ -123,11 +139,14 @@ func _draw() -> void:
 	if game == null or not is_instance_valid(game) or game.phase == 2 or size.y <= 0.0:
 		return
 	var k := _k()
+	if game.events.kind == 1 and game.events.running() and game.events.inside(seat) and not game.down[seat]:
+		_draw_fumes(k)
 	_draw_round(k)
 	_draw_points(k)
 	_draw_effects(k)
 	_draw_grenades(k)
 	_draw_top(k)
+	_draw_tasks(k)
 	if _zone_left > 0.0 and _radar.visible:
 		UI.hud_text(self, _zone.to_upper(), _radar.position + Vector2(2.0 * k, _radar.size.y + 22.0 * k), maxi(11, int(18 * k)), Color(UI.TEXT, minf(1.0, _zone_left)))
 	if game.down[seat]:
@@ -136,6 +155,10 @@ func _draw() -> void:
 		_draw_prompt(prompt_parts(_offer, game.points[seat]), k)
 	elif _receipt_left > 0.0:
 		_draw_prompt({"key": "", "target": _receipt, "note": "", "tone": _receipt_tone, "hold": 0.0}, k)
+	if _stamp_left > 0.0:
+		_draw_stamp(k)
+	if game.phase == 0 and not game.down[seat]:
+		_draw_pause(k)
 	if _notice_left > 0.0:
 		_strip(_notice, size.y * 0.235, _notice_tone, k, minf(1.0, _notice_left * 3.0))
 	if _hurt_left > 0.0:
@@ -186,6 +209,50 @@ func _draw_points(k: float) -> void:
 			var px := maxi(12, int(24 * k))
 			UI.hud_text(self, mate, Vector2(right - UI.text_width(mate, px), y - 54.0 * k), px, Radar.MATE)
 
+## In the gas: olive edges that breathe, the middle stays clear.
+func _draw_fumes(_k: float) -> void:
+	var deep := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.004)
+	for i in 10:
+		var a := 0.05 * deep
+		var in_x := size.x * 0.013 * (i + 1)
+		var in_y := size.y * 0.016 * (i + 1)
+		var tone := Color(0.36, 0.38, 0.13, a)
+		draw_rect(Rect2(0, 0, in_x, size.y), tone)
+		draw_rect(Rect2(size.x - in_x, 0, in_x, size.y), tone)
+		draw_rect(Rect2(0, 0, size.x, in_y), tone)
+		draw_rect(Rect2(0, size.y - in_y, size.x, in_y), tone)
+
+## One line per task under the minimap: what, how far, what for.
+func _draw_tasks(k: float) -> void:
+	var rows: Array = []          ## [text, right, tone, filled share, alpha]
+	var ev: RefCounted = game.events
+	if ev.kind != 0:
+		var coming: bool = ev.warn > 0.0
+		var most: float = Rules.TUNE.event_warning if coming else Rules.TUNE.event_seconds
+		var time: float = ev.warn if coming else ev.left
+		var cost := "   -%d HP/S" % roundi(Rules.TUNE.gas_damage / Rules.TUNE.gas_step) if ev.kind == 1 and not coming and ev.inside(seat) else ""
+		if ev.kind == 1 and not coming and not ev.inside(seat):
+			cost = "   [%s] LIGHTS IT" % Keybinds.prompt(&"grenade")
+		rows.append([ev.title() + cost, ("IN %d" if coming else "%d S") % ceili(time), RED, time / most, 1.0])
+	var job: RefCounted = game.jobs
+	if job.open():
+		var left := "   %d S" % ceili(job.left) if job.left < 30.0 else ""
+		rows.append(["%s  %s%s" % [job.title(), job.progress(), left], "+%d" % job.pay, GOLD, job.done / float(job.need), 1.0])
+	elif job.state != 0 and _job_left > 0.0:
+		var ok: bool = job.state == 2
+		rows.append(["JOB COMPLETE" if ok else "JOB MISSED", "+%d" % job.pay if ok else "", GREEN if ok else UI.TEXT_DIM, 1.0 if ok else 0.0, minf(1.0, _job_left)])
+	var at := _radar.position + Vector2(0.0, (_radar.size.y if _radar.visible else 0.0) + 34.0 * k)
+	var fs := maxi(12, int(18 * k))
+	for row: Array in rows:
+		var wide := UI.text_width(row[0], fs) + UI.text_width(row[1], fs) + 46.0 * k
+		var r := Rect2(at, Vector2(maxf(_radar.size.x, wide), 36.0 * k))
+		var a: float = row[4]
+		UI.hud_plate(self, r, k, 0.92 * a, row[2])
+		UI.hud_text(self, row[0], at + Vector2(12, 24) * k, fs, Color(UI.TEXT, a))
+		UI.hud_text(self, row[1], at + Vector2(0.0, 24.0 * k), fs, Color(row[2], a), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10.0 * k)
+		draw_rect(Rect2(at + Vector2(3, 33) * k, Vector2((r.size.x - 3.0 * k) * clampf(row[3], 0.0, 1.0), 3.0 * k)), Color(row[2], a))
+		at.y += 42.0 * k
+
 func _draw_grenades(k: float) -> void:
 	var count: int = game.grenades[seat]
 	# hud.gd puts the roll icon beside this place in solo and on it in co-op.
@@ -222,7 +289,57 @@ func _draw_top(k: float) -> void:
 	elif _round_flash > 0.0:
 		var alpha := minf(1.0, _round_flash) * minf(1.0, (2.6 - _round_flash) * 4.0)
 		var title := "ROUND %d" % game.wave if not Rules.boss(game.wave) else "ROUND %d   /   TYRANT" % game.wave
-		UI.hud_text(self, title, Vector2(0, size.y * 0.17), int(58 * k), Color(GOLD if not Rules.boss(game.wave) else RED, alpha), HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.head_font())
+		# The number punches in and settles.
+		var age := ROUND_SHOW - _round_flash
+		var grow := 1.0 + 1.1 * pow(1.0 - minf(1.0, age / 0.22), 2.0) + 0.06 * exp(-age * 9.0) * sin(age * 30.0)
+		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.15), 0.0, Vector2.ONE * grow)
+		var wide := UI.text_width(title, int(64 * k), UI.head_font())
+		draw_rect(Rect2(Vector2(-wide * 0.5 - 24.0 * k, -36.0 * k), Vector2(wide + 48.0 * k, 68.0 * k)), Color(UI.INK, 0.72 * alpha))
+		UI.hud_text(self, title, Vector2(-size.x * 0.5, 20.0 * k), int(64 * k), Color(GOLD if not Rules.boss(game.wave) else RED, alpha), HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.head_font())
+		draw_set_transform(Vector2.ZERO)
+
+## The stamp of a finished round: lands large and crooked, stays, fades. The money stands under it.
+func _draw_stamp(k: float) -> void:
+	var age := STAMP_SHOW - _stamp_left
+	var alpha := minf(1.0, age / 0.05) * minf(1.0, _stamp_left / 0.4)
+	var hit := pow(1.0 - minf(1.0, age / 0.14), 2.0)
+	var px := int(46 * k)
+	var wide := UI.text_width(_stamp, px, UI.head_font())
+	var plate := Rect2(Vector2(-wide * 0.5 - 26.0 * k, -40.0 * k), Vector2(wide + 52.0 * k, 62.0 * k))
+	draw_set_transform(Vector2(size.x * 0.5, size.y * 0.165), -0.045, Vector2.ONE * (1.0 + 0.7 * hit))
+	draw_rect(plate, Color(UI.INK, 0.72 * alpha))
+	draw_rect(plate.grow(-5.0 * k), Color(GREEN, 0.9 * alpha), false, 3.0 * k)
+	UI.hud_text(self, _stamp, Vector2(-wide * 0.5, 9.0 * k), px, Color(UI.TEXT, alpha), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.head_font())
+	draw_set_transform(Vector2.ZERO)
+	var late := clampf((age - 0.25) / 0.15, 0.0, 1.0) * alpha
+	UI.hud_text(self, _stamp_pay, Vector2(0, size.y * 0.165 + 66.0 * k), int(34 * k), Color(GREEN, late), HORIZONTAL_ALIGNMENT_CENTER, size.x, UI.head_font())
+
+## In a pause: three signal lamps for the last seconds, before that the key for an early start.
+func _draw_pause(k: float) -> void:
+	var last: float = Rules.TUNE.rest_last
+	var at := Vector2(46.0 * k, size.y - 266.0 * k)
+	if game.rest_left <= last:
+		for i in 3:
+			var on: bool = game.rest_left <= last - i
+			var c := at + Vector2((14.0 + i * 34.0) * k, 12.0 * k)
+			draw_circle(c, 13.0 * k, UI.INK)
+			draw_circle(c, 9.0 * k, Color("ffb347") if on else Color("3a332a"))
+			if on:
+				draw_circle(c, 16.0 * k, Color(1.0, 0.7, 0.28, 0.16))
+		return
+	if game.wave == 1:
+		return                        # the first seconds belong to looking around
+	var fs := maxi(12, int(19 * k))
+	var mine: float = game.ready_share(seat)
+	var text := "[%s]  HOLD TO START NOW" % Keybinds.prompt(&"grapple")
+	if game.eager[seat]:
+		text = "READY   /   WAITING FOR YOUR PARTNER"
+	elif game.crew.seats() > 1 and game.eager[1 - seat]:
+		text = "[%s]  PARTNER IS READY" % Keybinds.prompt(&"grapple")
+	var w := UI.text_width(text, fs) + 24.0 * k
+	draw_rect(Rect2(at, Vector2(w, 30.0 * k)), Color(UI.INK, 0.7))
+	draw_rect(Rect2(at + Vector2(0, 27.0 * k), Vector2(w * mine, 3.0 * k)), GOLD)
+	UI.hud_text(self, text, at + Vector2(12.0 * k, 21.0 * k), fs, UI.TEXT if mine > 0.0 else UI.TEXT_DIM)
 
 func _draw_down(k: float) -> void:
 	var alone: bool = game.crew.seats() == 1
@@ -272,7 +389,7 @@ static func prompt_parts(data: Dictionary, points: int) -> Dictionary:
 	if cost > points:
 		tone = RED
 		notes.append("%d SHORT" % (cost - points))
-	return {"key": "[%s]" % Keybinds.prompt(&"weapon_pickup"), "target": target, "note": "   ".join(notes), "tone": tone, "hold": clampf(float(data.get("hold", 0.0)), 0.0, 1.0)}
+	return {"key": "Hold [%s]" % Keybinds.prompt(&"weapon_pickup"), "target": target, "note": "   ".join(notes), "tone": tone, "hold": clampf(float(data.get("hold", 0.0)), 0.0, 1.0)}
 
 func _draw_prompt(parts: Dictionary, k: float) -> void:
 	var fs := maxi(13, int(25 * k))

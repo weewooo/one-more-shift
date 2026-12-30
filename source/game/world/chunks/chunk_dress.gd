@@ -67,10 +67,10 @@ static func pipe_run(c: ChunkBase, a: Vector3, b: Vector3, r := 0.09, mat: Strin
 	var l := a.distance_to(b)
 	var n := maxi(1, int(l / brackets))
 	for i in n + 1:
-		var pt := a.lerp(b, float(i) / n)
+		var pt := a.lerp(b, clampf(float(i) / n, 0.04 / l, 1.0 - 0.04 / l))       # a hand inside the end, not in its plane
 		var offset := support if not support.is_zero_approx() else Vector3.DOWN * (r + 0.25)
 		c.vbar(pt, pt + offset, 0.048, &"steel")
-		c.vbar(pt + offset * 0.91, pt + offset, 0.145, &"trim_light")
+		c.vbar(pt + offset * 0.91, pt + offset * 1.01, 0.145, &"trim_light")
 
 static func parapet_cap(c: ChunkBase, x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 	c.vboxc(Vector3((x0 + x1) * 0.5, y + 1.0 + 0.05, (z0 + z1) * 0.5), Vector3(x1 - x0 + 0.14, 0.1, z1 - z0 + 0.14), &"concrete")
@@ -253,7 +253,10 @@ static func bevel_box(c: ChunkBase, center: Vector3, size: Vector3, mat: StringN
 		for s: float in [-1.0, 1.0]:
 			var x := basis[i] * s
 			var edge := x * h[i] - z * q[k]
-			_facet(surface, center, edge - y * q[j], y * (2 * q[j]), z * (2 * q[k]))
+			# The six flat faces keep out of the planes of their neighbours like plain boxes do. Gun parts (no room) are too fine for that.
+			var out := Vector3.ZERO if c.chunk_id == &"" and size[size.max_axis_index()] < 0.35 else x * (ChunkBase._face_lift(c._layers, i * 2 + int(s < 0.0), AABB(center - q + x * h[i] + (q * basis[i].abs()), (q - q * basis[i].abs()) * 2.0)) if basis == Basis.IDENTITY \
+				else ChunkBase.plane_lift(c._layers, x, center + x * h[i], y * q[j], z * q[k]))
+			_facet(surface, center, edge - y * q[j] + out, y * (2 * q[j]), z * (2 * q[k]))
 			for t: float in [-1.0, 1.0]:
 				_facet(surface, center, edge + y * (t * q[j]), (y * t - x) * cut, z * (2 * q[k]))
 	for sx: float in [-1.0, 1.0]:
@@ -266,7 +269,7 @@ static func bevel_box(c: ChunkBase, center: Vector3, size: Vector3, mat: StringN
 ## The grate top is flush with center. Its dark channel closes the view 8 cm below the walking surface.
 static func trench_drain(c: ChunkBase, center: Vector3, length := 2.0, width := 0.28, yaw := 0.0) -> void:
 	var basis := Basis(Vector3.UP, yaw)
-	ChunkBase.append_box(c._surf(&"cable"), Transform3D(basis, center - Vector3.UP * 0.073), Vector3(length, 0.014, width))
+	ChunkBase.append_box(c._surf(&"cable"), Transform3D(basis, center - Vector3.UP * 0.073), Vector3(length - 0.02, 0.014, width - 0.02))
 	for sign_: float in [-1.0, 1.0]:
 		var edge := center + basis.z * (sign_ * (width * 0.5 - 0.014))
 		bevel_box(c, edge - Vector3.UP * 0.04, Vector3(length, 0.08, 0.028), &"trim_light", 0.005, basis)
@@ -355,7 +358,7 @@ static func kit_uniform(c: ChunkBase, id: StringName, base: Vector3, s: float, y
 ## Structural-bay window: dark glass in a 3 x 2 pane grid, only some panes carry a dim glow (dirty glass, not one luminous panel).
 static func bay_window(c: ChunkBase, c0: Vector3, w: float, h: float, n: Vector3, seed_ := 0) -> void:
 	var b := Basis(Vector3.UP, atan2(-n.z, n.x))
-	c.vboxc(c0 + b * Vector3(0.03, 0, 0), Vector3(0.06, h, w), &"glass_dark", b)
+	c.vboxc(c0 + b * Vector3(0.01, 0, 0), Vector3(0.1, h, w), &"glass_dark", b)            # set 4 cm into the wall, no gap behind it
 	var pw := w / 3.0
 	var ph := h / 2.0
 	for i in 3:
@@ -443,7 +446,7 @@ static func door_surround(c: ChunkBase, dx: float, zface: float, into: float, y0
 		for height: float in [0.102, 0.667]:
 			c.vpipe(jamb + Vector3.UP * height + out * 0.248, jamb + Vector3.UP * height + out * 0.269, 0.023, &"trim", 6)
 		c.vboxc(jamb + Vector3.UP * (h - 0.205) + out * 0.164, Vector3(0.171, 0.283, 0.055), &"steel")
-	if sign_lit:
+	if sign_lit and not c.is_way_in(foot):
 		var head := lintel + Vector3.UP * 0.174
 		bevel_box(c, head + out * 0.194, Vector3(0.726, 0.196, 0.096), &"cable", 0.019)
 		c.vboxc(head + out * 0.249, Vector3(0.583, 0.105, 0.021), &"lamp_green")
@@ -487,9 +490,13 @@ static func wall_pipe(c: ChunkBase, wall_x: float, inward: float, y: float, z0: 
 
 ## Painted floor lane line (flat, 0.006 high).
 static func lane(c: ChunkBase, x: float, z0: float, z1: float, w := 0.12, y := 0.0, mat: StringName = &"paint_yellow") -> void:
+	if c.bare:
+		return
 	c.vboxc(Vector3(x, y + 0.004, (z0 + z1) * 0.5), Vector3(w, 0.006, absf(z1 - z0)), mat)
 
 static func lane_x(c: ChunkBase, z: float, x0: float, x1: float, w := 0.12, y := 0.0, mat: StringName = &"paint_yellow") -> void:
+	if c.bare:
+		return
 	c.vboxc(Vector3((x0 + x1) * 0.5, y + 0.004, z), Vector3(absf(x1 - x0), 0.006, w), mat)
 
 ## Floor stain: dark irregular patch.
@@ -516,10 +523,10 @@ static func tank_caged(c: ChunkBase, base: Vector3, s: float, h: float, mat: Str
 		for sz in [-1.0, 1.0]:
 			c.vboxc(base + Vector3(0, y, sz * (s * 0.5 - 0.09)), Vector3(s - 0.2, 0.1, 0.1), &"trim_light")
 	ladder(c, base + Vector3(0, 0, s * 0.5 + 0.05), h - 0.4, 0.0)
-	pipe_run(c, base + Vector3(r * 0.5, h, 0), base + Vector3(r * 0.5, h + 0.9, 0), 0.07, &"steel_light", 5.0)
-	c.vpipe(base + Vector3(-r * 0.6, 0.5, -r - 0.05), base + Vector3(-r * 0.6, 0.5, -r - 0.9), 0.06, &"rust")
+	pipe_run(c, base + Vector3(r * 0.5, h - 0.04, 0), base + Vector3(r * 0.5, h + 0.9, 0), 0.07, &"steel_light", 5.0)
+	c.vpipe(base + Vector3(-r * 0.6, 0.5, -r * 0.7), base + Vector3(-r * 0.6, 0.5, -r - 0.9), 0.06, &"rust")
 	c.vcyl(base + Vector3(-r * 0.6, 0.0, -r - 0.9), 0.1, 0.5, &"steel", 8)
-	c.vboxc(base + Vector3(0, h * 0.35, -r - 0.015), Vector3(0.9, 0.55, 0.02), &"grime")
+	c.vboxc(base + Vector3(0, h * 0.35, -r * 0.94), Vector3(0.5, 0.55, r * 0.14), &"grime")
 
 ## Mixed cargo block: cols x rows grid of 1.2 m cells (props picked per cell), `levels` high. base = bottom centre of the footprint.
 ## The caller owns the matching cover_col/colbox of size (cols*cw, levels*ch, rows*cd).
@@ -535,7 +542,7 @@ static func cargo_block(c: ChunkBase, base: Vector3, cols: int, rows: int, level
 ## Like bay_window but the lit panes are cool daylight (clerestory), with a denser lit pattern.
 static func bay_window_cool(c: ChunkBase, c0: Vector3, w: float, h: float, n: Vector3, seed_ := 0) -> void:
 	var b := Basis(Vector3.UP, atan2(-n.z, n.x))
-	c.vboxc(c0 + b * Vector3(0.03, 0, 0), Vector3(0.06, h, w), &"glass_dark", b)
+	c.vboxc(c0 + b * Vector3(0.01, 0, 0), Vector3(0.1, h, w), &"glass_dark", b)            # set 4 cm into the wall, no gap behind it
 	var cols := 4
 	var pw := w / cols
 	for i in cols:

@@ -52,7 +52,7 @@ func bus(p: Vector3, yaw: float, paint: StringName) -> void:
 			k.b(x, 0.94, z - 0.2, 0.86, 0.56, 0.08, &"paint_green", 0.0, true)
 	for z: float in [0.9, 2.2]:
 		k.b(0.0, 0.5, z, 0.05, 2.3, 0.05, &"paint_ochre", 0.0, true)
-	k.b(0, 2.7, -0.5, 0.12, 0.06, 6.0, &"lamp_dim", 0.0, true)
+	k.b(0, 2.77, -0.5, 0.12, 0.09, 6.0, &"lamp_dim", 0.0, true)
 	for part: Array in [[Vector3(0, 1.65, -1.9), Vector3(2.5, 2.6, 5.7)], [Vector3(0, 1.65, 3.4), Vector3(2.5, 2.6, 2.6)], [Vector3(0, 2.92, 1.55), Vector3(2.5, 0.26, 1.2)], [Vector3(0, 0.27, 1.55), Vector3(2.5, 0.5, 1.1)]]:
 		_solid(pose, part[0], part[1])
 	for s: float in [-1.0, 1.0]:                                       # step up into the doorway
@@ -76,7 +76,7 @@ func booth(p: Vector3, yaw: float, reach: float) -> void:
 	k.b(-0.86, 0.16, 0, 0.07, 2.35, 1.7, &"paint_white")
 	k.b(0, 2.52, 0, 2.3, 0.14, 2.3, &"paint_red", 0.0, true)
 	k.b(0, 2.44, 0, 0.9, 0.06, 0.2, &"lamp_warm", 0.0, true)
-	k.b(0, 0.95, 0.5, 1.5, 0.05, 0.5, &"wood", 0.0, true)
+	k.b(0, 0.95, 0.56, 1.66, 0.05, 0.54, &"wood", 0.0, true)
 	k.b(0.2, 1.0, 0.5, 0.3, 0.16, 0.24, &"cable")
 	k.b(1.5, 0, 0, 0.42, 1.05, 0.42, &"paint_ochre")
 	k.drum(Vector3(1.5, 1.0, 0.26), 0.14, 0.12, &"trim", 1, 10)
@@ -118,6 +118,7 @@ func shelter(p: Vector3, yaw: float, w: float, d: float) -> void:
 			for q: Vector2 in [Vector2(-0.3, -0.85), Vector2(0.3, -0.85), Vector2(-0.3, 0.85), Vector2(0.3, 0.85)]:
 				k.b(s * (w * 0.5 - 0.75) + q.x, 0, z + q.y, 0.05, 0.36, 0.05, &"trim")
 	k.b(0, h - 0.32, 0, 0.3, 0.14, 0.3, &"lamp_warm", 0.0, true)
+	k.bar(Vector3(0, h - 0.2, 0), Vector3(0, h + 0.35, 0), 0.04, &"trim")
 	c.light(pose * Vector3(0, h - 0.6, 0), 6.5, 2.0, WARM)
 
 ## Flood light on a tripod, facing +Z.
@@ -127,8 +128,8 @@ func flood(p: Vector3, yaw: float) -> void:
 	for a in 3:
 		k.bar(Vector3(0, 0.9, 0), Vector3(cos(a * 2.1), 0, sin(a * 2.1)) * 0.8, 0.05, &"trim")
 	for x: float in [-0.45, 0.45]:
-		k.b(x, 3.6, 0, 0.62, 0.48, 0.22, &"trim", 0.0, true)
-		k.b(x, 3.64, 0.12, 0.52, 0.4, 0.02, &"lamp_white", 0.0, true)
+		k.b(x * 0.8, 3.6, 0, 0.7, 0.48, 0.22, &"trim", 0.0, true)
+		k.b(x * 0.84, 3.64, 0.12, 0.56, 0.4, 0.02, &"lamp_white", 0.0, true)
 	c._col_only(Transform3D(Basis.IDENTITY, p + Vector3.UP * 1.9), Vector3(0.16, 3.8, 0.16))
 
 # ---- night market ---------------------------------------------------------------------------------------------------
@@ -175,7 +176,8 @@ func lanterns(a: Vector3, b: Vector3, sag: float, n: int) -> void:
 	HallKit.garland(c, a, b, sag)
 	for i in n:
 		var t := (i + 0.5) / n
-		lantern(a.lerp(b, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + 0.26), 0.22 + 0.05 * (i % 2), i % 3 != 1)
+		var r := 0.22 + 0.05 * (i % 2)
+		lantern(a.lerp(b, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + r * 1.04), r, i % 3 != 1)              # the cap touches the line
 
 ## Neon sign: a bowl with chopsticks and steam, arrow below. Reads from both sides. About 2.6 x 2.4 m, faces +Z.
 func neon(p: Vector3, yaw: float, hang: float) -> void:
@@ -211,23 +213,20 @@ func laundry(a: Vector3, b: Vector3, sag: float, seed_: int) -> void:
 		var t := (i + 0.5) / n
 		if (i * 7 + seed_) % 5 == 0:
 			continue
-		k.at(a.lerp(b, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + 0.03), yaw)
+		k.at(a.lerp(b, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t)), yaw)
 		var m: StringName = [&"paint_white", &"paint_red", &"paint_blue", &"canvas", &"paint_white", &"paint_ochre"][(i * 5 + seed_) % 6]
+		var tone := ChunkMats.tint_of(m)
+		HallKit.Props.pegs(c, k.xf, [0.38, 0.17, 0.17, 0.27][(i * 3 + seed_) % 4])
 		match (i * 3 + seed_) % 4:
-			0:                                                           # sheet
-				for j in 3:
-					k.b(-0.3 + j * 0.3, -1.25, 0.03 * sin(j * 2.0 + i), 0.31, 1.25, 0.02, m, 0.0, true)
-			1:                                                           # shirt
-				k.b(0, -0.75, 0, 0.5, 0.75, 0.03, m, 0.0, true)
-				k.bar(Vector3(-0.22, -0.08, 0), Vector3(-0.44, -0.5, 0.03), 0.17, m, 0.03)
-				k.bar(Vector3(0.22, -0.08, 0), Vector3(0.44, -0.5, 0.03), 0.17, m, 0.03)
-			2:                                                           # trousers
-				k.b(0, -0.2, 0, 0.44, 0.2, 0.04, m, 0.0, true)
-				k.b(-0.12, -0.98, 0.01, 0.19, 0.8, 0.035, m, 0.0, true)
-				k.b(0.12, -0.98, -0.01, 0.19, 0.8, 0.035, m, 0.0, true)
-			_:
-				k.b(-0.2, -0.45, 0, 0.3, 0.45, 0.02, m, 0.0, true)
-				k.b(0.2, -0.55, 0, 0.34, 0.55, 0.02, &"paint_white", 0.0, true)
+			0:
+				HallKit.Props.sheet(c, k.xf, 0.92, 1.25, tone, 0.05, i)
+			1:
+				k.model(&"laundry_shirt", Vector3.ZERO, 0.0, tone)
+			2:
+				k.model(&"laundry_trousers", Vector3.ZERO, 0.0, tone)
+			_:                                                           # two towels
+				HallKit.Props.sheet(c, k.xf.translated_local(Vector3(-0.2, 0, 0)), 0.32, 0.45, tone, 0.03, i)
+				HallKit.Props.sheet(c, k.xf.translated_local(Vector3(0.2, 0, 0)), 0.34, 0.55, ChunkMats.tint_of(&"paint_white"), 0.03, i + 2)
 
 ## Long table laid for a wedding: cloth, plates, bottles, chairs, some of them down. Runs along local x.
 func feast(p: Vector3, yaw: float, l: float) -> void:
@@ -317,15 +316,18 @@ func wash_portal(p: Vector3, yaw: float) -> void:
 		var x := -1.95 if i % 2 == 0 else 1.95
 		var z := -1.1 if i < 2 else 1.3
 		var m := &"paint_red" if i in [0, 3] else &"paint_blue"
-		k.cyl(x, 0.35, z, 0.09, 4.3, &"steel_light", 8)
+		k.cyl(x, 0.0, z, 0.09, 4.66, &"steel_light", 8)
+		k.b(x * 1.13, 4.6, z, 0.75, 0.14, 0.14, &"steel_light", 0.0, true)          # arm from the beam
 		for j in 13:
 			k.cyl(x, 0.55 + j * 0.29, z, 0.42 + 0.06 * (j % 2), 0.13, m, 12, 0.36)
 		c._col_only(pose * Transform3D(Basis.IDENTITY, Vector3(x, 2.2, z)), Vector3(0.6, 4.0, 0.6))
-	k.drum(Vector3(0, 4.15, 0.1), 0.09, 4.6, &"steel_light", 0, 8)
+	k.drum(Vector3(0, 4.15, 0.1), 0.09, 4.9, &"steel_light", 0, 8)
+	for x: float in [-2.42, 2.42]:
+		k.b(x, 4.05, 0.1, 0.1, 0.65, 0.16, &"steel_light")
 	for j in 12:
 		k.drum(Vector3(-1.75 + j * 0.32, 4.15, 0.1), 0.4 + 0.05 * (j % 2), 0.15, &"paint_white" if j % 3 else &"paint_red", 0, 12)
 	for x: float in [-2.2, 2.2]:
-		k.pipe(Vector3(x, 0.4, 2.2), Vector3(x, 4.4, 2.2), 0.05, &"pipe_brass", 6)
+		k.pipe(Vector3(x, 0.0, 2.2), Vector3(x, 4.7, 2.42), 0.05, &"pipe_brass", 6)
 	k.b(0, 5.1, 2.66, 3.6, 0.7, 0.1, &"trim", 0.0, true)
 	for i in 5:
 		k.b(-1.3 + i * 0.65, 5.28, 2.73, 0.36, 0.34, 0.03, &"lamp_cool" if i % 2 else &"lamp_warm", 0.0, true)
@@ -358,7 +360,7 @@ func old_tram(p: Vector3, yaw: float) -> void:
 		k.drum(Vector3(0.0, 1.0, s * 4.47), 0.2, 0.1, &"lamp_warm" if s > 0.0 else &"lamp_red", 1, 14)
 		for x: float in [-1.1, 1.1]:
 			k.b(x, 0.68, s * 4.36, 0.08, 2.3, 0.08, &"pipe_brass")
-		k.b(0.55, 1.68, s * 4.05, 0.3, 0.12, 0.3, &"pipe_brass", 0.0, true)
+		k.b(0.55, 1.66, s * 4.25, 0.3, 0.12, 0.3, &"pipe_brass", 0.0, true)
 	k.taper(0, 3.0, 0, 2.7, 9.3, 2.2, 8.8, 0.2, &"paint_white", 0.0, true)
 	k.taper(0, 3.2, 0, 1.3, 6.4, 1.0, 6.0, 0.3, &"paint_white")
 	k.bar(Vector3(0, 3.5, 0.4), Vector3(0, 5.6, -2.0), 0.08, &"trim")

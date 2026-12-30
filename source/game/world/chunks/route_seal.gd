@@ -2,8 +2,10 @@ extends Node3D
 ## Static shutter behind the retained route. The streamer owns lifetime, collision and the player clip.
 ## Local +Z points into the retired room. Follow the parent through origin shifts without a process loop.
 
+const ExitSign := preload("res://game/world/chunks/exit_sign.gd")
 static var _cache := {}
 var _view: MeshInstance3D
+var port_at := Vector3.INF          ## opening it closes, in the room
 
 ## Close every port of a room that has no neighbours (Arena waves): the same gate the streamer drops behind a player,
 ## plus a blocker for shots, thrown bodies and the hook. It sits outside the room, so nav and spawn data stay untouched.
@@ -31,6 +33,8 @@ static func close_room(room: ChunkBase) -> void:
 		gate.add_child(stop)
 
 func setup(port: ConnectorDef) -> void:
+	port_at = port.pos
+	ExitSign.put_out(get_parent() as ChunkBase, port.pos)
 	var direction := port.facing
 	transform = Transform3D(Basis(Vector3.UP, atan2(direction.x, direction.z)), port.pos)
 	var room := get_parent() as ChunkBase

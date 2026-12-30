@@ -42,6 +42,8 @@ static func shelf(m: ZombieMap, zone: StringName, side: String, s: float, y: flo
 
 ## Slack cable between two points.
 static func cable(m: ZombieMap, a: Vector3, b: Vector3, sag := 0.8, thick := 0.035, mat: StringName = &"cable") -> void:
+	a = m.tie(a, (a - b).normalized(), thick, mat)
+	b = m.tie(b, (b - a).normalized(), thick, mat)
 	var last := a
 	var n := clampi(int(a.distance_to(b) / 1.4), 5, 12)
 	for k in range(1, n + 1):
@@ -56,6 +58,7 @@ static func banner(m: ZombieMap, at: Vector3, w: float, h: float, mat: StringNam
 	m.vboxc(at, s, mat)
 	for e: float in [-0.5, 0.5]:
 		m.vboxc(at + Vector3.UP * e * h, Vector3(w + 0.1, 0.08, 0.1) if along_x else Vector3(0.1, 0.08, w + 0.1), &"trim")
+		m.drop(at + Vector3.UP * h * 0.5 + (Vector3.RIGHT if along_x else Vector3.BACK) * e * w * 0.8, 4.5)
 
 ## Mess table on its side, the top towards `out`.
 static func flipped_table(m: ZombieMap, at: Vector3, out: Vector3) -> void:
@@ -64,10 +67,10 @@ static func flipped_table(m: ZombieMap, at: Vector3, out: Vector3) -> void:
 	var b := Basis(Vector3.UP, atan2(out.x, out.z))
 	var lean := b * Basis(Vector3.RIGHT, -0.12)
 	for k in 4:
-		m.vboxc(at + b * Vector3(0, 0.14 + k * 0.235, 0.22 - k * 0.028), Vector3(2.0, 0.21, 0.06), &"wood", lean)
+		m.vboxc(at + b * Vector3(0, 0.108 + k * 0.235, 0.22 - k * 0.028), Vector3(2.0, 0.21, 0.06), &"wood", lean)
 	for x: float in [-0.72, 0.72]:
 		m.vboxc(at + b * Vector3(x, 0.48, 0.05), Vector3(0.08, 0.8, 0.3), &"trim", lean)
-		m.vbar(at + b * Vector3(x, 0.7, 0.1), at + b * Vector3(x, 0.12, -0.34), 0.07, &"trim")
+		m.vbar(at + b * Vector3(x, 0.7, 0.1), at + b * Vector3(x, 0.03, -0.34), 0.07, &"trim")
 	m.vboxc(at + b * Vector3(0, 0.12, -0.34), Vector3(1.9, 0.07, 0.24), &"paint_blue", b)
 
 ## Sandbag wall, three courses.
@@ -104,7 +107,7 @@ static func high_belt(m: ZombieMap, x: float, z0: float, z1: float, y: float, ce
 		var z := lerpf(z0, z1, float(i) / n)
 		m.vboxc(Vector3(x, y - 0.12, z), Vector3(1.3, 0.1, 0.12), &"trim")
 		for s: float in [-0.62, 0.62]:
-			m.vbar(Vector3(x + s, y - 0.12, z), Vector3(x + s, ceiling, z), 0.045, &"trim")
+			m.vbar(Vector3(x + s, y - 0.12, z), Vector3(x + s, ceiling + 0.12, z), 0.045, &"trim")
 	m.no_perch(Vector3(x, y + 0.06, mid), 1.2, length)
 	var rng := _rng([x, z0])
 	var z := minf(z0, z1) + 0.6
@@ -145,7 +148,7 @@ static func bottle_rack(m: ZombieMap, at: Vector3, along_x: bool) -> void:
 	for k in 4:
 		var c := at + b * Vector3(-0.46 + k * 0.31, 0, 0)
 		var mat: StringName = [&"car_b", &"paint_blue", &"car_b", &"paint_green"][k]
-		m.vcyl(c + Vector3.UP * 0.04, 0.125, 1.15, mat, 14)
+		m.vcyl(c, 0.125, 1.19, mat, 14)
 		m.vcyl(c + Vector3.UP * 1.19, 0.125, 0.12, mat, 14, Basis.IDENTITY, 0.05)
 		m.vcyl(c + Vector3.UP * 1.31, 0.05, 0.12, &"trim", 8)
 	for y: float in [0.45, 0.95]:
@@ -262,9 +265,11 @@ static func _canteen(m: ZombieMap) -> void:
 	shelf(m, &"canteen", "S", -22.0, 2.45, 4.6, [&"paint_white", &"steel_light", &"paint_red", &"paint_white", &"paint_ochre"])
 	shelf(m, &"canteen", "S", -28.9, 2.1, 2.2, [&"steel_light", &"paint_white", &"trim"])
 	m.vbar(Vector3(-25.0, 2.55, 49.3), Vector3(-19.0, 2.55, 49.3), 0.035, &"steel_light")
+	for x: float in [-24.9, -19.1]:
+		m.vbar(Vector3(x, 2.55, 49.3), Vector3(x, 3.05, 49.3), 0.03, &"steel_light")        # from the hood
 	for i in 11:
 		var p := Vector3(-24.7 + i * 0.54, 2.55, 49.3)
-		m.vbar(p, p + Vector3.DOWN * 0.22, 0.02, &"trim")
+		m.vbar(p, p + Vector3.DOWN * (0.25 + 0.05 * (i % 3)), 0.02, &"trim")
 		m.vcyl(p + Vector3.DOWN * (0.26 + 0.05 * (i % 3)), 0.09 + 0.035 * (i % 3), 0.05, [&"steel", &"trim", &"paint_ochre"][i % 3], 12)
 	# People slept here: cots along the west wall, tables thrown against the windows
 	cot(m, Vector3(-30.5, 0, 32.1), false, &"paint_red")
@@ -280,7 +285,7 @@ static func _canteen(m: ZombieMap) -> void:
 		m.vcyl(t + Vector3(-0.52, 0.0, 0.22), 0.045, 0.1, &"paint_white", 10)
 	# Big menu wall and house rules
 	for b: Array in [["W", 45.8, 1.9, &"paint_red"], ["N", -23.0, 1.1, &"paint_ochre"], ["E", 43.0, 0.9, &"paint_ochre"]]:
-		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 2.3, 0.05), m._span(b[0], b[2], 1.1, 0.04), b[3])
+		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 2.3, 0.035), m._span(b[0], b[2], 1.1, 0.07), b[3])
 		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 2.42, 0.075), m._span(b[0], b[2] * 0.7, 0.5, 0.012), &"paint_white")
 		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 1.95, 0.075), m._span(b[0], b[2] * 0.74, 0.1, 0.012), &"trim")
 	cable(m, Vector3(-30.8, 4.1, 41.0), Vector3(-14.2, 4.2, 42.0), 0.5)
@@ -418,9 +423,9 @@ static func _shed(m: ZombieMap) -> void:
 	tool_wall(m, &"shed", "N", -41.6, 4.2)
 	tool_wall(m, &"shed", "E", -32.4, 2.4)
 	shelf(m, &"shed", "N", -36.4, 2.3, 2.6, [&"paint_red", &"paint_ochre", &"trim_light", &"paint_blue"])
-	bottle_rack(m, Vector3(-34.2, 0, -36.6), true)
+	bottle_rack(m, Vector3(-34.45, 0, -36.6), true)
 	# Welding screens: the one hot colour of the room
-	for x: float in [-44.5, -32.8]:
+	for x: float in [-44.5, -33.75]:
 		var p := Vector3(x, 0, -35.95)
 		m.colbox(p, Vector3(0.1, 1.9, 1.9))
 		m.no_perch(p + Vector3.UP * 1.9, 0.1, 1.9)
@@ -430,7 +435,7 @@ static func _shed(m: ZombieMap) -> void:
 			m.vboxc(p + Vector3(0, 1.08, e), Vector3(0.03, 1.5, 0.86), &"car_b")
 	# Chains, a wheel set on the hook
 	for x: float in [-46.0, -43.4, -31.0]:
-		m.vbar(Vector3(x, 7.6, -20.4), Vector3(x, 4.2, -20.4), 0.05, &"steel_light")
+		m.vbar(Vector3(x, 8.02, -20.4), Vector3(x, 4.2, -20.4), 0.05, &"steel_light")
 		m.vboxc(Vector3(x, 4.1, -20.4), Vector3(0.16, 0.3, 0.1), &"trim")
 	var roll := Basis(Vector3.RIGHT, PI * 0.5)
 	m.vcyl(Vector3(-44.7, 3.5, -20.7), 0.62, 0.14, &"steel", 22, roll)
@@ -471,8 +476,8 @@ static func _rail(m: ZombieMap) -> void:
 	m.model(RESCUE % "trauma_stretcher", Vector3(8.0, 0.95, -34.6), 0.0, Vector3(2.1, 0.9, 0.7))
 	for i in 12:
 		var x := -4.6 + i * 1.4
-		m.vboxc(Vector3(x, 4.2, -31.2), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
-		m.vboxc(Vector3(x, 4.2, -35.3), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
+		m.vboxc(Vector3(x, 4.29, -31.2), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
+		m.vboxc(Vector3(x, 4.29, -35.3), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
 
 static func _power(m: ZombieMap) -> void:
 	words(m, &"power", "W", -39.4, 3.4, "KEEP IT RUNNING", 0.5)
@@ -488,7 +493,7 @@ static func _power(m: ZombieMap) -> void:
 	# Gauge wall
 	for i in 5:
 		var c := Plan.on_wall(&"power", "E", -47.0 + i * 0.62, 2.1, 0.08)
-		m.vboxc(c, Vector3(0.08, 0.56, 0.56), &"trim")
+		m.vboxc(c + Vector3.RIGHT * 0.02, Vector3(0.12, 0.56, 0.56), &"trim")
 		m.vcyl(c + Vector3.LEFT * 0.03, 0.22, 0.04, &"paint_white", 18, Basis(Vector3.BACK, PI * 0.5))
 		m.vbar(c + Vector3(-0.08, 0, 0), c + Vector3(-0.08, 0.15, 0.1 - 0.05 * i), 0.025, &"paint_red")
 	shelf(m, &"power", "S", 48.4, 2.2, 1.6)
@@ -524,13 +529,16 @@ static func _boiler(m: ZombieMap) -> void:
 			m.vboxc(c + p + Vector3.UP * (0.08 + top * rng.randf_range(0.5, 1.0)), Vector3.ONE * rng.randf_range(0.2, 0.42), &"rubber" if k % 4 else &"trim", Basis(Vector3(1, 0.4, 0.2).normalized(), rng.randf() * TAU))
 	for z: float in [-54.8, -41.2]:
 		for y: float in [3.0, 3.35, 3.7]:
-			for part: Array in [[-54.6, -47.6], [-38.0, -24.0]]:
+			for part: Array in [[-54.6, -47.6], [-38.0, -24.0]] if z < -48.0 else [[-54.6, -47.6], [-30.0, -24.0]]:      # not across the door to the shed
+				if y == 3.35:                                                  # clamps on the wall, one for all three pipes
+					for x: float in [part[0] + 0.7, (part[0] + part[1]) * 0.5, part[1] - 0.7]:
+						m.vboxc(Vector3(x, y, z + (-0.08 if z < -48.0 else 0.08)), Vector3(0.09, 0.98, 0.3), &"trim")
 				m.vpipe(Vector3(part[0], y, z), Vector3(part[1], y, z), 0.1 if y != 3.35 else 0.14, &"steel_light" if y != 3.35 else &"pipe_brass", 10)
 	for x: float in [-50.0, -30.0]:
 		m.vpipe(Vector3(x, 0.0, -54.75), Vector3(x, 5.8, -54.75), 0.16, &"steel_light", 12)
-		ChunkDress.valve(m, Vector3(x, 1.4, -54.5), Vector3.BACK, 0.3)
+		ChunkDress.valve(m, Vector3(x, 1.4, -54.6), Vector3.BACK, 0.3)
 	for x: float in [-47.0, -40.0, -30.4, -26.4]:
-		m.vbar(Vector3(x, 6.3, -44.6), Vector3(x, 3.6, -44.6), 0.045, &"steel_light")
+		m.vbar(Vector3(x, 6.52, -44.6), Vector3(x, 3.6, -44.6), 0.045, &"steel_light")
 		m.vboxc(Vector3(x, 3.5, -44.6), Vector3(0.14, 0.26, 0.09), &"trim")
 	bags(m, Vector3(-47.4, 0, -51.4), 1.8, false)
 	bucket(m, Vector3(-37.4, 0, -51.0))

@@ -20,8 +20,10 @@ const EDGES := 4                  ## puddles waiting for a look over the edge
 const G := 13.0
 const TAPS := 8                   ## short jets out of bodies at the same time that stay with their wound
 const PIECE := 0.034              ## seconds of one piece of a jet
-const PUFFS := 24                 ## clouds of mist at the same time, two per hit
-const PUFF_LIFE := 0.32
+const PUFFS := 40                 ## clouds of mist at the same time, three behind him and one in front per hit
+const PUFF_LIFE := 0.36
+const UNDER_BACK := 0.22          ## m behind the exit where the mark below him lies
+const UNDER_SECONDS := 6.0        ## a mark takes further hits this long
 ## Where the thrown core sits in its picture, as a share of the length from the middle (tests/bake_blood_fields.gd).
 const ROOT := 0.267               ## wall
 const ROOT_CAST := 0.31
@@ -55,6 +57,7 @@ var _traces := 0
 var _edges: Array[Dictionary] = []
 var _at: Array[Transform3D] = []  ## the stains, own space
 var _fresh: Array[Vector4] = []   ## last large splashes: place and time
+var _under: Array[Dictionary] = []  ## last marks below somebody: slot, stamp, place (own space), size, time, hits
 var _rng := RandomNumberGenerator.new()
 
 func _init() -> void:
@@ -149,6 +152,7 @@ func clear() -> void:
 	_edges.clear()
 	_taps.clear()
 	_fresh.clear()
+	_under.clear()
 	_next = 0
 	_next_pool = 0
 	_next_drop = 0
@@ -209,6 +213,8 @@ func _anchor() -> void:
 	for i in _fresh.size():
 		var at := by * Vector3(_fresh[i].x, _fresh[i].y, _fresh[i].z)
 		_fresh[i] = Vector4(at.x, at.y, at.z, _fresh[i].w)
+	for u in _under:
+		u.at = by * (u.at as Vector3)
 	_shifted += global_position
 	global_transform = Transform3D.IDENTITY
 
@@ -347,20 +353,69 @@ func _drop(from: Vector3, speed: Vector3, plane: Dictionary, radius: float, stre
 		_drop_draw.visible = true
 		_air.set_shader_parameter(&"now", now)
 
-## Two soft clouds on the far side of the body: one at the wound, one that flies ahead.
-func mist(at: Vector3, axis: Vector3, power: float, scale_ := 1.0) -> void:
+## The red cloud of a hit, `width` metres at its largest. Behind him three clouds: one at the hole, one that flies ahead and one that
+## comes out beside him, otherwise his own body would hide the cloud from the one who shot. In front a single small one.
+func mist(at: Vector3, axis: Vector3, power: float, width := 0.6, behind := true) -> void:
+	# Drawn first and always: how many clouds there is room for must not change the numbers of the other player.
+	var turn := _rng.randf_range(-0.5, 0.5) + (PI if _rng.randf() < 0.5 else 0.0)
+	var seeds := [_rng.randf(), _rng.randf(), _rng.randf()]
 	if _haze.instance_count == 0:
 		return
-	for i in 2:
-		var size := scale_ * (0.13 + 0.10 * power) * (1.0 if i == 0 else 0.8)
-		var speed := axis * scale_ * (2.0 if i == 0 else 5.5) * (0.7 + 0.3 * power)
-		_haze.set_instance_transform(_next_puff, Transform3D(Basis(speed, Vector3(size, _rng.randf(), minf(0.24 + 0.20 * power, 0.50)), Vector3.ZERO), _home() * (at + axis * 0.06)))
-		_haze.set_instance_custom_data(_next_puff, Color(now, PUFF_LIFE, 0, 0))
+	var side := axis.cross(Vector3.UP)
+	side = side.normalized() if side.length_squared() > 0.001 else Vector3.RIGHT
+	var beside := side * cos(turn) + side.cross(axis) * absf(sin(turn))
+	var size := width * 0.72 * (0.72 + 0.28 * minf(power, 1.5)) * _reads(at)
+	for i in 3 if behind else 1:
+		var part: float = [1.0, 0.72, 0.85][i]
+		var speed: Vector3 = [axis * 1.8, axis * 6.0 + beside * 1.2, axis * 2.2 + beside * 3.2][i] * (0.75 + 0.25 * power) if behind else axis * 2.2
+		var from: Vector3 = at + axis * 0.05 + (beside * 0.10 if i == 2 else Vector3.ZERO)
+		_haze.set_instance_transform(_next_puff, Transform3D(Basis(speed, Vector3(size * part, float(seeds[i]), clampf(0.72 + 0.22 * power, 0.6, 1.0)), Vector3.ZERO), _home() * from))
+		_haze.set_instance_custom_data(_next_puff, Color(now, PUFF_LIFE * (1.0 if i != 1 else 0.8), 0, 0))
 		_next_puff = (_next_puff + 1) % _haze.instance_count
 	_hazy = now + PUFF_LIFE
 	if not _haze_draw.visible:
 		_haze_draw.visible = true
 		_mist.set_shader_parameter(&"now", now)
+
+## Far away everything gets a little larger, so that a hit still reads at 20 m.
+func _reads(at: Vector3) -> float:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return 1.0 + 0.40 * smoothstep(7.0, 22.0, cam.global_position.distance_to(at)) if cam != null else 1.0
+
+## The mark on the floor right below somebody who was hit. It is there at once and shows where he stood. More hits on the same spot make the
+## same mark larger and, from the third on, a puddle, so a long burst does not eat up the places. `far` = metres to the first wall behind.
+func under(at: Vector3, axis: Vector3, size: float, far: float, pick: int) -> void:
+	if _splashes <= 0 or size < 0.15 or not is_inside_tree():
+		return
+	var flat := axis.slide(Vector3.UP)
+	var from := at + flat.normalized() * minf(UNDER_BACK, far * 0.5) if flat.length_squared() > 0.01 else at
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.25, from + Vector3.DOWN * 2.4, 1))
+	if hit.is_empty() or hit.normal.y < 0.7 or not holds(hit.collider):
+		return
+	var here := _home() * (hit.position as Vector3)
+	for u in _under:
+		if now - u.time > UNDER_SECONDS or here.distance_to(u.at) > maxf(0.30, float(u.size) * 0.38) or recycled(u.stamp):
+			continue
+		u.hits += 1
+		u.first = maxf(u.first, size)
+		u.time = now
+		var next := minf(maxf(u.size, size) * 1.14, float(u.first) * 1.55)
+		var t := _at[u.slot]
+		_at[u.slot] = Transform3D(t.basis * Basis.from_scale(Vector3(next / u.size, 1.0, next / u.size)), t.origin)
+		_stains.set_instance_transform(u.slot, _at[u.slot])
+		u.size = next
+		if u.hits == 3:
+			pool(hit.position, hit.normal, next * 0.24, 0.1)
+		return
+	var stamp := placed
+	# It is pressed out, not dropped: faster than a free fall from the chest.
+	var delay := clampf((at.y - hit.position.y) * 0.11, 0.02, 0.18)
+	var slot := splash(hit.position, hit.normal, size, Vector3.DOWN, delay, 1.0, pick)
+	if slot < 0:
+		return
+	_under.append({"slot": slot, "stamp": stamp, "at": here, "size": size, "first": size, "time": now, "hits": 1})
+	if _under.size() > 10:
+		_under.pop_front()
 
 ## Where blood that leaves here with this speed comes down: {at, normal, time, speed, solid}. Two rays, limited per tick.
 func trace(from: Vector3, speed: Vector3) -> Dictionary:
@@ -455,8 +510,13 @@ func burst(at: Vector3, dir: Vector3, form: Dictionary, strength: float, known :
 		for i in 2:
 			var v := _scatter(ways[0], side, up, 0.05) * (1.0 if i == 0 else _rng.randf_range(0.74, 0.90))
 			_drop(at, v, planes[0], (0.0105 if i == 0 else 0.0070) * float(form.thick) * sqrt(scale_), 0.62, 1.0, i * 0.02, gush * (0.7 + 0.3 * power) * (1.0 if i == 0 else 0.75))
-	if known.is_empty() and form.mist > 0.0:
-		mist(at, axis, power, form.mist)
+	if known.is_empty():
+		var pick := _rng.randi_range(0, 9999)
+		if form.under > 0.0 and power > 0.3:
+			var wall: float = at.distance_to(planes[0].at) if planes[0].solid and absf((planes[0].normal as Vector3).y) < 0.5 else 1.0
+			under(at, axis, float(form.under) * clampf(sqrt(power), 0.5, 1.25), wall, pick)
+		if form.mist > 0.0:
+			mist(at, axis, power, form.mist, form.gush <= 0.0)
 	planes[0]["shift"] = _shift()
 	return planes[0]
 

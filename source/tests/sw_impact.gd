@@ -63,12 +63,22 @@ func _ready() -> void:
 	for gun in [SMG, preload("res://game/data/weapons/ar.tres"), preload("res://game/data/weapons/revolver.tres"), SNIPER, PUMP]:
 		info.weapon = gun
 		await get_tree().physics_frame
-		var before := stains.placed
+		# Clean floor for every gun: on a wet spot a further hit enlarges the mark that is there (checked below).
+		stains.clear()
 		fx.character_hit(self, info, 1.0)
 		fx.bullet(floor_body, Vector3.ZERO, Vector3.UP, true, gun)
-		check(stains.placed > before, "No stain for " + gun.id)
+		check(stains.placed > 0, "No stain for " + gun.id)
 		check(marks[-1].size.x > last_hole, "Unexpected hole size for " + gun.id)
 		last_hole = marks[-1].size.x
+	info.weapon = SMG
+	stains.clear()
+	for i in 12:
+		await get_tree().physics_frame
+		fx.character_hit(self, info, 1.0)
+		if i == 0:
+			check(stains._under.size() == 1, "The mark below him is missing")
+	check(stains._under.size() == 1 and stains._under[0].hits == 12 and stains._under[0].size > stains._under[0].first * 1.3, "A burst on one spot must enlarge one mark")
+	check(stains.placed <= 6 and stains.pool_count() <= 2, "A burst on one spot takes %d places and %d pools" % [stains.placed, stains.pool_count()])
 	check(marks.size() == 5, "Expected one hole per weapon and no blood in the decal ring")
 	info.weapon = SMG
 	info.zone = WeaponDef.Zone.HEAD

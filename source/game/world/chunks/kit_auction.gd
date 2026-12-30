@@ -48,25 +48,16 @@ func plane(p: Vector3, yaw: float, hang: float, paint: StringName) -> void:
 	c._col_xf(Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 0.1), Vector3(1.0, 1.0, 6.4), false)
 
 ## Car under a dust sheet: only the shape shows, wheels peep out. 2.1 x 4.6 m.
-func covered_car(p: Vector3, yaw: float, sheet: StringName, tall := 0.0) -> void:
+func covered_car(p: Vector3, yaw: float, sheet: Color) -> void:
 	k.at(p, yaw)
-	for z: float in [-1.4, 1.4]:
-		for x: float in [-0.82, 0.82]:
-			k.drum(Vector3(x, 0.33, z), 0.33, 0.24, &"rubber", 0, 14)
-	k.taper(0, 0.07, 0, 2.24, 4.8, 1.86, 4.3, 0.85, sheet, 0.0, true)
-	k.taper(0, 0.92, -0.2, 1.84, 2.9, 1.4, 1.7, 0.56 + tall, sheet)
-	for i in 9:                                                          # folds down to the floor
-		for s: float in [-1.0, 1.0]:
-			var z := -2.0 + i * 0.5
-			k.bar(Vector3(s * 0.93, 0.9, z), Vector3(s * (1.13 + 0.04 * (i % 2)), 0.03, z + 0.06 * sin(i * 2.0)), 0.1, sheet, 0.05)
-	for s: float in [-1.0, 1.0]:
-		k.bar(Vector3(-1.03, 0.62, s * 1.2), Vector3(1.03, 0.62, s * 1.2), 0.03, &"cable", 0.03)
+	k.model(&"covered_car", Vector3.ZERO, 0.0, sheet)
 	tag(Vector3(0.4, 1.0, 2.2))
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.7, 0), Vector3(2.0, 1.4, 4.5), true)
 
 ## Lot number on a string.
 func tag(at: Vector3) -> void:
 	k.b(at.x, at.y, at.z, 0.26, 0.34, 0.02, &"paint_white", 0.15, true)
+	k.bar(at + Vector3(0, 0.33, 0), at + Vector3(0, 0.2, -0.45), 0.012, &"cable")            # its string
 	k.b(at.x, at.y + 0.12, at.z + 0.016, 0.14, 0.12, 0.006, &"paint_red", 0.15, true)
 
 ## Auctioneer's desk on a stage, flag cloth behind, chairs knocked over in front.
@@ -122,7 +113,7 @@ func statue(p: Vector3, yaw: float) -> void:
 	for x: float in [-0.2, 0.2]:
 		k.bar(Vector3(x, 2.6, 0.6), Vector3(x * 1.2, 2.45, 1.15), 0.16, M)
 		k.bar(Vector3(x * 1.2, 2.45, 1.15), Vector3(x * 1.2, 2.0, 1.0), 0.13, M)
-	k.bar(Vector3(0, 1.95, -0.9), Vector3(0, 1.35, -1.25), 0.14, M, 0.2)
+	k.bar(Vector3(0, 2.0, -0.7), Vector3(0, 1.35, -1.25), 0.14, M, 0.2)
 	tag(Vector3(0.3, 0.45, 1.17))
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.55, 0), Vector3(1.6, 1.1, 2.4), true)
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 2.2, 0), Vector3(0.7, 2.2, 1.4))
@@ -145,11 +136,11 @@ func frames(p: Vector3, yaw: float) -> void:
 		var w := 1.5 - 0.22 * i
 		var h := 1.7 - 0.3 * (i % 2) - 0.1 * i
 		var z := 0.1 + i * 0.15
-		k.b(0.35 * sin(i * 2.0), 0.02, z, w, h, 0.07, &"paint_ochre", 0.0, true)
+		k.b(0.35 * sin(i * 2.0), 0.0, z, w, h, 0.07, &"paint_ochre", 0.0, true)
 		k.b(0.35 * sin(i * 2.0), 0.14, z + 0.03, w - 0.24, h - 0.24, 0.05, [&"paint_green", &"paint_blue", &"trim", &"paint_red"][i], 0.0, true)
 	for x: float in [1.35]:
 		k.b(x, 0, 0.2, 0.55, 0.4, 0.4, &"wood_old")
-		k.b(x, 0.4, 0.2, 0.42, 1.2, 0.3, &"wood_old")
+		k.b(x, 0.39, 0.2, 0.42, 1.22, 0.3, &"wood_old")
 		k.b(x, 1.6, 0.2, 0.56, 0.6, 0.4, &"wood_old")
 		k.drum(Vector3(x, 1.9, 0.41), 0.2, 0.03, &"paint_white", 1, 14)
 		k.taper(x, 2.2, 0.2, 0.6, 0.42, 0.1, 0.3, 0.22, &"wood_old")

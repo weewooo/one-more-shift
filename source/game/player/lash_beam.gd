@@ -9,7 +9,9 @@ var _returning := false
 var _progress := 0.0
 var _age := 0.0
 var _cracked := false
+var _bow := Vector3.ZERO
 var _cast := -1.0   ## visible hook flight time, fixed on the first frame from the distance
+var grip: LashGrip  ## set while the target is held: the rope is taut, trembles with the load and before he tears himself free
 
 func finish() -> void:
 	_returning = true
@@ -61,7 +63,30 @@ func _process(dt: float) -> void:
 		_cracked = true
 		_live = false  # Remove cast slack on contact. The ripple carries the remaining movement.
 		_crack(tip, face)
+	if grip != null and landed and not _returning:
+		var fear := grip.strain()
+		slack = 0.0
+		_live = false        # a straight line every frame, no strand that whips behind him
+		wave_age = _age
+		wave_amp = maxf(wave_amp, LashMotion.tremble(grip.speed, fear))
 	show_rope(hand, tip, slack, face, not _returning and landed)
+	if grip != null and landed and not _returning:
+		_draw_taut(hand, _pts[SEGMENTS], grip)
+
+## The rope under load: straight, bowed a little against the way he flies, stretched thin by the pull, humming.
+func _draw_taut(a: Vector3, b: Vector3, held: LashGrip) -> void:
+	var v := Launch.body_velocity(held.n)
+	var span := a.distance_to(b)
+	_bow = _bow.lerp((-v * 0.011 * clampf(span / 6.0, 0.4, 1.4)).limit_length(0.32), 1.0 - exp(-16.0 * get_process_delta_time()))
+	var thin := lerpf(1.35, 0.8, clampf(held.pull.length() / 220.0, 0.0, 1.0))
+	if _draw.size() != _pts.size():
+		_draw.resize(_pts.size())
+	for i in _pts.size():
+		var f := float(i) / SEGMENTS
+		_pts[i] = a.lerp(b, f) + _bow * sin(PI * f)
+	LashMotion.apply_wave(_pts, _draw, wave_age, wave_amp)
+	for i in SEGMENTS:
+		_place(_segs[i], _draw[i], _draw[i + 1], LashMotion.taper((float(i) + 0.5) / SEGMENTS) * thin)
 
 func _fx_strength() -> float:
 	var s: Variant = _setting(&"motion_scale")

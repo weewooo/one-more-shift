@@ -44,7 +44,6 @@ var _theme := UiStyle.make_theme()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	get_tree().node_added.connect(_wire_sfx)
 	var net := get_node_or_null("/root/Net")
 	_network_session = _online()
 	if _network_session and net.has_signal("finished"):
@@ -115,13 +114,6 @@ func _ready() -> void:
 	skill_list.visible = false
 	skill_list.closed.connect(_show_pause)
 	menu_layer.add_child(skill_list)
-
-## Click + hover sounds for every button that ever appears (menus build their controls lazily).
-func _wire_sfx(n: Node) -> void:
-	if n is BaseButton and not n.has_meta(&"sfx_wired"):
-		n.set_meta(&"sfx_wired", true)
-		n.pressed.connect(func() -> void: Sfx.play(&"ui_click", 0.03))
-		n.mouse_entered.connect(func() -> void: Sfx.play(&"ui_hover", 0.03))
 
 func is_menu_open() -> bool:
 	return pause_panel.visible or options.visible or loadout.visible or skill_list.visible or summary != null or _result != null
@@ -195,7 +187,7 @@ func _build_pause() -> void:
 			box.add_child(_invite_button)
 			if get_node("/root/Net").is_host():
 				box.add_child(UiStyle.big_button("BACK TO THE ROOM", get_node("/root/Net").to_lobby, 50.0))
-		var text := "LEAVE" if _online() and item[0] == "Title" else String(item[0]).to_upper()
+		var text := "LEAVE" if _online() and item[0] == "Title" else String(item[0]).to_upper().replace("TITLE", "MAIN MENU")
 		var b := UiStyle.big_button(text, item[1], 50.0)
 		if item[0] == "Restart" and hud.survival != null:
 			b.text = "RESTART ZOMBIE"
@@ -476,7 +468,7 @@ func _on_player_died() -> void:
 	var ps := get_tree().get_nodes_in_group(&"player")
 	if not ps.is_empty() and ps[0].get("health") != null:
 		ps[0].health.auto_restart = false
-	await get_tree().create_timer(1.1, true).timeout
+	await get_tree().create_timer(preload("res://game/fx/juice.gd").result_after(), true).timeout
 	if is_inside_tree():
 		show_summary()
 
@@ -514,5 +506,7 @@ func show_summary() -> void:
 	summary.restart_pressed.connect(restart)
 	summary.title_pressed.connect(go_title)
 	menu_layer.add_child(summary)
+	if run == null or not run.survival:       # the shift report of Zombie has its own order
+		preload("res://game/ui/result_feel.gd").attach(summary)
 	get_tree().paused = true
 	_ML.release()

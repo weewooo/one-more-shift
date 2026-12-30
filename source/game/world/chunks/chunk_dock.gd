@@ -283,7 +283,7 @@ func _dispatch_gallery() -> void:
 			boxx(Transform3D(frame, foot + Vector3.UP * 2.96), Vector3(0.21, 5.92, 0.21), &"steel")
 			vboxc(foot + Vector3.UP * 0.14, Vector3(0.35, 0.28, 0.35), &"trim", frame)
 			vboxc(foot + Vector3.UP * 1.02, Vector3(0.23, 0.46, 0.23), &"hazard", frame)
-			vbar(foot + Vector3.UP * 2.35, foot + Vector3.UP * 3.08 - frame.x * side * 0.8, 0.12, &"steel")
+			vbar(foot + Vector3.UP * 2.35, foot + Vector3.UP * 3.32 - frame.x * side * 0.95, 0.12, &"steel")
 		boxx(deck.translated_local(Vector3(side * 2.1, 0.51, 0)), Vector3(0.2, 1.02, 3.1), &"panel_green")
 		vboxc(deck * Vector3(side * 2.1, 1.04, 0), Vector3(0.27, 0.07, 3.1), &"steel_light", frame)
 		vbar(deck * Vector3(side * 1.2, 1.0, 1.48), deck * Vector3(side * 2.1, 1.0, 1.48), 0.08, &"paint_yellow")
@@ -311,7 +311,7 @@ func _dock_dress() -> void:
 	DressB.wall(self, true, -0.5, -1.0, -15.4, 15.4, 0.0, CEIL, &"panel_sand", 1.3, 4.0, [Vector2(0.0, 3.8)])
 	DressB.door(self, true, -0.5, -1.0, 0.0, 0.0, DOOR_W, DOOR_H)
 	DressB.wall(self, false, -15.5, 1.0, -12.3, -0.8, 0.0, CEIL, &"panel_green", 1.4, 3.6)
-	DressB.wall(self, false, 9.75, -1.0, -12.3, -0.8, 0.0, CEIL, &"panel_blue", 1.4, 3.6, [Vector2(-6.0, 3.8)])
+	DressB.wall(self, false, 9.75, -1.0, -11.1, -0.8, 0.0, CEIL, &"panel_blue", 1.4, 3.6, [Vector2(-6.0, 3.8)])
 	DressB.wall(self, true, -12.5, 1.0, -15.4, 9.6, 0.0, CEIL, &"panel_sand", 1.3, 4.0, door_gaps)
 	for dx in [-8.0, 0.0, 8.0]:
 		DressB.door(self, true, -12.5, 1.0, dx, 0.0, 4.0, 4.5, false)

@@ -17,7 +17,7 @@ extends Resource
 @export var snap_stack := 1.5        ## sustained fire: the summed kick stays below this many single kicks (soft clamp)
 @export_range(0.0, 1.0) var snap_ads := 0.45    ## kick scale while aimed
 @export_range(0.0, 1.0) var ads_roll := 0.5     ## share of the roll kept while aimed (rolls about the sight line, sight stays centred)
-@export_range(0.0, 1.0) var ads_show := 0.3     ## share of lift and muzzle rise that stays visible while aimed (the next settled shot is centred again)
+@export_range(0.0, 1.0) var ads_show := 0.3     ## share of lift and muzzle rise left while aimed. The gun turns about the sight, automatic guns stay within ~1 % of the picture
 @export var snap_hold := 0.0         ## s the gun stands at the peak before it comes back
 @export var body_jolt := 0.004       ## m model-space jolt of the receiver (smg / ar)
 @export_group("Weight")

@@ -386,7 +386,8 @@ func _on_shot(weapon: Resource) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var holder := _holder()
 	muzzle.set_barrel(cam, holder.view if holder else null, float(FxQuality.read_setting(&"viewmodel_fov")))
-	muzzle.fire(cam, weapon.get("id") if weapon and weapon.get("id") != null else &"")
+	muzzle.fire(cam, weapon.get("id") if weapon and weapon.get("id") != null else &"",
+			holder != null and holder.rig.ads, holder.burst if holder else 0)
 	_pending_shift = Vector3.ZERO
 	if not _shot_pending:
 		_shot_pending = true
@@ -582,12 +583,19 @@ func veil(scene: Node = null) -> void:
 		if i > 4 and (chain == null or chain.settled()):
 			break
 	await compiled()
+	await _lift(masks)
+	_veiled = false
+
+## Behind the picture the camera saw nothing but the sky, and the automatic exposure got used to that brightness. The room
+## then began almost black for about a second. Measure anew with the first picture of the room.
+func _lift(masks: Dictionary) -> void:
 	for cam: Variant in masks:
 		if is_instance_valid(cam):
 			cam.cull_mask = masks[cam]
+	if is_instance_valid(_world):
+		PostFx.adapt_now(_world.camera_attributes)
 	for i in 2:
 		await RenderingServer.frame_post_draw
-	_veiled = false
 
 func veiled() -> bool:
 	return _veiled and _next_part(_pipeline_key()) == &""
@@ -712,6 +720,7 @@ func _stage(part: StringName, vp: SubViewport) -> void:
 		await CombatWarm.fill(stage)
 	if "warm_items" not in FxPools.skip:
 		await ItemWarm.fill(stage, _slice.bind(0.4))
+	await CombatWarm.heard(get_tree())
 
 ## Draws what was staged, a few surfaces per frame, once the engine has built what they need. Twins of something drawn already stay out.
 func _draw(vp: SubViewport, known: Dictionary) -> int:

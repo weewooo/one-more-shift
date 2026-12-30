@@ -3,6 +3,8 @@ extends LashableProp
 ## Red barrel: shot / hard-hit it explodes (radius damage + launch, tag environment:explosion), chaining to other barrels.
 ## Lashable and kickable like any prop; a kicked barrel keeps the kick tag into the blast. Respawns after `respawn_time` s.
 
+## &"drum" = chemical drum of the works, &"gas" = heating gas bottle for villages, woods and streets. Same body, same blast.
+var look: StringName = &"drum"
 var damageable: Damageable
 var _exploded := false
 var _kicked := false
@@ -53,6 +55,7 @@ class Warn:
 	var mat: ShaderMaterial
 	var shared: ShaderMaterial
 	var meshes: Array[MeshInstance3D] = []
+	var glow := &"warn_energy"
 	var emission_enabled := false:
 		set(v):
 			emission_enabled = v
@@ -69,8 +72,9 @@ class Warn:
 			for mi in meshes:
 				mi.material_override = mat
 		if mat != null:
-			mat.set_shader_parameter(&"warn_energy", emission_energy_multiplier if emission_enabled else 0.0)
+			mat.set_shader_parameter(glow, emission_energy_multiplier if emission_enabled else 0.0)
 
+const Props := preload("res://game/world/dress/prop_kit.gd")
 const MODEL := "res://assets/models/env/containers/barrel_steel_blue.glb"
 const TEX := "res://assets/models/env/_tex/barrel_03_%s.jpg"
 static var _drum: ShaderMaterial
@@ -85,6 +89,21 @@ func _build_body() -> void:
 	cs.shape = shape
 	add_child(cs)
 	_warning = Warn.new()
+	var bottle := Props.mesh(&"gas_bottles") if look == &"gas" else null
+	if bottle != null:
+		var mi := MeshInstance3D.new()
+		mi.name = "Model"
+		mi.mesh = bottle
+		mi.position.y = -0.465
+		_warning.shared = PaintedMats.make(&"painted_steel", Color.WHITE, {"rough": 0.8, "strength": 0.4, "vertex_tint": 1.0, "second": 0.15, "lift_tone": Color(1.0, 0.35, 0.08)})
+		_warning.glow = &"lift"
+		_warning.meshes.append(mi)
+		mi.material_override = _warning.shared
+		add_child(mi)
+		_warning.emission_enabled = false
+		add_to_group(&"explosive")
+		target_radius = 0.5
+		return
 	var ps := load(MODEL) as PackedScene
 	if ps != null:
 		var model := ps.instantiate() as Node3D

@@ -20,7 +20,7 @@ var player: Node3D
 var _air_t := 0.0
 
 func _enter_tree() -> void:
-	ScarceAmmo.begin(get_tree())
+	ScarceAmmo.begin(get_tree(), not straight)      # Push has two guns and nothing else
 	NetShare.maker(&"gun", preload("res://game/combat/weapon_drop.gd").make)
 
 func _exit_tree() -> void:

@@ -100,7 +100,9 @@ func _ready() -> void:
 	ui.stats.data["time"] = 75.0
 	ui.stats.data["distance"] = 321.0
 	Events.player_died.emit()
-	await get_tree().create_timer(1.4, true).timeout
+	var after: float = preload("res://game/fx/juice.gd").result_after()          # first the stop moment, then the report
+	_check(after < 2.5, "the summary comes only after %.1f s" % after)
+	await get_tree().create_timer(after + 0.3, true).timeout
 	_check(ui.summary != null and ui.summary.visible, "summary not shown after death")
 	_check(ui.summary != null and ui.summary.restart_button != null and ui.summary.title_button != null, "summary buttons missing")
 	_check(ui.stats.data["best_chain"] == 2 and RunStats.rows(ui.stats.data)[0][1] == "1:15", "run stats wrong")

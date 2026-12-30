@@ -65,6 +65,7 @@ extends Resource
 @export var attack_arc := 57.0
 @export var melee_lunge := 0.0  ## m/s committed to the warned direction, runners only
 @export var gait_rate := 5.7
+@export var crawls := false                ## moves on the ground from birth, at run_speed
 
 @export_group("Protection")
 @export var shield := false                ## carries a shield, see docs/ENEMY_HOOK_TARGETS.md

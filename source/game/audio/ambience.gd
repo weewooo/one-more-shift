@@ -6,7 +6,7 @@ extends Node
 ## All files are synthesized by audio/scripts/build_ambience.py (original, see ASSET_LICENSES.md).
 
 const DIR := "res://assets/audio/ambience/"
-const BED_DB := {&"hall": -12.0, &"factory": -11.0, &"tunnel": -10.0, &"roof": -10.0, &"street": -11.0, &"title": -14.0}
+const BED_DB := {&"hall": -12.0, &"factory": -11.0, &"tunnel": -10.0, &"roof": -14.0, &"street": -14.0, &"title": -12.0}
 ## Which detail set a biome uses.
 const DETAIL_SET := {&"hall": &"metal", &"factory": &"metal", &"tunnel": &"drip", &"roof": &"wind", &"street": &"wind"}
 const XFADE := 2.5

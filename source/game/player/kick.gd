@@ -21,6 +21,7 @@ var _cue: Label3D
 var _ring: MeshInstance3D
 var _brackets: HookMarker
 var _hook_choice := {}
+var _looked: Variant           ## what the hook would take, asked once per look: null = not asked yet
 var _cue_age := 0.0
 var _cue_left := 0.0
 var _incoming: Node3D
@@ -90,7 +91,10 @@ func targets_in_cone(origin: Vector3, fwd: Vector3, reach_mul := 1.0, cone_add :
 	var base_reach: float = _t().kick_range * reach_mul * _m().kick_distance_mult
 	var assisted: Array[Node3D] = []
 	var aimed_normal := false
+	var far := maxf(base_reach, _combo_reach(base_reach)) + 6.0
 	for n in Launch.targets(get_tree()):
+		if n is LashableProp and origin.distance_squared_to(n.global_position) > far * far:
+			continue                # dozens of loose things lie further away, none of them is 6 m large
 		if not Lash.live_target(n):
 			continue
 		var p := Launch.point_of(n)
@@ -137,6 +141,8 @@ func try_kick() -> bool:
 		past_view.call(false)
 	if not hit.is_empty():
 		_strike(hit, origin, fwd)
+		return true
+	if lash != null and lash.hurl():       # nothing at the boot, but somebody on the hook: thrown at the crosshair
 		return true
 	_incoming = lash.arriving(CONTACT_WINDOW) if lash != null else null
 	if is_instance_valid(_incoming) and _in_view(_incoming, origin, fwd):
@@ -216,7 +222,7 @@ func preview() -> Dictionary:
 	if lash != null:
 		var sling := lash.sling_plan()
 		if not sling.is_empty():
-			return sling.merged({"verb": ("[%s] LET GO" % Keybinds.prompt(&"grapple")) if lash.hanging() != null else "[%s] [%s]" % [Keybinds.prompt(&"grapple"), Keybinds.prompt(&"kick")]})
+			return sling.merged({"verb": ("[%s] THROW" % Keybinds.prompt(&"kick")) if lash.hanging() != null else "[%s] [%s]" % [Keybinds.prompt(&"grapple"), Keybinds.prompt(&"kick")]})
 	var near := targets_in_cone(origin, fwd, _t().magnet_cue_reach)
 	near.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return origin.distance_squared_to(Launch.point_of(a)) < origin.distance_squared_to(Launch.point_of(b)))
@@ -227,7 +233,11 @@ func preview() -> Dictionary:
 				return found.merged({"verb": "[%s] KICK" % Keybinds.prompt(&"kick")})
 			break
 	if lash != null and near.is_empty():
-		var pull := lash.pull_preview()
+		if lash.cooldown <= 0.0 and lash.process_mode != Node.PROCESS_MODE_DISABLED:
+			_looked = lash.choose()
+			if _looked.is_empty():
+				return {}
+		var pull := lash.pull_preview(_looked if _looked != null else {})
 		if not pull.is_empty():
 			return pull.merged({"verb": "[%s] PULL" % Keybinds.prompt(&"grapple")})
 	return {}
@@ -236,6 +246,7 @@ func preview() -> Dictionary:
 ## and disappears when the mechanism resets.
 func _update_cue() -> void:
 	var found := {}
+	_looked = null
 	if camera.current and InputSource.cmd_of(player).live and magnet != null and DisplayServer.get_name() != "headless":
 		found = preview()
 	_mark_hook(found)
@@ -273,7 +284,7 @@ func _mark_hook(cue: Dictionary) -> void:
 	var rope: Grapple = player.get("grapple")
 	if rope == null or rope.is_active():
 		return
-	var choice := lash.choose() if lash.process_mode != Node.PROCESS_MODE_DISABLED else rope.choose()
+	var choice: Dictionary = _looked if _looked != null else lash.choose() if lash.process_mode != Node.PROCESS_MODE_DISABLED else rope.choose()
 	if not choice.is_empty() and (not choice["direct"] or choice.get("mark", false)):
 		_hook_choice = choice
 

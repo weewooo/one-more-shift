@@ -137,7 +137,7 @@ func _show(at: Vector3, s: Dictionary, flags: int) -> void:
 	figure.velocity = player.velocity
 	figure.crouched = player.locomotion.crouching
 	figure.stepping = flags & NetPose.STATE in [Locomotion.State.GROUND, Locomotion.State.SPRINT, Locomotion.State.CROUCH, Locomotion.State.WALLRUN]
-	figure.fallen = NetShare.down(player) or player.dead
+	figure.fallen = NetShare.down(player) or player.dead or net.crew.dead[seat]      # `dead` tells the guest that the host lies
 	var holder_ := player.weapon_holder
 	if not holder_.states.is_empty():
 		figure.equip_coop(holder_.state().def.id)

@@ -10,10 +10,9 @@ extends Node
 
 const SCAN_INTERVAL := 0.25
 const ENEMY_RANGE := 80.0
-const WEIGHT := {&"revolver": 0.0, &"pump": 1.0, &"sniper": 2.0, &"ar": -2.0, &"carbine": -3.0, &"smg": -4.0,
-	&"dmr": 0.5, &"lmg": -1.0, &"pistol": -1.5, &"kiln_arc": 0.5, &"kiln_scatter": 1.0,
-	&"midge": -4.5, &"splitter": 1.5, &"ridgeback": 0.5, &"tacker": -9.0}
 const RICOCHET_CHANCE := {&"metal": 0.22, &"concrete": 0.07}
+## Own shots into walls, over the level of everybody else's: dry dust and wood need more than glass to be heard under the own gun.
+const OWN_IMPACT_DB := {&"concrete": 14.0, &"wood": 14.0, &"metal": 10.0, &"glass": 6.0}
 const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25], &"ar": [&"shell_brass", 0.28],
 	&"kiln_scatter": [&"shell_shotgun", 0.57], &"kiln_arc": [&"shell_brass", 0.33],
 	&"carbine": [&"shell_brass", 0.25], &"sniper": [&"shell_brass", 0.6],
@@ -23,6 +22,7 @@ const SHELL := {&"pump": [&"shell_shotgun", 0.55], &"smg": [&"shell_brass", 0.25
 var intensity := CombatIntensity.new()
 var music: MusicDirector
 var ambience: Ambience
+var horde: Node                     ## horde_voices.gd, from the first zombie on: it needs the enemy scripts, the menu does not
 var impact_plays := 0               ## tests
 var whiz_plays := 0
 var fly_plays := 0                  ## tests: enemy flight whooshes
@@ -31,6 +31,9 @@ var _scan_t := 0.0
 var _shot_pending := false
 var _weapon := &"revolver"
 var _whiz_cool := 0.0
+const Juice := preload("res://game/fx/juice.gd")
+var _passed := Vector3.ZERO         ## where the last enemy bullet came closest to the ear
+var _passed_ms := -1000
 var _fly_t := 0.0
 var _flying := {}                   ## enemy instance id -> true while launched (whoosh plays once per launch)
 var _enemy_impact_cool := 0.0
@@ -103,7 +106,7 @@ func _on_shot(def: Resource) -> void:
 	intensity.add_heat(0.25 if intensity.aware > 0 else 0.06)
 	var id: Variant = def.get("id") if def else null
 	var wid := StringName(id) if id != null and String(id) != "" else _weapon
-	_gun_layers(wid, def.shot_db if def is WeaponDef else 0.0)
+	_gun_layers(wid)
 	if SHELL.has(wid) and is_inside_tree():
 		var spec: Array = SHELL[wid]
 		get_tree().create_timer(float(spec[1]) * randf_range(0.9, 1.15)).timeout.connect(func() -> void: Sfx.play(spec[0], 0.12, -15.0))
@@ -111,37 +114,25 @@ func _on_shot(def: Resource) -> void:
 		_shot_pending = true
 		_resolve_shot.call_deferred()
 
-## Stacked on the weapon's own shot: chest punch (weight per weapon), close mechanics, and a room tail that matches the
-## current reverb zone (own <id>_tail_indoor when the weapon has one; the revolver's shot already carries its room).
-func _gun_layers(wid: StringName, shot_db: float) -> void:
-	var weight := float(WEIGHT.get(wid, 0.0))
-	var low := StringName("%s_sub" % wid)
-	if Sfx.exists(low):
-		Sfx.play(low, 0.05)
-	elif wid not in [&"smg", &"midge"]:   # these rattle, they do not punch
-		Sfx.play(&"shot_sub", 0.06, weight)
-	if wid == &"pistol":
-		Sfx.play(&"pistol_slide", 0.045)
-	elif wid == &"kiln_arc":
+## Stacked on the weapon's own shot: bass where the shot has none of its own, the dry steel of the action (the two kiln guns add their arc
+## and their steam) and the air of the room. Every gun has its own speed and level of each layer in Sfx.PROFILES.
+func _gun_layers(wid: StringName) -> void:
+	for layer: String in ["sub", "action"]:
+		var cue := StringName("%s_%s" % [wid, layer])
+		if Sfx.exists(cue):
+			Sfx.play(cue, 0.05)
+	if wid == &"kiln_arc":
 		Sfx.play(&"kiln_arc_snap", 0.06)
 	elif wid == &"kiln_scatter":
 		Sfx.play(&"kiln_scatter_vent", 0.04)
-	elif wid != &"pump":
-		Sfx.play(&"gun_mech", 0.1, -2.0 + weight * 0.5)
 	var mix := _mix()
 	var room := mix.reverb_name if mix != null else &"hall"
 	if room == &"outdoor":
-		Sfx.play_or(StringName("%s_tail_outdoor" % wid), &"gun_tail_outdoor", 0.06, weight)
-		return
-	if wid == &"revolver":
+		Sfx.play_or(StringName("%s_tail_outdoor" % wid), &"gun_tail_outdoor", 0.06)
 		return
 	# Small rooms need a shorter impression. Tunnels already have the wettest reverb.
 	var trim := -4.0 if room == &"small" else (-1.5 if room == &"tunnel" else 0.0)
-	var tail := StringName("%s_tail_indoor" % wid)
-	if Sfx.exists(tail):
-		Sfx.play(tail, 0.03, shot_db - 6.0 + trim)
-	else:
-		Sfx.play(&"gun_tail_indoor", 0.05, weight + trim)
+	Sfx.play_or(StringName("%s_tail_indoor" % wid), &"gun_tail_indoor", 0.04, trim)
 
 func _resolve_shot() -> void:
 	_shot_pending = false
@@ -167,7 +158,14 @@ func _resolve_shot() -> void:
 	if col is Hitbox or (col is Node and col.has_method("apply_hit")):
 		return            ## characters/props: their own hit sounds play
 	_kiln_contact(p, hit["position"], shot.get("def") as WeaponDef)
-	play_impact(p, hit["position"], FxSurface.of(col))
+	_own_impact(p, hit["position"], FxSurface.of(col))
+
+## The own bullet arrives after the crack of the gun and louder than the ones of others, or the wall stays mute under the own fire.
+func _own_impact(source: Node3D, at: Vector3, surface: StringName, db := 0.0) -> void:
+	var t := FxDirector.tuning
+	get_tree().create_timer(t.own_impact_delay + source.global_position.distance_to(at) / t.speed_of_sound).timeout.connect(func() -> void:
+		if is_instance_valid(source):
+			play_impact(source, at, surface, db + float(OWN_IMPACT_DB.get(surface, 0.0))))
 
 ## Keep the normal surface or body sound. Sfx groups simultaneous pellet
 ## contacts by direction, so a volley does not multiply the metallic layer.
@@ -201,14 +199,26 @@ func _on_suppressed(amount: float) -> void:
 		return
 	_whiz_cool = 0.09
 	whiz_plays += 1
+	var p := get_tree().get_first_node_in_group(&"player") as Node3D
+	if Juice.on(&"near") and p != null and Time.get_ticks_msec() - _passed_ms < 60:
+		Juice.passed(p, _passed, amount)       # heard on the side where it flew by
+		return
 	Sfx.play(&"enemy_whiz", 0.12, lerpf(-12.0, -2.0, clampf(amount, 0.0, 1.0)))
 
 func blast(_pos: Vector3) -> void:
 	intensity.add_heat(1.0)
 
+## Remembers where an enemy bullet comes closest to the ear, for the whiz that follows.
+func flies_by(from: Vector3, to: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		_passed = Juice.passing(from, to, cam.global_position)
+		_passed_ms = Time.get_ticks_msec()
+
 ## Enemy bullet that missed: a crack on the wall near the player makes the fire readable.
 func _on_enemy_shot(_enemy: Node, from: Vector3, to: Vector3) -> void:
 	intensity.add_heat(0.1)
+	flies_by(from, to)
 	if _enemy_impact_cool > 0.0:
 		return
 	var p := get_tree().get_first_node_in_group(&"player") as Node3D
@@ -273,8 +283,16 @@ func _process(dt: float) -> void:
 		var net := get_node_or_null("/root/Net")
 		music.level = maxi(lvl, CombatIntensity.COMBAT) if net != null and net.active else lvl
 
+## Voices of the dead, made once in the first match or meeting that has them.
+func _wake_horde() -> void:
+	horde = (load("res://game/audio/horde_voices.gd") as GDScript).new()
+	horde.name = "Horde"
+	add_child(horde)
+
 func _scan() -> void:
 	var tree := get_tree()
+	if horde == null and tree.get_meta(&"oms_survival", false):
+		_wake_horde()
 	var player := tree.get_first_node_in_group(&"player") as Node3D
 	music.menu = player == null or tree.paused
 	var fx := get_node_or_null("/root/FxDirector")
@@ -290,6 +308,8 @@ func _scan() -> void:
 	for e in tree.get_nodes_in_group(&"enemy"):
 		if not (e is Node3D) or not e.is_inside_tree():
 			continue
+		if horde == null and e.get(&"config") is EnemyConfig and e.config.weapon == &"claws":
+			_wake_horde()
 		var key := e.get_instance_id()
 		if not _connected.has(key) and e.has_signal(&"shot"):
 			if not e.is_connected(&"shot", _on_enemy_shot):   # still wired when it only left the tree for a moment

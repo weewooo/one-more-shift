@@ -67,8 +67,10 @@ static func railcar(m: ZombieMap, c: Vector3) -> void:
 	for x: float in [0.6, 1.9, 3.2]:
 		m.vbar(c + Vector3(x, 3.2, -1.3), c + Vector3(x, 3.42, 0), 0.09, &"burnt")
 		m.vbar(c + Vector3(x, 3.42, 0), c + Vector3(x, 3.2 - 0.3 * float(x > 3.0), 1.3), 0.09, &"burnt")
+	m.vbar(c + Vector3(3.2, 1.0, 1.3), c + Vector3(3.2, 2.92, 1.3), 0.09, &"burnt")          # the last rib still stands on the side sill
+	m.vbar(c + Vector3(3.2, 1.0, -1.3), c + Vector3(3.2, 3.22, -1.3), 0.09, &"burnt")
 	for k in 6:
-		m.vboxc(c + Vector3(rng.randf_range(2.6, 5.4), 1.3, rng.randf_range(-0.8, 0.8)), Vector3(rng.randf_range(0.5, 1.3), 0.12, 0.4), &"burnt", Basis(Vector3(0.3, 1, 0.2).normalized(), rng.randf() * 3.0))
+		m.vboxc(c + Vector3(rng.randf_range(2.6, 5.4), 1.22, rng.randf_range(-0.8, 0.8)), Vector3(rng.randf_range(0.5, 1.3), 0.12, 0.4), &"burnt", Basis(Vector3(0.3, 1, 0.2).normalized(), rng.randf() * 3.0))
 	m.sign_text("CALDER 12", c + Vector3(-4.3, 1.62, 1.36), 0.0, 0.3, Color("e6dfcc"))
 	m.sign_text("CALDER 12", c + Vector3(-4.3, 1.62, -1.36), PI, 0.3, Color("e6dfcc"))
 

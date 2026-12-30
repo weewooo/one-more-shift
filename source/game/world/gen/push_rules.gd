@@ -110,7 +110,7 @@ static func _common(r: RandomNumberGenerator, hall: int, sector: int) -> StringN
 ## What a sector adds, for the banner at its first door.
 static func news(sector: int) -> String:
 	match sector:
-		1: return "Keep moving. Hunters follow if you wait."
+		1: return "Get to the next hall. Hunters follow if you wait."
 		2: return "New: shield bearers. Kick them or rip the shield."
 		3: return "New: heavies. The machines hurt you too."
 		4: return "New: snipers, and one hall without light."

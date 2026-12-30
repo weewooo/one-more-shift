@@ -10,7 +10,7 @@ func run() -> Array:
 		var body := StaticBody3D.new()
 		body.name = id
 		room.add_child(body)
-	for id in [0, -1, 5]:
+	for id in [0, -1, 6]:
 		MAPS.build(room, id)
 		if room.get_child_count() != 7:
 			failures.append("Unknown and default maps must preserve the test room")
@@ -47,8 +47,47 @@ func run() -> Array:
 		var hook := Vector3(0, 5.2, [0, 6, 3, 0][id - 1])
 		if not _blocked(shapes, capsule, hook, Vector3.UP * 6):
 			failures.append("Map %d grapple beam" % id)
+	MAPS.build(room, MAPS.RING)
+	_ring(room.get_node("OnlineMap") as ChunkBase, capsule, failures)
 	room.free()
 	return failures
+
+## The duel's own map: same chances for both, safe starts, three ways that connect, two flights per deck.
+func _ring(layout: ChunkBase, capsule: CapsuleShape3D, failures: Array) -> void:
+	var shapes := layout.find_children("*", "CollisionShape3D", true, false)
+	if not layout.skipped_kits.is_empty():
+		failures.append("Ring removed cover visuals %s" % [layout.skipped_kits])
+	var turn := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	for shape: CollisionShape3D in shapes:
+		var twin := (turn * shape.transform).origin
+		var size := (shape.shape as BoxShape3D).size
+		if not shapes.any(func(o: CollisionShape3D) -> bool: return o.position.distance_to(twin) < 0.02 and (o.shape as BoxShape3D).size.distance_to(size) < 0.02):
+			failures.append("Ring is unfair at %s size %s" % [shape.position, size])
+	if layout.stair_runs.size() != 6:
+		failures.append("Ring needs two flights per deck and two to the canvas")
+	var sight := CapsuleShape3D.new()
+	sight.radius = 0.005
+	sight.height = 0.01
+	for s: float in [1, -1]:
+		var ways := [
+			[Vector2(0, 15), Vector2(5, 14.8), Vector2(14.5, 14.8), Vector2(14.5, 12), Vector2(7.8, 12), Vector2(2.2, 12), Vector2(2.2, 7), Vector2(2.2, 5.1), Vector2(5.2, 5.1), Vector2(5.2, 0), Vector2(5.2, -5.1)],
+			[Vector2(7.8, 12), Vector2(7.4, 9.7), Vector2(11.4, 9.7), Vector2(14.6, 9.7), Vector2(14.6, 3), Vector2(13.2, 2.4), Vector2(13.2, 0), Vector2(14.8, 0), Vector2(14.8, -3)],
+			[Vector2(2.2, 12), Vector2(-3.4, 12), Vector2(-3.4, 17.4), Vector2(-6.4, 17.4), Vector2(-6.4, 13.2), Vector2(-10.3, 13.2), Vector2(-10.3, 9.7), Vector2(-14.8, 9.7), Vector2(-14.8, 0), Vector2(-13.2, 0), Vector2(-13.2, -2.5)],
+		]
+		for way: Array in ways:
+			_path(shapes, capsule, way.map(func(p: Vector2) -> Vector3: return Vector3(p.x * s, 1, p.y * s)), failures, 5)
+		for x: float in [-10.9, 10.9]:
+			_path(shapes, capsule, [Vector3(x * s, 1.15, 9.3 * s), Vector3(x * s, 4.35, 4.4 * s), Vector3(x * s, 4.35, -4.4 * s)], failures, 5)
+			_path(shapes, capsule, [Vector3(x * s, 4.3, 0), Vector3(signf(x) * s * 8.0, 4.3, 0)], failures, 5)
+		# Nobody looks into a start: not from the other start, the canvas, the decks, the hooks or the open floor.
+		var start := Vector3(0, 1.65, 15 * s)
+		for eye: Vector3 in [Vector3(0, 1.65, -15 * s), Vector3(0, 3.45, 0), Vector3(3.5, 8, 0), Vector3(-3.5, 8, 0), Vector3(8, 4.85, 0), Vector3(-8, 4.85, 0), Vector3(10.9 * s, 4.85, 4 * s), Vector3(-10.9 * s, 4.85, 4 * s),
+				Vector3(-3.4 * s, 1.65, 12 * s), Vector3(-3.4 * s, 1.65, 17 * s), Vector3(6 * s, 1.65, 12 * s)]:
+			if not _blocked(shapes, sight, eye, start - eye):
+				failures.append("Ring start exposed to %s" % eye)
+	if not _blocked(shapes, capsule, Vector3(3.48, 6.5, 0), Vector3.UP * 3):
+		failures.append("Ring hook eye")
+
 
 func _path(shapes: Array, capsule: CapsuleShape3D, way: Array, failures: Array, id: int) -> void:
 	for i in range(1, way.size()):

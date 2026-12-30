@@ -44,6 +44,7 @@ func cage(p: Vector3, roof: float) -> void:
 	k.bar(Vector3(-0.9, 4.7, 0), Vector3(0, 5.6, 0), 0.12, &"trim")
 	k.bar(Vector3(0.9, 4.7, 0), Vector3(0, 5.6, 0), 0.12, &"trim")
 	k.b(0, 2.22, 0, 0.3, 0.14, 0.3, &"lamp_warm", 0.0, true)
+	k.b(0, 2.3, 0, 1.84, 0.05, 0.08, &"rust", 0.0, true)               # bar that carries the lamp
 	c.vbar(p + Vector3(0, 5.6, 0), Vector3(p.x, roof, p.z), 0.07, &"cable")
 	for x: float in [-1.0, 1.0]:
 		c.vbar(p + Vector3(x, 0, 0), Vector3(p.x + x, roof, p.z), 0.04, &"cable")
@@ -77,6 +78,7 @@ func winder(p: Vector3, ropes: Array) -> void:
 		k.drum(Vector3(3.75, 2.0, z), 0.7, 0.14, &"pipe_brass", 1, 16)
 	k.b(3.75, 0, -3.6, 0.9, 1.5, 1.7, &"brick_dark")
 	k.bar(Vector3(3.75, 2.0, -2.7), Vector3(3.62, 3.9, 0.9), 0.16, &"steel_light")
+	k.drum(Vector3(3.5, 3.9, 0.9), 0.1, 0.5, &"steel_light", 0, 10)          # crank pin in the rim
 	k.pipe(Vector3(3.75, 2.6, -4.0), Vector3(3.75, 5.6, -4.0), 0.16, &"pipe_brass", 10)
 	# Driver's stand in front of the drum.
 	k.b(0, 0, 3.6, 2.4, 0.3, 1.4, &"wood_old")

@@ -51,7 +51,7 @@ static func _court(m: ZombieMap) -> void:
 		for y: float in [0.2, 2.4, 4.7]:
 			m.vbox(gate + Vector3(e * 1.62, y, -0.19), Vector3(3.16, 0.18, 0.1), &"trim")
 		m.vbar(gate + Vector3(e * 0.1, 0.3, -0.2), gate + Vector3(e * 3.15, 4.7, -0.2), 0.14, &"trim")
-	m.vbox(gate + Vector3(0, 2.0, -0.3), Vector3(1.7, 0.22, 0.12), &"steel")
+	m.vbox(gate + Vector3(0, 2.0, -0.25), Vector3(1.7, 0.22, 0.2), &"steel")
 	m.vbox(gate + Vector3(0, 5.35, -0.35), Vector3(6.6, 1.05, 0.2), &"cable")
 	m.vbox(gate + Vector3(0, 6.44, -0.35), Vector3(6.7, 0.07, 0.3), &"lamp_white")
 	m.sign_text("CALDER FREIGHT", gate + Vector3(0, 5.88, -0.47), PI, 0.85)
@@ -59,6 +59,7 @@ static func _court(m: ZombieMap) -> void:
 	# Gatehouse
 	var hut := Vector3(5.0, 0, 32.6)
 	m.tall(hut, Vector3(3.8, 3.1, 3.0))
+	m.no_ledge(&"court", "N", hut.x, 3.1, 3.8, 3.1)     # one slope away from the wall, a ridge would catch him in the groove behind it
 	m.vbox(hut, Vector3(3.7, 1.1, 2.9), &"brick")
 	m.vbox(hut + Vector3.UP * 1.1, Vector3(3.5, 1.4, 2.7), &"glass_dark")
 	m.vbox(hut + Vector3.UP * 2.5, Vector3(3.7, 0.3, 2.9), &"trim")
@@ -103,6 +104,8 @@ static func _canteen(m: ZombieMap) -> void:
 	for i in 5:
 		m.vbox(c + Vector3(-3.2 + i * 1.6, 1.1, 0), Vector3(1.2, 0.03, 0.8), &"trim")
 	m.boxc(c + Vector3.UP * 3.35, Vector3(7.0, 0.7, 1.7), &"steel_light")
+	for x: float in [-3.1, 3.1]:
+		m.vbar(c + Vector3(x, 3.68, 0), c + Vector3(x, 4.62, 0), 0.05, &"steel")
 	m.vbox(c + Vector3(0, 3.7, 0), Vector3(1.0, 0.9, 1.0), &"steel")
 	m.vboxc(c + Vector3(0, 2.98, 0), Vector3(6.0, 0.05, 0.4), &"lamp_white")
 	m.lamp(c + Vector3(-2, 2.6, 0), 6.5, 1.5, WARM)
@@ -133,8 +136,8 @@ static func _canteen(m: ZombieMap) -> void:
 static func _shopfront(m: ZombieMap, side: String, s: float, w: float, text: String, mat: StringName, seed_: int) -> void:
 	m.mark(side, s, w * 0.5 + 0.5)
 	ChunkDress.bay_window(m, Plan.on_wall(&"street", side, s, 1.75, 0.02), w, 2.2, Plan.inward(side), seed_)
-	m.vboxc(Plan.on_wall(&"street", side, s, 3.35, 0.16), m._span(side, w + 0.8, 0.62, 0.3), mat)
-	m.sign_text(text, Plan.on_wall(&"street", side, s, 3.35, 0.32), Plan.wall_yaw(side), 0.42)
+	m.vboxc(Plan.on_wall(&"street", side, s, 3.35, 0.16), m._span(side, w + 0.86, 0.62, 0.32), mat)
+	m.sign_text(text, Plan.on_wall(&"street", side, s, 3.35, 0.345), Plan.wall_yaw(side), 0.42)
 	m.vboxc(Plan.on_wall(&"street", side, s, 3.72, 0.4), m._span(side, w + 0.8, 0.07, 0.8), &"trim")
 	m.no_ledge(&"street", side, s, 3.755, w + 0.8, 0.82)
 	m.lamp(Plan.on_wall(&"street", side, s, 2.2, 1.9), 4.5, 0.6, WARM)
@@ -245,10 +248,10 @@ static func _dock(m: ZombieMap) -> void:
 	m.mast(Vector3(17.6, 0, 52.4), 8.6, Vector3(30, 0, 43), 30.0, 1.6, COOL)
 	m.mast(Vector3(39.3, 0, 23.8), 8.6, Vector3(26, 0, 29), 30.0, 1.6, COOL)
 	for z: float in [28.0, 37.0, 46.0]:
-		ChunkDress.cage_light(m, Vector3(54.7, 6.4, z), PI * 0.5)
+		ChunkDress.cage_light(m, Vector3(54.89, 6.4, z), PI * 0.5)
 		m.lamp(Vector3(52.0, 5.6, z), 8.5, 2.4, WARM)
 	m.lamp(Vector3(24.0, 5.0, 24.0), 10.0, 2.0, WARM)
-	ChunkDress.cage_light(m, Vector3(24.0, 5.2, 19.2))
+	ChunkDress.cage_light(m, Vector3(24.0, 5.2, 19.11))
 	Paint.band(m, Vector3(26.0, 0, 41.6), Vector3(42.0, 0, 41.6))
 	m.wall_lamps("S", [28.0, 46.0])
 	m.wall_lamps("W", [41.0, 20.4])
@@ -282,7 +285,7 @@ static func _hall(m: ZombieMap) -> void:
 		m.pendant(Vector3(x, 7.4, -8.2), 9.5, 8.0, 1.7)
 	for x: float in [-25.0, -9.75, 5.5]:
 		for z: float in [3.0, 14.4, 23.0]:
-			m.pendant(Vector3(x, 6.8, z), 9.5, 12.0, 2.4)
+			m.pendant(Vector3(x, 6.8, 25.4 if x > 5.0 and z > 20.0 else z), 9.5, 12.0, 2.4)      # not from the hole in the roof
 	for z: float in [-1.0, 11.5, 21.0]:
 		ChunkDress.truss_span(m, -31.0, 12.0, z, 9.5, 1.3)
 	m.wall_lamps("S", [-23.6, -0.4], 3.9)
@@ -297,7 +300,7 @@ static func _hall(m: ZombieMap) -> void:
 	for b: Array in [[&"pallet_boxes", -24.2, 15.4], [&"pallet_boxes", 3.4, 1.0], [&"ibc_tote", -30.2, 23.4]]:
 		m.freight(b[0], Vector3(b[1], 0, b[2]), Vector3(1.2, 1.0, 1.2))
 	m.model("res://assets/models/env/industrial/storage_cart.glb", Vector3(-23.6, 0, 1.6), 0.0, Vector3(1.6, 1.38, 1.1))
-	m.barrel(Vector3(-20.5, 0, 25.6))
+	m.barrel(Vector3(-22.4, 0, 25.6))
 	for s: float in [-24.0, -15.0, -6.0, 3.0]:
 		m.mark("S", s, 2.9)
 		ChunkDress.bay_window_cool(m, Plan.on_wall(&"hall", "S", s, 7.4, 0.02), 5.4, 2.1, Vector3.FORWARD, int(s))

@@ -46,6 +46,8 @@ static var _baked := {}            ## tile key -> NavigationMesh, the plan is fi
 
 static func create() -> ZombieMap:
 	ChunkMats.warm()
+	if ChunkLibrary.use_book:
+		Lifts.read()
 	var map := (load(PATH) as PackedScene).instantiate() as ZombieMap
 	map.build_static()
 	return map
@@ -65,7 +67,7 @@ func layout() -> Dictionary:
 		var r: Rect2 = z[1].grow(Plan.GAP * 0.5)
 		# Half of the strip belongs to each neighbour, so a player in a passage is always inside one zone.
 		var box := AABB(Vector3(r.position.x, -2.5, r.position.y), Vector3(r.size.x, 2.5 + (z[2] if z[3] else Plan.LID), r.size.y))
-		out.zones.append({"id": id, "name": z[0], "boxes": [box], "start": id == Plan.START})
+		out.zones.append({"id": id, "name": z[0], "boxes": [box], "start": id == Plan.START, "roof": z[3]})
 	for id: StringName in Plan.DOORS:
 		var d: Array = Plan.DOORS[id]
 		out.doors.append({"id": id, "zones": [d[0], d[1]], "cost": d[4], "pos": Plan.door_pos(id), "yaw": Plan.wall_yaw(d[2]),
@@ -112,6 +114,30 @@ func set_zone_open(id: StringName, open: bool) -> void:
 func set_zone_dark(id: StringName, dark: bool) -> void:
 	_dark[id] = dark
 	_light_up(id)
+	_lamp_glass(id, dark)
+
+## Lamps that hang on the mains. The red emergency lamps keep their glow, daylight in the windows stays.
+const MAINS: Array[StringName] = [&"lamp_warm", &"lamp_white", &"lamp_cool", &"lamp_cool_dim", &"lamp_dim", &"lamp_rose", &"lamp_green"]
+static var _glass_out := {}        ## lit material -> the same without current
+
+## The glass of the lamps goes out with their light, otherwise white tubes hang in a dark hall.
+func _lamp_glass(id: StringName, dark: bool) -> void:
+	var shell := _parts.get_node_or_null("Shell_" + id) as MeshInstance3D
+	if shell == null:
+		return
+	if _glass_out.is_empty():
+		for key in MAINS:
+			var out := (ChunkMats.get_mat(key) as StandardMaterial3D).duplicate() as StandardMaterial3D
+			out.albedo_color = out.albedo_color.darkened(0.55)
+			out.emission_energy_multiplier = 0.03
+			_glass_out[ChunkMats.get_mat(key)] = out
+	for i in shell.mesh.get_surface_count():
+		var lit := shell.mesh.surface_get_material(i)
+		if _glass_out.has(lit):
+			shell.set_surface_override_material(i, _glass_out[lit] if dark else null)
+
+func zone_dark(id: StringName) -> bool:
+	return _dark.get(id, false)
 
 func _light_up(id: StringName) -> void:
 	if _zone_lights.has(id) and is_instance_valid(_zone_lights[id]):
@@ -284,7 +310,9 @@ func _layout() -> void:
 func _flush_mesh() -> void:
 	if _meshes.is_empty():
 		return
+	var kept := _layers            # the ground slab of all zones is drawn with the first one
 	super._flush_mesh()
+	_layers = kept
 	var mesh := get_child(get_child_count() - 1)
 	remove_child(mesh)
 	mesh.name = "Shell_" + (String(_zone) if _zone else "shared")
@@ -294,8 +322,8 @@ func _ground() -> void:
 	# One slab under all strips, open where the engine shed has its inspection pit.
 	floor_hole(-EDGE - 0.5, EDGE + 0.5, -EDGE - 0.5, EDGE + 0.5, -0.03, North.PIT.position.x, North.PIT.end.x, North.PIT.position.y, North.PIT.end.y, &"concrete_dark", 1.2)
 	for s: float in [-1.0, 1.0]:
-		box(Vector3(0, 0, s * (EDGE + 0.25)), Vector3(EDGE * 2.0 + 1.0, 6.0, 0.5), &"brick_dark")
-		box(Vector3(s * (EDGE + 0.25), 0, 0), Vector3(0.5, 6.0, EDGE * 2.0), &"brick_dark")
+		box(Vector3(0, -0.04, s * (EDGE + 0.25)), Vector3(EDGE * 2.0 + 1.0, 6.04, 0.5), &"brick_dark")
+		box(Vector3(s * (EDGE + 0.25), -0.04, 0), Vector3(0.5, 6.04, EDGE * 2.0), &"brick_dark")
 
 ## Parts of two roofs came down. The low sun falls through, about one ceiling height further north-west.
 const ROOF_HOLES := {&"hall": Rect2(3.0, 17.5, 7.0, 6.0), &"canteen": Rect2(-23.2, 42.6, 4.6, 3.8)}
@@ -462,7 +490,7 @@ func _opening(id: StringName, side: String, o: Dictionary, h: float, mats: Array
 	for e: float in [-1.0, 1.0]:
 		box(Plan.on_wall(id, side, o.c + e * 1.9, y, -2.0), _span(side, 0.14, 3.7, 2.98), &"corrugated")
 	box(Plan.on_wall(id, side, o.c, y + 3.7, -2.0), _span(side, 4.1, 0.14, 2.98), &"trim")
-	vbox(Plan.on_wall(id, side, o.c, y + 2.4, -3.44), _span(side, 1.5, 0.12, 0.08), &"lamp_cool_dim")
+	vbox(Plan.on_wall(id, side, o.c, y + 2.4, -3.44), _span(side, 3.7, 0.12, 0.08), &"lamp_cool_dim")      # from wall to wall of the pocket
 	lamp(Plan.on_wall(id, side, o.c, y + 2.5, -2.5), 3.4, 1.2, Color("c9ddf9"))
 
 ## High opening for a zip line. Shots pass, bodies only on the cable.
@@ -582,9 +610,11 @@ func pendant(p: Vector3, ceiling: float, reach: float, energy: float) -> void:
 ## Ceiling tube fitting along x or z.
 func tube(p: Vector3, length: float, along_x: bool, reach: float, energy: float, failing := false) -> void:
 	var warm := _next_warm()
-	var s := Vector3(length, 0.09, 0.3) if along_x else Vector3(0.3, 0.09, length)
-	vboxc(p + Vector3.UP * 0.06, s, &"trim_light")
-	vboxc(p - Vector3.UP * 0.02, s * Vector3(0.94, 0.8, 0.94) - (Vector3(0, 0, 0.1) if along_x else Vector3(0.1, 0, 0)), &"lamp_dim" if failing else (&"lamp_warm" if warm else &"lamp_white"))
+	var s := Vector3(length, 0.15, 0.3) if along_x else Vector3(0.3, 0.15, length)
+	vboxc(p + Vector3.UP * 0.09, s, &"trim_light")
+	vboxc(p - Vector3.UP * 0.02, s * Vector3(0.94, 0.48, 0.94) - (Vector3(0, 0, 0.1) if along_x else Vector3(0.1, 0, 0)), &"lamp_dim" if failing else (&"lamp_warm" if warm else &"lamp_white"))
+	for e: float in [-0.4, 0.4]:
+		drop(p + Vector3(length * e if along_x else 0.0, 0.16, 0.0 if along_x else length * e), 2.5, 0.025)
 	lamp(p + Vector3.DOWN * 0.4, reach, energy, WARM if warm else COOL)
 	if failing:
 		_lamps[-1].beat = &"fail"
@@ -687,8 +717,8 @@ func _carve_stations(id: StringName) -> void:
 			no_perch(t[4] + turn * Vector3(0, 2.1, 0.08), 0.72, 0.48)
 			vbox(t[4], Vector3(0.7, 0.12, 0.4), &"concrete", t[5])
 			vbox(t[4], Vector3(0.5, 2.0, 0.2), &"trim", t[5])
-			vboxc(t[4] + turn * Vector3(0, 2.06, 0.08), Vector3(0.7, 0.08, 0.46), &"trim", turn)
-			vboxc(t[4] + turn * Vector3(0, 2.0, 0.14), Vector3(0.42, 0.05, 0.14), &"lamp_warm", turn)
+			vboxc(t[4] + turn * Vector3(0, 2.066, 0.08), Vector3(0.7, 0.08, 0.46), &"trim", turn)
+			vboxc(t[4] + turn * Vector3(0, 2.0, 0.14), Vector3(0.42, 0.05, 0.15), &"lamp_warm", turn)
 		if t[0] == id and t[1] == &"press":
 			# Posts of the two crusher frames that survival_site.gd puts here.
 			for post: Vector2 in [Vector2(-2.855, 0.4), Vector2(0, 0.7), Vector2(2.855, 0.4)]:
@@ -702,7 +732,7 @@ func _carve_stations(id: StringName) -> void:
 func detached_mesh(draw: Callable) -> MeshInstance3D:
 	var kept := [_meshes, _layers, _vis_tops.size(), _zone]
 	_meshes = {}
-	_layers = {}
+	_layers = _no_layers()
 	draw.call()
 	super._flush_mesh()
 	var mesh := get_child(get_child_count() - 1) as MeshInstance3D

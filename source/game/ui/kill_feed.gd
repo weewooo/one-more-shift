@@ -9,7 +9,10 @@ const FADE := 0.6
 const MAX_VISIBLE := 5
 const POP := 0.16
 
+const Juice := preload("res://game/fx/juice.gd")
 var entries: Array[Dictionary] = []   ## {how, who, tag, age, player}
+var streak := 0                       ## kills in a row on show, 0 = none
+var streak_age := 0.0
 var _draw_ctl: Control
 
 func _ready() -> void:
@@ -21,6 +24,13 @@ func _ready() -> void:
 	_draw_ctl.draw.connect(_draw_feed)
 	add_child(_draw_ctl)
 	Events.killed.connect(_on_killed)
+	add_to_group(&"kill_feed")
+
+## "DOUBLE", "TRIPLE", "5 KILLS" under the newest rows. Above four only the number changes.
+func show_streak(n: int) -> void:
+	streak_age = Juice.MULTI[4].time if n > 4 and streak >= 4 else 0.0
+	streak = n
+	_draw_ctl.queue_redraw()
 
 func _on_killed(target: Node, info: Dictionary) -> void:
 	if target == null or target.is_in_group(&"player") or not NetShare.mine(info):
@@ -42,7 +52,7 @@ static func describe(target: Node, info: Dictionary) -> Dictionary:
 	return {"how": how.to_upper(), "who": who.to_upper(), "tag": tag, "player": player}
 
 static func method_name(info: Dictionary) -> String:
-	if bool(info.get("player_shot", false)):
+	if bool(info.get("player_shot", false)) or (info.get("source") == "impact" and info.has("weapon")):      # Launch.fall_credit
 		var w: Variant = info.get("weapon")
 		if w is Resource and w.get("display_name") != null:
 			return String(w.get("display_name"))
@@ -75,17 +85,23 @@ func push(e: Dictionary) -> void:
 	_draw_ctl.queue_redraw()
 
 func _process(dt: float) -> void:
-	if entries.is_empty():
+	if entries.is_empty() and streak == 0:
 		return
+	streak_age += dt
+	if streak_age >= Juice.MULTI_END:
+		streak = 0
 	for e in entries:
 		e["age"] += dt
 	entries = entries.filter(func(e: Dictionary) -> bool: return e["age"] < LIFE)
 	_draw_ctl.queue_redraw()
 
 func _draw_feed() -> void:
-	if entries.is_empty() or GameSettings.get_value(&"kill_feed") == false:
-		return
 	var k := clampf(_draw_ctl.size.y / 1080.0, 0.6, 3.0) * float(GameSettings.get_value(&"hud_scale"))
+	var listed: bool = GameSettings.get_value(&"kill_feed") != false
+	if streak >= 2:
+		_draw_streak(k, 24.0 * k + (maxf(16.0, 23.0 * k) + 3.0 * k) * (mini(entries.size(), MAX_VISIBLE - 1) if listed else 0) + 3.0 * k)
+	if entries.is_empty() or not listed:
+		return
 	var font := UiStyle.hud_font()
 	var fs := maxi(11, roundi(16.0 * k))
 	var tag_fs := maxi(10, roundi(14.0 * k))
@@ -126,3 +142,20 @@ func _draw_feed() -> void:
 		if tag != "":
 			_draw_ctl.draw_string(font, Vector2(cx, base_y - 1.0 * k), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fs, Color(UiStyle.ACCENT, a))
 		y += h + 3.0 * k
+
+func _draw_streak(k: float, y: float) -> void:
+	var step := mini(streak, 4)
+	var d: Dictionary = Juice.MULTI[step]
+	var text := String(d.text) % streak if step == 4 else String(d.text)
+	var still: bool = GameSettings.get_value(&"flash_reduction") == true
+	var fs := maxi(15, roundi(float(d.size) * k))
+	var a := 1.0 - clampf((streak_age - Juice.MULTI_HOLD) / (Juice.MULTI_END - Juice.MULTI_HOLD), 0.0, 1.0)
+	a *= clampf(streak_age / (0.08 if still else 0.03), 0.0, 1.0)
+	var bars := 7.0 * k
+	var w := UiStyle.text_width(text, fs, UiStyle.head_font()) + 26.0 * k + bars * step
+	var slide := 0.0 if still else float(d.slide) * Juice.motion() * k * (1.0 - Juice.out(streak_age / float(d.time)))
+	var r := Rect2(_draw_ctl.size.x - 40.0 * k - w + slide, y, w, 32.0 * k)
+	UiStyle.hud_plate(_draw_ctl, r, k, a)
+	for i in step:
+		UiStyle.leaning(_draw_ctl, Rect2(r.position + Vector2(8.0 * k + bars * i, 7.0 * k), Vector2(8.0, 18.0) * k), Color(UiStyle.ACCENT, a))
+	UiStyle.hud_text(_draw_ctl, text, Vector2(r.position.x + 16.0 * k + bars * step, r.get_center().y + fs * 0.35), fs, Color(UiStyle.ACCENT, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, UiStyle.head_font())

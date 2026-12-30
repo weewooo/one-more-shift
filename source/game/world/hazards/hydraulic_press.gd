@@ -59,7 +59,7 @@ func _build() -> void:
 	ram = PressRam.new()
 	ram.name = "Ram"
 	ram.sync_to_physics = true
-	ram.collision_layer = 1
+	ram.collision_layer = 1 | Player.PLATFORM_LAYER
 	ram.collision_mask = 0
 	add_child(ram)
 	var rs := CollisionShape3D.new()

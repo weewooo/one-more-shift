@@ -21,7 +21,7 @@ func picture(id: StringName, optic: StringName, parts: Array, skin: WeaponSkin, 
 		vp.gui_disable_input = true
 		vp.size = px
 		vp.msaa_3d = Viewport.MSAA_4X
-		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE     # clears it while it waits: fresh video memory is coloured noise
 		add_child(vp)
 		_queue.append([vp, id, optic, parts.duplicate(), skin, focus])
 		set_process(true)

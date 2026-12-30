@@ -99,6 +99,8 @@ static func _strip_bodies(n: Node) -> void:
 
 ## Cover from a real kit prop (PropLibrary id, design system): invisible cover collision + the prop scaled to the envelope.
 func prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0, sideways := false) -> void:
+	if bare and id != &"tank_horizontal":
+		return
 	cover_col(base, size)
 	ChunkDress.kit(self, id, base, size, sideways, yaw)
 

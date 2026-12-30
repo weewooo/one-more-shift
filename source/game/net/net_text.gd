@@ -30,4 +30,11 @@ static func clean_result(raw: Dictionary) -> Dictionary:
 		for row: Variant in given.slice(0, 12):
 			if row is Array and row.size() >= 3:
 				rows.append([str(row[0]).left(32), str(row[1]).left(24), str(row[2]).left(24)])
-	return {"title": str(raw.get("title", "")).left(48), "rows": rows}
+	var out := {"title": str(raw.get("title", "")).left(48), "rows": rows}
+	if raw.get("winner") in [0, 1]:          # 1 v 1: seat of the winner, and of the winner of every round
+		out["winner"] = int(raw["winner"])
+		out["rounds"] = ""
+		for c in str(raw.get("rounds", "")).left(24):
+			if c in "01":
+				out["rounds"] += c
+	return out

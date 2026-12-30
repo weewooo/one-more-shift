@@ -48,6 +48,12 @@ func _spread_out() -> void:
 		player.global_position = map.to_global(spots[net.seat]) + Vector3.UP * 0.1
 		player.reset_physics_interpolation()
 
+func _blasted(at: Vector3) -> void:
+	if net.seat == 0:
+		game.events.ignite(0, at)
+	else:
+		NetShare.ask(mirror, &"blasted", [at + net.world_offset()])
+
 # --- the second seat comes and goes ------------------------------------------------------------------------------------
 
 func _body_changed(seat: int) -> void:
@@ -87,6 +93,9 @@ func _physics_process(dt: float) -> void:
 	if net.seat != 0:
 		game.tick(dt)
 		mirror.advance(dt)
+		if Engine.get_physics_frames() % 12 == 0:
+			for e: Rifleman in units():
+				Special.dress(e, kind_of(e))
 		run.mods.update_reload(player.locomotion.is_sliding())
 		run.mods.damage_mult = 60.0 if game.one_hit_left > 0.0 else 1.0
 		_sync_run()
@@ -100,6 +109,7 @@ func _physics_process(dt: float) -> void:
 		if p == null:
 			continue
 		var cmd := InputSource.cmd_of(p)
+		game.hurry(i, cmd.live and not p.dead and cmd.held(InputCmd.B.GRAPPLE), dt)
 		if p.dead or not cmd.live or (i == 0 and p.weapon_holder.pickup_candidate() != null):
 			game.release(i)
 		else:
@@ -118,7 +128,6 @@ func _drive_zombies() -> void:
 		ranked.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
 		for i in ranked.size():
 			ranked[i].config.anim_lod_near = 9.0 if i < Rules.TUNE.detailed_zombies else 0.0
-	var hurry: bool = game.phase == Match.Phase.FIGHT and game.remaining() <= Rules.TUNE.straggler_count and game.wave > 1
 	for e: Rifleman in list:
 		if e.mode != Rifleman.Mode.ALIVE or not e.ai_enabled:
 			continue
@@ -131,9 +140,6 @@ func _drive_zombies() -> void:
 			e.brain.notify_hurt(prey.global_position, 1.0)
 		e.brain.last_known = prey.global_position
 		e.brain.since_seen = minf(e.brain.since_seen, 1.0)
-		if hurry and not e.has_meta(&"hurried"):
-			e.set_meta(&"hurried", true)
-			e.config.run_speed = maxf(e.config.run_speed * Rules.TUNE.straggler_pace, Rules.TUNE.straggler_least)
 
 func _sync_run() -> void:
 	if net.seat != 0 and Rules.boss(game.wave) and not is_instance_valid(boss):

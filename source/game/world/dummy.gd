@@ -244,6 +244,9 @@ func _enter_ragdoll() -> void:
 			mi.scale = Vector3.ONE
 		p.visible = true
 		p.freeze = false
+		# The parked limbs lie where he fell last. A new place reaches the physics only with the next tick, the layer at once: for one
+		# tick a limb lay at the player's feet with the full speed of the hook. So the place goes through first.
+		p.force_update_transform()
 		p.collision_layer = DummyRig.LAYER_RAG
 		p.collision_mask = DummyRig.MASK_RAG
 		p.hitbox.collision_layer = 2 if damageable.alive else 0

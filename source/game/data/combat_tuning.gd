@@ -94,21 +94,56 @@ extends Resource
 @export var sling_yaw := 35.0
 @export var sling_slow_scale := 0.4
 @export var sling_slow_time := 0.22
-@export var lash_tap_time := 0.22          ## s: shorter = tap (he flies to you), longer = he stays on the line
-@export var line_distance := 3.4           ## m in front of the eye
-@export var line_side_drop := 0.25         ## m below the crosshair, so the view stays free
-@export var line_stiffness := 6.5          ## 1/s: how hard the line pulls toward the aim
-@export var line_response := 7.0           ## 1/s: lower = heavier, he lags behind the aim more
-@export var line_reel_speed := 34.0        ## m/s while he is still far away
-@export var line_swing_speed := 15.0       ## m/s once he hangs
-@export var line_clock := 0.8              ## his own time while he hangs
-@export var line_block_time := 0.3         ## s without sight until the line snaps
-@export var sling_carry := 0.35            ## share of the swing added to the throw
+@export var lash_tap_time := 0.18          ## s: shorter = tap (he flies to you), longer = he is held and steered with the aim
+@export var sling_carry := 0.35            ## share of the swing added to the aimed throw
 @export var sling_aim_range := 24.0        ## m: a throw into the open is aimed at this distance
 @export var rip_speed := 19.0               ## m/s a torn-off part flies toward the player
 @export var rip_short := 2.0                ## m in front of the player where it comes down
 @export var rip_beam_time := 0.3
 @export var hook_trigger_cone := 3.0        ## deg of forgiveness for hooking a hanging load or a lever
+@export_group("Hold")
+## Hook key kept down (LashGrip). Vector4 = stiffness rad/s, damping ratio, most m/s2, most m/s.
+@export var grip_man := Vector4(14.0, 0.78, 220.0, 30.0)
+@export var grip_guard := Vector4(11.0, 0.8, 160.0, 24.0)       ## shield bearers
+@export var grip_heavy := Vector4(8.5, 0.82, 110.0, 18.0)
+@export var grip_light := Vector4(17.0, 0.75, 300.0, 34.0)       ## box of 3 kg, blends to the drum at 28 kg
+@export var grip_drum := Vector4(10.0, 0.78, 145.0, 22.0)
+@export var grip_lead := 0.8 ## share of the speed of the aim that he takes over at once
+@export var grip_share_guard := 0.75        ## share of CombatRules.sling_hold_time
+@export var grip_share_heavy := 0.63
+@export var grip_prop_time := 8.0           ## s a thing hangs
+@export var grip_tired := 0.7               ## every further hold of the same man lasts this share of the one before
+@export var grip_rest := 12.0               ## s after which that is forgotten
+@export var grip_warn := 1.5                ## s before he is free: rope and body tremble
+@export var grip_loose := 7.0               ## deg beside the crosshair in which he only sways
+@export var grip_leash := 20.0              ## deg: from here on the rope tears with full force, he never leaves the picture
+@export var grip_catch := 8.0               ## 1/s: m/s per m of rope at full force (45 to 90 m/s)
+@export var grip_hurt_most := 30.0          ## m/s that count for damage at most
+@export var grip_throw_most := 36.0         ## m/s he keeps at most when the key goes up
+@export var grip_near := 2.2                ## m, closest place in front of the eye
+@export var grip_wheel := 1.0               ## m per notch of the mouse wheel
+@export var grip_pad_reel := 6.0            ## m/s with the d-pad
+@export var grip_reel := 16.0               ## m/s the rope runs in or out at most
+@export var grip_block_time := 2.5 ## s behind a corner until the rope lets go
+@export var grip_drop_speed := 3.0          ## m/s: slower than this he is only dropped
+@export var grip_lift := Vector2(4.0, 2.6)  ## m/s toward the player and up until tap or hold is decided
+@export var grip_tap_speed := 90.0          ## m/s at most, to make up for that in a tap
+@export var grip_lean := 0.03 ## how far the trunk leans into the way he flies, per m/s
+@export var grip_upright := 7.0             ## 1/s
+@export var grip_trail := 3.0 ## how much later arms and legs follow
+@export var slam_speed := 7.0               ## m/s into a surface before it hurts
+@export var slam_damage := 5.0              ## per m/s above that
+@export var slam_gap := 0.22                ## s between two of them
+@export var slam_bounce := 0.18
+@export var slam_stop := 0.04
+@export var strike_speed := 6.0             ## m/s before he knocks somebody over
+@export var strike_damage := 3.5
+@export var strike_gap := 0.6
+@export var strike_keep := 0.72             ## speed left after each one
+@export var strike_throw := 0.75
+@export var strike_lift := 2.4
+@export var strike_share := 0.35            ## what the held one feels of it
+@export var strike_stop := 0.025
 @export_group("Hook assist")
 ## Index = GameSettings `hook_assist`: off, low, normal, high. Scales the cone.
 @export var assist_strength: Array[float] = [0.0, 0.6, 1.0, 1.5]

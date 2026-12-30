@@ -37,7 +37,7 @@ func _ready() -> void:
 	column.custom_minimum_size.x = 768
 	column.add_theme_constant_override("separation", 13)
 	panel.add_child(column)
-	column.add_child(UiStyle.masthead("SOLO   /   ENDLESS", 21))
+	column.add_child(UiStyle.masthead("SOLO   /   YOUR OWN ROUTE", 21))
 	var top := HBoxContainer.new()
 	column.add_child(top)
 	var heading := UiStyle.heading("ROUTE EDITOR", 52, UiStyle.TEXT)
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_builder.custom_minimum_size.x = 240
 	_builder.tooltip_text = "Place floors, ramps and targets on your own local map."
 	top.add_child(_builder)
-	column.add_child(UiStyle.label("Leave the warehouse, visit three stops, then continue into Endless.", true, 21))
+	column.add_child(UiStyle.label("Leave the warehouse, visit your three stops, then the halls go on without end.", true, 21))
 	var data := _read_route()
 	var rooms: Array = data.get("rooms", DEFAULTS)
 	var names := PackedStringArray(ChunkLibrary.IDS)

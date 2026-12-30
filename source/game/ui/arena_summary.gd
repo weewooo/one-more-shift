@@ -34,7 +34,7 @@ func setup_arena(run: Node, duration: float) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 20)
 	column.add_child(actions)
-	restart_button = _button("Retry Arena", func() -> void: restart_pressed.emit())
+	restart_button = _button("Retry", func() -> void: restart_pressed.emit())
 	title_button = _button("Main menu", func() -> void: title_pressed.emit())
 	UiStyle.primary(restart_button)
 	actions.add_child(restart_button)

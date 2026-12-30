@@ -117,7 +117,7 @@ func _shell(w: float, d: float, h: float) -> void:
 			if not (face == 3 and is_zero_approx(x)):
 				_box(basis * (wall + Vector3(x, ROOF * 0.5, 0)), Vector3(0.22, ROOF, 0.23), STEEL, basis)
 			for pane in 4:
-				_box(basis * (wall + Vector3(x + (pane + 0.5) * step / 4.0, 12.35, -0.49)), Vector3(step / 4.0 - 0.065, 2.4, 0.06), SKY, basis)
+				_box(basis * (wall + Vector3(x + (pane + 0.5) * step / 4.0, 12.35, -0.5)), Vector3(step / 4.0 - 0.065, 2.4, 0.09), SKY, basis)
 	for z in range(-20, 21, 5):
 		_box(Vector3(0, ROOF, z), Vector3(w + 1, 0.4, 0.32), STEEL)
 		_box(Vector3(0, ROOF - 1.12, z), Vector3(w, 0.15, 0.18), STEEL)
@@ -126,7 +126,7 @@ func _shell(w: float, d: float, h: float) -> void:
 		if z < 20:
 			_box(Vector3(0, ROOF + 0.21, z + 2.5), Vector3(w + 2, 0.25, 3.35), EDGE)
 	for x in range(-int(w / 2), int(w / 2) + 1, 5):
-		_box(Vector3(x, ROOF - 0.25, 0), Vector3(0.16, 0.22, d), STEEL)
+		_box(Vector3(x, ROOF - 0.035, 0), Vector3(0.16, 0.24, d), STEEL)          # the roof sheets lie on these
 
 func _box(p: Vector3, size: Vector3, color: Color, basis := Basis.IDENTITY) -> void:
 	if not _batches.has(color):

@@ -43,7 +43,7 @@ func _ready() -> void:
 	badge.select(maxi(0, Data.BADGES.find(_saved.badge)))
 	badge.item_selected.connect(func(_index: int): _edited())
 	_fields.add_child(badge)
-	_fields.add_child(UiStyle.label("Accent color", true, 20))
+	_fields.add_child(UiStyle.label("Accent colour", true, 20))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -54,7 +54,7 @@ func _ready() -> void:
 	for i in Data.ACCENTS.size():
 		var b := Button.new()
 		b.text = COLORS[i]
-		b.accessibility_name = "Accent color · " + COLORS[i]
+		b.accessibility_name = "Accent colour · " + COLORS[i]
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = i == accent
@@ -77,7 +77,7 @@ func _ready() -> void:
 	_delay.timeout.connect(_save)
 	add_child(_delay)
 	box.add_child(_state)
-	var privacy := UiStyle.label("Your partner sees this nametag and may see your IP address. Share invites privately.", true, 18)
+	var privacy := UiStyle.label("Your friend sees this name tag and may see your IP address. Share invites privately.", true, 18)
 	privacy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(privacy)
 	_edited()

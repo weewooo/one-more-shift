@@ -41,6 +41,15 @@ func run() -> Array:
 		mix._process(0.02)
 	if mix.duck_depth() > 0.01:
 		f.append("duck must release")
+	var guns := AudioBuses.effect(&"Weapons", "AudioEffectAmplify") as AudioEffectAmplify
+	mix.make_room(1.0)
+	mix._process(0.01)
+	if absf(guns.volume_db - t.hit_gap_db) > 0.1:
+		f.append("a heavy gun must give way for its own hit (%.1f dB)" % guns.volume_db)
+	for i in 30:
+		mix._process(0.01)
+	if absf(guns.volume_db) > 0.1:
+		f.append("the gun must be back at once after its hit (%.1f dB)" % guns.volume_db)
 	if mix.reverb_name != &"hall":
 		f.append("default reverb is hall")
 	mix.set_reverb(&"tunnel", true)

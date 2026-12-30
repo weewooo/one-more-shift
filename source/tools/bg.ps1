@@ -53,6 +53,7 @@ public static class BgDesk {
 	// Runs a command line on a private desktop. Returns exit code; -1 = could not start; -2 = timeout (killed);
 	// -3 = stopped because the output in LogFile reports a script that does not parse.
 	public static string LogFile;
+	public static string Why;
 	static bool Broken() {
 		if (LogFile == null) return false;
 		try { using (var s = new System.IO.StreamReader(new System.IO.FileStream(LogFile, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))) return s.ReadToEnd().Contains("SCRIPT ERROR: Parse Error"); }
@@ -61,11 +62,11 @@ public static class BgDesk {
 	public static int Run(string cmdLine, string cwd, int timeoutMs) {
 		string name = "fpsbg_" + Guid.NewGuid().ToString("N").Substring(0, 8);
 		IntPtr desk = CreateDesktop(name, null, IntPtr.Zero, 0, 0x10000000u, IntPtr.Zero);
-		if (desk == IntPtr.Zero) return -1;
+		if (desk == IntPtr.Zero) { Why = "CreateDesktop, Windows error " + Marshal.GetLastWin32Error(); return -1; }
 		try {
 			STARTUPINFO si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO)); si.lpDesktop = name;
 			PROCESS_INFORMATION pi;
-			if (!CreateProcess(null, cmdLine, IntPtr.Zero, IntPtr.Zero, false, 0x08000000u, IntPtr.Zero, cwd, ref si, out pi)) return -1;
+			if (!CreateProcess(null, cmdLine, IntPtr.Zero, IntPtr.Zero, false, 0x08000000u, IntPtr.Zero, cwd, ref si, out pi)) { Why = "CreateProcess, Windows error " + Marshal.GetLastWin32Error(); return -1; }
 			// Only release checks inspect icons. Query our own hidden desktop after startup.
 			if (IconProbe != null) {
 				var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -139,7 +140,14 @@ try {
 		$cold = (New-Item -ItemType Directory -Force (Join-Path $env:APPDATA "cold-$([guid]::NewGuid().ToString('N'))")).FullName
 		$env:LOCALAPPDATA = $cold; $env:AMD_SHADER_DISK_CACHE_PATH = $cold
 	}
-	$code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000)
+	# Windows sometimes refuses the hidden desktop for a moment (seen twice on 2026-12-29, picture jobs were lost): name the reason, try again.
+	foreach ($try in 1..5) {
+		[BgDesk]::Why = $null
+		$code = [BgDesk]::Run($cl, $workDir, $TimeoutSec * 1000)
+		if (-not [BgDesk]::Why) { break }
+		Write-Host "bg.ps1: start refused, try $try of 5: $([BgDesk]::Why)"
+		if ($try -lt 5) { Start-Sleep -Seconds 8 }
+	}
 } finally {
 	$env:APPDATA = $callerData
 	if ($ColdCache) {
@@ -155,6 +163,7 @@ if ($CheckWindowIcon -and $code -eq 0) {
 }
 if ($code -eq -2) { Write-Host "bg.ps1: timeout after $TimeoutSec s, process killed"; Show-Out; exit 124 }
 if ($code -eq -3) { Write-Host 'bg.ps1: a script does not parse, run stopped'; Show-Out; exit 1 }
-if ($code -ne -1) { Show-Out; exit $code }
+if (-not [BgDesk]::Why -and $code -eq -1) { Show-Out; Write-Host 'bg.ps1: the run was ended from outside (-1), see memguard.txt in the QA folder'; exit 125 }
+if (-not [BgDesk]::Why) { Show-Out; exit $code }
 
 throw "Private desktop unavailable. Silent background run cancelled."

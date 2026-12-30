@@ -17,7 +17,7 @@ func setup_survival(run: Node, duration: float) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 20)
 	panel.add_child(column)
-	var heading := UiStyle.masthead("ZOMBIE   /   RUN OVER", 30, UiStyle.DANGER)
+	var heading := UiStyle.masthead("SHIFT REPORT   /   CALDER FREIGHT", 30, UiStyle.DANGER)
 	var time := UiStyle.heading(RunStats.format_time(duration), 28, UiStyle.TEXT_DIM)
 	time.size_flags_horizontal = SIZE_EXPAND_FILL
 	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -27,6 +27,7 @@ func setup_survival(run: Node, duration: float) -> void:
 	column.add_child(rounds)
 	rounds.add_child(_stat("ROUND REACHED", run.wave, run.best_wave))
 	rounds.add_child(_stat("SCORE", run.score, run.best_score))
+	column.add_child(UiStyle.heading(nearly(run.wave, run.best_wave, run.solo.game.remaining() if run.solo != null else 0), 30, UiStyle.ACCENT))
 	column.add_child(HSeparator.new())
 	var results := HBoxContainer.new()
 	column.add_child(results)
@@ -36,12 +37,26 @@ func setup_survival(run: Node, duration: float) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 20)
 	column.add_child(actions)
-	restart_button = _button("Restart Zombie", func() -> void: restart_pressed.emit())
+	restart_button = _button("One more shift", func() -> void: restart_pressed.emit())
 	title_button = _button("Main menu", func() -> void: title_pressed.emit())
 	UiStyle.primary(restart_button)
 	actions.add_child(restart_button)
 	actions.add_child(title_button)
 	restart_button.grab_focus.call_deferred()
+
+## The nearest thing he just missed, one line: the reason to start again.
+static func nearly(wave: int, best: int, left: int) -> String:
+	const Rules := preload("res://game/modes/survival_rules.gd")
+	var next_boss: int = (wave / Rules.TUNE.boss_every + 1) * Rules.TUNE.boss_every
+	if Rules.boss(wave):
+		return "THE TYRANT STOPPED YOU.   %d LEFT IN ROUND %d" % [left, wave]
+	if wave >= best:
+		return "YOUR BEST SHIFT SO FAR.   THE TYRANT WAITS IN ROUND %d" % next_boss
+	if best - wave <= 2:
+		return "%d ROUND%s SHORT OF YOUR BEST" % [best - wave, "" if best - wave == 1 else "S"]
+	if next_boss - wave <= 2:
+		return "%d ROUND%s AWAY FROM THE TYRANT" % [next_boss - wave, "" if next_boss - wave == 1 else "S"]
+	return "%d ZOMBIE%s LEFT IN ROUND %d" % [left, "" if left == 1 else "S", wave]
 
 func _stat(title: String, value: int, record := -1) -> VBoxContainer:
 	var box := VBoxContainer.new()

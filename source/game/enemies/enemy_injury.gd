@@ -21,6 +21,7 @@ var stage := {}
 var gone := {}
 var low := {}            ## legs that lost only the foot or the shin
 var infected := false
+var born_low := false       ## EnemyConfig.crawls: on the ground with all his limbs
 var boss := false        ## never bleeds out and always counts against the alive cap
 var left := INF
 var since := 0           ## order of the first lost limb
@@ -90,7 +91,7 @@ func _gait() -> int:
 			low.has(&"leg_l"), low.has(&"leg_r"))
 
 func crawling() -> bool:
-	return legs_lost() > 0 and _gait() == 2
+	return born_low or (legs_lost() > 0 and _gait() == 2)
 
 ## On his feet with a stump: -1 = the left foot is missing, 1 = the right one, 0 = he has both or lies.
 func stump() -> int:

@@ -47,6 +47,8 @@ var _fov_scale := 1.0
 var _roll_fx := 0.0        ## smoothed state roll (slide lean, wallrun tilt), radians
 var _bob_amp := 0.0
 var _roll_dip := 0.0
+var _leans: Array[Vector4] = []   ## short rolls of a landing, a ledge, the end of a slide: age, degrees, up, back
+const LEAN_MOST := 1.0            ## deg, all of them together
 var _dip := 0.0            ## landing dip: spring (m)
 var _dip_vel := 0.0
 var _fov_kick := 0.0
@@ -55,6 +57,7 @@ const LookMath := preload("res://game/player/look_math.gd")
 var _flinch := Vector3.ZERO  ## damage flinch (pitch, yaw, roll) radians, decays at _flinch_rec
 var _flinch_rec := 10.0
 var _death_t := -1.0       ## >= 0 while the death fall plays (seconds since death)
+var death_pace := 1.0      ## speed of that fall: 0 while the picture stands, then slow (fx/juice_stop.gd)
 var _death: HealthTuning
 var _death_eye0 := 0.0
 var _death_pitch0 := 0.0
@@ -193,7 +196,7 @@ func _process(delta: float) -> void:
 	var swing := (_impact_velocity + _impact * _impact_omega) * delta
 	_impact = (_impact + swing) * fade
 	_impact_velocity = (_impact_velocity - swing * _impact_omega) * fade
-	var roll := _roll_fx + _punch.z * tiltfx + _impact.z
+	var roll := _roll_fx + _punch.z * tiltfx + _impact.z + _lean_roll(delta) * tiltfx
 	var sp := 0.0
 	var sy := 0.0
 	if _trauma > 0.001:
@@ -214,6 +217,25 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom, _fov_scale, 1.0 - exp(-16.0 * delta))
 	var target_fov := (float(_settings.get_value(&"fov")) + _speed_fov(delta)) * _fov_scale
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-16.0 * delta))
+
+## A short roll of the view and back (deg, right shoulder down is positive). Rolls about the aim axis: the shot stays where it was.
+func lean(deg: float, up: float, back: float) -> void:
+	if _leans.size() < 6 and _death_t < 0.0:
+		_leans.append(Vector4(0.0, deg, up, back))
+
+func _lean_roll(delta: float) -> float:
+	if _leans.is_empty():
+		return 0.0
+	var sum := 0.0
+	for i in range(_leans.size() - 1, -1, -1):
+		var l := _leans[i]
+		l.x += delta
+		if l.x >= l.z + l.w:
+			_leans.remove_at(i)
+			continue
+		_leans[i] = l
+		sum += l.y * (1.0 - pow(1.0 - l.x / l.z, 3.0) if l.x < l.z else 1.0 - smoothstep(0.0, 1.0, (l.x - l.z) / l.w))
+	return deg_to_rad(-clampf(sum, -LEAN_MOST, LEAN_MOST))
 
 ## Screen shake: trauma 0..1 (additive), scaled at use by the motion_scale setting; decays on its own.
 func add_shake(amount: float) -> void:
@@ -325,6 +347,7 @@ func start_death(t: HealthTuning) -> void:
 	add_shake(0.3)
 
 func end_death() -> void:
+	death_pace = 1.0
 	if _death_t < 0.0:
 		return
 	pitch = _death_pitch0
@@ -333,6 +356,7 @@ func end_death() -> void:
 	_death = null
 
 func reset_traversal() -> void:
+	_leans.clear()
 	_edge_t = 0.0
 	_bob_amp = 0.0
 	_roll_dip = 0.0
@@ -355,7 +379,7 @@ func is_dying() -> bool:
 	return _death_t >= 0.0
 
 func _death_step(delta: float, eye: float) -> float:
-	_death_t += delta
+	_death_t += delta * death_pace
 	var c := LookMath.death_curve(_death_t, _death.death_cam_time)
 	pitch = lerpf(_death_pitch0, _death_pitch_end, c.y)
 	_roll_fx = lerpf(_death_roll0, _death_roll_end, c.y)

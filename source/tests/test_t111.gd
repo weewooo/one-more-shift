@@ -13,7 +13,7 @@ func run() -> Array:
 		f.append("recoil does not return before the next shot")
 	if d.shake_trauma != 0.0 or d.recoil_yaw != 0.0 or d.spread_hip != 0.0:
 		f.append("revolver must have no shake, no yaw drift, no spread")
-	if d.id != &"revolver" or p2.id != &"pump" or p2.display_name != "Pump Shotgun" or p2.pellets < 2:
+	if d.id != &"revolver" or p2.id != &"pump" or p2.display_name != "Bulwark 12" or p2.pellets < 2:
 		f.append("weapon ids/names wrong")
 	# aim assist curves: gentle, bounded, off outside the cones
 	if AimAssist.friction_scale(0.0, 0.35) < 0.6 or AimAssist.friction_scale(0.0, 0.35) >= 1.0:

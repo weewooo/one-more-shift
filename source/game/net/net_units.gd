@@ -11,6 +11,7 @@ const SCENE := "res://game/enemies/rifleman.tscn"
 const NET_CALLS: Array[StringName] = [&"lies", &"sway", &"fresh", &"born", &"gone", &"hurt", &"fling", &"enter", &"extra", &"toss", &"wounds",
 	&"claim_hit", &"claim_launch", &"claim_time", &"claim_hold"]
 const BYTES := 15
+const LIES_EVERY := 15                 ## ticks between two words about a dead man who still moves (EnemyPuppet.LIES)
 const SCALE := 50.0                    ## 2 cm steps, 650 m to each side of the packet centre
 const NEAR := 60.0
 const FAR := 120.0
@@ -36,6 +37,7 @@ class Unit extends RefCounted:
 	var died := 0                      ## tick
 	var pace := Vector3.ZERO           ## m/s when he died
 	var lies_at := 0
+	var told := 0                      ## tick, he hung on a hook after his death
 	var blow: Array = []               ## [direction, bone, place] of the last hit
 	var falls := 0
 
@@ -92,6 +94,7 @@ func _take(e: Rifleman) -> void:
 	by_id[u.id] = u
 	stats["born"] += 1
 	e.set_meta(&"net_unit", u.id)
+	e.nature = u.id                # both PCs draw the same luck for him
 	e.damageable.damaged.connect(_damaged.bind(u))
 	e.shot.connect(func(_e: Rifleman, _from: Vector3, to: Vector3) -> void: _shots.append([u.id, to]))
 	e.grenade_thrown.connect(func(_e: Rifleman, g: Node3D) -> void:
@@ -165,9 +168,13 @@ func _look_after(u: Unit) -> void:
 ## While a body falls, the guest's copy is drawn to it, 8 times a second until it sleeps. Needs CorpseBody.guide(hips) (worker FIGHT).
 func _tell_lying(u: Unit) -> void:
 	var corpse: RefCounted = u.body.physical.corpse
-	if corpse == null or corpse.asleep or net.tick < u.lies_at or net.tick - u.died > 480 or not corpse.has_method(&"guide"):
+	if corpse == null or corpse.asleep or net.tick < u.lies_at or not corpse.has_method(&"guide"):
 		return
-	u.lies_at = net.tick + 15
+	if LashGrip.taken(u.body, null):
+		u.told = net.tick                # on the hook, and until he lies again
+	elif net.tick - maxi(u.died, u.told) > 480:
+		return
+	u.lies_at = net.tick + LIES_EVERY
 	NetShare.tell(self, &"lies", [u.id, u.body.physical.hips_pos() + net.world_offset()])
 
 ## The gaits a zombie has drawn: 3 bits per speed class and a mark that they are known. A guest shows exactly these.
@@ -356,6 +363,8 @@ func claim_launch(id: int, velocity: Vector3, packed: Dictionary, who: Node) -> 
 	var u := _target(id, null, who)
 	if u == null or not velocity.is_finite():
 		return
+	if str(packed.get("source", "")) in ["lash", "sling"] and LashGrip.taken(u.body, who):
+		return                            # it already hangs on the other one's hook
 	u.own = net.tick
 	Launch.launch(u.body, velocity.limit_length(60.0), NetInfo.unpack(packed, net))
 	u.body.set_meta(&"net_by", who)        # a wall or a trap that finishes him now counts for the thrower
@@ -375,11 +384,10 @@ func claim_time(id: int, effect: StringName, scale: float, seconds: float, who: 
 ## A body hangs on the guest's hook: he moves it, the host follows.
 func claim_hold(id: int, at: Vector3, velocity: Vector3, who: Node) -> void:
 	var u := _target(id, null, who)
-	if u == null or not at.is_finite() or not velocity.is_finite() or not u.body.physical.simulating:
+	if u == null or not at.is_finite() or not velocity.is_finite() or not u.body.physical.simulating or LashGrip.taken(u.body, who):
 		return
 	u.own = net.tick
-	var gap: Vector3 = at - net.world_offset() - Launch.point_of(u.body)
-	Launch.add_velocity(u.body, velocity.limit_length(40.0) + (gap * 6.0).limit_length(20.0) - Launch.body_velocity(u.body))
+	LashGrip.carried(u.body, at - net.world_offset(), velocity, who, NetRules.UNITS_EVERY / 120.0)
 
 # =====================================================================================================================
 # Guest

@@ -101,7 +101,7 @@ static func rounds(style: StringName, plan: Array[float], seconds: float, before
 	if style == &"revolver":
 		# push the cylinder out, muzzle up and the cases drop, muzzle down for the new rounds, push it shut
 		m.gun.append_array([[0.10, p, Vector3(14.0, 8.0, -26.0), false], [0.25, p + Vector3(0.0, 0.020, 0.020), Vector3(44.0, 6.0, -30.0), false]])
-		feeding.append_array([[0.07, &"cylinder", Vector3.ZERO, 0.4], [0.20, &"cylinder", Vector3.ZERO, 0.0]])
+		feeding.append_array([[0.17, &"cylinder", Vector3(-0.05, -0.02, 0.0), 0.4], [0.20, &"cylinder", Vector3.ZERO, 0.0]])   # up from below the picture
 		home = seconds
 	elif style == &"break":
 		m.gun.append_array([[0.09, p + Vector3(0.0, 0.012, 0.0), r + Vector3(12.0, 0.0, 0.0), false], [0.20, p + Vector3(0.0, -0.016, 0.0), r + Vector3(-6.0, 0.0, 0.0), false]])
@@ -113,7 +113,8 @@ static func rounds(style: StringName, plan: Array[float], seconds: float, before
 	for i in range(1, n + 1):
 		m.gun.append([plan[i] + 0.015, p + Vector3(0.0, 0.006, -0.006), r + Vector3(2.5, 0.0, 2.5), false])
 		m.gun.append([plan[i] + 0.095, p, r, false])
-	var ready := maxf(first - 0.17, feeding[-1][0] + 0.05)
+	# The revolver needs the hand on the cylinder first, it takes the round later: otherwise it would have to jump there.
+	var ready := maxf(first - (0.09 if style == &"revolver" else 0.17), feeding[-1][0] + 0.05)
 	m.gone[0] = Vector2(-1.0, ready)   # nothing shows before the hand has it
 	feeding.append_array([[ready, &"feed", Vector3(0.0, -0.07, 0.03), 0.5], [last + 0.04, &"feed", Vector3.ZERO, 0.0]])
 	match style:
