@@ -16,15 +16,16 @@ func run() -> Array:
 	s.apply_preset(4, false)
 	s.apply_preset(6, false)
 	for key in Settings.GFX_KEYS:
-		if not Settings.PRESETS[6].has(key) or s.get_value(key) != Settings.PRESETS[6][key]:
+		if not Settings.PRESETS[6].has(key) or (key != &"render_scale" and s.get_value(key) != Settings.PRESETS[6][key]):
 			failures.append("Ultra setting survived Laptop switch " + String(key))
-	if s.get_value(&"render_scale") != 0.75 or s.get_value(&"gfx_shadows") != 0 or s.get_value(&"gfx_particles") != 0.25:
+	# 540 lines of 3D whatever the screen has: headless stands for 1920x1080.
+	if s.get_value(&"render_scale") != 0.5 or s.get_value(&"gfx_shadows") != 0 or s.get_value(&"gfx_particles") != 0.25:
 		failures.append("Laptop budget")
 	if s.get_value(&"fps_cap") != 120 or s.get_value(&"gfx_gamma") != 1.1:
 		failures.append("Laptop changed calibration or frame cap")
 	var loaded := Settings.new()
 	loaded.path = s.path
-	if s.save_settings() != OK or not loaded.load_settings() or loaded.get_value(&"gfx_preset") != 6 or loaded.get_value(&"render_scale") != 0.75:
+	if s.save_settings() != OK or not loaded.load_settings() or loaded.get_value(&"gfx_preset") != 6 or loaded.get_value(&"render_scale") != 0.5:
 		failures.append("Laptop did not survive reload")
 	loaded.set_value(&"gfx_aa", 4, false)
 	if loaded.get_value(&"gfx_preset") != Settings.CUSTOM_PRESET or loaded.get_value(&"gfx_particles") != 0.25:
@@ -44,6 +45,20 @@ func run() -> Array:
 		failures.append("temporary settings overwrote saved graphics")
 	if not is_equal_approx(s.get_value(&"scope_sensitivity"), 1.35):
 		failures.append("unrelated control change lost in Laptop session")
+	# A file from an older version: a named preset takes the values of this one, Custom keeps every single value.
+	for id: int in [4, Settings.CUSTOM_PRESET]:
+		var cfg := ConfigFile.new()
+		cfg.set_value("meta", "version", Settings.SETTINGS_VERSION)
+		for pair: Array in [["gfx_preset", id], ["gfx_ssil", true], ["gfx_ssr", true], ["gfx_dof", true], ["gfx_fog_quality", 2], ["gfx_gamma", 1.1]]:
+			cfg.set_value("settings", pair[0], pair[1])
+		cfg.save(s.path)
+		var old := Settings.new()
+		old.path = s.path
+		var kept := id == Settings.CUSTOM_PRESET
+		if not old.load_settings() or old._values[&"gfx_preset"] != id or old._values[&"gfx_ssil"] != kept or old._values[&"gfx_ssr"] != kept or old._values[&"gfx_dof"] != kept \
+				or old._values[&"gfx_fog_quality"] != (2 if kept else 1) or old._values[&"gfx_gamma"] != 1.1:
+			failures.append("old file with preset %d" % id)
+		old.free()
 	for suffix in ["", ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(s.path + suffix))
 	Keybinds.deserialize(bindings)

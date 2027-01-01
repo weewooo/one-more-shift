@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const ZombieOverlay := preload("res://game/ui/survival_hud.gd")
 const Juice := preload("res://game/fx/juice.gd")
+const Kiln := preload("res://game/weapons/kiln_arsenal.gd")
 const HM_DURATION := 0.28
 const LOW_HP := 0.3
 const VITAL_HISTORY := 2.4
@@ -39,6 +40,10 @@ var _pickup_pad := false
 var _heal := 0.0         ## health of the last medkit, shown for a moment
 var _heal_t := 9.0
 var survival: Control
+var only_weapon := false: ## the perk choice covers the lower left corner
+	set(value):
+		only_weapon = value
+		_panel.queue_redraw()
 
 func _ready() -> void:
 	layer = 1
@@ -92,6 +97,8 @@ func _on_weapon(def: Resource) -> void:
 	if _weapon != null and def != _weapon:
 		_weapon_label_time = 2.4
 		_other = _weapon
+	if def is WeaponDef and Kiln.about(def.id) != "" and def != _weapon:
+		_weapon_label_time = 5.0      # its sentence has to be read
 	_weapon = def
 	_punch = 0.0 if GameSettings.get_value(&"flash_reduction") else 1.0
 
@@ -105,6 +112,8 @@ func _on_ammo(m: int, r: int) -> void:
 func _on_hit(target: Node, info: Dictionary) -> void:
 	if not info.get("player_shot", false) or not NetShare.mine(info):
 		return
+	if info.get("kiln_secondary", false) and not info.get("lethal", false):
+		return            # current that jumps on and burning are no hits of his aim
 	if info.get("lethal", false) and Juice.on(&"kill") and Juice.living(target):
 		_hm_time = 0.0
 		_cross.queue_redraw()
@@ -182,7 +191,8 @@ static func right_plate(sz: Vector2, k: float) -> Rect2:
 func _draw_panel() -> void:
 	var k := _ui_scale()
 	var sz := _panel.size
-	_draw_health(left_plate(sz, k), k)
+	if not only_weapon:
+		_draw_health(left_plate(sz, k), k)
 	_draw_weapon(right_plate(sz, k), k)
 	if _training != null:
 		_draw_training(sz, k)
@@ -344,6 +354,10 @@ func _draw_weapon(p: Rect2, k: float) -> void:
 		var text_size := mini(label_size, floori(label_size * p.size.x / maxf(UiStyle.text_width(grade, label_size), 1.0)))
 		UiStyle.hud_text(_panel, grade, row, maxi(8, text_size), tint, HORIZONTAL_ALIGNMENT_RIGHT, p.size.x)
 		row.y -= maxf(23.0 * k, label_size * 1.35)
+	var about := Kiln.about(StringName(_weapon_id(weapon)), clampi(int(weapon.get_meta(&"kiln_tier", 0)), 0, 2)) if _weapon_label_time > 0.0 else ""
+	if about != "":
+		var wide := UiStyle.text_width(about, label_size) + 8.0
+		UiStyle.hud_text(_panel, about, Vector2(p.end.x - wide, row.y - 25.0 * k), label_size, Color(UiStyle.ACCENT, minf(1.0, _weapon_label_time * 3.0)), HORIZONTAL_ALIGNMENT_RIGHT, wide)
 	if low:
 		var message := "RELOAD  [%s]" % Keybinds.prompt(&"reload")
 		if reserve == 0:

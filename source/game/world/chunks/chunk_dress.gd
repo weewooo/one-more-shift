@@ -147,8 +147,12 @@ static func jersey(c: ChunkBase, base: Vector3, size: Vector3) -> void:
 static func container_detail(c: ChunkBase, base: Vector3, size: Vector3, end_dir := 1.0) -> void:
 	# size = collision box (x width, y height, z length); doors on the +/-z end
 	var ze := end_dir * (size.z * 0.5 + 0.015)
+	# Frame of the long sides: rails, corner posts and ribs, the coloured sheet stays visible between them.
 	for sx in [-0.5, 0.5]:
-		c.vbox(base + Vector3(sx * size.x, 0, 0), Vector3(0.1, size.y + 0.02, size.z + 0.04), &"steel")
+		for y: float in [0.0, size.y - 0.14]:
+			c.vbox(base + Vector3(sx * size.x, y, 0), Vector3(0.12, 0.16, size.z + 0.04), &"steel")
+		for sz in [-0.5, 0.5]:
+			c.vbox(base + Vector3(sx * size.x, 0, sz * (size.z - 0.12)), Vector3(0.14, size.y + 0.02, 0.18), &"steel")
 	c.vbox(base + Vector3(0, size.y, 0), Vector3(size.x + 0.02, 0.08, size.z + 0.04), &"steel")
 	for sx in [-0.17, 0.17]:
 		c.vbox(base + Vector3(sx * size.x, 0.1, ze), Vector3(0.05, size.y - 0.2, 0.04), &"steel_light")
@@ -490,12 +494,12 @@ static func wall_pipe(c: ChunkBase, wall_x: float, inward: float, y: float, z0: 
 
 ## Painted floor lane line (flat, 0.006 high).
 static func lane(c: ChunkBase, x: float, z0: float, z1: float, w := 0.12, y := 0.0, mat: StringName = &"paint_yellow") -> void:
-	if c.bare:
+	if c.bare or (y < 0.1 and mat in [&"paint_yellow", &"paint_white"] and c.fx_biome() != &"street"):     # guide lines only on a real street
 		return
 	c.vboxc(Vector3(x, y + 0.004, (z0 + z1) * 0.5), Vector3(w, 0.006, absf(z1 - z0)), mat)
 
 static func lane_x(c: ChunkBase, z: float, x0: float, x1: float, w := 0.12, y := 0.0, mat: StringName = &"paint_yellow") -> void:
-	if c.bare:
+	if c.bare or (y < 0.1 and mat in [&"paint_yellow", &"paint_white"] and c.fx_biome() != &"street"):     # guide lines only on a real street
 		return
 	c.vboxc(Vector3((x0 + x1) * 0.5, y + 0.004, z), Vector3(absf(x1 - x0), 0.006, w), mat)
 

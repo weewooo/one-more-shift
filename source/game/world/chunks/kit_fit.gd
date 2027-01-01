@@ -126,19 +126,6 @@ func _c_cabinet(w: float, h: float, d: float, a: StringName, b: StringName, e: S
 					k.b(x - 0.04, h * 0.64 + j * 0.06, s * (d * 0.5 + 0.01), w / n * 0.4, 0.025, 0.03, &"trim", 0.0, true)
 	_things(w, h, d, b)
 
-func _c_drawers(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	_body(w, h, d, a, b)
-	var n := maxi(1, roundi(w / 0.62))
-	var rows := maxi(2, roundi((h - 0.25) / 0.3))
-	for s: float in [-1.0, 1.0]:
-		for i in n:
-			for j in rows:
-				var x := (i + 0.5) * w / n - w * 0.5
-				var y := 0.16 + j * (h - 0.28) / rows
-				k.b(x, y, s * (d * 0.5 - 0.02), w / n - 0.07, (h - 0.28) / rows - 0.05, 0.05, e if (i * 3 + j) % 7 == 0 else a, 0.0, true)
-				k.b(x, y + (h - 0.28) / rows * 0.4, s * (d * 0.5 + 0.02), 0.2, 0.04, 0.04, &"pipe_brass", 0.0, true)
-	_things(w, h, d, b)
-
 func _c_bench(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
 	k.b(0, h - 0.1, 0, w, 0.1, d, &"wood")
 	k.b(0, 0.0, 0, w - 0.3, 0.1, d - 0.3, &"trim")
@@ -169,16 +156,6 @@ func _things(w: float, h: float, d: float, mat: StringName) -> void:
 			3: k.drum(Vector3(x, h + 0.07, z), 0.07, 0.42, &"pipe_brass", 0, 10)
 			4: k.b(x, h, z, 0.4, 0.08, 0.28, mat, rng.randf_range(-0.2, 0.2))
 
-func _c_console(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
-	var low := h * 0.76
-	_c_cabinet(w, low, d, a, b, a)
-	k.taper(0, low, -d * 0.12, w - 0.1, d * 0.66, w - 0.1, d * 0.2, h - low, a, 0.0, false, Vector3(0, 0, -d * 0.18))
-	var n := maxi(2, int(w / 0.6))
-	for i in n:
-		var x := (i + 0.5) * (w - 0.2) / n - (w - 0.2) * 0.5
-		k.b(x, low + (h - low) * 0.34, d * 0.1, 0.22, 0.12, 0.06, &"lamp_warm" if i == n - 1 else &"slab_pale", 0.0, true)
-		k.cyl(x, low, d * 0.36, 0.04, 0.08, &"paint_red" if i % 2 else &"pipe_brass", 8)
-
 func _c_crate(w: float, h: float, d: float, a: StringName, _b: StringName, e: StringName) -> void:
 	var board: StringName = a if a in [&"wood", &"wood_old"] else &"wood"
 	for x: float in [-0.36, 0.0, 0.36]:
@@ -199,19 +176,11 @@ func _c_crate(w: float, h: float, d: float, a: StringName, _b: StringName, e: St
 	for x: float in [-0.3, 0.3]:
 		k.b(w * x, 0.1, 0, 0.05, h - 0.06, d + 0.03, &"steel", 0.0, true)
 
-func _c_cart(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			k.drum(Vector3(x * (w * 0.5 - 0.3), 0.17, z * (d * 0.5 - 0.1)), 0.17, 0.1, &"rubber", 1, 12)
-			k.drum(Vector3(x * (w * 0.5 - 0.3), 0.17, z * (d * 0.5 - 0.07)), 0.07, 0.1, &"steel_light", 1, 8)
-	k.b(0, 0.24, 0, w - 0.1, 0.1, d - 0.08, &"steel", 0.0, true)
-	k.b(0, 0.34, 0, w - 0.2, h - 0.62, d - 0.12, a, 0.0, true)
-	for x: float in [-0.5, 0.5]:
-		k.b(x * (w - 0.22), 0.34, 0, 0.07, h - 0.56, d - 0.06, &"trim")
-	k.taper(0, h - 0.28, 0, w - 0.16, d - 0.08, w * 0.7, d * 0.55, 0.28, b)
-	for s: float in [-1.0, 1.0]:
-		k.b(0, h * 0.5, s * (d * 0.5 - 0.05), w * 0.4, 0.22, 0.05, e, 0.0, true)
-	k.bar(Vector3(w * 0.5 - 0.04, h * 0.5, -d * 0.36), Vector3(w * 0.5 - 0.04, h * 0.5, d * 0.36), 0.05, &"steel_light")
+## Goods on pallets side by side, the models of every store in the game: a and b are ids like &"pallet_boxes", &"pallet_drums", &"ibc_tote".
+func _c_pallets(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
+	var n := maxi(1, roundi(w / 1.25))
+	for i in n:
+		ChunkDress.kit(c, a if i % 2 == 0 else b, k.xf * Vector3((i + 0.5) * w / n - w * 0.5, 0, 0), Vector3(w / n - 0.08, h, d - 0.04), false, k.xf.basis.get_euler().y)
 
 func _c_logs(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
 	var r := 0.17
@@ -233,13 +202,6 @@ func _c_rock(w: float, h: float, d: float, a: StringName, b: StringName, e: Stri
 	k.taper(w * 0.24, -0.05, 0.05, w * 0.56, d * 1.05, w * 0.36, d * 0.6, h * 0.82, b, -0.14, false, Vector3(-0.05, 0, 0.04))
 	k.taper(-w * 0.1, h - 0.02, 0, w * 0.46, d * 0.56, w * 0.34, d * 0.4, 0.05, e, 0.06)
 
-func _c_block(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	k.taper(0, 0, 0, w, d, w - 0.1, d * 0.72, h - 0.08, a)
-	k.b(0, h - 0.08, 0, w - 0.02, 0.08, d * 0.78, b)
-	for s: float in [-1.0, 1.0]:
-		for i in maxi(1, int(w / 0.9)):
-			k.b(-w * 0.5 + 0.45 + i * 0.9, h * 0.3, s * d * 0.42, 0.5, 0.26, 0.05, e, 0.0, true)
-
 func _c_machine(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
 	k.b(0, 0, 0, w, 0.2, d, &"trim")
 	var r := minf((h - 0.24) * 0.5, d * 0.46)
@@ -254,37 +216,6 @@ func _c_machine(w: float, h: float, d: float, a: StringName, b: StringName, e: S
 	for s: float in [-1.0, 1.0]:
 		k.pipe(Vector3(-w * 0.3, 0.12, s * d * 0.4), Vector3(-w * 0.3, y, s * d * 0.4), 0.06, &"pipe_brass")
 		k.drum(Vector3(w * 0.4, h * 0.6, s * d * 0.36), 0.1, 0.05, &"slab_pale", 1, 12)
-
-func _c_tank(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	var r := minf(h * 0.42, d * 0.5)
-	for x: float in [-0.3, 0.3]:
-		k.b(w * x, 0, 0, 0.3, h - r * 1.5, d * 0.8, &"concrete")
-	k.drum(Vector3(0, h - r, 0), r, w - 0.1, a, 0, 18)
-	for x: float in [-0.42, 0.0, 0.42]:
-		k.drum(Vector3(w * x, h - r, 0), r + 0.03, 0.08, b if x == 0.0 else e, 0, 18)
-
-func _c_bale(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	k.b(0, 0, 0, w, 0.12, d, &"wood_old")
-	var n := maxi(1, roundi(w / 1.1))
-	for i in n:
-		var x := (i + 0.5) * w / n - w * 0.5
-		var tall := h - 0.12 - (0.16 if i % 2 and n > 1 else 0.0)
-		var mat := a if i % 2 == 0 else b
-		k.taper(x, 0.12, 0, w / n - 0.12, d - 0.12, w / n - 0.02, d - 0.02, tall * 0.5, mat)
-		k.taper(x, 0.12 + tall * 0.5, 0, w / n - 0.02, d - 0.02, w / n - 0.18, d - 0.2, tall * 0.5, mat)
-		for z: float in [-0.24, 0.24]:
-			k.b(x, 0.12 + tall * 0.47, z * d, w / n + 0.01, 0.06, 0.07, e, 0.0, true)
-		k.b(x, 0.12, 0, 0.07, tall + 0.01, d + 0.01, e, 0.0, true)
-
-func _c_rolls(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
-	var low := h * 0.5
-	_body(w, low, d, a if a not in [&"canvas"] else &"steel", &"steel")
-	var r := minf((h - low) * 0.5, d * 0.24)
-	for s: float in [-1.0, 1.0]:
-		k.b(s * (w * 0.5 - 0.05), low, 0, 0.09, h - low, d * 0.9, &"trim")
-		k.drum(Vector3(0, low + r, s * d * 0.24), r, w - 0.24, b if s > 0.0 else e, 0, 14)
-		k.drum(Vector3(0, low + r, s * d * 0.24), r * 0.3, w - 0.1, &"steel_light", 0, 8)
-	k.drum(Vector3(0, low + r * 2.6, 0), r * 0.8, w - 0.3, e, 0, 14)
 
 func _c_planter(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
 	var low := h * 0.62
@@ -444,67 +375,7 @@ func _w_sign(l: float, h: float, t: float, mats: Array) -> void:
 	k.drum(Vector3(0, h * 0.5, t * 0.88), r * 0.62, 0.05, _m(mats, 0), 1, 20)
 	k.b(0, h * 0.5 - r * 1.25, t * 0.92, r * 0.3, r * 2.5, 0.05, &"slab_pale", 0.0, true)
 
-func _w_clock(l: float, h: float, t: float, mats: Array) -> void:
-	var r := minf(l, h) * 0.5
-	var o := Vector3(0, h * 0.5, t * 0.5)
-	k.drum(o, r, t, _m(mats, 1), 1, 28)
-	k.drum(o + Vector3(0, 0, 0.03), r * 0.88, t, &"paint_white", 1, 28)
-	for i in 12:
-		var a := TAU * i / 12.0
-		var out := Vector3(sin(a), cos(a), 0)
-		k.bar(o + out * r * 0.68 + Vector3(0, 0, t * 0.5 + 0.05), o + out * r * 0.82 + Vector3(0, 0, t * 0.5 + 0.05), 0.03, &"trim", r * 0.09)
-	for hand: Array in [[-0.62, 0.7, 0.07], [2.1, 0.45, 0.1]]:
-		var out := Vector3(sin(hand[0]), cos(hand[0]), 0)
-		k.bar(o - out * r * 0.1 + Vector3(0, 0, t * 0.5 + 0.08), o + out * r * hand[1] + Vector3(0, 0, t * 0.5 + 0.08), 0.03, &"paint_red", r * hand[2])
-	k.drum(o + Vector3(0, 0, 0.1), r * 0.09, t, &"trim", 1, 12)
-
-func _w_wheel(l: float, h: float, t: float, mats: Array) -> void:
-	var r := minf(l, h) * 0.5
-	var n := maxi(1, int(l / h + 0.2))
-	for i in n:
-		var o := Vector3((i + 0.5) * l / n - l * 0.5, h * 0.5, t * 0.6)
-		k.drum(o - Vector3(0, 0, t * 0.3), r * 0.98, t * 0.3, &"cable", 1, 24)
-		for j in 20:
-			var a := TAU * j / 20.0
-			var b := TAU * (j + 1) / 20.0
-			k.bar(o + Vector3(cos(a), sin(a), 0) * r * 0.92, o + Vector3(cos(b), sin(b), 0) * r * 0.92, t * 0.7, _m(mats, 0), r * 0.16)
-		for j in 7:
-			var a := TAU * j / 7.0 + 0.3
-			k.bar(o, o + Vector3(cos(a), sin(a), 0) * r * 0.86, t * 0.4, _m(mats, 1), r * 0.13)
-		k.drum(o, r * 0.2, t * 1.1, &"pipe_brass", 1, 16)
-
 # ---- floors and lamps -----------------------------------------------------------------------------------------------
-## plates: laid slabs indoors. earth: soft fields outdoors. Only where the floor at this height carries them.
-func floor_field(style: String, p: Vector3, size: Vector3, mats: Array) -> void:
-	if style == "earth":
-		var n := clampi(int(size.x * size.z / 22.0), 1, 9)
-		for i in n:
-			var at := p + Vector3(rng.randf_range(-0.42, 0.42) * size.x, 0, rng.randf_range(-0.42, 0.42) * size.z)
-			var half := Vector2(rng.randf_range(0.8, 1.9), rng.randf_range(0.6, 1.4))
-			if _carried(at, half):
-				Ground.field(c, mats[i % mats.size()], at, half, rng.randf() * PI, 0.004 + 0.0012 * (i % 5), i)
-		return
-	var across := maxi(1, roundi(size.x / 2.7))
-	var rows := maxi(1, roundi(size.z / 1.9))
-	var w := size.x / across
-	var d := size.z / rows
-	for row in rows:
-		for i in across:
-			if (i * 3 + row * 5) % 7 in [2, 5]:                    # bare floor between them
-				continue
-			var x := p.x - size.x * 0.5 + (i + 0.5) * w + (w * 0.22 if row % 2 else -w * 0.1)
-			var z := p.z - size.z * 0.5 + (row + 0.5) * d
-			var half := Vector2(w * 0.5 - 0.05, d * 0.5 - 0.05)
-			if _carried(Vector3(x, p.y, z), half):
-				c.vbox(Vector3(x, p.y, z), Vector3(half.x * 2.0, 0.006, half.y * 2.0), mats[(i + row * 2) % mats.size()])
-
-func _carried(at: Vector3, half: Vector2) -> bool:
-	for q: Vector2 in [Vector2.ZERO, Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var o := at + Vector3(q.x * half.x, 0, q.y * half.y)
-		if not c._solid_at(o + Vector3.DOWN * 0.1) or c._solid_at(o + Vector3.UP * 0.12):
-			return false
-	return true
-
 ## Lamp housing with its light. It only gets a housing where something carries it: a ceiling, a wall or a floor within reach.
 func lamp(p: Vector3, size: Vector3, mats: Array) -> void:
 	var glow: StringName = &"lamp_warm"

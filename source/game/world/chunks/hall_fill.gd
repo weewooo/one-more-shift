@@ -1,16 +1,25 @@
 extends RefCounted
-## Fills a finished layout: work places and goods along the walls, a few islands of cover in open floor, detail on walls and
-## ground. Call it as the last line of _layout(). Everything is placed on a 0.25 m plan of the room's own collision boxes, so
+## Finishes a layout: a few groups of work places and goods along the walls, one or two pairs of cover beside the way, some detail
+## on walls and ground. Few things on purpose (Sven, 2026-12-31: "da ist viel zu viel drin und man checkt gar nicht, was da abgeht"): the
+## way from every entry to every exit stays free 1.75 m to both sides, things stand together, the wall between two groups stays calm. Call it as the last line of _layout(). Everything is placed on a 0.25 m plan of the room's own collision boxes, so
 ## ways, doors, stairs, posts and traps stay free. Finding the places takes 50 to 200 ms, so the finished plans are stored in
 ## hall_plans.gd. After changing a room, this file or the sizes in hall_kit.gd: gd.ps1 res://tests/qa_hall_all.tscn
-##   opts: levels [floor heights], tags "works water", islands 5, gap Vector2(0.4, 2.4), walls true, floor 1.0, keep [Rect2 x/z], shut [Rect2 x/z] (nothing on the wall either),
+##   opts: levels [floor heights], calm [levels that are furnished by hand], tags "works water", islands 2, groups (one per 300 m2), walls true, floor 1.0, keep [Rect2 x/z], shut [Rect2 x/z] (nothing on the wall either),
 ##   only [ids], skip [ids], island_ids [ids], slots 10 (spawn posts are added up to this number, first behind the new cover)
 const Kit := preload("res://game/world/chunks/hall_kit.gd")
 const Baked := preload("res://game/world/chunks/hall_plans.gd")
+const WallFree := preload("res://game/world/chunks/wall_free.gd")
 const G := 0.25
 const FREE := 0
 const SOLID := 1
 const KEEP := 2
+const WAY_HALF := 1.75                  ## m to both sides of the way from an entry to an exit
+const REST := 9.0                   ## m of calm wall between two groups
+## What stands together: one kind of work, one kind of goods. A room takes those with two or more pieces from its own list.
+const SETS := [[&"bench", &"lockers", &"bottles"], [&"crates", &"cartons", &"timber"], [&"drums", &"pipes", &"reel"], [&"generator", &"cabinets", &"compressor"],
+	[&"rack", &"sacks", &"cartons"], [&"desk", &"shelf_office", &"lockers"], [&"control_desk", &"cabinets", &"filter"], [&"lathe", &"drill", &"bench"],
+	[&"vending", &"seat", &"planter"], [&"bins", &"bikes", &"newsbox"], [&"bricks", &"mixer", &"skip"], [&"cafe", &"stall", &"harvest_crates"],
+	[&"luggage", &"baggage_trolley", &"seat"], [&"sofa", &"desk", &"planter"]]
 const SHUT := 3          ## a trap hangs here: no detail on the wall either
 static var fresh := false           ## bake script and test: ignore the stored plans
 static var _plans := {}             ## plans worked out in this process, for rooms that are not baked yet
@@ -30,6 +39,7 @@ var boxes: Array[AABB] = []
 var walls: Array[bool] = []         ## parallel to boxes: upright, square to the room and not a prop
 var rng := RandomNumberGenerator.new()
 var skins: Array[AABB] = []         ## long thin faces on the walls (dado, rails): things hang in front of them, not in them
+var free: WallFree                  ## what is drawn on the walls: nothing hangs over a window, a post, a pipe or another wall thing
 var seen := {}                      ## 1 m cell -> boxes of drawn parts: signs, lamps, windows, pipes without collision
 var plan: Array = []                ## [kind, id, position, yaw]
 
@@ -72,10 +82,12 @@ func _make(c: ChunkBase, opts: Dictionary) -> Array:
 		boxes.append(c._col_aabb(i))
 		var b := (c._cols[i][0] as Transform3D).basis
 		walls.append(not c._prop_cols.has(i) and absf(b.x.x * b.x.z) < 0.001 and absf(b.y.y) > 0.999)
+	free = WallFree.of_layout(c)
 	_look()
 	for y: float in opts.get("levels", [0.0]):
 		_survey(y, opts)
-		if opts.get("pieces", true):
+		_lanes(y)
+		if opts.get("pieces", true) and not y in opts.get("calm", []):
 			_along_walls(y, opts)
 		if y == opts.get("levels", [0.0])[0]:
 			_islands(y, opts)
@@ -193,6 +205,77 @@ func _walkable(y: float) -> PackedByteArray:
 		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			open.append(c + d)
 	return walk
+
+## The ways from the entries to the exits on this level stay free: the widest one is looked for first, up to WAY_HALF on both sides.
+func _lanes(y: float) -> void:
+	var ins := room._ent.filter(func(port: ConnectorDef) -> bool: return absf(port.pos.y - y) < 0.3)
+	var outs := room._ext.filter(func(port: ConnectorDef) -> bool: return absf(port.pos.y - y) < 0.3)
+	if ins.is_empty() or outs.is_empty():
+		return
+	var reach := int(WAY_HALF / G)
+	var room_at := PackedByteArray()       # cells to the next solid thing, up to reach + 1
+	room_at.resize(nx * nz)
+	room_at.fill(reach + 1)
+	var edge: Array[Vector2i] = []
+	for iz in nz:
+		for ix in nx:
+			if state[iz * nx + ix] == SOLID or (ground[iz * nx + ix] == 0 and not _by_floor(ix, iz)):
+				room_at[iz * nx + ix] = 0
+				edge.append(Vector2i(ix, iz))
+	var h := 0
+	while h < edge.size():
+		var q := edge[h]
+		h += 1
+		var d := room_at[q.y * nx + q.x] + 1
+		if d > reach:
+			continue
+		for s: Vector2i in STEPS:
+			var r := q + s
+			if r.x >= 0 and r.y >= 0 and r.x < nx and r.y < nz and room_at[r.y * nx + r.x] > d:
+				room_at[r.y * nx + r.x] = d
+				edge.append(r)
+	for a: ConnectorDef in ins:
+		for e: ConnectorDef in outs:
+			var from := _cell(a.pos.x - a.facing.x * 2.4, a.pos.z - a.facing.z * 2.4)
+			var to := _cell(e.pos.x - e.facing.x * 2.4, e.pos.z - e.facing.z * 2.4)
+			for want in range(reach, 1, -1):
+				var way := _way(from, to, room_at, want)
+				if way.is_empty():
+					continue
+				for q in way:
+					var p := Vector3(o.x + (q.x + 0.5) * G, y, o.z + (q.y + 0.5) * G)
+					_paint(state, p.x - WAY_HALF, p.x + WAY_HALF, p.z - WAY_HALF, p.z + WAY_HALF, KEEP, false)
+				break
+
+## A drain or a joint half a metre wide is no gap in the way.
+func _by_floor(ix: int, iz: int) -> bool:
+	return (iz > 1 and iz < nz - 2 and ground[(iz - 2) * nx + ix] == 1 and ground[(iz + 2) * nx + ix] == 1) or (ix > 1 and ix < nx - 2 and ground[iz * nx + ix - 2] == 1 and ground[iz * nx + ix + 2] == 1)
+
+const STEPS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
+
+## Shortest way over cells with `want` free cells around them, near its two ends less will do (door frames).
+func _way(from: Vector2i, to: Vector2i, room_at: PackedByteArray, want: int) -> Array[Vector2i]:
+	var back := {from: from}
+	var open: Array[Vector2i] = [from]
+	var h := 0
+	while h < open.size() and not back.has(to):
+		var q := open[h]
+		h += 1
+		for s in STEPS:
+			var r := q + s
+			if r.x < 0 or r.y < 0 or r.x >= nx or r.y >= nz or back.has(r):
+				continue
+			var near := minf(Vector2(r - from).length(), Vector2(r - to).length()) < 10.0
+			if room_at[r.y * nx + r.x] < (mini(want, 3) if near else want):
+				continue
+			back[r] = q
+			open.append(r)
+	var out: Array[Vector2i] = []
+	if back.has(to):
+		out.append(to)
+		while out[-1] != from:
+			out.append(back[out[-1]])
+	return out
 
 func _cell(x: float, z: float) -> Vector2i:
 	return Vector2i(floori((x - o.x) / G), floori((z - o.z) / G))
@@ -355,44 +438,61 @@ func _pool(opts: Dictionary) -> Array:
 		out = Kit.PIECES.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.PIECES[id][3], opts))
 	return out.filter(func(id: StringName) -> bool: return not opts.get("skip", []).has(id))
 
-## The four wall directions: a piece stands with its back to the wall and looks into the room.
+## The four wall directions: a piece stands with its back to the wall and looks into the room. Two or three that belong together stand
+## side by side, then the wall is calm for REST metres.
 func _along_walls(y: float, opts: Dictionary) -> void:
 	var pool := _pool(opts)
 	if pool.is_empty():
 		return
-	var gap: Vector2 = opts.get("gap", Vector2(0.4, 2.4))
-	var bag: Array = []
+	var themes: Array = []
+	for g: Array in SETS:
+		var own := g.filter(func(id: StringName) -> bool: return pool.has(id))
+		if own.size() > 1:
+			themes.append(own)
+	if themes.is_empty():
+		themes = [pool]
+	_mix(themes)
+	var most: int = opts.get("groups", clampi(roundi(nx * nz * G * G / 300.0), 2, 5))
+	if y != opts.get("levels", [0.0])[0]:
+		most = 1
+	var middles: Array[Vector3] = []
+	var starts: Array = []                 # [direction, line, along] of every free place at a wall, in mixed order
 	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 		var along_z := dir.x != 0.0
-		var lines := nx if along_z else nz
-		var steps := nz if along_z else nx
-		for line in lines:
-			var at := 0.0
-			while at < steps * G:
-				if bag.is_empty():
-					bag = pool.duplicate()
-					for i in range(bag.size() - 1, 0, -1):
-						var j := rng.randi_range(0, i)
-						var t: StringName = bag[i]
-						bag[i] = bag[j]
-						bag[j] = t
-				# Cheap test first: the cell behind is wall, this one is free floor.
-				var here := Vector2i(line, int(at / G)) if along_z else Vector2i(int(at / G), line)
+		for line in (nx if along_z else nz):
+			for k in range(0, nz if along_z else nx, 3):
+				var here := Vector2i(line, k) if along_z else Vector2i(k, line)
 				var behind := here - Vector2i(int(dir.x), int(dir.z))
 				var i0 := here.y * nx + here.x
-				if state[i0] != FREE or ground[i0] == 0 or behind.x < 0 or behind.y < 0 or behind.x >= nx or behind.y >= nz or tall[behind.y * nx + behind.x] == 0:
-					at += G
+				if state[i0] == FREE and ground[i0] == 1 and behind.x >= 0 and behind.y >= 0 and behind.x < nx and behind.y < nz and tall[behind.y * nx + behind.x] == 1:
+					starts.append([dir, line, k * G])
+	_mix(starts)
+	for least in [3, 2]:                   # whole groups first, pairs where nothing longer fits
+		for s: Array in starts:
+			if middles.size() >= most:
+				return
+			var p := Vector3(o.x + s[1] * G, y, o.z + s[2]) if (s[0] as Vector3).x != 0.0 else Vector3(o.x + s[2], y, o.z + s[1] * G)
+			if middles.any(func(q: Vector3) -> bool: return q.distance_to(p) < REST):
+				continue
+			for t in themes.size():
+				var theme: Array = themes[(middles.size() + t) % themes.size()]
+				if theme.size() < least:
 					continue
-				var placed := false
-				for tries in mini(4, bag.size()):
-					var id: StringName = bag[tries]
-					if _try_wall(id, y, dir, line, at):
-						bag.remove_at(tries)
-						at += float(Kit.PIECES[id][0]) + rng.randf_range(gap.x, gap.y)
-						placed = true
-						break
-				if not placed:
-					at += G
+				var mark := [plan.size(), boxes.size(), state.duplicate(), free.parts.size()]
+				var at: float = s[2]
+				var n := 0
+				for id: StringName in theme.slice(0, 3):
+					if _try_wall(id, y, s[0], s[1], at):
+						at += float(Kit.PIECES[id][0]) + 0.35
+						n += 1
+				if n >= least:
+					middles.append(p + (s[0] as Vector3).cross(Vector3.UP).abs() * (at - float(s[2])) * 0.5)
+					break
+				plan.resize(mark[0])             # half a group is only clutter
+				boxes.resize(mark[1])
+				walls.resize(mark[1])
+				state = mark[2]
+				free.keep(mark[3])
 
 func _try_wall(id: StringName, y: float, dir: Vector3, line: int, at: float) -> bool:
 	var s: Array = Kit.PIECES[id]
@@ -425,17 +525,24 @@ func _try_wall(id: StringName, y: float, dir: Vector3, line: int, at: float) -> 
 	var size := Vector3(s[1], s[2], s[0]) if along_z else Vector3(s[0], s[2], s[1])
 	if not _headroom(p, size + Vector3.UP * 0.25) or not _clear(AABB(p - Vector3(size.x * 0.42, -0.9, size.z * 0.42), Vector3(size.x * 0.84, maxf(0.2, minf(size.y, 2.0) - 0.85), size.z * 0.84))):
 		return false
+	# Behind lockers and racks lies no window either. Low pieces may stand under one.
+	if free.blocker(dir, _wall_face(dir, face, lo, hi, y), lo, hi, y + 0.4, y + float(s[2]) + 0.1, 0.12, y, [&"pipe", &"beam"]) != "":
+		return false
 	plan.append([0, id, p, atan2(dir.x, dir.z)])
+	free.add(AABB(p - Vector3(size.x * 0.5, 0, size.z * 0.5), size), &"")
 	boxes.append(AABB(p - Vector3(size.x * 0.5, 0, size.z * 0.5), size))
 	walls.append(false)
 	_paint(state, foot[0], foot[1], foot[2], foot[3], SOLID)
 	_paint(state, front[0], front[1], front[2], front[3], KEEP, false)
 	return true
 
-## Cover in the open: at least 2 m of way on every side of it.
+## Cover in the open: two pieces that belong together, never in the way, at least 2 m free on every side.
+const PAIRS := {&"crates": &"cartons", &"cartons": &"cartons", &"drums": &"reel", &"reel": &"drums", &"timber": &"sacks", &"sacks": &"cartons"}
 func _islands(y: float, opts: Dictionary) -> void:
-	var want: int = opts.get("islands", 4)
-	var ids: Array = opts.get("island_ids", [&"crates", &"cartons", &"sandbags", &"drums", &"tarp", &"barricade", &"reel", &"sacks"])
+	var want := mini(2, opts.get("islands", 2))
+	var ids: Array = opts.get("island_ids", PAIRS.keys()).filter(func(id: StringName) -> bool: return PAIRS.has(id))
+	if ids.is_empty():
+		ids = [&"crates"]
 	var way: float = opts.get("way", 2.0)
 	var spots: Array[Vector3] = []
 	var x := o.x + 2.0
@@ -458,15 +565,18 @@ func _islands(y: float, opts: Dictionary) -> void:
 		tries += 1
 		var id: StringName = ids[n % ids.size()]
 		var s: Array = Kit.PIECES[id]
-		var w: float = s[0] * 0.5
-		var d: float = s[1] * 0.5
+		var mate: Array = Kit.PIECES[PAIRS[id]]
+		var w: float = (s[0] + mate[0]) * 0.5 + 0.06
+		var d: float = maxf(s[1], mate[1]) * 0.5
 		if _open(p.x - w, p.x + w, p.z - d, p.z + d) < 0.999 or _open(p.x - w - way, p.x + w + way, p.z - d - way, p.z + d + way, true) < 0.985:
 			continue
-		if not _headroom(p, Vector3(s[0], s[2] + 0.4, s[1])):
+		if not _headroom(p, Vector3(w * 2.0, maxf(s[2], mate[2]) + 0.4, d * 2.0)) or plan.any(func(item: Array) -> bool: return item[0] == 1 and (item[2] as Vector3).distance_to(p) < 9.0):
 			continue
-		plan.append([1, id, p, 0.0 if id in [&"sandbags", &"barricade", &"post"] else [0.0, PI][rng.randi() % 2]])
-		boxes.append(AABB(p - Vector3(w, 0, d), Vector3(s[0], s[2], s[1])))
-		walls.append(false)
+		for half: Array in [[id, s, -w + s[0] * 0.5], [PAIRS[id], mate, w - mate[0] * 0.5]]:
+			var at := p + Vector3(half[2], 0, 0)
+			plan.append([1, half[0], at, [0.0, PI][rng.randi() % 2]])
+			boxes.append(AABB(at - Vector3(half[1][0] * 0.5, 0, half[1][1] * 0.5), Vector3(half[1][0], half[1][2], half[1][1])))
+			walls.append(false)
 		_paint(state, p.x - w, p.x + w, p.z - d, p.z + d, SOLID)
 		_ring(p, 3.2, y)
 		n += 1
@@ -475,12 +585,13 @@ func _on_walls(y: float, opts: Dictionary) -> void:
 	var ids: Array = Kit.WALLS.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.WALL_TAGS.get(id, ""), opts))
 	_mix(ids)
 	var k := rng.randi() % ids.size()
+	var last := k + (8 if y == opts.get("levels", [0.0])[0] else 2)
 	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 		var along_z := dir.x != 0.0
 		var sgn := dir.x + dir.z
 		for line in (nx if along_z else nz):
-			var at := rng.randf_range(0.5, 2.5)
-			while at < (nz if along_z else nx) * G - 2.0:
+			var at := rng.randf_range(0.5, 5.0)
+			while k < last and at < (nz if along_z else nx) * G - 2.0:
 				var id: StringName = ids[k % ids.size()]
 				var w: float = Kit.WALLS[id]
 				var face := (o.x if along_z else o.z) + (line if sgn > 0.0 else line + 1) * G
@@ -505,13 +616,16 @@ func _on_walls(y: float, opts: Dictionary) -> void:
 					at += 0.5
 					continue
 				var stand := _proud(dir, c, lo, lo + w, y + 0.35, y + 2.4) + 0.004
-				if stand > 0.15:                    # further off the wall it would look like floating
+				var y0 := y + float(Kit.MOUNT[id][0]) - 0.15
+				var y1 := y + maxf(float(Kit.MOUNT[id][1]) + 0.15, 2.2 if id == &"poster" else 0.0)
+				if stand > 0.15 or free.blocker(dir, c, lo, lo + w, y0, y1, 0.5, y) != "":        # further off the wall it would look like floating
 					at += 0.5
 					continue
+				free.add(AABB(Vector3(minf(c, c + sgn * 0.4), y0, lo), Vector3(0.4, y1 - y0, w)) if along_z else AABB(Vector3(lo, y0, minf(c, c + sgn * 0.4)), Vector3(w, y1 - y0, 0.4)), &"")
 				c += sgn * stand
 				plan.append([2, id, Vector3(c, y, lo + w * 0.5) if along_z else Vector3(lo + w * 0.5, y, c), atan2(dir.x, dir.z)])
 				k += 1
-				at += w + rng.randf_range(1.6, 4.5)
+				at += w + rng.randf_range(7.0, 11.0)
 
 func _mix(list: Array) -> void:
 	for i in range(list.size() - 1, 0, -1):
@@ -521,7 +635,7 @@ func _mix(list: Array) -> void:
 		list[j] = t
 
 ## Halls and stairwells with bare walls of 7 m and more: something large above head height, 6 to 10 m apart, never the same twice
-## in a row and at most six in a room.
+## in a row and at most three in a room.
 func _on_high_walls(y: float) -> void:
 	var ids: Array = Kit.HIGH.keys()
 	_mix(ids)
@@ -534,7 +648,7 @@ func _on_high_walls(y: float) -> void:
 			if not walls[i] or b.end.y < y + 7.0 or b.position.y > y + 3.0 or b.size[2 - axis] < 6.0:
 				continue
 			var at := b.position[2 - axis] + rng.randf_range(0.8, 4.0)
-			while n < 6 and at < b.end[2 - axis] - 2.6:
+			while n < 3 and at < b.end[2 - axis] - 2.6:
 				var id: StringName = ids[n % ids.size()]
 				var w: float = Kit.HIGH[id][0]
 				var high: float = y + Kit.HIGH[id][1]
@@ -545,14 +659,16 @@ func _on_high_walls(y: float) -> void:
 				var inside := air.position[axis] > o[axis] and air.end[axis] < o[axis] + (nx if axis == 0 else nz) * G and at + w < b.end[2 - axis] - 0.6
 				var lift: float = y + Kit.HIGH[id][2]
 				if not inside or not _clear(air) or boxes.any(func(other: AABB) -> bool: return other.intersects(air)) \
-						or not _even(dir, face, at, at + w, lift + Kit.MOUNT[id][0], lift + Kit.MOUNT[id][1]):
+						or not _even(dir, face, at, at + w, lift + Kit.MOUNT[id][0], lift + Kit.MOUNT[id][1]) \
+						or free.blocker(dir, face, at, at + w, high - 0.95, high + 0.95, 0.85, y) != "":
 					at += 1.0
 					continue
 				var c := face + sgn * (_proud(dir, face, at, at + w, high - 0.8, high + 0.8) + 0.004)
 				plan.append([2, id, Vector3(c, lift, at + w * 0.5) if axis == 0 else Vector3(at + w * 0.5, lift, c), atan2(dir.x, dir.z)])
 				_see(air)
+				free.add(air, &"")
 				n += 1
-				at += w + rng.randf_range(6.0, 10.0)
+				at += w + rng.randf_range(9.0, 14.0)
 
 func _on_floor(y: float, opts: Dictionary) -> void:
 	var ids: Array = Kit.FLOORS.keys().filter(func(id: StringName) -> bool: return _belongs(Kit.FLOOR_TAGS.get(id, ""), opts))
@@ -560,7 +676,7 @@ func _on_floor(y: float, opts: Dictionary) -> void:
 		ids = ids.filter(func(id: StringName) -> bool: return not id in Kit.IN_GROUND)
 	if ids.is_empty():
 		return
-	var n := int(nx * nz * G * G / 34.0 * float(opts.get("floor", 1.0)))
+	var n := mini(4, int(nx * nz * G * G / 200.0 * float(opts.get("floor", 1.0))))
 	var done := 0
 	for t in n * 5:
 		if done >= n:

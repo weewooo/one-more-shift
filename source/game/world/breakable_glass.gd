@@ -298,6 +298,7 @@ static func _clear(color: Color, roughness: float) -> StandardMaterial3D:
 
 ## Pane and frame of one size, built once. The remnants follow at the first break.
 func _shared(of: Vector3) -> Array:
+	_lock.lock()
 	if _mats.is_empty():
 		var glass := _clear(Color(0.85, 0.93, 0.95, 0.07), 0.06)
 		glass.metallic_specular = 0.9
@@ -305,13 +306,30 @@ func _shared(of: Vector3) -> Array:
 		steel.albedo_color = Color("2b3033")
 		steel.metallic = 0.6
 		steel.roughness = 0.5
-		_mats = [glass, steel, _clear(Color(0.9, 0.93, 0.9, 0.16), 0.9), _clear(Color(0.86, 0.95, 0.98, 0.62), 0.1)]
+		_mats = [glass, steel, _clear(Color(0.9, 0.93, 0.9, 0.16), 0.9), _clear(Color(0.72, 0.86, 0.9, 0.34), 0.1)]
+	var known: Variant = _meshes.get(of)
+	_lock.unlock()
+	if known != null:
+		return known
+	var bm := BoxMesh.new()
+	bm.size = of
+	bm.material = _mats[0]
+	var parts := [bm, _build_frame(), null]
+	_lock.lock()
 	if not _meshes.has(of):
-		var bm := BoxMesh.new()
-		bm.size = of
-		bm.material = _mats[0]
-		_meshes[of] = [bm, _build_frame(), null]
-	return _meshes[of]
+		_meshes[of] = parts
+	parts = _meshes[of]
+	_lock.unlock()
+	return parts
+
+static var _lock := Mutex.new()
+
+## The frame of a size takes 5 to 10 ms. Rooms have theirs made on the thread that builds them.
+static func warm(of: Vector3) -> void:
+	var pane := BreakableGlass.new()
+	pane.size = of
+	pane._shared(of)
+	pane.free()
 
 static func _box(st: SurfaceTool, center: Vector3, extent: Vector3) -> void:
 	var bm := BoxMesh.new()
@@ -359,7 +377,7 @@ func _build_frame() -> ArrayMesh:
 	st.set_material(_mats[2])
 	return st.commit(mesh)
 
-## Jagged glass teeth left in the frame after the pane breaks.
+## Splinters left in the frame after the pane breaks.
 func _build_remnants() -> void:
 	var parts := _shared(size)
 	if parts[2] == null:
@@ -376,15 +394,22 @@ func _teeth() -> ArrayMesh:
 		var along := ax[edge % 2]
 		var across := ax[(edge + 1) % 2]
 		var side := -1.0 if edge < 2 else 1.0
-		var count := int(size[along] / 0.35)
-		for i in count:
-			var h := rng.randf_range(0.12, 0.55)
-			var w := rng.randf_range(0.12, 0.3)
+		var at := 0.0
+		while at < size[along]:
+			# Mostly low and wide, longer ones near the corners, gaps of any width between them, every tip leans another way.
+			var corner := 1.0 - minf(minf(at, size[along] - at) / 0.6, 1.0)
+			var w := minf(rng.randf_range(0.1, 0.42), size[along] - at)
+			var h := rng.randf_range(0.03, 0.11) + (rng.randf_range(0.1, 0.34) if rng.randf() < 0.14 + corner * 0.5 else 0.0)
+			var mid := at + w * 0.5
+			at += w + (rng.randf_range(0.15, 1.1) if rng.randf() < 0.45 else 0.0)
+			if w < 0.05:
+				continue
 			var prism := PrismMesh.new()
 			prism.size = Vector3(w, h, 0.02)
+			prism.left_to_right = rng.randf_range(0.0, 1.0)
 			# prism local: base on -Y, tip +Y, flat in XY. Map onto the pane plane, tip pointing inward.
 			var pos := Vector3.ZERO
-			pos[along] = (float(i) + 0.5) / count * size[along] - size[along] * 0.5
+			pos[along] = mid - size[along] * 0.5
 			pos[across] = side * (size[across] * 0.5 - h * 0.5)
 			var basis_axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 			var tip_dir: Vector3 = basis_axes[across] * -side

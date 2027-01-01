@@ -1,9 +1,8 @@
 extends ChunkLvl
-## The town's old water works, looked after with pride (design Astra, MAP-1): two standing engines with red flywheels on the west side,
+## The town's old water works: two standing engines with red flywheels on the west side,
 ## blue receivers on the east side, and over the way out the gauge of the whole town. water_treatment uses the shell of this file.
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
-const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const PUMP := "res://assets/models/oms_transit/valve_pump.glb"
 const RESPONSE := "res://assets/models/oms_recovery/"
 const WARM := Color("ffbf78")
@@ -16,26 +15,26 @@ func fx_biome() -> StringName:
 	return &"factory"
 
 func _layout() -> void:
-	_housing(16, 5, &"brick_dark")
+	_housing(16, 5, &"plaster")
 	_gallery(-11.5, 2.3, -33, -9)
 	_gallery(11.5, 4.6, -29, -13)
 	for z: float in [-13, -29]:
 		_engine(Vector3(-5.4, 0, z), 0.0 if z > -20.0 else PI)
 		_riser(Vector3(5.4, 0, z), 1.0)
 	for side: float in [-1, 1]:
-		_motor(Vector3(side * 6.6, 0, -21), false)
-		for z: float in [-20.6, -21.4]:                      # both unions of the booster go into the floor
+		_motor(Vector3(side * 6.6, 0, -21 if side < 0.0 else -24.6), false)
+		for z: float in ([-20.6, -21.4] if side < 0.0 else [-24.2, -25.0]):                      # both unions of the booster go into the floor
 			vpipe(Vector3(side * 5.2, 0.5, z), Vector3(side * 5.2, 0.0, z), 0.13, &"pipe_brass", 10)
 			vcyl(Vector3(side * 5.2, 0, z), 0.24, 0.06, &"trim", 12)
 		slot(Vector3(7.7 * side, 0, -17), &"flank")
-		slot(Vector3(5.5 * side, 0, -25))
+		slot(Vector3(5.5, 0, -27.4) if side > 0.0 else Vector3(-5.5, 0, -25))
 		slot(Vector3(7.1 * side, 0, -35))
 		for y: float in [5.8, 6.45]:
 			ChunkDress.wall_pipe(self, 15.5 * side, -side, y, -36, -6, 0.22, &"pipe_brass", 0.32)
 	barrel(Vector3(-8.6, 0, -8.6))
 	barrel(Vector3(8.6, 0, -37.4))
-	# A transverse turbine splits incoming fire and doubles as a vault.
-	var plinth := Vector3(0, 0, -21)
+	# The spare turbine lies beside the straight way and doubles as a vault.
+	var plinth := Vector3(3.35, 0, -21)
 	cover(plinth, Vector3(3.9, 0.45, 2.65), &"concrete_dark")
 	colbox(plinth + Vector3.UP * 0.45, Vector3(3.3, 1.8, 1.8))
 	var hub := plinth + Vector3.UP * 1.35
@@ -48,7 +47,9 @@ func _layout() -> void:
 	light(hub + Vector3(0, 2.7, -3.4), 9, 2.8, COOL)
 	hazard_scene(&"electric", Vector3(15.262, 0, -21), -PI * 0.5)
 	# The motor's service side faces the open electrical cabinet under the deck.
-	_dyn_specs.append({"kind": &"steam_jet", "pos": Vector3(7.81, 1.1, -21), "yaw": PI * 0.5})
+	var valve := Vector3(7.81, 1.1, -24.6)
+	var cabinet := Vector3(14.82, 1, -21)
+	_dyn_specs.append({"kind": &"steam_jet", "pos": valve, "yaw": atan2(cabinet.x - valve.x, cabinet.z - valve.z)})
 	fixture(Vector3(0, 8.7, -15), 0, 2.4)
 	alt("lower valve gallery")
 	alt("upper pressure deck")
@@ -106,34 +107,18 @@ func _engine(base: Vector3, yaw: float) -> void:
 	_main_pipe(base, -1.0, &"trim")
 
 func _works() -> void:
-	# Entry: sampling sink and lockers at the wall, inlet chest left, booster right. Nobody runs into an empty hall.
+	# Entry: bench and lockers at the wall, a booster on each side of the way. Nobody runs into an empty hall.
 	var k := HallKit.new(self)
-	k.at(Vector3(-5.4, 0, -0.56), PI)
-	k.b(0, 0, 0.45, 3.4, 0.82, 0.8, &"paint_blue")
-	k.b(0, 0.82, 0.48, 3.5, 0.12, 0.92, &"slab_pale")
-	k.b(0, 0.94, 0.05, 3.4, 1.3, 0.08, &"slab_pale")
-	for i in 7:
-		k.b(-1.5 + i * 0.5, 2.24, 0.06, 0.4, 0.2, 0.1, &"paint_blue", 0.0, true)
-	for x: float in [-0.8, 0.8]:
-		k.pipe(Vector3(x, 0.94, 0.3), Vector3(x, 1.5, 0.3), 0.04, &"pipe_brass")
-		k.pipe(Vector3(x, 1.5, 0.3), Vector3(x, 1.5, 0.62), 0.04, &"pipe_brass")
-		k.b(x, 0.95, 0.5, 0.8, 0.02, 0.5, &"glass_dark", 0.0, true)
-	for i in 4:
-		k.cyl(-0.3 + i * 0.2, 0.94, 0.3, 0.05, 0.14, &"paint_white", 8)
-	colbox(Vector3(-5.4, 0, -1.02), Vector3(3.5, 0.94, 0.94))
+	k.put(&"bench", Vector3(-5.6, 0, -1.05), PI, false)
 	k.put(&"lockers", Vector3(6.4, 0, -0.9), PI, false)
 	_lamp(Vector3(-5.4, 3.0, -1.1), 6.0, 2.7, Color("ffd098"))
-	var inlet := _chest(Vector3(-4.6, 0, -5.8), Vector3(3.6, 1.2, 1.9), &"slab_pale", &"slab_pale")
-	for i in 3:
-		inlet.b(-1.1 + i * 1.1, 1.2, 0, 0.8, 0.06, 1.2, &"paint_blue")
-		inlet.cyl(-1.1 + i * 1.1, 1.26, 0, 0.16, 0.05, &"pipe_brass", 12)
-		inlet.pipe(Vector3(-2.0, 0.3, -0.6 + i * 0.6), Vector3(-1.8, 0.3, -0.6 + i * 0.6), 0.12, &"pipe_brass", 10)
-		inlet.pipe(Vector3(-2.0, 0.3, -0.6 + i * 0.6), Vector3(-2.0, 0.0, -0.6 + i * 0.6), 0.12, &"pipe_brass", 10)
+	_booster(Vector3(-4.4, 0, -6.8))
 	_booster(Vector3(4.4, 0, -6.8))
 	# Way out: filter left, recording desk right, chart drawers under the window.
-	var bed := _chest(Vector3(-4.3, 0, -35.4), Vector3(1.6, 1.15, 3.2), &"slab_pale", &"trim_light")
+	var bed := _chest(Vector3(-4.3, 0, -35.4), Vector3(1.6, 1.15, 3.2), &"paint_blue", &"trim_light")
 	for i in 5:
-		bed.cyl(0, 1.15, -1.2 + i * 0.6, 0.24, 0.12, &"paint_blue", 12)
+		bed.cyl(0, 1.15, -1.2 + i * 0.6, 0.17, 0.42, &"slab_pale", 12)
+		bed.cyl(0, 1.57, -1.2 + i * 0.6, 0.19, 0.07, &"pipe_brass", 12)
 	var desk := _chest(Vector3(4.0, 0, -35.6), Vector3(2.6, 1.05, 1.4), &"wood_old", &"wood")
 	desk.taper(0, 1.05, -0.2, 2.3, 0.9, 2.3, 0.3, 0.3, &"paint_white", 0.0, false, Vector3(0, 0, -0.3))
 	for i in 5:
@@ -146,7 +131,7 @@ func _works() -> void:
 	# West gallery: fitter's bench under its tool board, pattern drawers, wash counter.
 	var bench := _chest(Vector3(-13.2, 2.3, -14.6), Vector3(1.0, 1.0, 2.6), &"paint_blue", &"wood")
 	bench.b(0.1, 1.0, -0.8, 0.34, 0.3, 0.3, &"steel")
-	k.at(Vector3(-15.42, 2.3, -14.6), PI * 0.5)
+	k.at(Vector3(-15.42, 2.3, -15.0), PI * 0.5)
 	k.b(0, 0.9, 0.05, 3.2, 1.4, 0.08, &"wood")
 	for i in 5:
 		k.b(-1.2 + i * 0.6, 1.1, 0.12, 0.1, 0.5 + 0.14 * i, 0.05, &"pipe_brass" if i % 2 else &"steel_light", 0.0, true)
@@ -197,10 +182,10 @@ func _lamp(p: Vector3, range_: float, energy: float, color: Color) -> void:
 func _gauges() -> void:
 	var k := HallKit.new(self)
 	k.at(Vector3(0, 0, -41.46))
-	k.b(0, 5.1, 0.06, 5.1, 3.7, 0.12, &"paint_blue", 0.0, true)
-	k.b(0, 5.02, 0.08, 5.3, 0.12, 0.2, &"pipe_brass", 0.0, true)
-	k.b(0, 8.78, 0.08, 5.3, 0.12, 0.2, &"pipe_brass", 0.0, true)
-	for d: Array in [[0.0, 7.0, 1.34, -0.17], [-1.98, 5.85, 0.54, 0.0], [1.98, 5.85, 0.54, -0.35]]:
+	k.b(0, 5.1, 0.06, 4.3, 3.7, 0.12, &"paint_blue", 0.0, true)          # between the two windows, not over them
+	k.b(0, 5.02, 0.08, 4.4, 0.12, 0.2, &"pipe_brass", 0.0, true)
+	k.b(0, 8.78, 0.08, 4.4, 0.12, 0.2, &"pipe_brass", 0.0, true)
+	for d: Array in [[0.0, 7.0, 1.34, -0.17], [-1.6, 5.62, 0.4, 0.0], [1.6, 5.62, 0.4, -0.35]]:
 		var c := Vector3(d[0], d[1], 0.24)
 		var r: float = d[2]
 		k.drum(c, r, 0.3, &"pipe_brass", 1, 28)
@@ -212,33 +197,16 @@ func _gauges() -> void:
 		var hand := Vector3(-sin(d[3]), cos(d[3]), 0)
 		k.bar(c - hand * r * 0.2 + Vector3(0, 0, 0.2), c + hand * r * 0.72 + Vector3(0, 0, 0.2), 0.03, &"paint_red", r * 0.08)
 		k.drum(c + Vector3(0, 0, 0.2), r * 0.1, 0.1, &"trim", 1, 12)
-	for x: float in [-2.42, -2.2, 2.2, 2.42]:
+	for x: float in [-2.18, -2.02, 2.02, 2.18]:
 		k.pipe(Vector3(x, 0, 0.12), Vector3(x, 5.1, 0.12), 0.07, &"pipe_brass", 10)
-	for x: float in [-2.31, 2.31]:
+	for x: float in [-2.1, 2.1]:
 		for y: float in [0.0, 1.8, 3.4]:
-			k.b(x, y, 0.1, 0.46, 0.1, 0.22, &"trim", 0.0, true)
-	light(Vector3(0, 7.4, -39.6), 6.5, 3.0, Color("ffe3af"))
+			k.b(x, y, 0.1, 0.36, 0.1, 0.22, &"trim", 0.0, true)
+	light(Vector3(0, 7.4, -39.6), 8.0, 4.2, Color("ffe3af"))
 	k.b(0, 9.0, 0.5, 1.7, 0.16, 0.3, &"pipe_brass", 0.0, true)
 	k.b(0, 8.96, 0.5, 1.5, 0.05, 0.2, &"lamp_warm", 0.0, true)
-	# Fan of warm panes over the way in, for the look back.
-	k.at(Vector3(0, 5.2, -0.54), PI)
-	for i in 9:
-		var a := lerpf(-1.4, 1.4, i / 8.0)
-		var out := Vector3(sin(a), cos(a), 0)
-		k.bar(out * 0.7 + Vector3(0, 0, 0.004 * (i % 2)), out * 2.3 + Vector3(0, 0, 0.004 * (i % 2)), 0.05, &"pane_warm", 0.42)
-	for i in 10:
-		var a := lerpf(-1.57, 1.57, i / 9.0)
-		var out := Vector3(sin(a), cos(a), 0)
-		k.bar(out * 0.6, out * 2.45, 0.12, &"trim", 0.08)
-	k.b(0, -0.12, 0.04, 5.2, 0.14, 0.2, &"slab_pale", 0.0, true)
 
 func _floors() -> void:
-	HallKit.inlay(self, -4.0, 4.0, -4.6, -0.6, 0.0, 0.5, [&"slab_pale", &"floor_blue"], false)
-	HallKit.inlay(self, -5.5, 5.5, -41.4, -37.4, 0.0, 0.5, [&"slab_pale", &"floor_sand"], false)
-	_cast(&"floor_sand", Vector3(0, 0, -21), Vector2(4.4, 4.0))
-	for f: Array in [[&"floor_worn", 0.0, -10.6, 3.2, 3.6], [&"slab_pale", 0.4, -31.4, 3.4, 3.8], [&"floor_worn", -8.4, -17.6, 1.6, 4.0], [&"floor_worn", 8.6, -25.4, 1.3, 5.0],
-			[&"floor_sand", 12.0, -6.6, 2.8, 2.2], [&"slab_pale", -11.6, -38.0, 2.6, 2.0], [&"slab_pale", 12.2, -20.8, 2.2, 5.4]]:
-		_cast(f[0], Vector3(f[1], 0, f[2]), Vector2(f[3], f[4]))
 	for y: float in [0.3, 1.0, 1.7]:                   # glazed band on the long block of the west gallery
 		vboxc(Vector3(-9.08, y, -21), Vector3(0.05, 0.12, 23.9), &"paint_white" if y < 1.5 else &"paint_ochre")
 
@@ -267,10 +235,9 @@ func _housing(width: float, cut: float, material: StringName) -> void:
 			for i in 3:
 				var p := a.lerp(b, (i + 1) / 4.0)
 				var inset := Vector3(-side, 0, -end).normalized()
-				vboxc(p + inset * 0.28 + Vector3.UP, Vector3(0.05, 5.8, cut * 0.22), &"pane_warm", basis)
-				vboxc(p + inset * 0.34 + Vector3.UP, Vector3(0.08, 0.1, cut * 0.24), &"trim", basis)
+				_tall_window(p + inset * 0.25 + Vector3.UP, basis, cut * 0.22, 5.8, inset)
 			ChunkDress.bay_window_cool(self, Vector3(side * 5.5, 6.8, z - end * 0.25), 6.2, 3.5, Vector3(0,0,-end))
-			light(Vector3(side * 5, 6.2, z - end * 4.8), 13, 2.3, COOL)
+			light(Vector3(side * 5, 6.2, z - end * 4.8), 13, 2.3, COOL if end > 0 else WARM)
 		wall_x(end * (width - 0.25), -42 + cut, -cut, 0, 11, [], material)
 		ChunkDress.side_wall(self, end * (width - 0.5), -end, -42 + cut, -cut, 0, 11, &"panel_blue", 1.5, 4.0)
 	for z: float in [-9, -15, -21, -27, -33]:
@@ -286,6 +253,16 @@ func _housing(width: float, cut: float, material: StringName) -> void:
 					light(p - Vector3.UP * 1.1, 15, 2.5, WARM)
 	reverb(Vector3(0, 5.4, -21), Vector3(2 * width, 11, 42), &"hall")
 	_response_station()
+
+## Tall window in a slanted wall: frame, sill and four rows of panes. As bare light strips they read as blank boards.
+func _tall_window(p: Vector3, turn: Basis, w: float, h: float, n: Vector3) -> void:
+	vboxc(p + n * 0.02, Vector3(0.05, h, w), &"pane_cool", turn)
+	for s: float in [-1.0, 1.0]:
+		vboxc(p + n * 0.05 + turn.z * s * w * 0.5, Vector3(0.12, h + 0.1, 0.1), &"trim", turn)
+	vboxc(p + n * 0.05, Vector3(0.07, h, 0.05), &"trim", turn)
+	for i in 5:
+		vboxc(p + n * 0.05 + Vector3.UP * (i / 4.0 - 0.5) * h, Vector3(0.12 if i % 4 == 0 else 0.07, 0.1 if i % 4 == 0 else 0.05, w), &"trim", turn)
+	vboxc(p + n * 0.1 + Vector3.DOWN * (h * 0.5 + 0.08), Vector3(0.24, 0.1, w + 0.24), &"slab_pale", turn)
 
 ## Both halls have the same exit wall plane at z = -41.5. Keep the centre aisle open.
 func _response_station() -> void:
@@ -385,7 +362,3 @@ func _main_pipe(base: Vector3, side: float, mat: StringName) -> void:
 func _motor(base: Vector3, reverse: bool) -> void:
 	cover_col(base, Vector3(2.4, 1.65, 1.25))
 	prop(PUMP, base, PI if reverse else 0.0)
-
-## Piece of floor cast anew: straight sides, chipped corners. Two of them never overlap, they lie on one height.
-func _cast(mat: StringName, at: Vector3, half: Vector2) -> void:
-	Ground.coat(self, mat, at.x - half.x, at.x + half.x, at.z - half.y, at.z + half.y, at.y + 0.003)

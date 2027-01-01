@@ -53,6 +53,9 @@ var _void_t := 0.0                         ## seconds the player has been outsid
 var _scenes := {}
 var _to_read: Array[StringName] = []       ## Push: rooms further down the chain whose files are read while the run goes on
 var _reading := &""
+var _sky_jobs := {}                        ## idx of a live room -> task that builds its backdrop anew
+var _sky_seen := {}                        ## idx -> _layout_mark() its backdrop was decided for
+var _leaving: Array = []                   ## rooms on their way out: [def id, node, parts already taken off]
 var _registry_ready := false
 var _rim: StaticBody3D
 var _safe_idx := 0
@@ -74,7 +77,7 @@ var _attached_tick := false                ## a chunk was attached this tick: no
 var _dyn_cur := -1                         ## idx whose interactive nodes are being built a few per tick
 var _pw: Node3D                            ## shader / pipeline prewarm cubes in front of the camera (a few frames)
 var _pw_frames := 0
-const DYN_BUDGET_US := 550
+const SLICE_US := 400
 const LOOKAHEAD_M := 132.0                 ## LVL-2: keep at least this much route (m) loaded in front on every branch
 const MAX_AHEAD := 6
 const MAX_LIVE := 16
@@ -144,13 +147,16 @@ func regenerate(seed_value: int, rooms: Array = []) -> float:
 	_entered_once = false
 	for idx in live.keys():
 		_release(idx)
+	while _leave_step(1 << 40):
+		pass
 	live.clear()
+	_sky_seen.clear()
 	_safe_depth = 0
 	_rear_depth = 0
 	_first_idx = 0
 	_unload_t = 0
 	offset = Vector3.ZERO
-	gen = PushRoute.new(seed_value) if straight else ChunkGenerator.new(seed_value)
+	gen = PushRoute.lay(seed_value) if straight else ChunkGenerator.new(seed_value)
 	if straight:
 		_to_read = RoomPrep.order(seed_value, RoomPrep.LOOK)
 	if (not rooms.is_empty() and not gen.build_route(rooms)) or not gen.ensure_depth(ahead + 3):
@@ -167,8 +173,9 @@ func regenerate(seed_value: int, rooms: Array = []) -> float:
 				_stop_run("Cannot load the opening route.")
 				return -1.0
 			_attach(idx, room)
-	while _catch_up_skyline():
-		pass
+	for idx: int in live:
+		(live[idx] as ChunkBase).skyline_avoid(_rooms_around(idx))
+		_sky_seen[idx] = _layout_mark()
 	while not _dyn_queue.is_empty():
 		var di: int = _dyn_queue.pop_front()
 		var dn := live.get(di) as ChunkBase
@@ -259,7 +266,7 @@ func _stream_step() -> void:
 	GenProf.mark("request_loads", tr)
 	_unload_t += 1
 	_poll_pending(target)
-	if _attached_tick or _advance_rear() or _catch_up_skyline():
+	if _attached_tick or _advance_rear() or _show_skylines() or _leave_step(_slice_us()):
 		return
 	# A release, a layout extension and an interactive slice never share a frame.
 	if _unload_t >= 6:
@@ -291,7 +298,7 @@ func settled() -> bool:
 		var depth := (gen.placed[idx] as ChunkGenerator.Placed).depth
 		if depth >= _rear_depth and depth <= target and not live.has(idx):
 			return false
-	return gen.max_depth() >= target and _dyn_queue.is_empty() and _dyn_cur < 0 and not live.values().any(func(room: ChunkBase) -> bool: return room.skyline_stale)
+	return gen.max_depth() >= target and _dyn_queue.is_empty() and _dyn_cur < 0 and _sky_jobs.is_empty() and not live.keys().any(func(idx: int) -> bool: return _sky_seen.get(idx) != _layout_mark())
 
 func cur_depth() -> int:
 	return (gen.placed[cur] as ChunkGenerator.Placed).depth
@@ -303,6 +310,9 @@ func _update_current() -> void:
 	if best >= 0 and (best != own or not _entered_once):
 		own = best
 		_sync_rim()
+		var town := not (live[own] as ChunkBase).open_country()
+		for idx: int in live:
+			(live[idx] as ChunkBase).show_towers(town)
 	if NetShare.online() and NetShare.host():
 		for other in NetShare.players():
 			var room := _room_at((other as Node3D).global_position) if other != player else -1
@@ -407,13 +417,17 @@ func _read_ahead() -> void:
 	if _reading != &"":
 		if ResourceLoader.load_threaded_get_status(ChunkLibrary.scene_path(_reading)) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			var t := GenProf.t()
-			_scene_of(_reading)
+			_take_read()
 			GenProf.mark("read_ahead", t)
 		return
 	while not _to_read.is_empty() and _scenes.has(_to_read[0]):
 		_to_read.pop_front()
 	if not _to_read.is_empty() and ResourceLoader.load_threaded_request(ChunkLibrary.scene_path(_to_read[0])) == OK:
 		_reading = _to_read.pop_front()
+
+func _take_read() -> void:
+	_scenes[_reading] = ResourceLoader.load_threaded_get(ChunkLibrary.scene_path(_reading)) as PackedScene
+	_reading = &""
 
 func _scene_of(id: StringName) -> PackedScene:
 	if not _scenes.has(id):
@@ -426,24 +440,47 @@ func _scene_of(id: StringName) -> PackedScene:
 func _start_build(idx: int) -> void:
 	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
 	var pooled := _take_pool(def.id)
-	var rec := {"task": -1, "node": pooled, "fresh": pooled == null}
+	# `out` belongs to the thread until its task is done. Two threads writing into one dictionary bring the game down.
+	var rec := {"task": -1, "node": null, "fresh": pooled == null, "parts": [], "out": {}}
 	pending[idx] = rec
-	if pooled and pooled.has_meta(&"packed_collision"):
-		return
-	var scene := _scene_of(def.id)
+	var scene: PackedScene = _scenes.get(def.id)      # not read yet: the thread reads it, here it held the picture for 50 ms
+	var others := _rooms_around(idx)
+	_sky_seen[idx] = _layout_mark()
 	if threaded:
-		rec["task"] = WorkerThreadPool.add_task(_prepare_room.bind(scene, pooled, rec))
+		rec["task"] = WorkerThreadPool.add_task(_prepare_room.bind(scene, def, pooled, rec["out"], others))
 	else:
-		_prepare_room(scene, pooled, rec)
+		_prepare_room(scene, def, pooled, rec["out"], others)
 
 ## Static boxes never animate or need individual node callbacks. Transfer the
 ## exact same shape resources and local transforms to the original two bodies
 ## while detached. This keeps wallrun, seams and collision queries unchanged
 ## without hundreds of child enter/exit notifications per corridor crossing.
-static func _prepare_room(scene: PackedScene, pooled: ChunkBase, rec: Dictionary) -> void:
+static func _prepare_room(scene: PackedScene, def: ChunkDef, pooled: ChunkBase, out: Dictionary, others: Array) -> void:
+	if scene == null and pooled == null:
+		scene = load(ChunkLibrary.scene_path(def.id))
+	out["scene"] = scene
 	var room := pooled if pooled != null else ChunkLibrary.build_node(scene)
 	if room == null:
 		return
+	room.skyline_avoid(others)
+	_give_nav(room, def)
+	if not room.has_meta(&"packed_collision"):
+		_pack_collision(room)
+	var parts := room.get_children()
+	for part in parts:
+		room.remove_child(part)
+	out["parts"] = parts
+	out["node"] = room
+
+static func _give_nav(room: ChunkBase, def: ChunkDef) -> void:
+	if room.get_node_or_null("Nav") == null:
+		ChunkLibrary.bake_nav(def)
+		var region := NavigationRegion3D.new()
+		region.name = "Nav"
+		region.navigation_mesh = def.nav_mesh
+		room.add_child(region)
+
+static func _pack_collision(room: ChunkBase) -> void:
 	for body: StaticBody3D in [room._solid, room._wall]:
 		var shapes := body.get_children()
 		for i in range(shapes.size() - 1, -1, -1):
@@ -459,7 +496,6 @@ static func _prepare_room(scene: PackedScene, pooled: ChunkBase, rec: Dictionary
 			body.shape_owner_add_shape(owner_id, shape.shape)
 			shape.free()
 	room.set_meta(&"packed_collision", true)
-	rec["node"] = room
 
 func _poll_pending(target: int = 2147483647) -> void:
 	for idx in pending.keys():
@@ -469,21 +505,72 @@ func _poll_pending(target: int = 2147483647) -> void:
 		var t: int = rec["task"]
 		if t >= 0 and not WorkerThreadPool.is_task_completed(t):
 			continue
-		if t >= 0:
-			WorkerThreadPool.wait_for_task_completion(t)
-		if rec.get("fresh", false):
-			stats["built"] += 1
-		pending.erase(idx)
+		_collect(idx, rec)
 		var p := gen.placed[idx] as ChunkGenerator.Placed
 		if p.depth < _rear_depth:
-			var late := rec["node"] as ChunkBase
-			if late and not _retain_static(p.def.id, late):
-				late.free()
+			pending.erase(idx)
+			_give_back(p.def.id, rec)
 			continue
 		var t0 := Time.get_ticks_usec()
-		_attach(idx, rec["node"])
+		if rec["node"] == null:
+			_attach(idx, null)
+			return
+		if _join(idx, rec, _slice_us() * (8 if p.depth <= cur_depth() + 1 else 1)):
+			pending.erase(idx)
+			_attach(idx, rec["node"])
+		_attached_tick = true
 		max_finalize_ms = maxf(max_finalize_ms, (Time.get_ticks_usec() - t0) / 1000.0)
-		return        # one attach per frame
+		return        # one room at a time
+
+## Takes over what the thread has made. Waits for it when it is not done yet.
+func _collect(idx: int, rec: Dictionary) -> void:
+	if rec["out"].is_empty() and int(rec["task"]) < 0:
+		return
+	if int(rec["task"]) >= 0:
+		WorkerThreadPool.wait_for_task_completion(rec["task"])
+		rec["task"] = -1
+	var out: Dictionary = rec["out"]
+	rec["out"] = {}
+	rec["node"] = out.get("node")
+	rec["parts"] = out.get("parts", [])
+	if out.get("scene") != null:
+		_scenes[(gen.placed[idx] as ChunkGenerator.Placed).def.id] = out["scene"]
+	if rec["fresh"]:
+		stats["built"] += 1
+
+## Main thread time for one slice of streaming: the same share of a frame on a fast and on a slow PC, or the slow one would never be ready in time.
+func _slice_us() -> int:
+	return clampi(int(get_process_delta_time() * 1000000.0 / 12.0), SLICE_US, SLICE_US * 6)
+
+## A room enters the scene part by part. Whole it cost 5 to 20 ms in one frame. True when everything hangs in the tree.
+func _join(idx: int, rec: Dictionary, us: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var node := rec["node"] as ChunkBase
+	if node.get_parent() == null:
+		_place(idx, node)
+		add_child(node)
+	var parts: Array = rec["parts"]
+	while not parts.is_empty():
+		var t := GenProf.t()
+		var part: Node = parts.pop_front()
+		node.add_child(part)
+		if GenProf.on:
+			GenProf.mark("join.%s" % part.name, t)
+		if Time.get_ticks_usec() - t0 >= us:
+			break
+	return parts.is_empty()
+
+## A room nobody needs any more, however far it has come: into the pool or away.
+func _give_back(id: StringName, rec: Dictionary) -> void:
+	var node := rec["node"] as ChunkBase
+	if node == null:
+		return
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	for part: Node in rec.get("parts", []):
+		node.add_child(part)
+	if not _retain_static(id, node):
+		node.free()
 
 func _acquire(idx: int) -> ChunkBase:
 	var def := (gen.placed[idx] as ChunkGenerator.Placed).def
@@ -491,6 +578,8 @@ func _acquire(idx: int) -> ChunkBase:
 	if n == null:
 		n = ChunkLibrary.build_node(_scene_of(def.id))
 		stats["built"] += 1
+	if n != null:
+		_give_nav(n, def)
 	return n
 
 ## The registry, regular unloads and cancelled workers transfer ownership through this cap.
@@ -513,9 +602,23 @@ func _take_pool(id: StringName) -> ChunkBase:
 			return n
 	return null
 
+var _memory := {"available": -1}
+var _memory_task := -1
+
+## Asking Windows takes 3 to 4 ms.
+static func _ask_memory(into: Dictionary) -> void:
+	into.available = int(OS.get_memory_info().get("available", -1))
+
 func _sample_budget() -> void:
 	_sample_at = Time.get_ticks_msec() + 1000
-	var available := int(OS.get_memory_info().get("available", -1))
+	if _memory_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_memory_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_memory_task)
+	else:
+		_ask_memory(_memory)
+	var available: int = _memory.available
+	_memory_task = WorkerThreadPool.add_task(_ask_memory.bind(_memory), false, "free memory")      # for the next look
 	var mib := available >> 20 if available >= 0 else -1
 	_recovered = budget.recovery_count(mib, _recovered)
 	_pressure = budget.under_pressure(mib, _pressure, _recovered)
@@ -550,33 +653,22 @@ func _trim_one_cached_room() -> void:
 		_pool_size -= 1
 		old.queue_free()
 
+## Everything that has to be right before the room enters the tree.
+func _place(idx: int, node: ChunkBase) -> void:
+	var p := gen.placed[idx] as ChunkGenerator.Placed
+	node.name = "Chunk%d_%s" % [idx, p.def.id]
+	node.transform = GenMath.xform(p.origin - offset, p.q)
+
 func _attach(idx: int, node: ChunkBase) -> void:
 	if node == null:
 		_stop_run("A streamed room failed to build. Its entrance remains sealed.")
 		return
 	var _ta := GenProf.t()
 	var p := gen.placed[idx] as ChunkGenerator.Placed
-	node.name = "Chunk%d_%s" % [idx, p.def.id]
-	node.transform = GenMath.xform(p.origin - offset, p.q)
-	_clear_skyline(idx, node)
-	if node.get_node_or_null("Nav") == null:
-		ChunkLibrary.bake_nav(p.def)
-		var region := NavigationRegion3D.new()
-		region.name = "Nav"
-		region.navigation_mesh = p.def.nav_mesh
-		node.add_child(region)
-	var _tc := GenProf.t()
-	add_child(node)
-	_attached_tick = true
-	GenProf.mark("attach.add_child", _tc)
-	# The neighbours cleared their backdrop when they appeared. A room planned since then would stand among their houses.
-	var ts := GenProf.t()
-	var box := p.aabb
-	box.position -= offset
-	for j: int in live:
-		var other := live[j] as ChunkBase
-		other.skyline_yield(other.transform.affine_inverse() * box, true)
-	GenProf.mark("attach.skyline_yield", ts)
+	if node.get_parent() == null:
+		_place(idx, node)
+		add_child(node)
+	node.show_towers(not live.has(own) or not (live[own] as ChunkBase).open_country())
 	live[idx] = node
 	if _rear_depth > 0 and p.depth == _rear_depth:
 		_close_rear(idx)
@@ -586,32 +678,45 @@ func _attach(idx: int, node: ChunkBase) -> void:
 	chunk_loaded.emit(idx)
 	GenProf.mark("attach.total", _ta)
 
-## One backdrop per frame, see ChunkBase.skyline_stale.
-func _catch_up_skyline() -> bool:
-	for idx: int in live:
-		var room := live[idx] as ChunkBase
-		if room.skyline_stale:
-			var t := GenProf.t()
-			room.skyline_catch_up()
-			GenProf.mark("skyline", t)
+## The backdrop of a room keeps clear of every other room of the plan (a route that turns back past an earlier hall). The plan grows while
+## the run goes on, so every live room looks again after each new piece. Deciding and building the meshes takes 2 to 5 ms for each
+## room in sight: that happens on other threads, here the finished meshes are only handed over, one room per frame.
+func _show_skylines() -> bool:
+	for idx: int in _sky_jobs:
+		if WorkerThreadPool.is_task_completed(_sky_jobs[idx]):
+			_end_skyline(idx)
 			return true
+	var mark := _layout_mark()
+	for idx: int in live:
+		if _sky_jobs.size() >= MAX_PENDING:
+			break
+		if _sky_seen.get(idx) != mark and not _sky_jobs.has(idx):
+			_sky_seen[idx] = mark
+			if not (live[idx] as ChunkBase)._sky_groups.is_empty():
+				_sky_jobs[idx] = WorkerThreadPool.add_task((live[idx] as ChunkBase).skyline_think.bind(_rooms_around(idx)), false, "backdrop")
 	return false
 
-## Distant-city backdrop buildings of `node` that stand inside any other placed chunk (a route that turns back past an earlier chunk) are hidden.
-func _clear_skyline(idx: int, node: ChunkBase) -> void:
-	if node._sky_groups.is_empty():
-		return
-	var inv := node.transform.affine_inverse()
+func _end_skyline(idx: int) -> void:
+	if _sky_jobs.has(idx):
+		WorkerThreadPool.wait_for_task_completion(_sky_jobs[idx])
+		_sky_jobs.erase(idx)
+		(live[idx] as ChunkBase).skyline_show()
+
+## Changes with every room that is planned.
+func _layout_mark() -> Array:
+	return [gen.placed.size(), (gen.placed.back() as ChunkGenerator.Placed).get_instance_id()]
+
+## The boxes of all other rooms of the plan as this one sees them.
+func _rooms_around(idx: int) -> Array:
+	var me := gen.placed[idx] as ChunkGenerator.Placed
+	var inv := GenMath.xform(me.origin, me.q).affine_inverse()
 	var others: Array = []
 	for j in gen.placed.size():
-		if j == idx:
-			continue
-		var a := (gen.placed[j] as ChunkGenerator.Placed).aabb
-		a.position -= offset
-		others.append(inv * a)
-	node.skyline_avoid(others, true)
+		if j != idx:
+			others.append(inv * (gen.placed[j] as ChunkGenerator.Placed).aabb)
+	return others
 
-## Builds the interactive nodes (glass, doors, barrels, hazards) of freshly attached chunks: one chunk at a time, DYN_BUDGET_US per
+## Builds the interactive nodes (glass, doors, barrels, hazards) of freshly attached chunks: one chunk at a time, _slice_us() per
 ## physics tick (a barrel or glass pane is the unit), and never on the tick that attached a chunk.
 func _build_dynamic_next() -> void:
 	if _dyn_cur < 0:
@@ -629,7 +734,7 @@ func _build_dynamic_next() -> void:
 		_dyn_cur = -1
 		return
 	var td := GenProf.t()
-	var done := cur_node.build_dynamic_step(DYN_BUDGET_US)
+	var done := cur_node.build_dynamic_step(_slice_us() * (8 if _depth(_dyn_cur) <= cur_depth() + 1 else 1))
 	GenProf.mark("attach.build_dynamic", td)
 	if done:
 		GenProf.note("dynamic")
@@ -658,6 +763,8 @@ func _release(idx: int) -> void:
 	if node == null:
 		return
 	var _tl := GenProf.t()
+	_end_skyline(idx)
+	_sky_seen.erase(idx)
 	if idx == _dyn_cur:
 		_dyn_cur = -1
 	chunk_releasing.emit(idx, node)
@@ -674,25 +781,50 @@ func _release(idx: int) -> void:
 	if ph != null:
 		node.remove_child(ph)
 		ph.queue_free()
-	node.clear_dynamic()
-	remove_child(node)
-	var id := (gen.placed[idx] as ChunkGenerator.Placed).def.id
-	if not _retain_static(id, node):
-		node.queue_free()
+	if is_instance_valid(node._dyn):
+		node._dyn.process_mode = Node.PROCESS_MODE_DISABLED     # they go one after the other: none may touch one that has gone
+	_leaving.append([(gen.placed[idx] as ChunkGenerator.Placed).def.id, node, []])
 	stats["unloaded"] += 1
 	chunk_unloaded.emit(idx)
 	GenProf.mark("release", _tl)
 
+## Takes the room that left last out of the scene, a few parts per frame, closed off behind its shutters. False when none is waiting.
+func _leave_step(us: int) -> bool:
+	if _leaving.is_empty():
+		return false
+	var t0 := Time.get_ticks_usec()
+	var tl := GenProf.t()
+	var node := _leaving[0][1] as ChunkBase
+	var parts: Array = _leaving[0][2]
+	var props := node._dyn if is_instance_valid(node._dyn) else null
+	while Time.get_ticks_usec() - t0 < us:
+		if props != null and props.get_child_count() > 0:
+			props.get_child(-1).free()          # freed inside the tree: a prop outside of it would still get signals
+		elif props != null:
+			node.clear_dynamic()
+			props = null
+		elif node.get_child_count() > 0:
+			var part := node.get_child(-1)
+			node.remove_child(part)
+			parts.append(part)
+		elif node.get_parent() != null:
+			remove_child(node)
+		else:
+			parts.reverse()
+			for part: Node in parts:
+				node.add_child(part)
+			if not _retain_static(_leaving[0][0], node):
+				node.queue_free()
+			_leaving.pop_front()
+			break
+	GenProf.mark("leave", tl)
+	return true
+
 func _drain_pending() -> void:
 	for idx in pending.keys():
 		var rec: Dictionary = pending[idx]
-		if rec["task"] >= 0:
-			WorkerThreadPool.wait_for_task_completion(rec["task"])
-		var n := rec["node"] as ChunkBase
-		if n != null:
-			var id := (gen.placed[idx] as ChunkGenerator.Placed).def.id if gen != null else &""
-			if not _retain_static(id, n):
-				n.free()
+		_collect(idx, rec)
+		_give_back((gen.placed[idx] as ChunkGenerator.Placed).def.id if gen != null else &"", rec)
 	pending.clear()
 	_requested_through = -1
 
@@ -829,7 +961,7 @@ func _close_rear(idx: int) -> void:
 func _unload_far() -> void:
 	for idx in live.keys():
 		var p := gen.placed[idx] as ChunkGenerator.Placed
-		if p.depth >= _rear_depth or idx == cur or idx == own:
+		if p.depth >= _rear_depth or idx == cur or idx == own or _sky_jobs.has(idx):
 			continue
 		_release(idx)
 		return
@@ -1038,8 +1170,12 @@ func rebase() -> void:
 	var d := player.global_position
 	d.y = 0.0
 	offset += d
-	for idx in live:
-		var room := live[idx] as Node3D
+	var rooms := live.values()
+	for rec: Dictionary in pending.values():
+		if int(rec["task"]) < 0 and rec["node"] != null and (rec["node"] as Node).is_inside_tree():
+			rooms.append(rec["node"])               # still entering part by part
+	rooms.append_array(_leaving.map(func(gone: Array) -> Node3D: return gone[1]).filter(func(n: Node3D) -> bool: return n.is_inside_tree()))
+	for room: Node3D in rooms:
 		room.global_position -= d
 		room.reset_physics_interpolation()
 	player.global_position -= d
@@ -1091,8 +1227,19 @@ func _prewarm_step() -> void:
 
 func _exit_tree() -> void:
 	_drain_pending()
+	for idx: int in _sky_jobs:
+		WorkerThreadPool.wait_for_task_completion(_sky_jobs[idx])
+	_sky_jobs.clear()
+	if _memory_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_memory_task)
+	for gone: Array in _leaving:                # the node itself still hangs here and goes with the streamer
+		for part: Node in gone[2]:
+			part.free()
+		if (gone[1] as Node).get_parent() == null:
+			gone[1].free()
+	_leaving.clear()
 	if _reading != &"":
-		_scene_of(_reading)
+		_take_read()
 	for stock in pool.values():
 		for node in stock:
 			node.free()

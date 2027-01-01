@@ -1,29 +1,13 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## Way up to the pirate radio: a tuning dial as tall as two men hangs beside the stair, its needle just short of the station; cables climb with
-## the steps, and over the last tread the aerials of the crew stand against the sky.
+## Way up to the roof: one stair into the light, windows on the left. The mast stands beside the way out.
 const GREEN := &"paint_green"
 const HONEY := &"paint_ochre"
 const CREAM := &"slab_pale"
 
 func build() -> void:
-	_dial(Vector3(3.44, 7.6, -8.2), -PI * 0.5, 1.75)
 	_windows(Vector3(-3.46, 5.2, -5.0), PI * 0.5, 2.6, 3.2)
 	_windows(Vector3(-3.46, 8.2, -11.6), PI * 0.5, 3.0, 2.2)
-	_meters(Vector3(3.44, 9.0, -13.6), -PI * 0.5)
-	_waves(Vector3(0, 4.5, -0.52), PI)
-	_mast(Vector3(-1.95, 10, -22.9))
-	_dishes(Vector3(2.9, 10, -19.5))
-	# Aerial leads: three cables in clips, up the left wall beside the lamps and over the edge of the roof.
-	for i in 3:
-		var y := 2.6 + 0.16 * i
-		var mat: StringName = [&"cable", HONEY, &"paint_red"][i]
-		c.vpipe(Vector3(-3.4, y, -2.0), Vector3(-3.4, y + 9.0, -18.2), 0.035, mat, 6)
-	for i in 8:
-		var t := (i + 0.5) / 8.0
-		c.vbox(Vector3(-3.42, 2.5 + 9.0 * t, -2.0 - 16.2 * t), Vector3(0.12, 0.56, 0.14), &"trim")
-	# Relay racks hang on the walls beside the climb, out of the way of the feet.
-	for r: Array in [[Vector3(-3.1, 2.3, -4.6), PI * 0.5], [Vector3(3.1, 6.4, -11.8), -PI * 0.5], [Vector3(-3.1, 9.2, -16.4), PI * 0.5]]:
-		_relay(r[0], r[1])
+	_mast(Vector3(-3.0, 10, -20.4))
 	c.light(Vector3(1.6, 7.4, -8.0), 6.5, 3.4, Color("ffd08a"))
 	c.light(Vector3(0.0, 3.2, -1.6), 5.0, 1.6, Color("ffe0b0"))
 
@@ -57,27 +41,6 @@ func _windows(p: Vector3, yaw: float, w: float, h: float) -> void:
 	k.b(0, -0.14, 0.12, w + 0.3, 0.12, 0.26, CREAM, 0.0, true)
 	k.b(w * 0.17, h * 0.5 + 0.06, 0.24, w / 3.0 - 0.1, 0.05, 0.36, &"trim", 0.0, true)          # one pane stands open
 
-func _meters(p: Vector3, yaw: float) -> void:
-	k.at(p, yaw)
-	k.b(0, -0.6, 0.05, 3.0, 1.2, 0.1, HONEY, 0.0, true)
-	for i in 3:
-		var x := (i - 1) * 0.96
-		k.b(x, -0.4, 0.11, 0.8, 0.76, 0.06, &"trim", 0.0, true)
-		k.b(x, -0.34, 0.15, 0.68, 0.64, 0.04, &"pane_warm", 0.0, true)
-		var a: float = [2.3, 1.4, 0.8][i]
-		k.bar(Vector3(x, -0.26, 0.18), Vector3(x + cos(a) * 0.44, -0.26 + sin(a) * 0.44, 0.18), 0.03, &"paint_red")
-
-## Three arcs of the sender over the door, read from the stair when one looks back.
-func _waves(p: Vector3, yaw: float) -> void:
-	k.at(p, yaw)
-	k.drum(Vector3(0, 0, 0.1), 0.3, 0.16, &"paint_red", 1, 20)
-	for ring in 3:
-		var r := 0.85 + ring * 0.68
-		for i in 14:
-			var a := lerpf(0.35, PI - 0.35, i / 14.0)
-			var b := lerpf(0.35, PI - 0.35, (i + 1) / 14.0)
-			k.bar(Vector3(cos(a), sin(a), 0) * r + Vector3(0, 0, 0.08), Vector3(cos(b), sin(b), 0) * r + Vector3(0, 0, 0.08), 0.12, [CREAM, HONEY, GREEN][ring], 0.26)
-
 ## Grid mast with four beams and a wire net between them: the thing one climbs toward.
 func _mast(p: Vector3) -> void:
 	k.at(p, 0.3)
@@ -100,29 +63,3 @@ func _mast(p: Vector3) -> void:
 			var l := 0.62 - i * 0.05
 			k.bar(o - n * l, o + n * l, 0.035, &"steel_light" if i else HONEY)
 	k.b(0, 7.6, 0, 0.14, 0.2, 0.14, &"lamp_red", 0.0, true)
-
-func _dishes(p: Vector3) -> void:
-	for i in 2:
-		var o := p + Vector3(0.1 * i, 0, -0.95 * i)
-		k.at(o, 2.5 - 0.5 * i)
-		k.cyl(0, 0, 0, 0.05, 1.3 + 0.5 * i, &"steel", 8)
-		var h := 1.4 + 0.5 * i
-		for ring in 4:                                              # shallow bowl out of four rings
-			var r := 0.12 + ring * 0.13
-			k.drum(Vector3(0, h, 0.02 + 0.04 * ring * ring * 0.4), r + 0.06, 0.05, CREAM if ring < 3 else &"steel_light", 1, 20)
-		k.bar(Vector3(0, h, 0), Vector3(0, h + 0.05, 0.62), 0.03, &"steel")
-		k.b(0, h, 0.6, 0.1, 0.1, 0.12, HONEY)
-
-func _relay(p: Vector3, yaw: float) -> void:
-	k.at(p, yaw)
-	k.b(0, 0, -0.1, 1.5, 1.15, 0.42, GREEN)
-	k.b(0, 1.15, -0.1, 1.6, 0.06, 0.5, &"steel_light", 0.0, true)
-	k.b(0, -0.1, -0.12, 1.3, 0.1, 0.36, &"trim", 0.0, true)
-	for x: float in [-0.55, 0.55]:
-		k.bar(Vector3(x, -0.06, 0.06), Vector3(x, -0.5, -0.3), 0.07, &"steel")
-	for i in 4:
-		for j in 2:
-			k.drum(Vector3(-0.5 + i * 0.33, 0.36 + j * 0.42, 0.12), 0.11, 0.06, CREAM if (i + j) % 3 else &"lamp_warm", 1, 14)
-			k.bar(Vector3(-0.5 + i * 0.33, 0.36 + j * 0.42, 0.17), Vector3(-0.44 + i * 0.33, 0.43 + j * 0.42, 0.17), 0.025, &"trim")
-	for i in 3:
-		k.pipe(Vector3(-0.4 + i * 0.4, 1.18, -0.1), Vector3(-0.4 + i * 0.4, 1.7 + 0.1 * i, -0.28), 0.03, &"cable", 6)

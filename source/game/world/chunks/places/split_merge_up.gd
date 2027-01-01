@@ -1,37 +1,30 @@
 extends "res://game/world/chunks/places/split_fork_up.gd"
-## The brake shop: worn shoes of the crane come back here to be measured. A press with two brass jaws hangs in the crane, over the way in glows
-## the long signal cabin, and the stands along both ways are full of red linings.
+## Brake shop: over the way in the long signal cabin, stands and boxes beside the way.
 const RED := &"paint_red"
 
 func build() -> void:
-	marks.shoe_press(Vector3(1.9, 5.6, -27.65))
 	marks.signal_box(Vector3(-1.6, 7.0, -0.5), PI, 8.4, RED)
-	put("dyno", -8.8, 0, -8.0, 2.4, 1.2, 1.2, 90, [BLUE, RED])
-	put("shoes", -4.6, 0, -9.4, 2.6, 1.15, 1.3, 0, [&"steel", RED])
-	put("bins", -5.8, 0, -15.8, 2.5, 1.15, 1.1, 6, [RED, IVORY])
-	put("dyno", -6.0, 0, -22.4, 2.4, 1.2, 1.2, 0, [BLUE, RED])
-	put("shoes", -3.4, 0, -33.0, 2.6, 1.15, 1.3, 14, [&"steel", RED])
-	put("bins", -12.4, 0, -26.8, 2.5, 1.15, 1.1, 90, [BLUE, RED])
-	put("bins", 3.0, 0, -34.6, 2.4, 1.15, 1.1, -12, [RED, IVORY])
-	put("shoes", 3.2, 0, -26.8, 2.6, 1.15, 1.3, 90, [&"steel", OCHRE])
-	put("dyno", 2.6, 0, -19.6, 2.4, 1.2, 1.2, 8, [RED, BLUE])
-	put("bins", 7.4, 0, -36.2, 2.4, 1.15, 1.1, 0, [BLUE, IVORY])
-	put("shoes", 6.8, 0, -7.4, 2.6, 1.15, 1.3, 84, [&"steel", RED])
-	for z: float in [-27.0, -34.4, -9.6]:
-		hang("panel", -14.4, 0, z, 0.12, 2.8, 5.0, [BLUE, RED, &"trim"])
-	for z: float in [-26.0, -34.6, -5.2]:
-		hang("panel", 14.4, 0, z, 0.12, 2.8, 5.2, [BLUE, IVORY, &"trim"])
-	hang("panes", -14.38, 3.8, -31.0, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
-	hang("panes", 14.38, 3.6, -30.4, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
-	hang("shelf", 14.2, 0, -14.0, 0.5, 2.8, 5.0, [&"steel", &"steel_light", RED])
-	hang("panel", 5.0, 0, -39.4, 5.0, 3.0, 0.12, [BLUE, RED, &"trim"])
-	hang("panel", -6.0, 0, -39.4, 5.0, 3.0, 0.12, [BLUE, IVORY, &"trim"])
-	for p: Array in [[-9.0, -5.0, 5.0, 1.5], [-7.4, -18.0, 5.0, 1.5], [-3.0, -28.6, 5.0, 1.0], [0.0, -35.6, 5.0, 1.5], [5.0, -30.6, 4.4, 2.2]]:
-		Ground.wear(c, Vector3(p[0], 0.006, p[1]), p[2], 1.4, p[3])
+	truck(-6.1, -18.0, 7.0, BLUE, &"panel_sand")                       # waits for the container the crane holds ready
+	# Three groups beside the way to the door: red boxes under the post of the crossing, the shoes behind the container, stands at the wall.
+	put("bins", -0.6, 0, -17.8, 2.5, 1.15, 1.1, 0, [RED, IVORY])
+	put("dyno", -0.6, 0, -20.4, 2.4, 1.2, 1.2, 0, [BLUE, RED])
+	put("shoes", 4.0, 0, -26.0, 2.6, 1.15, 1.3, 90, [&"steel", OCHRE])
+	put("shoes", 4.0, 0, -22.4, 2.6, 1.15, 1.3, 90, [&"steel", RED])
+	put("bins", -13.4, 0, -6.2, 2.5, 1.15, 1.1, 90, [BLUE, RED])
+	put("dyno", -13.4, 0, -9.4, 2.4, 1.2, 1.2, 90, [BLUE, RED])
+	put("bins", 8.4, 0, -38.4, 2.4, 1.15, 1.1, 0, [BLUE, IVORY])
+	for z: float in [-28.75, -34.25, -6.75]:                       # middle of a bay, the posts stand every 5.5 m
+		hang("panel", -14.4, 0, z, 0.12, 2.8, 4.8, [BLUE, RED, &"trim"])
+	for z: float in [-28.75, -34.25, -6.75]:
+		hang("panel", 14.4, 0, z, 0.12, 2.8, 4.8, [BLUE, IVORY, &"trim"])
+	hang("panes", -14.38, 3.8, -34.25, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
+	hang("panes", 14.38, 3.6, -28.75, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
+	hang("shelf", 14.2, 0, -17.4, 0.5, 2.8, 4.0, [&"steel", &"steel_light", RED])
+	hang("panel", 5.8, 0, -39.4, 5.0, 3.0, 0.12, [BLUE, RED, &"trim"])
+	hang("panel", -5.8, 0, -39.4, 5.0, 3.0, 0.12, [BLUE, IVORY, &"trim"])
 	for p: Array in [[-1.4, -24.8, 1.1, 0.4], [-5.8, -11.8, 0.9, 1.7]]:
 		Ground.oil(c, Vector3(p[0], 0, p[1]), p[2], p[3])
-	Ground.tracks(c, Vector3(-9.0, 0.004, -3.0), Vector3(-6.8, 0.004, -26.0), Vector3(0.0, 0.004, -37.0), 1.5, 0.24)
-	c.light(Vector3(1.9, 5.2, -25.0), 9.0, 3.4, Color("ff9c61"))
+	c.light(Vector3(1.2, 5.2, -23.0), 9.0, 3.4, Color("ff9c61"))
 	c.light(Vector3(-1.6, 6.4, -3.2), 9.5, 2.8, Color("ffc071"))
 	c.light(Vector3(-6.0, 4.8, -16.0), 9.0, 2.2, Color("c4e0ff"))
 	c.light(Vector3(0, 5.2, -36.6), 9.0, 2.6, Color("ffe0b0"))

@@ -21,6 +21,16 @@ static func effect(id: StringName) -> StringName:
 			return &"hot_pellets"
 	return &""
 
+## One sentence with the real numbers: what the gun does beyond its bullets. "" for all others.
+static func about(id: StringName, level := 0) -> String:
+	var t: Resource = preload("res://game/combat/kiln_hits.gd").tune
+	match id:
+		&"kiln_arc":
+			return "Stuns, then jumps to %d more enemies for %d damage each" % [t.arc_jumps, t.arc_damage[level]]
+		&"kiln_scatter":
+			return "Burns for %d damage in %s s and spreads by touch" % [t.burn_damage[level] * t.burn_ticks, String.num(t.burn_seconds(), 1).trim_suffix(".0")]
+	return ""
+
 static func stock(id: StringName) -> WeaponDef:
 	var template := SPECIAL.get(id) as WeaponDef
 	if template == null and Loadout.can_carry(id):

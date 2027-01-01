@@ -42,7 +42,15 @@ float wound_cut(float ragged) {
 	return past + ragged;
 }
 
-#define WOUND_ALL vec4 all[12] = vec4[](wound_a0, wound_a1, wound_a2, wound_a3, wound_a4, wound_a5, wound_b0, wound_b1, wound_b2, wound_b3, wound_b4, wound_b5);
+// The wound with this number. A local array of all twelve with a changing index would be copied to memory for every pixel.
+vec4 wound_at(int i) {
+	if (i < 6) {
+		if (i < 3) return i == 0 ? wound_a0 : (i == 1 ? wound_a1 : wound_a2);
+		return i == 3 ? wound_a3 : (i == 4 ? wound_a4 : wound_a5);
+	}
+	if (i < 9) return i == 6 ? wound_b0 : (i == 7 ? wound_b1 : wound_b2);
+	return i == 9 ? wound_b3 : (i == 10 ? wound_b4 : wound_b5);
+}
 const float WOUND_WIDEST = 0.17;
 const float WOUND_THICK[8] = float[](0.0, 0.08, 0.11, 0.14, 0.18, 0.22, 0.27, 0.34);
 
@@ -107,29 +115,36 @@ float wound_look(float w) {
 
 // Which wounds can reach this point at all, one bit each, generously: x the open ones, y the bullets. Most of a body is out of reach of most
 // of them, and every wound that stays in costs noise. A hole in the chest reaches deeper than it is wide. A bullet reaches as far as its
-// mark on the cloth, on both sides of the body, and half a metre down with the blood that runs.
+// mark on the cloth, on both sides of the body, and half a metre down with the blood that runs. No wound at this number: nothing.
+ivec2 wound_near(vec4 hole, int bit, bool arm) {
+	float w = hole.w;
+	if (w < 0.5) return ivec2(0);
+	vec3 q = wound_rest - hole.xyz;
+	float d2 = dot(q, q);
+	float c = mod(w, 32.0) / 31.0;
+	float r = c * c * WOUND_WIDEST;
+	if (wound_look(w) < 2.5) return ivec2(d2 < 0.30 + 34.0 * r * r ? bit : 0, 0);
+	if (d2 > 0.30) return ivec2(0);
+	float size = wound_mark_size(r) * 1.15;
+	float deep = WOUND_THICK[int(w / 2097152.0)] + max(0.11, 0.055 + 1.9 * r);
+	float wide = 0.55 * size + deep;
+	return ivec2(0, d2 < 5.1 * size * size + deep * deep || (arm || q.y < deep && dot(q.xz, q.xz) < wide * wide) ? bit : 0);
+}
+
 ivec2 wound_reach() {
-	WOUND_ALL
 	bool arm = wound_zone > 2.5 && wound_zone < 4.5;
-	ivec2 near = ivec2(0);
-	for (int i = 0; i < 12; i++) {
-		float w = all[i].w;
-		if (w < 0.5) continue;
-		vec3 q = wound_rest - all[i].xyz;
-		float d2 = dot(q, q);
-		float c = mod(w, 32.0) / 31.0;
-		float r = c * c * WOUND_WIDEST;
-		if (wound_look(w) < 2.5) {
-			if (d2 < 0.30 + 34.0 * r * r) near.x |= 1 << i;
-			continue;
-		}
-		if (d2 > 0.30) continue;
-		float size = wound_mark_size(r) * 1.15;
-		float deep = WOUND_THICK[int(w / 2097152.0)] + max(0.11, 0.055 + 1.9 * r);
-		float wide = 0.55 * size + deep;
-		if (d2 < 5.1 * size * size + deep * deep || (arm || q.y < deep && dot(q.xz, q.xz) < wide * wide)) near.y |= 1 << i;
-	}
-	return near;
+	return wound_near(wound_a0, 1, arm)
+			| wound_near(wound_a1, 2, arm)
+			| wound_near(wound_a2, 4, arm)
+			| wound_near(wound_a3, 8, arm)
+			| wound_near(wound_a4, 16, arm)
+			| wound_near(wound_a5, 32, arm)
+			| wound_near(wound_b0, 64, arm)
+			| wound_near(wound_b1, 128, arm)
+			| wound_near(wound_b2, 256, arm)
+			| wound_near(wound_b3, 512, arm)
+			| wound_near(wound_b4, 1024, arm)
+			| wound_near(wound_b5, 2048, arm);
 }
 
 struct Hole {
@@ -158,16 +173,15 @@ Hole wound_unpack(float w) {
 // x = distance to the nearest opened wound in radii (irregular, < 1 is inside), y = stage, z = look, w = smooth distance. `flat_`
 // below 1 lets the hole reach deeper than it is wide. Bullet holes open nothing, see wound_shots.
 vec4 wound_field_of(int near, float grow, float flat_) {
-	WOUND_ALL
 	bool torso = wound_zone > 1.5 && wound_zone < 2.5;
 	if (torso) flat_ = min(flat_, 0.24);
 	vec4 best = vec4(99.0, 0.0, 0.0, 99.0);
 	for (int left = near; left != 0; left &= left - 1) {
 		int i = findLSB(left);
-		Hole h = wound_unpack(all[i].w);
+		Hole h = wound_unpack(wound_at(i).w);
 		float r = h.r * grow;
 		if (r <= 0.0) continue;
-		vec3 q = wound_rest - all[i].xyz;
+		vec3 q = wound_rest - wound_at(i).xyz;
 		float deep = dot(q, h.dir);
 		vec3 radial = q - h.dir * deep;
 		float smooth_d = length(vec3(length(radial), deep * flat_, 0.0)) / r;
@@ -183,10 +197,10 @@ vec4 wound_field_of(int near, float grow, float flat_) {
 }
 
 vec4 wound_field(float grow, float flat_) {
-	WOUND_ALL
 	int open = 0;
 	for (int i = 0; i < 12; i++) {
-		if (all[i].w > 0.5 && wound_look(all[i].w) < 2.5) open |= 1 << i;
+		float w = wound_at(i).w;
+		if (w > 0.5 && wound_look(w) < 2.5) open |= 1 << i;
 	}
 	return wound_field_of(open, grow, flat_);
 }
@@ -194,7 +208,6 @@ vec4 wound_field(float grow, float flat_) {
 // Bullet holes: a dark core, wet torn flesh around it, a thin ragged lip, and blood that soaks the cloth and runs down.
 // rgb + strength. The exit on the far side is about twice as wide and more torn.
 vec4 wound_shots(int near, float broad, float fine, float px, out float rough, out float lift) {
-	WOUND_ALL
 	bool arm = wound_zone > 2.5 && wound_zone < 4.5;
 	vec4 paint = vec4(0.0);
 	float rank = 0.0;              // 1 soaked, 2 lip, 3 flesh, 4 core
@@ -202,15 +215,15 @@ vec4 wound_shots(int near, float broad, float fine, float px, out float rough, o
 	lift = 0.0;
 	for (int left = near; left != 0; left &= left - 1) {
 		int i = findLSB(left);
-		vec3 q = wound_rest - all[i].xyz;
-		Hole h = wound_unpack(all[i].w);
+		vec3 q = wound_rest - wound_at(i).xyz;
+		Hole h = wound_unpack(wound_at(i).w);
 		float deep = dot(q, h.dir);
 		bool back = h.through > 0.0 && deep > h.through * 0.5;
 		float r = h.r * (back ? 1.9 : 1.0);
 		vec3 radial = q - h.dir * deep;
 		float off = abs(back ? deep - h.through : deep);
 		// Runs along the body, each with its own length.
-		float down = arm ? abs(wound_rest.x) - abs(all[i].x) : -radial.y;
+		float down = arm ? abs(wound_rest.x) - abs(wound_at(i).x) : -radial.y;
 		float side = arm ? length(radial.yz) : length(radial.xz);
 		float soak = wound_soaked(i);
 		float whole = wound_mark_size(h.r) * (back ? 1.15 : 1.0);
@@ -264,15 +277,14 @@ vec4 wound_shots(int near, float broad, float fine, float px, out float rough, o
 
 // Blood that ran down from a torn wound: narrow uneven tongues along the body.
 float wound_runs(int near) {
-	WOUND_ALL
 	bool arm = wound_zone > 2.5 && wound_zone < 4.5;
 	float wet = 0.0;
 	for (int left = near; left != 0; left &= left - 1) {
 		int i = findLSB(left);
-		if (wound_look(all[i].w) > 0.5) continue;
-		Hole h = wound_unpack(all[i].w);
-		vec3 q = wound_rest - all[i].xyz;
-		float along = arm ? abs(wound_rest.x) - abs(all[i].x) : -q.y;
+		if (wound_look(wound_at(i).w) > 0.5) continue;
+		Hole h = wound_unpack(wound_at(i).w);
+		vec3 q = wound_rest - wound_at(i).xyz;
+		float along = arm ? abs(wound_rest.x) - abs(wound_at(i).x) : -q.y;
 		vec3 across = arm ? vec3(0.0, q.y, q.z) : vec3(q.x, 0.0, q.z);
 		if (along < 0.0 || length(across) > h.r * 1.5 || along > min(h.r * 8.5, 0.28) * (0.5 + 0.3 * h.stage)) continue;
 		float lane = arm ? atan(across.z, across.y) * 0.05 : q.x + q.z * 0.6;
@@ -287,7 +299,6 @@ float wound_runs(int near) {
 
 // Torn wounds soak the cloth around them like bullet holes do. 1 inside the mark, `share` from the middle.
 float wound_soaks(int near, out float share, out float inner) {
-	WOUND_ALL
 	bool arm = wound_zone > 2.5 && wound_zone < 4.5;
 	share = 1.0;
 	inner = 0.0;
@@ -295,17 +306,17 @@ float wound_soaks(int near, out float share, out float inner) {
 	if (dot(wound_soak, vec4(1.0)) < 0.5) return 0.0;
 	for (int left = near; left != 0; left &= left - 1) {
 		int i = findLSB(left);
-		if (wound_look(all[i].w) > 0.5) continue;
-		vec3 q = wound_rest - all[i].xyz;
+		if (wound_look(wound_at(i).w) > 0.5) continue;
+		vec3 q = wound_rest - wound_at(i).xyz;
 		if (dot(q, q) > 0.10) continue;
-		Hole h = wound_unpack(all[i].w);
+		Hole h = wound_unpack(wound_at(i).w);
 		float soak = wound_soaked(i);
 		if (soak <= 0.0) continue;
 		float deep = dot(q, h.dir);
 		if (deep > 0.12) continue;
 		vec3 radial = q - h.dir * deep;
 		float whole = (h.r * 1.5 + 0.055) * (arm || wound_zone < 1.5 ? 0.75 : 1.0);
-		vec2 mark = wound_mark(radial, arm ? abs(wound_rest.x) - abs(all[i].x) : -radial.y, whole * soak, whole, float(i) * 1.7 + wound_mode.w);
+		vec2 mark = wound_mark(radial, arm ? abs(wound_rest.x) - abs(wound_at(i).x) : -radial.y, whole * soak, whole, float(i) * 1.7 + wound_mode.w);
 		wet = max(wet, 0.62 * (1.0 + mark.x / 0.007));
 		if (mark.x > 0.0) {
 			wet = 1.0;

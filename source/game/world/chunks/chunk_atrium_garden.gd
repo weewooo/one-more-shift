@@ -3,6 +3,7 @@ extends ChunkLvl
 ## service lanes stay open even when both isolation windows are intact.
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const DECK := 4.0
+const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const EAVE := 9.0
 const RIDGE := 12.5
 
@@ -13,13 +14,11 @@ func _layout() -> void:
 	set_bounds(-15, 15, -1.2, 13, -42, 0)
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -42))
-	floor_(-15, 15, -42, 0, 0, &"concrete_wet", 1.2)
+	floor_(-15, 15, -42, 0, 0, &"concrete", 1.2)
 	for z in [-0.25, -41.75]:
 		wall_z(z, -15, 15, 0, RIDGE, [0.0], &"brick_dark")
 		var face: float = -0.5 if z > -1 else -41.5
 		var inward := -1.0 if z > -1 else 1.0
-		for side: float in [-1, 1]:
-			_glazed_bay(face, inward, side)
 		_extractor(face, inward)
 		for i in range(-4, 5):
 			var h := 4.9 - absf(i) * 0.66
@@ -29,50 +28,30 @@ func _layout() -> void:
 				vboxc(Vector3(x, 6.5 + y * h, face + inward * 0.09), Vector3(2.7, 0.065, 0.07), &"trim")
 		vboxc(Vector3(0, 4.1, face + inward * 0.12), Vector3(4.0, 0.34, 0.24), &"trim")
 		vboxc(Vector3(0, 4.1, face + inward * 0.25), Vector3(3.2, 0.11, 0.04), &"lamp_green" if z < -1 else &"lamp_warm")
+	_paths()
 	for side: float in [-1, 1]:
 		_gallery(side)
 		_roof(side)
-		_grow_rail(side)
 		_irrigation(side)
 	_bridge()
 	_isolation()
 	_grow_beds()
 	_encounters()
+	_upper_floor()
 	alt("irrigation bridge")
 	alt("isolation windows")
 	alt("west service lane")
 
-## Two splayed propagation bays funnel arrivals onto the central aisle. Their
-## outer faces turn back before the stair approaches, leaving both flanks open.
-func _glazed_bay(face: float, inward: float, side: float) -> void:
-	var tip := Vector3(side * 6.9, 0, face + inward * 4.1)
-	for x: float in [2.8, 9.35]:
-		var foot := Vector3(side * x, 0, face)
-		var frame := Basis.looking_at(tip - foot, Vector3.UP)
-		var mid := (tip + foot) * 0.5
-		var span := foot.distance_to(tip)
-		var normal := frame.x * signf(frame.x.z * inward)
-		boxx(Transform3D(frame, mid + Vector3.UP * 4.9), Vector3(0.32, 9.8, span + 0.12), &"panel_green", true)
-		for y: float in [2.6, 6.2]:
-			vboxc(mid + normal * 0.17 + Vector3.UP * y, Vector3(0.04, 3.2, span - 0.36), &"pane_cool", frame)
-		for i in 4:
-			var post := foot.lerp(tip, i / 3.0) + normal * 0.23
-			vboxc(post + Vector3.UP * 4.9, Vector3(0.11, 9.8, 0.12), &"trim", frame)
-		for y: float in [0.94, 4.4, 7.9]:
-			vboxc(mid + normal * 0.22 + Vector3.UP * y, Vector3(0.09, 0.13, span), &"steel_light", frame)
-	pillar(tip, 9.83, 0.52, &"steel")
-	vbox(tip + Vector3.UP * 0.32, Vector3(0.54, 0.75, 0.54), &"hazard")
+## A pale path from door to door and across to both stairs. Everything beside it is planting ground.
+func _paths() -> void:
+	HallKit.inlay(self, -2.4, 2.4, -41.4, -0.6, 0.0, 0.4, [&"slab_pale", &"concrete"], true)
+	for z: float in [-1.0, 1.0]:
+		light(Vector3(0, 6.6, -21 + z * 12.0), 20, 6.5, Color("e6f2e2"))
+		light(Vector3(z * 9.0, 7.0, -21), 18, 5.5, Color("e6f2e2"))
+		for end: float in [-1.0, 1.0]:                 # daylight on the stairs and the outer walls
+			light(Vector3(z * 10.5, 7.2, -21 + end * 14.0), 14, 4.5, Color("dcecf0"))
 
 func _irrigation(side: float) -> void:
-	# Flush drain covers frame the service cart path. Slots are painted into the grate.
-	for i in 12:
-		var drain := Vector3(1.23 * side, 0.006, -4.5 - i * 3)
-		vboxc(drain, Vector3(0.2, 0.01, 2.92), &"trim")
-		for j in 12:
-			vboxc(drain + Vector3(0, 0.007, -1.32 + j * 0.24), Vector3(0.16, 0.01, 0.09), &"steel_light")
-		vboxc(drain - Vector3(0.21 * side, 0, 0), Vector3(0.056, 0.01, 2.7), &"paint_yellow")
-	for z: float in [-4, -20.5, -37]:
-		vbox(Vector3(side * 0.25, 0.003, z), Vector3(0.105, 0.009, 0.65), &"paint_white", side * 0.9)
 	for z: float in [-14, -21, -28]:
 		vboxc(Vector3(side * 8.44, 3.80, z), Vector3(0.15, 0.18, 5.85), &"paint_yellow")
 		vboxc(Vector3(side * 8.40, 3.66, z), Vector3(0.18, 0.11, 3.7), &"lamp_dim")
@@ -180,6 +159,61 @@ func _grow_beds() -> void:
 		light(Vector3(-center.x, 3.92, center.z - side * 3.5), 12, 3.75, Color("ffdfaa"))
 	plants.finish()
 
+## The galleries raise the young plants: a row of lit racks down the middle of one half, the potting place at the wall of the other. Both lanes beside
+## the racks are 2.4 m wide, the openings of the rail over the beds and the wall for wall runs stay free.
+func _upper_floor() -> void:
+	var k := HallKit.new(self)
+	for side: float in [-1.0, 1.0]:
+		for dz: float in [3.6, 6.5]:
+			_seed_rack(k, Vector3(11.5 * side, DECK, -21 - side * dz), PI * 0.5)
+		var wall := -side * PI * 0.5
+		_potting_bench(k, Vector3(13.82 * side, DECK, -21 + side * 8.6), wall)
+		k.put(&"sacks", Vector3(13.7 * side, DECK, -21 + side * 6.4), wall)
+		k.put(&"harvest_crates", Vector3(9.35 * side, DECK, -21 + side * 8.4), PI * 0.5)
+
+func _solid_piece(k: HallKit, size: Vector3) -> void:
+	_prop_cols[_cols.size()] = true
+	_col_xf(k.xf.translated_local(Vector3(0, size.y * 0.5, 0)), size, false)
+	k.contact(size.x + 0.3, size.z + 0.3)
+	for s: float in [-1.0, 1.0]:
+		_covers.append(k.xf * Vector3(0, 0, s * (size.z * 0.5 + 0.8)))
+
+## Rack on wheels with two trays of seedlings, a strip of grow light over each. 2.6 x 1.0 x 1.75 m.
+func _seed_rack(k: HallKit, p: Vector3, yaw: float) -> void:
+	k.at(p, yaw)
+	_solid_piece(k, Vector3(2.6, 1.75, 1.0))
+	for x: float in [-1.25, 1.25]:
+		for z: float in [-0.44, 0.44]:
+			k.b(x, 0.12, z, 0.07, 1.63, 0.07, &"steel_light")
+			k.drum(Vector3(x, 0.08, z), 0.08, 0.05, &"rubber", 1, 10)
+	k.b(0, 0.16, 0, 2.5, 0.3, 0.86, &"panel_green")                   # water tank at the foot
+	k.b(0, 1.67, 0, 2.6, 0.08, 1.0, &"trim", 0.0, true)
+	for y: float in [0.5, 1.1]:
+		k.b(0, y, 0, 2.5, 0.09, 0.96, &"steel_light", 0.0, true)
+		k.b(0, y + 0.09, 0, 2.36, 0.03, 0.84, &"earth_dark")
+		k.b(0, y + 0.56, 0, 2.3, 0.04, 0.2, &"lamp_cool_dim", 0.0, true)
+		for i in 7:
+			for s: float in [-1.0, 1.0]:
+				k.bush(-1.02 + i * 0.34, y + 0.11, s * 0.22 + 0.03 * sin(i * 2.0), 0.19 + 0.05 * absf(sin(i * 1.7 + y * 3.0 + s)))
+
+## Potting bench: soil trough, stacked pots, watering can. 2.4 x 0.8 x 0.95 m.
+func _potting_bench(k: HallKit, p: Vector3, yaw: float) -> void:
+	k.at(p, yaw)
+	_solid_piece(k, Vector3(2.4, 0.95, 0.8))
+	for x: float in [-1.1, 1.1]:
+		k.b(x, 0, 0, 0.1, 0.87, 0.7, &"wood_old")
+	k.b(0, 0.87, 0, 2.4, 0.08, 0.8, &"wood", 0.0, true)
+	k.b(0, 0.3, 0, 2.1, 0.06, 0.66, &"wood_old", 0.0, true)
+	k.b(0, 0.95, -0.37, 2.4, 0.22, 0.05, &"wood_old")
+	for i in 3:
+		k.b(-0.7 + i * 0.7, 0.36, 0, 0.5, 0.36, 0.42, &"sack", 0.1 * sin(i * 3.0))
+	k.b(-0.6, 0.95, 0.02, 0.8, 0.12, 0.5, &"paint_green")
+	k.b(-0.6, 1.07, 0.02, 0.7, 0.02, 0.4, &"earth_dark")
+	for i in 5:
+		k.cyl(0.12 + (i % 3) * 0.2, 0.95, -0.12 + floori(i / 3.0) * 0.24, 0.06, 0.13 + 0.07 * (i % 2), &"brick", 10, 0.09)
+	k.cyl(0.92, 0.95, 0.05, 0.13, 0.24, &"steel_light", 12)
+	k.bar(Vector3(0.8, 1.0, 0.05), Vector3(0.58, 1.24, 0.05), 0.035, &"steel_light")
+
 func _bed(plants: Vegetation, base: Vector3, height: float) -> void:
 	cover_col(base, Vector3(3.4, height, 2.6))
 	vbox(base, Vector3(3.38, height - 0.08, 2.58), &"panel_green")
@@ -224,8 +258,6 @@ func _stair_cues(side: float, z: float, forward: float) -> void:
 	for i in n:
 		var step := Vector3(x, (i + 0.5) * DECK / n, z + forward * 8.0 * i / n)
 		vboxc(step + Vector3(0, 0.005, forward * 0.025), Vector3(3.02, 0.01, 0.081), &"paint_yellow")
-		if i % 3 == 0 or i == n - 1:
-			vboxc(step + Vector3(0, -0.079, -0.027 * forward), Vector3(2.94, 0.055, 0.026), finish)
 	for edge: float in [-1, 1]:
 		var inner := Vector3(1.598 * edge, 0.95, 0)
 		vbar(first + inner, last + inner, 0.026, finish, 0.036)
@@ -233,23 +265,6 @@ func _stair_cues(side: float, z: float, forward: float) -> void:
 	# Identify both underneath and above from the same landing.
 	var opening := Vector3(x, 3.625, last.z + forward * 0.05)
 	vboxc(opening - Vector3.UP * 0.125, Vector3(2.82, 0.27, 0.115), &"trim")
-	for offset: float in [-0.88, 0, 0.88]:
-		var tip := opening + Vector3(offset, -0.204, -forward * 0.07)
-		for arm: float in [-1, 1]:
-			vbar(tip, tip + Vector3(arm * 0.18, 0.128, 0), 0.036, &"lamp_green", 0.055)
-	# An L-shaped threshold skirts the last planter and the gallery support.
-	# At this cross-section the stairs already clear a standing capsule.
-	var cross_in := Vector3(6.56 * side, 0.008, last.z - 1.65 * forward)
-	var corner := Vector3(9.98 * side, 0.008, cross_in.z)
-	vbar(cross_in, corner, 0.088, &"paint_white", 0.01)
-	var tip_in := corner + Vector3.BACK * (forward * 1.75)
-	vbar(corner, tip_in, 0.088, &"paint_white", 0.012)
-	for dx: float in [-0.32, 0.32]:
-		vbar(tip_in, tip_in + Vector3(dx, 0, -0.46 * forward), 0.10, &"lamp_cool_dim", 0.014)
-	var foot := Vector3(9.98 * side, 0.012, last.z + 0.91 * forward)
-	vboxc(foot, Vector3(1.12, 0.014, 0.13), &"paint_white")
-	for j in 4:
-		vboxc(foot + Vector3(0, 0, (0.76 + 1.24 * j) * forward), Vector3(0.095, 0.014, 0.74), &"paint_white")
 	# Stair silhouette from the opposite bank, on the outside of the inner stringer.
 	var cap := Vector3(-1.607 * side, -0.15, 0)
 	vbar(first + cap, last + cap, 0.022, &"paint_yellow", 0.136)
@@ -278,43 +293,3 @@ func _extractor(face: float, inward: float) -> void:
 		vboxc(duct.lerp(end, 0.5), Vector3(1.82, 0.46, 0.192), &"panel_green")
 		for rib in 5:
 			vboxc(duct.lerp(end, 0.09 + rib * 0.18), Vector3(0.083, 0.48, 0.25), &"steel_light")
-
-## Grow lights and brass misting heads travel along the stepped beds. Two
-## cloth screens hang above opposite banks, leaving the central skylight and
-## the identified hook points on the lower truss chords exposed.
-func _grow_rail(side: float) -> void:
-	var z := -21.0 - 6.0 * side
-	var track := Vector3(4.62 * side, 7.56, z)
-	for k: float in [-3, 3]:
-		var hanger := track + Vector3.BACK * k
-		vpipe(hanger, hanger + Vector3.UP * 0.78, 0.052, &"steel_light")
-	vboxc(track, Vector3(0.24, 0.21, 7.52), &"steel")
-	vboxc(track - Vector3.UP * 0.12, Vector3(0.43, 0.06, 7.52), &"steel_light")
-	for k in 6:
-		var a := Vector3(5.78 * side, 9.16, z - 3.0 + k)
-		var b := a + Vector3(4.2 * side, -0.32, 0)
-		var folded := Basis.looking_at(b - a, Vector3.UP)
-		var fabric := &"drum_poly" if k % 2 == 0 else &"paint_green"
-		vboxc(a.lerp(b, 0.5) + Vector3.BACK * 0.5, Vector3(0.963, 0.042, a.distance_to(b)), fabric, folded)
-		vbar(a, b, 0.053, &"trim_light")
-	for edge: Vector3 in [Vector3(5.78 * side, 9.16, z), Vector3(9.98 * side, 8.84, z)]:
-		vbar(edge + Vector3.FORWARD * 3, edge + Vector3.BACK * 3, 0.073, &"steel")
-		for k: float in [-3, 3]:
-			var anchor_at: Vector3 = edge + Vector3.BACK * k
-			vpipe(anchor_at, Vector3(anchor_at.x, 8.5, anchor_at.z), 0.042, &"steel")
-	# Keep the equipment offset from the taller central tree.
-	var truck := track + Vector3.BACK * side * 1.55
-	vboxc(truck - Vector3.UP * 0.18, Vector3(0.64, 0.24, 0.72), &"paint_yellow")
-	var manifold := truck - Vector3.UP * 0.69
-	vpipe(truck, manifold, 0.09, &"pipe_brass")
-	vpipe(manifold - Vector3.RIGHT * 2.12, manifold + Vector3.RIGHT * 2.12, 0.067, &"pipe_brass")
-	for i in 5:
-		var jet := manifold + Vector3.RIGHT * (i - 2) * 1.0
-		vcyl(jet - Vector3.UP * 0.17, 0.094, 0.17, &"trim", 8, Basis.IDENTITY, 0.07)
-		vcyl(jet - Vector3.UP * 0.205, 0.085, 0.036, &"pipe_brass", 8)
-	for dx: float in [-1.52, 1.52]:
-		var lamp := manifold + Vector3.RIGHT * dx
-		vbar(truck - Vector3.UP * 0.15, lamp, 0.05, &"steel_light")
-		vcyl(lamp - Vector3.UP * 0.44, 0.52, 0.38, &"paint_green", 12, Basis.IDENTITY, 0.17)
-		vcyl(lamp - Vector3.UP * 0.49, 0.53, 0.07, &"paint_white", 12)
-		vcyl(lamp - Vector3.UP * 0.525, 0.45, 0.04, &"lamp_warm", 12)

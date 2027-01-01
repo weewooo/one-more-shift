@@ -1,88 +1,98 @@
-# Parallel headless test run: import once, then unit tests and every tests/smoke_*.tscn as separate Godot processes.
-# Same pass rules as tools\test.ps1 (exit code, SCRIPT ERROR lines, PASSED marker, weapon smoke must play sounds).
-# -Jobs defaults to half the logical cores, with a minimum of 1 and a maximum of 4. -SkipImport reuses the current import.
-# Run the generator frame budget alone. Never hide a failed check behind a retry.
-# Logs: _work\testlogs\<name>.log
-# -Only unit,smoke_gen,smoke_stairs runs just these (stairs run in four parts). Every job takes its own machine-wide slot.
-param([ValidateRange(1,64)][int]$Jobs = [Math]::Min(4, [Math]::Max(1, [int]([Environment]::ProcessorCount / 2))), [switch]$SkipImport, [string[]]$Only = @())
+# One plan for serial and parallel headless tests. Every child runs gd.ps1 in
+# its own PowerShell process so APPDATA and load slots cannot race between jobs.
+param(
+    [ValidateRange(1,64)][int]$Jobs = [Math]::Min(4, [Math]::Max(1, [int]([Environment]::ProcessorCount / 2))),
+    [switch]$SkipImport,
+    [string[]]$Only = @()
+)
+$ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 . "$PSScriptRoot\load_guard.ps1"
-$ErrorActionPreference = 'Continue'
-$logDir = Join-Path $env:FPS_ROOT '_work\testlogs'
-New-Item -ItemType Directory -Force $logDir | Out-Null
-Get-ChildItem $logDir -Filter *.log -ErrorAction SilentlyContinue | Remove-Item -Force
-
-if (-not $SkipImport) {
-	$imp = & $env:GODOT --headless --audio-driver Dummy --path $env:FPS_ROOT --import 2>&1 | ForEach-Object { "$_" }
-	$bad = @($imp | Where-Object { $_ -match '^ERROR:|SCRIPT ERROR|Failed loading resource|Parse Error|Compile Error' })
-	if ($LASTEXITCODE -ne 0 -or $bad.Count -gt 0) { $imp | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }; Write-Host 'IMPORT FAILED'; exit 1 }
+$Jobs = [Math]::Min($Jobs, $script:LoadLimits.cpu)
+if (Test-ReservedSlot cpu) { $Jobs = 1 }
+$shell = if ($PSVersionTable.PSEdition -eq 'Core') { "$PSHOME\pwsh.exe" } else { "$PSHOME\powershell.exe" }
+$scenes = @(Get-ChildItem "$env:FPS_ROOT\tests" -File -Filter 'smoke_*.tscn' | Sort-Object Name)
+if (!$scenes.Count) { throw 'No smoke scenes found' }
+$runs = @(
+    @{ Name = 'unit'; Flags = @('-s','res://tests/run_tests.gd') }
+    @{ Name = 'rack'; Flags = @('-s','res://tests/smoke_rack.gd') }
+    foreach ($scene in $scenes) {
+        $path = "res://tests/$($scene.Name)"
+        if ($scene.BaseName -eq 'smoke_stairs') {
+            # All four partitions together cover every flight.
+            foreach ($part in 0..3) {
+                @{ Name = "smoke_stairs_$part"; Flags = @($path,'--fixed-fps','120','--quit-after','200000','--',"--part=$part/4") }
+            }
+        } else {
+            $limit = if ($scene.BaseName -match '^smoke_(open_walk|feel_input|zombie_buy)') { '200000' } else { '40000' }
+            @{ Name = $scene.BaseName; Flags = @($path,'--fixed-fps','120','--quit-after',$limit) }
+        }
+    }
+)
+if ($Only.Count) {
+    $names = @($Only -split ',' | ForEach-Object { $_.Trim() })
+    foreach ($name in $names) {
+        if ($name -ne 'smoke_stairs' -and $name -notin $runs.Name) { throw "Unknown test: $name" }
+    }
+    $runs = @($runs | Where-Object { $_.Name -in $names -or ('smoke_stairs' -in $names -and $_.Name -match '^smoke_stairs_[0-3]$') })
+    if (!$runs.Count) { throw 'No test matches -Only' }
 }
 
-$runs = @(@{ Name = 'rack'; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/smoke_rack.gd'); Passed = $true }, @{ Name = 'unit'; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", '-s', 'res://tests/run_tests.gd'); Passed = $true })
-foreach ($s in Get-ChildItem (Join-Path $env:FPS_ROOT 'tests') -Filter 'smoke_*.tscn' | Sort-Object Name) {
-	if ($s.Name -eq 'smoke_stairs.tscn') {
-		# 600 walks take over ten minutes in one process. Each part walks every fourth flight, together they cover all.
-		foreach ($part in 0..3) { $runs += @{ Name = "smoke_stairs_$part"; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", "res://tests/$($s.Name)", '--fixed-fps', '120', '--quit-after', '200000', '--', "--part=$part/4"); Passed = $true } }
-		continue
-	}
-	# Four walks of 1.5 km are 43000 frames without a single pause, the input test plays every gun, the zombie shop waits in real time.
-	$frameLimit = if ($s.BaseName -match '^smoke_(open_walk|feel_input|zombie_buy)') { '200000' } else { '40000' }
-	$runs += @{ Name = $s.BaseName; Args = @('--headless', '--audio-driver', 'Dummy', '--path', "`"$env:FPS_ROOT`"", "res://tests/$($s.Name)", '--fixed-fps', '120', '--quit-after', $frameLimit); Passed = $true }
+$logDir = Join-Path $env:FPS_ROOT ("_work\testlogs\{0:yyyyMMdd-HHmmss}-{1}" -f (Get-Date), $PID)
+New-Item -ItemType Directory -Path $logDir | Out-Null
+Write-Host "Logs: $logDir"
+function Start-TestCase($case) {
+    $log = Join-Path $logDir "$($case.Name).log"
+    $flags = @('-NoProfile','-NonInteractive','-File',"`"$PSScriptRoot\gd.ps1`"",'-TimeoutSec','1200') + $case.Flags
+    $process = Start-Process -FilePath $shell -ArgumentList $flags -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $null = $process.Handle
+    return @{ Name = $case.Name; Process = $process; Log = $log }
 }
 
-if ($Only.Count) { $runs = @($runs | Where-Object { $name = $_.Name; @($Only -split ',' | Where-Object { $name -eq $_ -or $name -match "^$([regex]::Escape($_))_\d$" }).Count -gt 0 }) }
-if ($runs.Count -eq 0) { Write-Host 'No test matches -Only'; exit 1 }
-
-function Start-Run($r, $slot) {
-	$log = Join-Path $logDir "$($r.Name).log"
-	# isolated user:// per process (user:// lives under %APPDATA%): no shared settings.cfg / records between parallel runs
-	$ud = Join-Path $logDir "appdata_$($r.Name)"
-	if (Test-Path $ud) { Remove-Item -Recurse -Force $ud }
-	New-Item -ItemType Directory -Force $ud | Out-Null
-	$old = $env:APPDATA; $env:APPDATA = $ud
-	try { $p = Start-Process -FilePath $env:GODOT -ArgumentList $r.Args -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" }
-	finally { $env:APPDATA = $old }
-	$null = $p.Handle   # Windows PowerShell 5.1 only reports ExitCode if the handle was opened while the process ran
-	return @{ Run = $r; Proc = $p; Log = $log; Slot = $slot }
+function Complete-TestCase($item) {
+    $item.Process.WaitForExit()
+    $code = $item.Process.ExitCode
+    $item.Process.Dispose()
+    $lines = @(Get-Content -LiteralPath $item.Log, "$($item.Log).err")
+    $reason = if ($null -eq $code -or $code -ne 0) { "exit $code" }
+    elseif ($lines -match 'SCRIPT ERROR|Parse Error|Failed to load script|Compile Error') { 'script error' }
+    elseif ($item.Name -eq 'import') {
+        if ($lines -match '^ERROR:|Failed loading resource' -or !($lines -match 'Godot Engine')) { 'import failed' }
+    } elseif ($item.Name -eq 'unit' -and !($lines -match 'TESTS PASSED \([1-9]')) { 'no completed unit tests' }
+    elseif (!($lines -match '\bPASSED\b')) { 'missing PASSED marker' }
+    elseif ($item.Name -eq 'smoke_weapon' -and !($lines -match 'sfx plays [1-9]')) { 'no sounds played' }
+    if ($reason) {
+        Write-Host "FAIL $($item.Name) ($reason): $($item.Log)"
+        if ($item.Name -eq 'unit') { $lines -match '^FAIL ' | ForEach-Object { Write-Host $_ } }
+        $lines | Select-Object -Last 25 | ForEach-Object { Write-Host $_ }
+        return $false
+    }
+    Write-Host "ok   $($item.Name)"
+    return $true
 }
 
-function Test-Result($item) {
-	$lines = @(Get-Content $item.Log -ErrorAction SilentlyContinue) + @(Get-Content "$($item.Log).err" -ErrorAction SilentlyContinue)
-	$code = $item.Proc.ExitCode
-	if ($null -eq $code) { return 1 }
-	if ($code -eq 0 -and ($lines | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|Failed to load script|Compile Error' })) { $code = 1 }
-	if ($code -eq 0 -and $item.Run.Passed -and -not ($lines | Where-Object { $_ -match 'PASSED' })) { $code = 1 }
-	if ($code -eq 0 -and $item.Run.Name -eq 'smoke_weapon') {
-		$m = $lines | Where-Object { $_ -match 'sfx plays (\d+)' } | Select-Object -First 1
-		if (-not $m -or [int]([regex]::Match($m, 'sfx plays (\d+)').Groups[1].Value) -eq 0) { $code = 1 }
-	}
-	return $code
+if (!$SkipImport) {
+    $import = Start-TestCase @{ Name = 'import'; Flags = @('--import') }
+    if (!(Complete-TestCase $import)) { exit 1 }
 }
-
-$sw = [Diagnostics.Stopwatch]::StartNew()
-$queue = [Collections.Queue]::new(@($runs | Where-Object { $_.Name -ne "smoke_gen" }))
-$active = @(); $final = @()
-while ($queue.Count -gt 0 -or $active.Count -gt 0) {
-	while ($queue.Count -gt 0 -and $active.Count -lt $Jobs) {
-		# Wait for a slot only while holding none, otherwise two of these scripts could block each other.
-		$slot = if ($active.Count) { Try-LoadSlot cpu } else { Enter-LoadSlot cpu }
-		if (-not $slot) { break }
-		$active += Start-Run $queue.Dequeue() $slot
-	}
-	Start-Sleep -Milliseconds 300
-	$still = @()
-	foreach ($a in $active) {
-		if (-not $a.Proc.HasExited) { $still += $a; continue }
-		$a.Proc.WaitForExit(); Exit-LoadSlot $a.Slot
-		if ((Test-Result $a) -eq 0) { Write-Host "ok   $($a.Run.Name)" } else { $final += $a.Run.Name; Write-Host "FAIL $($a.Run.Name): $($a.Log)" }
-	}
-	$active = $still
+$failed = @()
+$active = @()
+# Run the generator frame budget alone, after all other cases.
+foreach ($isolated in $false,$true) {
+    $queue = [Collections.Queue]::new(@($runs | Where-Object { ($_.Name -eq 'smoke_gen') -eq $isolated }))
+    while ($queue.Count -or $active.Count) {
+        while ($queue.Count -and $active.Count -lt $Jobs) {
+            $active += Start-TestCase $queue.Dequeue()
+        }
+        Start-Sleep -Milliseconds 200
+        foreach ($item in $active) {
+            if (!$item.Process.HasExited) { continue }
+            if (!(Complete-TestCase $item)) { $failed += $item.Name }
+            $active = @($active | Where-Object { $_ -ne $item })
+        }
+    }
 }
-foreach ($r in $runs | Where-Object { $_.Name -eq "smoke_gen" }) {
-	$a = Start-Run $r (Enter-LoadSlot cpu); $a.Proc.WaitForExit(); Exit-LoadSlot $a.Slot
-	if ((Test-Result $a) -eq 0) { Write-Host "ok   $($r.Name) (isolated)" } else { $final += $r.Name; Write-Host "FAIL $($r.Name): $($a.Log)" }
-}
-Write-Host ("{0} runs in {1:n0} s with {2} jobs" -f $runs.Count, $sw.Elapsed.TotalSeconds, $Jobs)
-if ($final.Count -gt 0) { Write-Host "FAILED: $($final -join ', ')"; exit 1 }
-Write-Host 'ALL TESTS + SMOKE PASSED'
+if ($failed.Count) { Write-Host "FAILED: $($failed -join ', ')"; exit 1 }
+if ($Only.Count) { Write-Host "SELECTED TESTS PASSED ($($runs.Count))" }
+else { Write-Host 'ALL TESTS + SMOKE PASSED' }
 exit 0

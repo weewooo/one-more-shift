@@ -42,6 +42,9 @@ static var epoch := 0                    ## bumped by an origin shift, invalidat
 static var _suppressing := {}
 static var _firing := {}                 ## member -> token expiry (ms)
 const MAX_SHOOTERS := 2
+static var shooter_cap := MAX_SHOOTERS   ## Push allows fewer against somebody who runs. Reset with every level
+static var shooter_gap := 0.0            ## s of quiet between one gun and the next one, the same
+static var _quiet_from := -100000        ## ms, when the last gun was put down
 const MAX_SUPPRESSORS := 1               ## extra guns allowed to pin a hidden player (reduced damage, aimed at his last position)
 const ROUT_TIME := 7.0                  ## s a broken squad falls back before the survivors regroup and fight on
 const WARY_TIME := 14.0                 ## s a squad keeps out of throw lanes after a hazard killed one of them
@@ -116,6 +119,9 @@ static func rebase_world(d: Vector3) -> void:
 static func reset_all() -> void:
 	_boards.clear()
 	_firing.clear()
+	shooter_cap = MAX_SHOOTERS
+	shooter_gap = 0.0
+	_quiet_from = -100000
 	_suppressing.clear()
 	_knife.clear()
 	_budget_frame = -1
@@ -124,7 +130,9 @@ static func reset_all() -> void:
 ## Fairness: at most MAX_SHOOTERS enemies (all rooms) shoot at the player at the same time. A member asks before each
 ## burst and holds the token for `hold` seconds (renewed by asking again); `now_ms` is injectable for tests.
 static func request_fire(m: Object, hold: float, now_ms := -1) -> bool:
-	return _take(_firing, MAX_SHOOTERS, m, hold, now_ms)
+	if shooter_gap > 0.0 and not _firing.has(m) and _now(now_ms) - _quiet_from < int(shooter_gap * 1000.0):
+		return false
+	return _take(_firing, mini(shooter_cap, MAX_SHOOTERS), m, hold, now_ms)
 
 ## Suppressive bursts have their own small allowance, so pinning a hidden player never blocks an aimed shot.
 static func request_suppress(m: Object, hold: float, now_ms := -1) -> bool:
@@ -132,7 +140,7 @@ static func request_suppress(m: Object, hold: float, now_ms := -1) -> bool:
 
 ## Play time, not wall time: the tokens stand still while the game is paused or runs slow.
 static func _take(pool: Dictionary, limit: int, m: Object, hold: float, now_ms: int) -> bool:
-	var now := int(Engine.get_physics_frames() * 1000.0 / Engine.physics_ticks_per_second) if now_ms < 0 else now_ms
+	var now := _now(now_ms)
 	for k in pool.keys():
 		if int(pool[k]) < now or not is_instance_valid(k):
 			pool.erase(k)
@@ -141,8 +149,12 @@ static func _take(pool: Dictionary, limit: int, m: Object, hold: float, now_ms: 
 		return true
 	return false
 
+static func _now(now_ms := -1) -> int:
+	return int(Engine.get_physics_frames() * 1000.0 / Engine.physics_ticks_per_second) if now_ms < 0 else now_ms
+
 static func release_fire(m: Object) -> void:
-	_firing.erase(m)
+	if _firing.erase(m):
+		_quiet_from = _now()
 	_suppressing.erase(m)
 
 static func shooters() -> int:

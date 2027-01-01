@@ -1,7 +1,7 @@
 extends RefCounted
 ## Large pieces of the parcel centre (chunk_dispatch.gd). Same frame as hall_kit.gd: at(), then the piece.
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
-const PAPER: Array[StringName] = [&"packing_board", &"packing_board", &"packing_board", &"paint_red", &"paint_green", &"paint_white", &"paint_blue"]
+const PAPER: Array[StringName] = [&"packing_board", &"packing_board", &"wood_old", &"packing_board", &"paint_white"]
 var k: HallKit
 var c: ChunkLvl
 
@@ -9,39 +9,22 @@ func _init(room: ChunkLvl) -> void:
 	c = room
 	k = HallKit.new(room)
 
-## One parcel with a strap or ribbon in the other colour.
+## One parcel, closed with brown tape.
 func parcel(x: float, y: float, z: float, s: Vector3, yaw: float, i: int) -> void:
 	var paper := PAPER[posmod(i * 5 + 3, PAPER.size())]
 	k.b(x, y, z, s.x, s.y, s.z, paper, yaw, true)
-	var tape: StringName = &"panel_sand" if paper == &"packing_board" else &"paint_white" if paper != &"paint_white" else &"paint_red"
+	var tape: StringName = &"panel_sand"
 	k.b(x, y, z, s.x + 0.012, s.y + 0.008, s.z * 0.14, tape, yaw)
-	if i % 3 == 0:
-		k.b(x, y, z, s.x * 0.14, s.y + 0.01, s.z + 0.012, tape, yaw)
 
-## Heap of parcels that nobody caught: rows leaning on each other, highest at the back (-Z). Collision in two steps.
+## Stock of cartons on pallets, w x d x h m, side by side.
 func heap(p: Vector3, yaw: float, w: float, d: float, h: float, seed_: int) -> void:
-	k.at(p, yaw)
-	var n := 0
-	for layer in int(h / 0.34) + 1:
-		var y := layer * 0.34
-		var deep := d * (1.0 - float(layer) * 0.34 / (h + 0.3))
-		var z := -d * 0.5 + 0.25
-		while z < -d * 0.5 + deep:
-			var x := -w * 0.5 + 0.25 + 0.2 * (layer % 2)
-			while x < w * 0.5 - 0.2:
-				var s := Vector3(0.4 + 0.22 * absf(sin(n * 2.3 + seed_)), 0.3 + 0.14 * absf(sin(n * 1.7)), 0.36 + 0.2 * absf(cos(n * 1.1)))
-				if layer == 0 or absf(sin(n * 3.7 + seed_)) > 0.16:
-					parcel(x, y + 0.03 * sin(n * 4.0), z, s, 0.5 * sin(n * 1.9 + seed_), n)
-				x += s.x + 0.07
-				n += 1
-			z += 0.5
-	for i in 5:                                                          # strays in front
-		parcel(-w * 0.5 + (i + 0.5) * w / 5.0, 0, d * 0.5 + 0.3 + 0.35 * absf(sin(i * 2.0 + seed_)), Vector3(0.42, 0.3, 0.36), i * 1.3, i + seed_)
+	var n := maxi(1, roundi(w / 1.3))
 	var pose := Transform3D(Basis(Vector3.UP, yaw), p)
-	for part: Array in [[Vector3(0, h * 0.24, 0), Vector3(w, h * 0.48, d)], [Vector3(0, h * 0.5, -d * 0.26), Vector3(w * 0.94, h, d * 0.48)]]:
-		c._prop_cols[c._cols.size()] = true
-		c._col_xf(pose.translated_local(part[0]), part[1], false)
-	c._covers.append(pose * Vector3(0, 0, d * 0.5 + 1.2))
+	for i in n:
+		ChunkDress.kit(c, &"pallet_boxes" if (i + seed_) % 3 else &"pallet_boxes_open", pose * Vector3((i + 0.5) * w / n - w * 0.5, 0, 0), Vector3(w / n - 0.1, h, d), false, yaw)
+	c._prop_cols[c._cols.size()] = true
+	c._col_xf(pose.translated_local(Vector3.UP * h * 0.5), Vector3(w, h, d), false)
+	c._covers.append(pose * Vector3(0, 0, d * 0.5 + 0.9))
 	c._covers.append(pose * Vector3(0, 0, -d * 0.5 - 0.9))
 
 ## Spiral chute: slide with a rim around a steel column, `turns` round, from `top` down to `low`. Parcels hang on the way.
@@ -52,7 +35,7 @@ func spiral(p: Vector3, top: float, low: float, turns: float, r := 1.65) -> void
 	c._col_xf(Transform3D(Basis.IDENTITY, p + Vector3.UP * top * 0.5), Vector3(0.5, top, 0.5), false)
 	var steps := int(turns * 14.0)
 	var e := c._surf(&"steel_light")
-	var rim := c._surf(&"paint_red")
+	var rim := c._surf(&"paint_blue")
 	for i in steps:
 		var a0 := TAU * turns * i / steps
 		var a1 := TAU * turns * (i + 1) / steps
@@ -69,6 +52,15 @@ func spiral(p: Vector3, top: float, low: float, turns: float, r := 1.65) -> void
 			var q := d0 * (r * 0.62)
 			parcel(q.x, y0 + 0.1, q.z, Vector3(0.5, 0.36, 0.42), a0, i)
 	c.cover_col(p, Vector3(r * 1.5, low + 1.5, r * 1.5))
+
+## Straight slide with two rims from a down to b, one leg at its lower end. For what comes out of the spiral.
+func slide(a: Vector3, b: Vector3, w: float) -> void:
+	var side := (b - a).cross(Vector3.UP).normalized() * w * 0.5
+	_plate(c._surf(&"steel_light"), a - side, a + side, b + side, b - side)
+	for s: float in [-1.0, 1.0]:
+		c.vbar(a + side * s + Vector3.UP * 0.14, b + side * s + Vector3.UP * 0.14, 0.06, &"paint_blue", 0.42)
+		var foot := a.lerp(b, 0.72) + side * s
+		c.vbar(foot, Vector3(foot.x, 0.0, foot.z), 0.09, &"steel")
 
 ## Two-sided sheet, four corners in order.
 func _plate(e: Dictionary, a: Vector3, b: Vector3, d: Vector3, f: Vector3) -> void:
@@ -151,47 +143,3 @@ func pigeonholes(p: Vector3, yaw: float, w: float, h: float) -> void:
 		k.b(w * 0.2, t * (h - 0.3), lerpf(1.25, 0.6, t), 0.5, 0.05, 0.05, &"wood_old", 0.0, true)
 	c._prop_cols[c._cols.size()] = true
 	c._col_xf(Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * h * 0.5) * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.28)), Vector3(w, h, 0.56), true)
-
-## The works' own tree: a spruce in a barrel with a lamp chain, ribbons and a star, presents around it.
-func tree(p: Vector3, h: float) -> void:
-	k.at(p)
-	k.cyl(0, 0, 0, 0.62, 0.72, &"wood_old", 12, 0.7)
-	k.cyl(0, 0.2, 0, 0.67, 0.07, &"trim", 12)
-	k.cyl(0, 0.72, 0, 0.12, h - 0.75, &"log", 8, 0.03)
-	for i in 6:
-		var y := 1.25 + i * (h - 1.6) / 6.0
-		var r := lerpf(1.75, 0.35, i / 5.5)
-		for j in 9:
-			var a := TAU * j / 9.0 + i * 0.35
-			var d := Vector3(cos(a), 0, sin(a))
-			var s := Vector3(-d.z, 0, d.x) * r * 0.36
-			k._leaf(Vector3.UP * (y + r * 0.62), d * r * 0.62 + s + Vector3.UP * (y + 0.12), d * r + Vector3.UP * (y - 0.16 * r), d * r * 0.62 - s + Vector3.UP * (y + 0.12), &"pine" if j % 2 else &"pine_dark")
-	var n := 46
-	var last := Vector3.INF
-	for i in n:
-		var t := float(i) / n
-		var a := t * TAU * 5.0
-		var r := lerpf(1.72, 0.3, t) * 0.92
-		k.b(cos(a) * r, lerpf(1.3, h - 0.5, t), sin(a) * r, 0.09, 0.11, 0.09, &"lamp_warm" if i % 4 else &"lamp_red", 0.0, true)
-		var at := Vector3(cos(a) * r, lerpf(1.3, h - 0.5, t) + 0.1, sin(a) * r)       # the lamps are one chain laid round the branches
-		if last != Vector3.INF:
-			k.bar(last, at, 0.018, &"cable")
-		last = at
-	for i in 5:
-		var a := TAU * i / 5.0 + PI * 0.5
-		k.bar(Vector3(0, h, 0), Vector3(cos(a) * 0.42, h + sin(a) * 0.42, 0), 0.16, &"lamp_warm", 0.06)
-	for i in 7:
-		var a := i * 0.9 + 0.3
-		parcel(cos(a) * 1.35, 0, sin(a) * 1.3, Vector3(0.46, 0.34 + 0.1 * (i % 3), 0.4), a, i * 2 + 1)
-	c.light(p + Vector3(0, h * 0.5, 0), 11.0, 2.6, Color(1.0, 0.72, 0.42))
-	c._prop_cols[c._cols.size()] = true
-	c._col_xf(Transform3D(Basis.IDENTITY, p + Vector3.UP * 1.3), Vector3(1.7, 2.6, 1.7), false)
-
-## Paper star with a lamp inside.
-func star(p: Vector3, r: float) -> void:
-	k.at(p)
-	for i in 8:
-		var a := TAU * i / 8.0
-		k.bar(Vector3.ZERO, Vector3(cos(a), sin(a), 0) * (r if i % 2 == 0 else r * 0.62), r * 0.3, &"lamp_warm" if i % 2 == 0 else &"lamp_red", r * (0.12 if i % 2 == 0 else 0.1))
-	c.vbar(p + Vector3.UP * r * 0.9, p + Vector3.UP * (r + 1.2), 0.025, &"cable")
-	c.drop(p + Vector3.UP * (r + 1.2), 5.0, 0.025)

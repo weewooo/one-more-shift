@@ -57,6 +57,7 @@ var _along_t := 0.0                     ## s until he may choose again
 var _floor_goal: Array[float] = [0.0, 0.0, 0.0]      ## the same once it has got to its goal
 var _goal := Quaternion.IDENTITY
 var _near := false                      ## there is a floor
+var _tread := Vector3.ZERO
 var _tick := 0
 var _last := Vector3.INF                 ## wrist one step ago
 var _sink := 0.0                        ## m/s the hand moves towards the floor
@@ -91,6 +92,7 @@ func begin(e: Rifleman) -> void:
 	_drop = 0.0
 	_hips = -1.0
 	_along = Vector3.ZERO
+	_tread = Vector3.ZERO
 	_goal = turn
 	_along_t = 0.0
 	_hip_rest = sk.get_bone_global_rest(sk.find_bone(EnemyRig.P + "Hips")).origin.y
@@ -205,6 +207,10 @@ func step(e: Rifleman, dt: float) -> void:
 			goal = goal.slerp(arm.get_rotation_quaternion(), loose)
 	if share > 0.3:
 		goal = _clear_wall(e, wrist, _clear_body(e, wrist, goal, flat))
+	if _near and _tread != Vector3.ZERO and flat > 0.0:
+		# Keep the long axis along the tread as the hand descends past a riser.
+		var across := _aimed(_tread, Vector3.UP, 0.0, PI * 0.47)
+		goal = goal.slerp(across, smoothstep(0.0, 0.65, flat))
 	if _near:
 		goal = _clear_floor(wrist - n * (height - soon), goal, e.look._trigger_offset, 3.0, _floor_goal)[0]
 	_goal = goal
@@ -235,6 +241,26 @@ func step(e: Rifleman, dt: float) -> void:
 		var much := was.angle_to(cleared)
 		var top := maxf(most * dt, push)
 		out = _clear_floor(wrist, was.slerp(cleared, top / much) if much > top else cleared, grip, 0.0, way_floor)
+		if _tread != Vector3.ZERO:
+			# The line between the end heights misses vertical risers. Sample
+			# the actual outline after rotation instead of lifting both ends.
+			out[1] = 0.0
+			for corner in e._gun_hull:
+				var p: Vector3 = wrist + out[0] * (corner + grip)
+				var hit := e.physical._ray(p + Vector3.UP * 0.45, Vector3.DOWN, 0.46)
+				if not hit.is_empty():
+					out[1] = maxf(out[1], hit.position.y - p.y + 0.002)
+			if falling and e.physical.simulating:
+				# A stock on the step carries part of the arm's weight.
+				# Brake the forearm before the wrist sinks below the grip.
+				var arm := e.physical.by_name["RightForeArm"] as PhysicalBone3D
+				var scale := e.local_time.scale
+				var clearance := maxf(out[1], 0.13 - height)
+				if clearance > 0.0:
+					var target := minf(1.7, clearance * 22.0) * scale
+					var speed := arm.linear_velocity
+					speed.y = maxf(speed.y, move_toward(speed.y, target, 65.0 * dt * scale))
+					arm.linear_velocity = speed
 	turn = out[0]
 	lift = move_toward(lift, out[1], dt * (1.5 if falling else 0.6)) if out[1] < lift else out[1]
 	_follow(e, wrist, falling)
@@ -259,7 +285,7 @@ func _held(e: Rifleman) -> Quaternion:
 	return Basis.looking_at(axis, Vector3.RIGHT if absf(axis.normalized().y) > 0.98 else Vector3.UP).get_rotation_quaternion()
 
 func _feel_floor(e: Rifleman, wrist: Vector3, hips: Vector3) -> void:
-	if _tick % 2 == 0 and _near:
+	if _tick % 2 == 0 and _near and _tread == Vector3.ZERO:
 		return
 	var top := maxf(wrist.y, hips.y) + 0.1
 	var hit := e.physical._ray(Vector3(wrist.x, top, wrist.z), Vector3.DOWN, 2.2)
@@ -270,6 +296,16 @@ func _feel_floor(e: Rifleman, wrist: Vector3, hips: Vector3) -> void:
 	var here: float = hit["position"].y
 	_floor[0] = here
 	_ends(e, wrist, turn, top, _floor)
+	if _tread == Vector3.ZERO and absf(_floor[1] - _floor[2]) > STEP and _ground.normal.y > 0.98:
+		var slope := Vector3.ZERO
+		for axis in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+			var sample := e.physical._ray(wrist + axis * 0.32 + Vector3.UP * 0.6, Vector3.DOWN, 2.8)
+			if not sample.is_empty() and absf(sample.position.y - here) < 0.5:
+				slope += axis * (sample.position.y - here)
+		if slope.length() > STEP:
+			_tread = slope.cross(Vector3.UP).normalized()
+			if _tread.dot(turn * Vector3.FORWARD) < 0.0:
+				_tread = -_tread
 	_floor_goal.assign(_floor)
 	if turn.angle_to(_goal) > 0.1 and _ground.distance_to(wrist) < 0.8:
 		_ends(e, wrist, _goal, top, _floor_goal)
@@ -381,7 +417,10 @@ func _follow(e: Rifleman, wrist: Vector3, falling: bool) -> void:
 	var sk := e.skeleton
 	if falling:
 		var fore := (e.physical.by_name["RightForeArm"] as PhysicalBone3D).global_basis.orthonormalized()
-		sk.set_bone_pose_position(_hand, _wrist + fore.transposed() * Vector3.UP * lift)
+		# A braced grip can roll in the palm by half a hand width. Share
+		# contact displacement with the wrist instead of stretching the arm.
+		var palm := minf(lift * 0.5, 0.06) if _tread != Vector3.ZERO else 0.0
+		sk.set_bone_pose_position(_hand, _wrist + fore.transposed() * Vector3.UP * (lift - palm))
 		return
 	sk.set_bone_pose_position(_hand, _wrist)
 	if lift > 0.002:

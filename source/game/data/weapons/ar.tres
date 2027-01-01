@@ -6,6 +6,10 @@
 
 [sub_resource type="Resource" id="Resource_feel"]
 script = ExtResource("2")
+hip_rhythm = PackedFloat32Array(1.9, 1.95, 2.1, 2.3, 2.3)
+hip_recovery = 4.0
+hip_turn = 0.6
+hip_snap = 0.5
 snap_back = 0.085
 snap_up = 0.028
 snap_pitch = 13.0
@@ -42,6 +46,7 @@ sound = &"ar"
 auto = true
 damage = 28.0
 head_multiplier = 2.0
+body_multiplier = 1.2
 fire_interval = 0.0923
 mag_size = 30
 reserve_max = 150

@@ -4,6 +4,7 @@ const _ML := preload("res://game/core/mouse_lock.gd")
 ## Latches toggle-mode actions (sprint/ads/crouch). Runs while paused so it can clear state on pause.
 
 const TOGGLED: Array[StringName] = [&"sprint", &"ads", &"crouch"]
+const TOGGLES := {&"sprint": &"sprint_toggle", &"ads": &"ads_toggle", &"crouch": &"crouch_toggle"}
 static var enabled := {}   ## action -> toggle mode on
 static var latched := {}   ## action -> currently toggled on
 static var using_pad := false
@@ -88,7 +89,7 @@ func _process(dt: float) -> void:
 		return
 	auto_sprint = settings.get_value(&"auto_sprint") == true
 	for a in TOGGLED:
-		var tog: bool = settings.get_value(StringName(String(a) + "_toggle")) == true
+		var tog: bool = settings.get_value(TOGGLES[a]) == true
 		enabled[a] = tog
 		if tog:
 			if Input.is_action_just_pressed(a):

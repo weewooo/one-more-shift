@@ -58,10 +58,6 @@ func _goods() -> void:
 	if not bare:
 		kit.put(&"cartons", Vector3(-7.4, 0, -46.2), 0.2)
 		kit.put(&"sacks", Vector3(-13.4, 0, -38.4), 0.1)
-	HallKit.garland(self, Vector3(-15.4, 6.0, -9.0), Vector3(15.4, 6.0, -21.7), 0.7, &"cable", 2.2)
-	HallKit.garland(self, Vector3(15.4, 6.0, -38.7), Vector3(-15.4, 6.0, -47.2), 0.7, &"cable", 2.2)
-	if not bare:
-		HallKit.banner(self, Vector3(0, 8.0, -21.75), 2.6, 1.7, &"paint_red")
 
 func _ground() -> void:
 	# Leave full-height cutouts at both approaches. No collision plane crosses the ramp or stairs.
@@ -85,22 +81,19 @@ func _yard() -> void:
 	for s: float in [-1, 1]:
 		var z := -0.25 if s < 0 else -L + 0.25
 		var face := z + s * 0.25
-		wall_z(z, -16, 16, 0, 8.4, [0.0], &"brick_dark")
+		wall_z(z, -16, 16, 0, 8.4, [0.0], &"panel_sand")
 		ChunkDress.door_surround(self, 0, face, s, 0, DOOR_W, DOOR_H, s > 0)
 		for x: float in [-11.5, 11.5]:
 			ChunkDress.bay_window_cool(self, Vector3(x, 6.35, face), 6.5, 2.3, Vector3.BACK * s)
 		DressD.face_wall(self, face, s, -15.5, 15.5, 0, 8.4, &"paint_blue", [], 7.75, 0.0)
 		_apron(face, s)
-		wall_x(s * 15.75, -51.5, -0.5, 0, 8.4, [], &"brick_dark")
-		ChunkDress.side_wall(self, s * 15.5, -s, -51.5, -0.5, 0, 8.4, &"paint_blue", 1.45, 8.5)
+		wall_x(s * 15.75, -51.5, -0.5, 0, 8.4, [], &"panel_sand")
+		ChunkDress.side_wall(self, s * 15.5, -s, -51.5, -0.5, 0, 8.4, &"paint_green", 1.45, 8.5)
 		for wz: float in [-4.75, -13.25, -21.75, -30.25, -38.75, -47.25]:
 			ChunkDress.bay_window_cool(self, Vector3(s * 15.5, 6.35, wz), 6.5, 2.3, Vector3.LEFT * s)
-		if not bare:
-			vbox(Vector3(s * 2.35, 0, -26), Vector3(0.11, 0.012, 46), &"paint_white")
+		vbox(Vector3(s * 2.35, 0, -26), Vector3(0.11, 0.012, 46), &"paint_white")
 		for az: float in [] if bare else [-8.0, -20.0, -32.0, -44.0]:
 			vbox(Vector3(s * 2.6, 0, az), Vector3(0.39, 0.012, 0.11), &"paint_white")
-	for z: float in [-7.0, -21.4, -31.0, -46.6]:
-		_floor_arrow(Vector3(0, 0.016, z), Vector3.FORWARD, &"paint_yellow")
 	if not bare:
 		_pallet(Vector3(4.65, 0, -12.8), true)
 		_pallet(Vector3(-5.3, 0, -39.4), false)
@@ -195,7 +188,7 @@ func _shelter(s: float) -> void:
 		var pier_x := x + hand * 2.32
 		wall_x(x + hand * 2.25, minf(front, rear), maxf(front, rear), 0, 3.65, [], &"concrete")
 		_block(Vector3(pier_x, 1.65, front + face * 0.28), Vector3(0.62, 3.3, 0.56), &"steel", 0.06)
-		vbox(Vector3(pier_x, 0.02, front + face * 0.57), Vector3(0.54, 1.1, 0.04), &"hazard")
+		vbox(Vector3(pier_x, 0.02, front + face * 0.57), Vector3(0.54, 1.1, 0.04), &"paint_ochre")
 		vbox(Vector3(pier_x, 1.25, front + face * 0.57), Vector3(0.17, 1.93, 0.04), &"paint_white")
 		var sx := x + hand * 2.5
 		DressD.grille(self, Vector3(sx, 2.35, mid), hand, 3.8, 1.2)
@@ -210,7 +203,6 @@ func _shelter(s: float) -> void:
 	_badge(Vector3(x, 3.62, front + face * 0.875), face, -1.0, s < 0)
 	vpipe(Vector3(x - 1.95, 3.2, front + face * 0.1), Vector3(x + 1.95, 3.2, front + face * 0.1), 0.14, &"steel_light", 12)
 	ChunkDress.hazard_edge(self, x - 1.94, x + 1.94, front + face * 0.16, 0)
-	_floor_arrow(Vector3(x, 0.016, front + face * 1.8), Vector3.BACK * s, &"paint_yellow")
 	DressD.strip_light(self, Vector3(x, 3.65, front + s * 1.5), &"lamp_warm")
 	light(Vector3(x, 3.23, front + s * 1.5), 8.5, 2.55, WARM)
 	# Wall rails descend at the same grade as the ramp or stair.

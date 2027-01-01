@@ -6,6 +6,26 @@ func _check(ok: bool, message: String) -> void:
 	if not ok:
 		failures.append(message)
 
+## The rules of Sfx count real time, --fixed-fps runs faster than that.
+func _real(ms: int) -> void:
+	var until := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+## The next own shot turns the one before down, a fast one steps back behind the first, a slow one does not.
+func _choke() -> void:
+	await _real(300)
+	var voices: Array[AudioStreamPlayer] = []
+	for pause: int in [80, 300, 0]:
+		Sfx.play(&"ar_shot", 0.0)
+		voices.append(Sfx._own_shot)
+		_check(voices[-1] != null and voices[-1].playing, "an own shot must play")
+		await _real(pause)
+	var full := Sfx._gain(&"ar_shot")
+	_check(absf(voices[0].volume_db - (full - Sfx.CHOKE_DB)) < 0.1, "the second shot must turn the first down (%.1f dB)" % voices[0].volume_db)
+	_check(voices[1].volume_db < full + Sfx.BURST_DB + 0.1, "a fast second round steps back (%.1f dB)" % voices[1].volume_db)
+	_check(absf(voices[2].volume_db - full) < 0.1, "a new shot after a pause is at full strength (%.1f dB)" % voices[2].volume_db)
+
 func _ready() -> void:
 	add_child(Camera3D.new())
 	var wall := StaticBody3D.new()
@@ -18,6 +38,8 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	_check(is_instance_valid(Sfx._pool) and Sfx._pool.is_inside_tree(), "pool ready for first shot")
 	_rooms()
+	await _burst()
+	await _choke()
 	_steps()
 	_fade()
 	add_to_group(&"player")
@@ -45,9 +67,9 @@ func _ready() -> void:
 		print("SW SFX PASSED (20 weapon/room pairs, 4 surfaces, open air, footsteps, fades)")
 	AudioDirector.quit_game(0 if failures.is_empty() else 1)
 
-## What lies under a shot since the new gun sounds: steel of the action (the pump has bass instead, its action is worked by hand), then the room.
+## What lies under a shot since the new gun sounds: steel of the action (the pump has none, it is worked by hand and has its bass in the shot), then the room.
 const LAYERS := {"ar": ["gun_action_medium", "ar_tail_indoor"], "smg": ["gun_action_light", "smg_tail_indoor"], "sniper": ["gun_action_heavy", "sniper_tail_indoor"],
-	"pump": ["shot_sub", "gun_tail_indoor"], "revolver": ["gun_action_light", "gun_tail_indoor"]}
+	"pump": ["gun_tail_indoor"], "revolver": ["gun_action_light", "gun_tail_indoor"]}
 
 func _rooms() -> void:
 	var mix := FxDirector.mix
@@ -87,6 +109,27 @@ func _rooms() -> void:
 	for i in 4:
 		mix._process(0.05)
 	_check(is_equal_approx(wet, rv.wet), "reverb transition depends on frame rate")
+
+## Four quick shots of the rifle: a quiet tail with the first, none in between, the full one behind the last.
+func _burst() -> void:
+	FxDirector.mix.set_reverb(&"hall", true)
+	Sfx._last_ms.clear()
+	var tail := Sfx.load_stream(&"ar_tail_indoor")
+	var tails := func() -> Array:
+		return Sfx._pool.get_children().filter(func(v: AudioStreamPlayer) -> bool: return v.playing and v.stream == tail)
+	for v: AudioStreamPlayer in Sfx._pool.get_children():
+		v.stop()
+	var gun := load("res://game/data/weapons/ar.tres") as WeaponDef
+	for i in 4:
+		var next := Time.get_ticks_msec() + int(gun.fire_interval * 1000.0)
+		Events.shot_fired.emit(gun)
+		_check(tails.call().size() == 1, "burst shot %d: %d tails" % [i + 1, tails.call().size()])
+		while Time.get_ticks_msec() < next:      # the rule counts real time, --fixed-fps does not
+			OS.delay_msec(1)
+	var level: float = tails.call()[0].volume_db if not tails.call().is_empty() else 0.0
+	for i in 60:
+		await get_tree().process_frame
+	_check(tails.call().size() == 2 and tails.call().any(func(v: AudioStreamPlayer) -> bool: return v.volume_db > level + 5.0), "no full tail behind the burst")
 
 func _steps() -> void:
 	Sfx._last_ms.clear()

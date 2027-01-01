@@ -26,20 +26,20 @@ static func fbox(c: ChunkBase, n: Vector3, face: float, d: float, y: float, w: f
 # ==================================================================================================================
 
 ## The striped lip and cross plates show both ends of a narrow, unguarded bridge.
-static func bridge(c: ChunkBase, far_z: float, ramp_x: float, ramp_y: float) -> void:
+static func bridge(c: ChunkBase, far_z: float, ramp_x: float, ramp_y: float, half := 0.73) -> void:
 	for s: float in [-1.0, 1.0]:
-		var edge := s * 0.73
+		var edge := s * half
 		c.vbar(Vector3(edge, 0.008, -5), Vector3(edge, 0.008, far_z), 0.095, &"paint_yellow", 0.016)
 		var x := ramp_x + s * 0.9
 		c.vbar(Vector3(x, ramp_y + 0.01, -5.5 if ramp_y > -4.9 else -4.2), Vector3(x, 0.01, far_z), 0.11, &"paint_yellow", 0.02)
 		for z: float in [-5.0, far_z]:
-			c.vboxc(Vector3(s * 0.86, 0.019, z), Vector3(0.44, 0.04, 0.5), &"steel")
+			c.vboxc(Vector3(s * (half + 0.13), 0.019, z), Vector3(0.44, 0.04, 0.5), &"steel")
 			for dz in [-0.15, 0.15]:
-				c.vcyl(Vector3(s * 0.77, 0.039, z + dz), 0.035, 0.016, &"trim", 6)
-			c.vboxc(Vector3(s * 1.6, -0.21, z + (0.19 if z == far_z else -0.19)), Vector3(0.5, 0.2, 0.06), &"trim")
-			c.vboxc(Vector3(s * 1.6, -0.21, z + (0.23 if z == far_z else -0.23)), Vector3(0.36, 0.065, 0.025), &"lamp_dim")
+				c.vcyl(Vector3(s * (half + 0.04), 0.039, z + dz), 0.035, 0.016, &"trim", 6)
+			c.vboxc(Vector3(s * (half + 0.87), -0.21, z + (0.19 if z == far_z else -0.19)), Vector3(0.5, 0.2, 0.06), &"trim")
+			c.vboxc(Vector3(s * (half + 0.87), -0.21, z + (0.23 if z == far_z else -0.23)), Vector3(0.36, 0.065, 0.025), &"lamp_dim")
 	for i in range(1, int(-far_z - 5.0)):
-		c.vboxc(Vector3(0, 0.006, -5 - i), Vector3(1.34, 0.012, 0.03), &"trim")
+		c.vboxc(Vector3(0, 0.006, -5 - i), Vector3(half * 2.0 - 0.12, 0.012, 0.03), &"trim")
 
 ## Repair patches, grime and puddles on a deck top at `y` (flat, 2 cm above the membrane, never taller than 1 cm).
 static func deck_wear(c: ChunkBase, x0: float, x1: float, z0: float, z1: float, y: float, seed_ := 0.0, density := 1.0) -> void:

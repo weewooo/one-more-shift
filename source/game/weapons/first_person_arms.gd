@@ -166,12 +166,19 @@ static func view_scale(view: Node3D) -> float:
 	var mdl := view.get_node_or_null("Model") as Node3D
 	return mdl.scale.x if mdl != null else 1.0
 
+## A raised bolt handle stands beside the scope: the hand closes and keeps to the right of it and below, or its fingers lie over the scope.
+const BOLT_UP := deg_to_rad(60.0)
+const BOLT_ASIDE := Vector3(0.026, -0.004, 0.024)      ## m, right, up, back, seen from the eye
+const BOLT_FIST := 0.5
+const FEED_LEVEL := 0.35       ## share of the roll of the gun the feeding hand turns back, more would push its folded fingers through the stock
+const FEED_ASIDE := Vector3(0.004, 0.0, 0.016)      ## m, it holds the round at its back end, so the fingers stay out of the receiver
 const PALM_HEIGHT := 0.03          ## middle of the palm above the ledge it lies on
 ## One body for all guns, seen from the eye (m), the same rule as blender/oms_hands/arms.py: real arm lengths, elbows hanging down. The
 ## body leans with the gun, so an arm always keeps the same bend (REACH = shoulder to wrist). HandRig keeps the wrists straight.
 const UPPER := 0.30
 const FORE := 0.27
 const SHORT: Array[StringName] = [&"pistol", &"midge", &"revolver", &"splitter"]   ## held like a pistol, arms further out in front
+const ONE_HAND: Array[StringName] = [&"pistol", &"revolver"]   ## the free hand waits below the picture
 const SHOULDER_L := Vector2(-0.12, -0.22)
 const SHOULDER_R := Vector2(0.14, -0.20)
 const REACH_SHORT := [0.50, 0.48]  ## right, left
@@ -192,6 +199,7 @@ var cores: Array[Node3D] = [] ## fill of a ribbed grip, hidden together with the
 var _parts := {}              ## part name -> [node, its transform in the view at rest]
 var _view: Node3D
 var _short := false
+var _knob := Vector3.ZERO     ## of a bolt, between the fingers of the hand that works it (space of the hand)
 var _pull_time := 99.0        ## s since the last shot
 var _squeeze := 0.0
 var _fresh := false           ## shot since the last picture: the full pull is seen for one frame
@@ -226,11 +234,39 @@ func _bind(view: Node3D) -> void:
 					node = node.find_child(g[0], true, false) as Node3D
 				_parts[g[0]] = [node, _within(node)] if node != null else _parts[&""]
 	_short = id in SHORT
+	right.straight = id in ONE_HAND
+	if view.get(&"style") in [&"sniper", &"lever"]:
+		_find_pinch(view.get(&"style"))
 	_fill_ribs(id, at)
 	_trigger = (view.get(&"_inst") as Node3D).find_child("Trigger", true, false) as Node3D
 	if _trigger != null:
 		_trigger_rest = _trigger.transform
 		_trigger_turns = view.get(&"style") in [&"revolver", &"pump", &"sniper"]
+
+## What the firing hand works with is round: the knob of the bolt, a cartridge. So it turns about it and the arm stays low, whatever the rifle
+## and the bolt do. Glued to the bolt it took the lift of the handle and the roll of the gun along and came in from above, over the scope.
+func _find_pinch(style: StringName) -> void:
+	for key: StringName in [&"bolt", &"feed"]:
+		if not grips.has(key):
+			continue
+		var pose: PackedFloat32Array = grips[key][2]
+		right.fingers(pose)
+		var tips := Vector3.ZERO
+		var count := 0
+		for digit in 4:
+			if pose[digit * 4 + 1] < 1.5:      # the others are folded away
+				tips += right.pad(digit)
+				count += 1
+		var held := (tips / maxi(count, 1) + right.pad(4)) * 0.5
+		if key == &"bolt":
+			_knob = held
+		else:      # one angle for the whole reload: the round must not turn in the fingers
+			grips[key][1] = Transform3D(Basis.IDENTITY, FEED_ASIDE) * _roll(grips[key][1], held, -FEED_LEVEL * deg_to_rad((ReloadMoves.ROUNDS[style].load[1] as Vector3).z))
+
+## The hand turned about the bore, around the point `held` between its fingers.
+static func _roll(hand: Transform3D, held: Vector3, angle: float) -> Transform3D:
+	var turned := Basis(Vector3.BACK, angle) * hand.basis
+	return Transform3D(turned, hand * held - turned * held)
 
 ## Grips of open ribs would show the palm behind them.
 func _fill_ribs(id: StringName, at: Vector3) -> void:
@@ -281,7 +317,14 @@ func shift(part: StringName) -> Transform3D:
 ## Hand in a grip right now: [Transform3D in view space, finger angles].
 func grip(key: StringName) -> Array:
 	var g: Array = grips.get(key, grips[&"hold_r"])
-	return [shift(g[0]) * (g[1] as Transform3D), g[2]]
+	var at := shift(g[0]) * (g[1] as Transform3D)
+	if key != &"bolt":
+		return [at, g[2]]
+	var up := _view.rotation.z + shift(g[0]).basis.get_euler().z
+	var high := smoothstep(0.0, BOLT_UP, up)
+	at = _roll(at, _knob, -up)
+	at.origin += Basis(Vector3.BACK, -_view.rotation.z) * BOLT_ASIDE * high
+	return [at, _mix(g[2], grips[&"fist"][2], BOLT_FIST * high)]
 
 ## Blend of two hands. `lift` bows the way in between, the fingers open while the hand travels.
 func _between(a: Array, b: Array, w: float, lift := Vector3.ZERO, loose := 0.0) -> Array:
@@ -367,16 +410,19 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	var loading := reload_t >= 0.0 and moves != null
 	var hands := {right: grip(&"hold_r"), left: grip(&"hold_l")}
 	var on_grip := 1.0
+	var works := loading
+	var inv := view.transform.affine_inverse()
 	if loading:
 		for hand: HandRig in hands:
 			var step := moves.hand(hand == left, reload_t)
-			hands[hand] = _between(grip(step[0]), grip(step[1]), step[2], step[3], step[4])
+			hands[hand] = _travel(hand, view, inv, grip(step[0]), grip(step[1]), step[2], step[3], step[4])
 			if hand == right:
 				on_grip = (1.0 - step[2] if step[0] == &"hold_r" else 0.0) + (step[2] if step[1] == &"hold_r" else 0.0)
 	else:
 		var sn := anim as SniperAnim
 		if sn != null and grips.has(&"bolt"):
-			hands[right] = _between(hands[right], grip(&"bolt"), sn.hand_amount(), Vector3(0.012, 0.0, 0.0), 0.7)
+			hands[right] = _travel(right, view, inv, hands[right], grip(&"bolt"), sn.hand_amount(), Vector3(0.012, 0.0, 0.0), 0.7)
+			works = sn.hand_amount() > 0.0
 	# The weapon state can cancel on any insert frame. Recover from the actual pose of both hands.
 	if not loading and _was_loading:
 		_return_time = RETURN
@@ -410,13 +456,33 @@ func pose(view: Node3D, anim: ViewAnim, dt: float, reload_t: float, player: Play
 	elif _trigger != null and _trigger.transform != _trigger_rest:
 		_trigger.transform = _trigger_rest
 	hands[left] = _free_hand(view, hands[left], dt, player)
-	var inv := view.transform.affine_inverse()
+	var down := inv.basis.orthonormalized() * Vector3.DOWN
 	for i in 2:
 		var hand: HandRig = right if i == 0 else left
 		hand.transform = hands[hand][0]
 		hand.fingers(hands[hand][1])
-		var wrist := hand.transform * hand._rest[HandRig.FOREARM].origin
-		hand.forearm(inv * elbow(view.transform * wrist, i == 1, _short))
+		var wrist := view.transform * (hand.transform * hand._rest[HandRig.FOREARM].origin)
+		# the higher the hand works, the steeper the arm: otherwise its sleeve would end in the picture
+		hand.forearm(inv * elbow(wrist, i == 1, _short), down, 0.3 + 3.0 * maxf(0.0, wrist.y + 0.1) if works else 0.0)
+
+## A hand on its way from one grip to the next. Half way it holds nothing and turns with its arm: the straight way between two grips
+## can lead through poses no wrist reaches.
+func _travel(hand: HandRig, view: Node3D, inv: Transform3D, a: Array, b: Array, w: float, lift: Vector3, loose: float) -> Array:
+	var state := _between(a, b, w, lift, loose)
+	if w <= 0.0 or w >= 1.0:
+		return state
+	var t: Transform3D = state[0]
+	var from := (a[0] as Transform3D).basis.get_rotation_quaternion()
+	var to := (b[0] as Transform3D).basis.get_rotation_quaternion()
+	var half := Transform3D(Basis(from.slerp(to, 0.5)), t.origin)
+	var wrist: Vector3 = hand._rest[HandRig.FOREARM].origin
+	var arm := (half.affine_inverse() * (inv * elbow(view.transform * (half * wrist), hand == left, _short)) - wrist).normalized()
+	var over := Vector3.BACK.angle_to(arm) - HandRig.WRIST
+	var axis := Vector3.BACK.cross(arm)
+	if over > 0.0 and axis.length_squared() > 1e-8:
+		var mid := (half.basis * Basis(axis.normalized(), over)).get_rotation_quaternion()
+		state[0] = Transform3D(Basis(from.slerp(mid, w * 2.0) if w < 0.5 else mid.slerp(to, w * 2.0 - 1.0)), t.origin)
+	return state
 
 ## Elbow of the arm that ends in this wrist, seen from the eye. Pure (tested).
 static func elbow(wrist: Vector3, is_left: bool, short: bool) -> Vector3:

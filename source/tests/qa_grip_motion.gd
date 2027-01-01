@@ -24,6 +24,7 @@ func _ready() -> void:
 	view = holder.view
 	var sn := view.anim as SniperAnim
 	var max_gap := 0.0
+	var contacts := {&"bolt": 0, &"feed": 0}
 	for i in 70:
 		view.update_view(DT,0,true,false,0,false)
 	await _capture()
@@ -38,8 +39,12 @@ func _ready() -> void:
 		for tick in roundi(time / DT):
 			state.tick(DT)
 			view.update_view(DT,0,true,false,state.reload_progress(),true)
-			if sn.hand_amount() >= 0.99999:
-				max_gap = maxf(max_gap, view.arms.right.position.distance_to(view.arms.grip(&"bolt")[0].origin))
+			# hand_amount stays high during inserts. The same hand feeds the rounds.
+			var step := view.arms.moves.hand(false, state.reload_progress() * state.reload_total)
+			if step[0] == step[1] and contacts.has(step[0]):
+				contacts[step[0]] += 1
+				var anchor: Transform3D = view.arms.grip(step[0])[0]
+				max_gap = maxf(max_gap, view.arms.right.position.distance_to(anchor.origin))
 		if time in [0.33,0.45]:
 			await _capture()
 		var before := view.arms.left.position
@@ -54,7 +59,9 @@ func _ready() -> void:
 		if sn.bolt_amount() > 0.001 or sn.hand_amount() > 0.001 or view.arms.left.position.distance_to(view.arms.grip(&"hold_l")[0].origin) > 0.001:
 			failures.append("return at %.2f" % time)
 	await _capture()
-	print("handle gap ",max_gap)
+	print("handle gap ",max_gap, " contact frames ", contacts)
+	if contacts[&"bolt"] == 0 or contacts[&"feed"] == 0:
+		failures.append("missing bolt or feed contact")
 	if max_gap > 0.001:
 		failures.append("bolt hand contact")
 	await _actions()

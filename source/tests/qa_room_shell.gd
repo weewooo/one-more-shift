@@ -70,7 +70,7 @@ func _audit(room: Node3D, id: String) -> void:
 			if not _access(Vector3(0, 0, z), "SPAWN"):
 				failures += 1
 	for mesh: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
-		if mesh.mesh == null or mesh.name == &"Skyline" or not mesh.is_visible_in_tree():
+		if mesh.mesh == null or mesh.name.begins_with("Skyline") or not mesh.is_visible_in_tree():
 			continue
 		if mesh.mesh is ArrayMesh and mesh.name == &"Mesh":
 			_batched(mesh)

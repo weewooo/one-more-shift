@@ -9,10 +9,11 @@
 # user:// is never the owner's: background runs use %LOCALAPPDATA%\Temp\oms-bg\<worktree>, without settings, unless the caller has
 # already set its own APPDATA. -OwnerSettings plays with a copy of his settings.cfg. Only -Visible uses his real profile.
 # -ColdCache starts like the very first start on a PC: empty shader caches of the graphics driver and of the engine. The real ones stay untouched.
+# -KeepParseErrors: a script that does not parse does not end the run (tools/live.ps1 changes scripts while it runs).
 # Reserve -Visible and -WithAudio for explicitly requested owner-facing sessions.
 # See docs/TOOLCHAIN.md for the background capture setup.
 # Manual arg parsing (no param block) so Godot args such as "--" and "--path" pass through untouched.
-$Exe = ''; $CheckWindowIcon = ''; $WithAudio = $false; $Visible = $false; $OwnerSettings = $false; $ColdCache = $false; $TimeoutSec = 300; $Rest = @()
+$Exe = ''; $CheckWindowIcon = ''; $WithAudio = $false; $Visible = $false; $OwnerSettings = $false; $ColdCache = $false; $KeepParseErrors = $false; $TimeoutSec = 300; $Rest = @()
 for ($i = 0; $i -lt $args.Count; $i++) {
 	switch -CaseSensitive -Regex ([string]$args[$i]) {
 		'^-Exe$' { $i++; $Exe = [string]$args[$i]; continue }
@@ -22,6 +23,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 		'^-Visible$' { $Visible = $true; continue }
 		'^-OwnerSettings$' { $OwnerSettings = $true; continue }
 		'^-ColdCache$' { $ColdCache = $true; continue }
+		'^-KeepParseErrors$' { $KeepParseErrors = $true; continue }
 		default { $Rest += [string]$args[$i] }
 	}
 }
@@ -55,7 +57,7 @@ public static class BgDesk {
 	public static string LogFile;
 	public static string Why;
 	static bool Broken() {
-		if (LogFile == null) return false;
+		if (string.IsNullOrEmpty(LogFile)) return false;
 		try { using (var s = new System.IO.StreamReader(new System.IO.FileStream(LogFile, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))) return s.ReadToEnd().Contains("SCRIPT ERROR: Parse Error"); }
 		catch (System.IO.IOException) { return false; }
 	}
@@ -122,7 +124,7 @@ if ($CheckWindowIcon) {
 $ownerData = [Environment]::GetFolderPath('ApplicationData')      # from the registry, not from $env:APPDATA
 $callerData = $env:APPDATA
 $slot = Enter-LoadSlot gpu
-[BgDesk]::LogFile = $so
+[BgDesk]::LogFile = if ($KeepParseErrors) { $null } else { $so }
 try {
 	if (-not $callerData -or [IO.Path]::GetFullPath($callerData).TrimEnd('\') -eq $ownerData.TrimEnd('\')) {
 		$env:APPDATA = Join-Path $env:LOCALAPPDATA "Temp\oms-bg\$(Split-Path $env:FPS_ROOT -Leaf)"

@@ -134,12 +134,13 @@ static func mark_exit(info: Dictionary, shape: CollisionShape3D, site: Dictionar
 
 const PELLET_LIMB := 0.75     ## what pellet_volley.gd leaves of a pellet that hits a limb
 
-## Share of its damage a gun keeps on a limb. The limb rules start from the full damage again.
+## Share of its damage a gun keeps on a limb, body_multiplier included. The limb rules start from the plain damage again, so more
+## damage to the body takes no arm or leg off sooner.
 static func limb_discount(info: Dictionary) -> float:
 	var gun := info.get("weapon") as WeaponDef
-	return maxf(0.05, gun.limb_multiplier * (PELLET_LIMB if info.has("pellet_zones") else 1.0))
+	return maxf(0.05, gun.body_multiplier * gun.limb_multiplier * (PELLET_LIMB if info.has("pellet_zones") else 1.0))
 
-## Full weapon damage per limb zone of one hit. `body_damage` is what arrived outside the head, discounts included.
+## Plain weapon damage per limb zone of one hit. `body_damage` is what arrived outside the head, discounts included.
 static func limb_damage(info: Dictionary, body_damage: float) -> Dictionary:
 	var out := {}
 	if body_damage <= 0.0 or not info.get("weapon") is WeaponDef:
@@ -153,7 +154,7 @@ static func limb_damage(info: Dictionary, body_damage: float) -> Dictionary:
 	var parts := 0.0
 	for zone: StringName in info.pellet_zones:
 		if zone != &"head":
-			parts += int(info.pellet_zones[zone]) * (off if WoundModel.is_limb(zone) else 1.0)
+			parts += int(info.pellet_zones[zone]) * (off if WoundModel.is_limb(zone) else (info.weapon as WeaponDef).body_multiplier)
 	for zone: StringName in info.pellet_zones:
 		if WoundModel.is_limb(zone):
 			out[zone] = body_damage / parts * int(info.pellet_zones[zone])

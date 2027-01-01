@@ -1,12 +1,16 @@
 extends Node
-## Writes game/data/chunks/room_defs.res and plane_lifts.res for an export: tools\bake_rooms.ps1 runs this, every export script calls that.
+## Writes game/data/chunks/room_defs.res, plane_lifts.res and picture_book.res for an export: tools\bake_rooms.ps1 runs this, every export script calls that.
 
 const Book := preload("res://game/world/gen/room_book.gd")
 const LiftBook := preload("res://game/world/gen/lift_book.gd")
 const Lifts := preload("res://game/world/chunks/plane_lifts.gd")
+const Picture := preload("res://game/world/room_picture.gd")
+const OnlineMaps := preload("res://game/world/online_maps.gd")
+const MATCH := "res://assets/models/oms_zombie/"
 
 func _ready() -> void:
 	ChunkLibrary.use_book = false
+	Picture.recording = true
 	var book := Book.new()
 	ChunkLibrary.bake_all_nav()
 	for def: ChunkDef in ChunkLibrary.all():
@@ -16,8 +20,45 @@ func _ready() -> void:
 	var good := again != null and not ChunkLibrary.IDS.is_empty() and again.rooms(ChunkLibrary.IDS).size() == ChunkLibrary.IDS.size()
 	var wrong := _lifts()
 	good = good and wrong.is_empty()
+	good = good and _pictures()
 	print("BAKE ROOMS %s: %d rooms, %d faces moved%s" % ["ok" if good else "FAILED", book.defs.size(), Lifts.stored.values().reduce(func(n: int, r: Array) -> int: return n + (r[1] as PackedFloat32Array).size() / 2, 0), "" if wrong.is_empty() else ", drawn differently from the file: " + ", ".join(wrong)])
 	get_node("/root/AudioDirector").quit_game(int(not good))
+
+## Triangles of every model that stands in a room, a duel map or the zombie map, and of the things put into them later: machines, signs,
+## loose props, what a match of Zombie sets up. What is missing here is read from the graphics driver at the first shot at it.
+func _pictures() -> bool:
+	var scenes := []
+	for id: StringName in ChunkLibrary.IDS:
+		scenes.append(ChunkLibrary.scene_path(id))
+	for kind: StringName in PropCatalog.KINDS:
+		scenes.append(PropCatalog.scene_path(kind))
+	for path: String in scenes + ChunkBase.HAZARD_SCENES.values():
+		if not ResourceLoader.exists(path):
+			continue
+		var thing := (load(path) as PackedScene).instantiate()
+		if thing is ChunkBase:
+			thing.build_static()
+		add_child(thing)
+		if thing is ChunkBase:
+			thing.build_dynamic()
+		for body: Node in thing.find_children("*", "PhysicsBody3D", true, false) + [thing]:
+			if (body is StaticBody3D or body is RigidBody3D) and not body.has_meta(BulletRay.PICTURE):
+				Picture.of(body)
+		thing.free()
+	for file in ResourceLoader.list_directory(MATCH):
+		if file.ends_with(".glb"):
+			var model := (load(MATCH + file) as PackedScene).instantiate()
+			for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+				Picture._model(mi.mesh)
+			model.free()
+	for map: int in OnlineMaps.IDS:
+		var holder := Node3D.new()
+		OnlineMaps.build(holder, map)
+		holder.free()
+	var book := Resource.new()
+	book.set_meta(&"faces", Picture.faces)
+	print("BAKE PICTURES %d models" % Picture.faces.size())
+	return not Picture.faces.is_empty() and ResourceSaver.save(book, Picture.BOOK, ResourceSaver.FLAG_COMPRESS) == OK
 
 ## Every room and the zombie map once with the search, once from what it found: both must be the same to the last corner.
 func _lifts() -> PackedStringArray:

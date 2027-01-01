@@ -140,6 +140,8 @@ static func materials() -> Array[Material]:
 	var all: Array = []
 	for k in ChunkMats.keys():
 		all.append(ChunkMats.get_mat(k))
+	if PaintedSet.material != null:
+		all.append(PaintedSet.material)
 	for k in HazardMats.keys():
 		all.append(HazardMats.get_mat(k))
 	for k: StringName in [&"wood", &"card", &"glass", &"tube"]:
@@ -175,12 +177,24 @@ static func mesh_of(layout: int) -> ArrayMesh:
 ## What the Zombie map takes from the halls. Prepared with the rest of Zombie, or building the map would wait for each of them in
 ## turn. tests/smoke_pipelines.tscn names what is missing here.
 const FOR_ZOMBIE := {
+	"res://game/fx/painted/painted_set.gdshader": [0x17, 0x1f],
 	"res://game/fx/painted/painted.gdshader": [0x07, 0x0f, 0x1f], "std shading_mode=1 texture_filter=3": [0x01, 0x07, 0x17],
 	"std shading_mode=1 emission_enabled=1 texture_filter=3": [0x07], "std transparency=1 cull_mode=2 texture_filter=3 tex0": [0x17],
 	"std shading_mode=1 emission_enabled=1 texture_filter=3 tex0 tex3": [0x17], "std cull_mode=2 shading_mode=1 texture_filter=3": [0x17],
 	"res://game/world/dress/foliage_flat.gdshader": [0x17], "res://game/world/props/prop_paint.gdshader": [0x17],
 	"res://assets/materials/skyline.gdshader": [0x07, 0x17], "res://assets/materials/skyline_fog.gdshader": [0x17],
 	"res://game/world/props/hazard_barrel.gdshader": [0x17],
+}
+
+## Which vertex layouts the rooms really use with a material (gd.ps1 res://tests/smoke_pipelines.tscn -- --list). Every material on every
+## layout were 85 combinations, 56 of them drawn by nobody: each costs time at the start and memory in the graphics driver for good.
+## A material that is not listed is prepared on the layout of the models only. The test names whatever a room needs beyond this.
+const FOR_ROOMS := {
+	"res://game/fx/painted/painted_set.gdshader": [0x17, 0x1f],
+	"res://game/fx/painted/painted.gdshader": [0x07, 0x0f, 0x17, 0x1f], "std shading_mode=1 texture_filter=3": [0x07, 0x17],
+	"std shading_mode=1 emission_enabled=1 texture_filter=3": [0x07, 0x17], "res://assets/materials/skyline.gdshader": [0x07, 0x17],
+	"std transparency=1 blend_mode=1 cull_mode=2 disable_receive_shadows=1 disable_fog=1 texture_filter=3": [0x07],
+	"std transparency=1 cull_mode=2 shading_mode=1 emission_enabled=1 texture_filter=3": [0x07], "std transparency=1 cull_mode=2 texture_filter=3": [0x07],
 }
 
 static func zombie_map_nodes() -> Array[GeometryInstance3D]:
@@ -193,12 +207,15 @@ static func zombie_map_nodes() -> Array[GeometryInstance3D]:
 			out.append(n)
 	return out
 
-## The nodes to draw, not in the tree yet: every material on every layout.
+## The nodes to draw, not in the tree yet: every material on the layouts it is used with.
 static func nodes() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
+	var all := materials()
 	for layout: int in LAYOUTS:
 		var mesh := mesh_of(layout)
-		for m in materials():
+		for m in all:
+			if layout & LAYOUT_BITS not in FOR_ROOMS.get(material_key(m), [0x17]):
+				continue
 			var n := MeshInstance3D.new()
 			n.mesh = mesh
 			n.material_override = m

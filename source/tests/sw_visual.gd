@@ -83,7 +83,7 @@ func _skyline_bays() -> bool:
 	c.set_bounds(-15, 15, -1, 15, -40, 0)
 	c.skyline(-30.0)
 	c.build_static()
-	var uv: PackedVector2Array = c._sky_mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var uv: PackedVector2Array = c._sky_towers.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 	var valid := not uv.is_empty() and uv.size() % 20 == 0
 	for i in range(0, uv.size(), 20):
 		# Two side faces, roof and two end faces. The roof has no windows.
@@ -93,7 +93,7 @@ func _skyline_bays() -> bool:
 	c.rotation.y = PI / 2.0
 	c.skyline_avoid([AABB(Vector3(-300, -60, -300), Vector3(600, 240, 600))])
 	c.skyline_avoid([])
-	valid = valid and c._sky_mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] == uv
+	valid = valid and c._sky_towers.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] == uv
 	c.free()
 	return valid
 
@@ -116,7 +116,7 @@ func _freight() -> int:
 				errors += 1
 			mesh = model.mesh
 		var arrays := mesh.surface_get_arrays(0)
-		if arrays[Mesh.ARRAY_VERTEX].size() != arrays[Mesh.ARRAY_COLOR].size() or not (mesh.surface_get_material(0) as StandardMaterial3D).vertex_color_use_as_albedo:
+		if arrays[Mesh.ARRAY_VERTEX].size() != arrays[Mesh.ARRAY_COLOR].size() or mesh.surface_get_material(0) != ChunkMats.get_mat(&"freight") or mesh.surface_get_material(0).get_shader_parameter(&"vertex_tint") != 1.0:
 			printerr("Missing freight palette: ", id)
 			errors += 1
 	print("FREIGHT 6 types, 12 instances: ", Time.get_ticks_usec() - start, " us")

@@ -91,7 +91,7 @@ func _on_landed(impact: float) -> void:
 		Sfx.play(&"hit_body", 0.08, lerpf(-14, -5, strength))
 
 func _on_hit(target: Node, info: Dictionary) -> void:
-	if not info.get("player_shot", false) or target == player or not NetShare.mine(info):
+	if not info.get("player_shot", false) or info.get("kiln_secondary", false) or target == player or not NetShare.mine(info):
 		return
 	var cue: StringName = {&"head": &"hit_skull", &"limb": &"hit_limb"}.get(CombatPunch.part(info), &"hit_flesh")
 	var gun := info.get("weapon") as WeaponDef

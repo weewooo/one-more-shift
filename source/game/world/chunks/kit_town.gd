@@ -56,7 +56,14 @@ func bus(p: Vector3, yaw: float, paint: StringName) -> void:
 	for part: Array in [[Vector3(0, 1.65, -1.9), Vector3(2.5, 2.6, 5.7)], [Vector3(0, 1.65, 3.4), Vector3(2.5, 2.6, 2.6)], [Vector3(0, 2.92, 1.55), Vector3(2.5, 0.26, 1.2)], [Vector3(0, 0.27, 1.55), Vector3(2.5, 0.5, 1.1)]]:
 		_solid(pose, part[0], part[1])
 	for s: float in [-1.0, 1.0]:                                       # step up into the doorway
-		c._col_only(pose * Transform3D(Basis(Vector3.BACK, -s * 0.55), Vector3(s * 1.62, 0.2, 1.55)), Vector3(1.0, 0.1, 1.1))
+		# Follow the actual 24 cm running board, then climb to the 52 cm floor.
+		# Keep the landing flat and the approaches inside the open door.
+		_solid(pose, Vector3(s * 1.45, 0.12, 1.55), Vector3(0.36, 0.24, 1.0))
+		for ends: Vector4 in [Vector4(2.12, 0, 1.63, 0.24), Vector4(1.57, 0.24, 1.25, 0.52)]:
+			var a := Vector3(s * ends.x, ends.y, 1.55)
+			var b := Vector3(s * ends.z, ends.w, 1.55)
+			var basis := Basis(Vector3.BACK, -s * atan2(b.y - a.y, absf(b.x - a.x)))
+			c._col_only(pose * Transform3D(basis, (a + b) * 0.5 - basis.y * 0.05), Vector3(a.distance_to(b), 0.1, 1.0))
 		k.b(s * 1.45, 0, 1.55, 0.36, 0.24, 1.0, &"trim")
 		c._covers.append(pose * Vector3(s * 2.2, 0, -2.0))
 	c.light(pose * Vector3(0, 2.4, 0.4), 5.5, 1.5, WARM)
@@ -80,7 +87,7 @@ func booth(p: Vector3, yaw: float, reach: float) -> void:
 	k.b(0.2, 1.0, 0.5, 0.3, 0.16, 0.24, &"cable")
 	k.b(1.5, 0, 0, 0.42, 1.05, 0.42, &"paint_ochre")
 	k.drum(Vector3(1.5, 1.0, 0.26), 0.14, 0.12, &"trim", 1, 10)
-	var up := 0.36
+	var up := 1.2                                                      # stands open, clear of the view down the street
 	for i in int(reach / 0.7):
 		var a := i * 0.7
 		k.bar(Vector3(1.5 + a * cos(up), 1.0 + a * sin(up), 0.3), Vector3(1.5 + (a + 0.7) * cos(up), 1.0 + (a + 0.7) * sin(up), 0.3), 0.12, &"paint_red" if i % 2 else &"paint_white")
@@ -133,32 +140,6 @@ func flood(p: Vector3, yaw: float) -> void:
 	c._col_only(Transform3D(Basis.IDENTITY, p + Vector3.UP * 1.9), Vector3(0.16, 3.8, 0.16))
 
 # ---- night market ---------------------------------------------------------------------------------------------------
-## Cook's cart with a steaming pot, stools and a cloth roof. Counter towards +Z.
-func noodle_cart(p: Vector3, yaw: float, cloth: StringName) -> void:
-	k.at(p, yaw)
-	k.b(0, 0.42, 0, 2.2, 0.6, 0.9, &"wood_old", 0.0, true)
-	k.b(0, 1.02, 0.08, 2.4, 0.06, 1.15, &"wood", 0.0, true)
-	for x: float in [-0.7, 0.7]:
-		k.drum(Vector3(x, 0.3, -0.1), 0.3, 0.09, &"rubber", 1, 12)
-	for x: float in [-1.08, 1.08]:
-		for z: float in [-0.42, 0.5]:
-			k.b(x, 0, z, 0.06, 2.35, 0.06, &"trim")
-	k.cyl(-0.55, 1.08, -0.08, 0.27, 0.34, &"steel_light", 14)
-	k.cyl(-0.55, 1.42, -0.08, 0.24, 0.02, &"lamp_dim", 14)
-	k.cyl(0.05, 1.08, -0.12, 0.2, 0.22, &"steel_light", 12)
-	for i in 5:
-		k.cyl(0.45 + 0.13 * i, 1.08, -0.2 + 0.05 * (i % 2), 0.055, 0.12 + 0.06 * (i % 3), [&"paint_red", &"paint_white", &"paint_green"][i % 3], 8)
-	k.awning(2.6, 1.7, 2.62, 2.28, -0.5, 0.95, cloth)
-	for x: float in [-0.75, 0.0, 0.75]:
-		lantern(k.xf * Vector3(x, 2.02, 0.86), 0.16, x == 0.0)
-	for x: float in [-0.7, 0.0, 0.7]:
-		k.cyl(x, 0, 1.05, 0.17, 0.05, &"trim", 8)
-		k.cyl(x, 0.05, 1.05, 0.03, 0.45, &"trim", 6)
-		k.cyl(x, 0.5, 1.05, 0.17, 0.06, &"paint_red", 10)
-	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.55, 0), Vector3(2.3, 1.1, 1.0))
-	c.light(k.xf * Vector3(0, 1.9, 0.7), 5.5, 2.0, Color(1.0, 0.66, 0.38))
-	c._covers.append(k.xf * Vector3(0, 0, -1.3))
-
 ## Paper lantern: round body in three rings. Keeps the kit frame.
 func lantern(p: Vector3, r: float, red := true) -> void:
 	var keep := k.xf
@@ -178,29 +159,6 @@ func lanterns(a: Vector3, b: Vector3, sag: float, n: int) -> void:
 		var t := (i + 0.5) / n
 		var r := 0.22 + 0.05 * (i % 2)
 		lantern(a.lerp(b, t) - Vector3.UP * (sag * 4.0 * t * (1.0 - t) + r * 1.04), r, i % 3 != 1)              # the cap touches the line
-
-## Neon sign: a bowl with chopsticks and steam, arrow below. Reads from both sides. About 2.6 x 2.4 m, faces +Z.
-func neon(p: Vector3, yaw: float, hang: float) -> void:
-	k.at(p, yaw)
-	k.b(0, -0.5, 0, 2.9, 2.7, 0.12, &"cable", 0.0, true)
-	for z: float in [-0.1, 0.1]:
-		for i in 7:
-			var a := PI + PI * i / 7.0
-			var b := PI + PI * (i + 1) / 7.0
-			k.bar(Vector3(cos(a) * 0.8, 0.95 + sin(a) * 0.7, z), Vector3(cos(b) * 0.8, 0.95 + sin(b) * 0.7, z), 0.06, &"lamp_warm")
-		k.bar(Vector3(-0.86, 0.97, z), Vector3(0.86, 0.97, z), 0.06, &"lamp_warm")
-		k.bar(Vector3(-0.1, 1.0, z), Vector3(0.75, 1.75, z), 0.05, &"lamp_red")
-		k.bar(Vector3(0.08, 1.0, z), Vector3(0.95, 1.65, z), 0.05, &"lamp_red")
-		for x: float in [-0.5, -0.2]:
-			for i in 4:
-				k.bar(Vector3(x + 0.07 * (i % 2), 1.1 + i * 0.2, z), Vector3(x + 0.07 * ((i + 1) % 2), 1.3 + i * 0.2, z), 0.045, &"lamp_cool")
-		k.bar(Vector3(-1.0, -0.12, z), Vector3(0.9, -0.12, z), 0.07, &"lamp_green")
-		k.bar(Vector3(0.9, -0.12, z), Vector3(0.55, 0.12, z), 0.07, &"lamp_green")
-		k.bar(Vector3(0.9, -0.12, z), Vector3(0.55, -0.36, z), 0.07, &"lamp_green")
-	for x: float in [-1.1, 1.1]:
-		var top: Vector3 = k.xf * Vector3(x, 2.2, 0)
-		c.vbar(top, Vector3(top.x, hang, top.z), 0.05, &"trim")
-	c.light(k.xf * Vector3(0, 0.6, 1.2), 8.0, 2.4, Color(1.0, 0.55, 0.42))
 
 # ---- courtyard ------------------------------------------------------------------------------------------------------
 ## Washing line from house to house: shirts, trousers, sheets.
@@ -227,76 +185,6 @@ func laundry(a: Vector3, b: Vector3, sag: float, seed_: int) -> void:
 			_:                                                           # two towels
 				HallKit.Props.sheet(c, k.xf.translated_local(Vector3(-0.2, 0, 0)), 0.32, 0.45, tone, 0.03, i)
 				HallKit.Props.sheet(c, k.xf.translated_local(Vector3(0.2, 0, 0)), 0.34, 0.55, ChunkMats.tint_of(&"paint_white"), 0.03, i + 2)
-
-## Long table laid for a wedding: cloth, plates, bottles, chairs, some of them down. Runs along local x.
-func feast(p: Vector3, yaw: float, l: float) -> void:
-	k.at(p, yaw)
-	k.b(0, 0.7, 0, l, 0.05, 1.0, &"wood", 0.0, true)
-	k.b(0, 0.755, 0, l + 0.12, 0.012, 1.1, &"paint_white", 0.0, true)
-	for s: float in [-1.0, 1.0]:
-		var n := int(l / 0.42)
-		for i in n:
-			k.b(-l * 0.5 + (i + 0.5) * l / n, 0.4 + 0.05 * sin(i * 2.0), s * 0.555, l / n, 0.36 - 0.05 * sin(i * 2.0), 0.02, &"paint_white", 0.0, true)
-	for x: float in [-l * 0.5 + 0.3, 0.0, l * 0.5 - 0.3]:
-		k.b(x, 0, 0, 0.1, 0.7, 0.8, &"wood_old")
-	var seats := int(l / 0.8)
-	for i in seats:
-		var x := -l * 0.5 + (i + 0.5) * l / seats
-		for s: float in [-1.0, 1.0]:
-			k.cyl(x, 0.767, s * 0.32, 0.13, 0.015, &"paint_white", 12)
-			k.cyl(x + 0.2, 0.767, s * 0.2, 0.03, 0.15, &"glass_dark", 6)
-			if (i * 3 + int(s)) % 5 != 0:
-				_seat(k.xf * Vector3(x, 0, s * 0.95), yaw + (PI if s > 0.0 else 0.0) + 0.2 * sin(i * 3.0 + s), (i + int(s)) % 4 == 0, p, yaw)
-		if i % 2 == 0:
-			k.cyl(x + 0.25, 0.767, 0, 0.05, 0.3, [&"paint_green", &"glass_dark", &"paint_red"][i % 3], 8, 0.03)
-			for j in 4:
-				k.b(x - 0.1 + 0.07 * j, 0.77, 0.05 * sin(j * 2.0), 0.1, 0.12, 0.1, [&"paint_red", &"paint_white", &"paint_ochre", &"moss"][j], j * 0.6)
-	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.4, 0), Vector3(l, 0.8, 1.1))
-	for x: float in [-l * 0.3, l * 0.3]:
-		for z: float in [-1.9, 1.9]:
-			c._covers.append(Transform3D(Basis(Vector3.UP, yaw), p) * Vector3(x, 0, z))
-
-func _seat(at: Vector3, yaw: float, fallen: bool, back: Vector3, back_yaw: float) -> void:
-	k.at(at, yaw)
-	if fallen:
-		k.xf = k.xf * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.22, 0))
-	for x: float in [-0.18, 0.18]:
-		k.b(x, 0, 0.18, 0.04, 0.44, 0.04, &"wood_old")
-		k.b(x, 0, -0.18, 0.04, 0.95, 0.04, &"wood_old")
-	k.b(0, 0.44, 0, 0.42, 0.04, 0.42, &"wood", 0.0, true)
-	k.b(0, 0.7, -0.18, 0.4, 0.2, 0.03, &"wood", 0.0, true)
-	k.at(back, back_yaw)
-
-## Flower arch, 2.6 m wide. Faces +Z.
-func flower_arch(p: Vector3, yaw: float) -> void:
-	k.at(p, yaw)
-	for x: float in [-1.3, 1.3]:
-		k.b(x, 0, 0, 0.1, 2.3, 0.1, &"paint_white")
-		c._col_only(Transform3D(Basis(Vector3.UP, yaw), k.xf * Vector3(x, 1.15, 0)), Vector3(0.2, 2.3, 0.2))
-	var n := 26
-	for i in n:
-		var a := PI * i / (n - 1.0)
-		var q := Vector3(-cos(a) * 1.3, 2.3 + sin(a) * 0.75, 0)
-		k.bar(q, q + Vector3(sin(a), cos(a), 0) * 0.16, 0.16, &"moss_dark")
-		k.b(q.x + 0.09 * sin(i * 2.0), q.y - 0.05, 0.1 * cos(i * 2.6), 0.17, 0.15, 0.17, [&"paint_red", &"paint_white", &"paint_ochre", &"paint_white"][i % 4], i * 0.7, true)
-
-## Pigeon loft on stilts: slatted front, landing board, ladder.
-func pigeon_loft(p: Vector3, yaw: float) -> void:
-	k.at(p, yaw)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-0.6, 0.6]:
-			k.b(x, 0, z, 0.12, 0.8, 0.12, &"wood_old")
-	k.b(0, 0.8, 0, 2.4, 1.5, 1.5, &"paint_green", 0.0, true)
-	k.b(0, 1.0, 0.77, 2.0, 1.0, 0.04, &"cable", 0.0, true)
-	for i in 9:
-		k.b(-0.9 + i * 0.225, 1.0, 0.8, 0.05, 1.0, 0.04, &"paint_white", 0.0, true)
-	k.b(0, 0.92, 1.0, 2.2, 0.05, 0.5, &"wood", 0.0, true)
-	k.taper(0, 2.3, 0, 2.7, 1.9, 2.7, 0.2, 0.6, &"corrugated_rust", 0.0, true)
-	for i in 5:
-		var x := -0.8 + i * 0.4
-		k.taper(x, 0.97, 1.02 + 0.06 * sin(i * 3.0), 0.12, 0.22, 0.08, 0.12, 0.13, &"trim_light", 0.5 * sin(i * 2.0))
-		k.b(x, 1.08, 1.12 + 0.06 * sin(i * 3.0), 0.06, 0.08, 0.07, &"trim_light")
-	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 1.4, 0), Vector3(2.4, 2.8, 1.5))
 
 # ---- tram yard ------------------------------------------------------------------------------------------------------
 ## Washing portal over a track: gantry, two pairs of standing brushes, one lying brush, spray pipes. Opening 4 m, along z.
@@ -379,27 +267,3 @@ func old_tram(p: Vector3, yaw: float) -> void:
 		c._col_only(pose * Transform3D(Basis(Vector3.RIGHT, s * 0.5), Vector3(-0.55, 0.32, s * 5.05)), Vector3(1.2, 0.1, 1.45))
 		k.b(-0.55, 0, s * 4.75, 1.1, 0.34, 0.5, &"wood_old")
 	c.light(pose * Vector3(0, 2.6, 0), 6.5, 2.0, WARM)
-
-## Fire in an oil drum with people's crates around it.
-func fire_drum(p: Vector3) -> void:
-	k.at(p)
-	k.cyl(0, 0, 0, 0.3, 0.88, &"rust", 12)
-	for h: float in [0.3, 0.6]:
-		k.cyl(0, h, 0, 0.315, 0.04, &"trim", 12)
-	for i in 5:
-		var a := i * 1.26
-		k.taper(cos(a) * 0.12, 0.84, sin(a) * 0.12, 0.2, 0.2, 0.02, 0.02, 0.45 + 0.2 * (i % 2), &"lamp_warm" if i % 2 else &"lamp_red", a)
-	for i in 3:
-		var a := i * 2.1 + 0.6
-		k.b(cos(a) * 1.3, 0, sin(a) * 1.3, 0.55, 0.42, 0.45, &"wood_old", a)
-	_solid(Transform3D(Basis.IDENTITY, p), Vector3(0, 0.45, 0), Vector3(0.6, 0.9, 0.6))
-	c.light(p + Vector3.UP * 1.5, 7.0, 2.6, Color(1.0, 0.6, 0.3))
-
-## Placard on a stick, leaning or stuck in the ground. No words, only strokes.
-func placard(p: Vector3, yaw: float, lean: float, paint: StringName) -> void:
-	k.at(p, yaw)
-	k.xf = k.xf * Transform3D(Basis(Vector3.RIGHT, lean), Vector3.ZERO)
-	k.b(0, 0, 0, 0.05, 1.5, 0.05, &"wood")
-	k.b(0, 1.2, 0.04, 0.9, 0.65, 0.03, paint, 0.0, true)
-	for i in 3:
-		k.b(-0.05 * i, 1.3 + i * 0.16, 0.06, 0.66 - 0.12 * i, 0.07, 0.01, &"cable" if paint == &"paint_white" else &"paint_white", 0.0, true)

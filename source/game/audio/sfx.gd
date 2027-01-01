@@ -12,7 +12,7 @@ const VARIANTS := {
 const BASE_DB := {
 	&"revolver_shot": 0.0, &"revolver_dry_fire": -6.0, &"revolver_cock": -6.0, &"revolver_reload_open": -8.0,
 	&"revolver_reload_insert": -8.0, &"revolver_reload_close": -8.0, &"hit_body": -6.0, &"hit_head": -6.0,
-	&"hit_flesh": -1.0, &"hit_limb": 3.5, &"hit_skull": 1.0,
+	&"hit_flesh": 1.5, &"hit_limb": 1.5, &"hit_skull": 2.0, &"enemy_hurt": 0.0, &"enemy_dying": 0.0,
 	&"footstep_concrete": -10.5, &"jump": -10.0, &"land": -8.0, &"ui_click": -10.0, &"ui_hover": -16.0,
 	&"slide_loop": -11.0, &"wall_scrape_loop": -10.0, &"wallrun_step": -9.0, &"mantle": -6.0, &"double_jump": -8.0, &"walljump": -7.0,
 	&"grapple_fire": -6.0, &"grapple_attach": -5.0, &"grapple_reel_loop": -12.0, &"grapple_release": -8.0,
@@ -90,12 +90,12 @@ const PROFILES := {
 	# Handling, every gun with its own steel (docs/research/gun_sound_recipes.md).
 	&"pump_dry": [&"pump_dry", 1.0, -10.0],
 	&"pump_shell_insert": [&"pump_shell_insert", 1.0, -11.0],
-	&"pump_rack": [&"pump_rack", 1.0, -7.0],
+	&"pump_rack": [&"pump_rack", 1.0, -9],
 	&"pump_equip": [&"pump_equip", 1.0, -7.0],
 	&"sniper_dry": [&"sniper_dry", 1.0, -9.0],
 	&"sniper_round_insert": [&"sniper_round_insert", 1.0, -10.0],
-	&"sniper_bolt_close": [&"sniper_bolt_close", 1.0, -5.0],
-	&"sniper_bolt_open": [&"sniper_bolt_open", 1.0, -6.0],
+	&"sniper_bolt_close": [&"sniper_bolt_close", 1.0, -7],
+	&"sniper_bolt_open": [&"sniper_bolt_open", 1.0, -8],
 	&"sniper_equip": [&"sniper_equip", 1.0, -6.0],
 	&"revolver_dry_fire": [&"revolver_dry_fire", 1.0, -8.0],
 	&"revolver_reload_close": [&"revolver_reload_close", 1.0, -6.0],
@@ -148,55 +148,58 @@ const PROFILES := {
 	&"forge_ready": [&"forge_bolt", 0.77, -6.0],
 	&"forge_denied": [&"forge_lever_dead", 0.69, -8.0],
 	# Rivet Arc. The contact snap and distant electrode hit are independent.
-	&"kiln_arc_snap": [&"hazards/hazard_zap", 1.46, -10.0],
+	&"kiln_arc_snap": [&"kiln_arc_snap", 1.0, -3.5],
+	&"kiln_arc_jump": [&"kiln_arc_jump", 1.0, 0.0],
+	&"kiln_arc_twitch": [&"kiln_arc_twitch", 1.0, -6.0],
+	&"kiln_fire_catch": [&"kiln_fire_catch", 1.0, -3.0],
+	&"kiln_burn_loop": [&"kiln_burn_loop", 1.0, -2.0],
 	&"kiln_arc_impact": [&"hazards/hazard_zap", 0.84, -8.0],
 	&"kiln_arc_equip": [&"kiln_arc_equip", 1.0, -7.0],
 	&"kiln_arc_dry": [&"kiln_arc_dry", 1.0, -12.0],
 	&"kiln_arc_mag_out": [&"kiln_arc_mag_out", 1.0, -6.5],
 	&"kiln_arc_mag_in": [&"kiln_arc_mag_in", 1.0, -6.0],
 	&"kiln_arc_charge": [&"kiln_arc_charge", 1.0, -6.0],
-	&"kiln_arc_tail_indoor": [&"gun_tail_indoor", 0.92, -4.5],
-	&"kiln_arc_tail_outdoor": [&"gun_tail_outdoor", 0.78, -3.5],
+	&"kiln_arc_tail_indoor": [&"gun_tail_indoor", 0.92, -6.0],
+	&"kiln_arc_tail_outdoor": [&"gun_tail_outdoor", 0.78, -9.75],
 	# Furnace 8. A venting chamber and a separate heavy gate on reload.
-	&"kiln_scatter_vent": [&"hazards/hazard_press_hiss", 1.64, -13.0],
 	&"kiln_scatter_impact": [&"impact_metal", 1.39, -12.0],
 	&"kiln_scatter_equip": [&"kiln_scatter_equip", 1.0, -6.0],
 	&"kiln_scatter_dry": [&"kiln_scatter_dry", 1.0, -9.0],
 	&"kiln_scatter_reload_open": [&"kiln_scatter_reload_open", 1.0, -6.0],
 	&"kiln_scatter_reload_insert": [&"kiln_scatter_reload_insert", 1.0, -11.0],
 	&"kiln_scatter_reload_close": [&"kiln_scatter_reload_close", 1.0, -5.0],
-	&"kiln_scatter_tail_indoor": [&"gun_tail_indoor", 0.68, -5.25],
-	&"kiln_scatter_tail_outdoor": [&"gun_tail_outdoor", 0.62, -5.25],
+	&"kiln_scatter_tail_indoor": [&"gun_tail_indoor", 0.68, -12.0],
+	&"kiln_scatter_tail_outdoor": [&"gun_tail_outdoor", 0.62, -12.0],
 	&"explosion": [&"explosion", 1.0, -9.0], # detonation adds 6 dB
 	# Handling pass: every gun has its own shot (docs/research/gun_sound_recipes.md), the click of the last round and the click of "ready".
-	&"pistol_shot": [&"gun_pistol", 1.0, 1.0],
+	&"pistol_shot": [&"gun_pistol", 1.0, 0.25],
 	&"pistol_last": [&"gun_last_light", 1.02, -9.5],
 	&"pistol_ready": [&"gun_ready_light", 1.02, -9.0],
-	&"revolver_shot": [&"gun_revolver", 1.0, 0.5],
+	&"revolver_shot": [&"gun_revolver", 1.0, 2.0],
 	&"revolver_last": [&"gun_last_light", 0.88, -9.5],
 	&"revolver_ready": [&"gun_ready_light", 0.88, -9.0],
-	&"pump_shot": [&"gun_pump", 1.0, 2.25],
+	&"pump_shot": [&"gun_pump", 1.0, 1.5],
 	&"pump_last": [&"gun_last_heavy", 1.02, -5.5],
 	&"pump_ready": [&"gun_ready_heavy", 1.02, -7.5],
-	&"smg_shot": [&"gun_smg", 1.0, 1.5],
+	&"smg_shot": [&"gun_smg", 1.0, 2.25],
 	&"smg_last": [&"gun_last_light", 0.96, -9.5],
 	&"smg_ready": [&"gun_ready_light", 0.96, -9.0],
-	&"ar_shot": [&"gun_ar", 1.0, 3.0],
+	&"ar_shot": [&"gun_ar", 1.0, 1.0],
 	&"ar_last": [&"gun_last_medium", 1.0, -4.5],
 	&"ar_ready": [&"gun_ready_medium", 1.0, -8.5],
-	&"carbine_shot": [&"gun_carbine", 1.0, 1.5],
+	&"carbine_shot": [&"gun_carbine", 1.0, 0.75],
 	&"carbine_last": [&"gun_last_medium", 1.06, -4.5],
 	&"carbine_ready": [&"gun_ready_medium", 1.06, -8.5],
-	&"dmr_shot": [&"gun_dmr", 1.0, -0.5],
+	&"dmr_shot": [&"gun_dmr", 1.0, -0.75],
 	&"dmr_last": [&"gun_last_medium", 0.95, -4.5],
 	&"dmr_ready": [&"gun_ready_medium", 0.95, -8.5],
-	&"sniper_shot": [&"gun_sniper", 1.0, 0.25],
+	&"sniper_shot": [&"gun_sniper", 1.0, -0.75],
 	&"sniper_last": [&"gun_last_heavy", 1.0, -5.5],
 	&"sniper_ready": [&"gun_ready_heavy", 1.0, -7.5],
-	&"lmg_shot": [&"gun_lmg", 1.0, 1.5],
+	&"lmg_shot": [&"gun_lmg", 1.0, 2.5],
 	&"lmg_last": [&"gun_last_heavy", 0.96, -5.5],
 	&"lmg_ready": [&"gun_ready_heavy", 0.96, -7.5],
-	&"kiln_arc_shot": [&"gun_kiln_arc", 1.0, 1.5],
+	&"kiln_arc_shot": [&"gun_kiln_arc", 1.0, 0.75],
 	&"kiln_arc_last": [&"gun_last_heavy", 1.04, -5.5],
 	&"kiln_arc_ready": [&"gun_ready_heavy", 1.04, -7.5],
 	&"kiln_scatter_shot": [&"gun_kiln_scatter", 1.0, 1.75],
@@ -211,37 +214,36 @@ const PROFILES := {
 	&"tacker_last": [&"gun_last_medium", 1.1, -4.5],
 	&"tacker_ready": [&"gun_ready_medium", 1.1, -8.5],
 	# Layers around the shot: steel of the action, room indoors and outdoors. Each level sits a fixed distance below its shot.
-	&"splitter_sub": [&"shot_sub", 0.88, -5.0],
-	&"pump_sub": [&"shot_sub", 0.8, -5.0],
-	&"tacker_shot": [&"tacker_shot", 1.0, 1.0],
-	&"pump_tail_outdoor": [&"gun_tail_outdoor", 0.67, -2.5],
-	&"pump_tail_indoor": [&"gun_tail_indoor", 0.77, -2.5],
-	&"sniper_tail_outdoor": [&"gun_tail_outdoor", 0.62, -1.25],
-	&"sniper_tail_indoor": [&"sniper_tail_indoor", 0.78, -1.25],
-	&"revolver_tail_outdoor": [&"gun_tail_outdoor", 0.7, -4.5],
-	&"revolver_tail_indoor": [&"gun_tail_indoor", 0.85, -5.5],
-	&"dmr_tail_outdoor": [&"gun_tail_outdoor", 0.74, -4.5],
-	&"lmg_tail_outdoor": [&"gun_tail_outdoor", 0.7, -4.0],
-	&"ar_tail_outdoor": [&"gun_tail_outdoor", 0.78, -3.75],
-	&"ar_tail_indoor": [&"ar_tail_indoor", 0.85, -2.75],
-	&"carbine_tail_outdoor": [&"gun_tail_outdoor", 0.84, -3.5],
-	&"smg_tail_outdoor": [&"gun_tail_outdoor", 0.87, -4.5],
-	&"smg_tail_indoor": [&"smg_tail_indoor", 0.85, -5.5],
-	&"midge_tail_outdoor": [&"gun_tail_outdoor", 0.98, -7.0],
+	&"splitter_sub": [&"shot_sub", 0.88, -10.0],
+	&"tacker_shot": [&"tacker_shot", 1.0, 3.0],
+	&"pump_tail_outdoor": [&"gun_tail_outdoor", 0.67, -5.5],
+	&"pump_tail_indoor": [&"gun_tail_indoor", 0.77, -9.0],
+	&"sniper_tail_outdoor": [&"gun_tail_outdoor", 0.62, -11.25],
+	&"sniper_tail_indoor": [&"sniper_tail_indoor", 0.78, -14.0],
+	&"revolver_tail_outdoor": [&"gun_tail_outdoor", 0.7, -11.0],
+	&"revolver_tail_indoor": [&"gun_tail_indoor", 0.85, -12.0],
+	&"dmr_tail_outdoor": [&"gun_tail_outdoor", 0.74, -6.0],
+	&"lmg_tail_outdoor": [&"gun_tail_outdoor", 0.7, -13.0],
+	&"ar_tail_outdoor": [&"gun_tail_outdoor", 0.78, -8.75],
+	&"ar_tail_indoor": [&"ar_tail_indoor", 0.85, -7.75],
+	&"carbine_tail_outdoor": [&"gun_tail_outdoor", 0.84, -8.5],
+	&"smg_tail_outdoor": [&"gun_tail_outdoor", 0.87, -9.5],
+	&"smg_tail_indoor": [&"smg_tail_indoor", 0.85, -10.5],
+	&"midge_tail_outdoor": [&"gun_tail_outdoor", 0.98, -13.0],
 	&"midge_action": [&"gun_action_light", 1.08, -10.0],
 	&"smg_action": [&"gun_action_light", 0.96, -15.5],
 	&"pistol_action": [&"gun_action_light", 1.0, -13.0],
 	&"tacker_action": [&"gun_action_medium", 1.1, -17.5],
 	&"carbine_action": [&"gun_action_medium", 1.1, -14.5],
-	&"ar_action": [&"gun_action_medium", 1.0, -14.75],
+	&"ar_action": [&"gun_action_medium", 1.0, -18.75],
 	&"dmr_action": [&"gun_action_medium", 0.94, -16.5],
 	&"ridgeback_action": [&"gun_action_medium", 0.88, -14.25],
 	&"splitter_action": [&"gun_action_medium", 0.9, -15.5],
 	&"revolver_action": [&"gun_action_light", 0.86, -15.5],
 	&"lmg_action": [&"gun_action_heavy", 1.0, -14.0],
-	&"sniper_action": [&"gun_action_heavy", 0.92, -13.25],
-	&"kiln_arc_action": [&"gun_action_heavy", 0.9, -13.5],
-	&"kiln_scatter_action": [&"gun_action_heavy", 0.84, -15.25],
+	&"sniper_action": [&"gun_action_heavy", 0.92, -14.5],
+	&"kiln_arc_action": [&"gun_action_heavy", 0.9, -23.0],
+	&"kiln_scatter_action": [&"gun_action_heavy", 0.84, -20],
 	# Kills: the head answers with a crack, everything else with the low thump alone.
 	&"kill_crack": [&"hit_skull", 0.72, 0.0],
 	# Gale P9. The manual rack is a separate cue scheduled by the empty-magazine reload animation.
@@ -250,59 +252,59 @@ const PROFILES := {
 	&"pistol_mag_out": [&"pistol_mag_out", 1.0, -5.0],
 	&"pistol_mag_in": [&"pistol_mag_in", 1.0, -7.0],
 	&"pistol_charge": [&"pistol_charge", 1.0, -5.0],
-	&"pistol_tail_indoor": [&"smg_tail_indoor", 0.94, -5.0],
-	&"pistol_tail_outdoor": [&"gun_tail_outdoor", 0.91, -4.0],
+	&"pistol_tail_indoor": [&"smg_tail_indoor", 0.94, -10.5],
+	&"pistol_tail_outdoor": [&"gun_tail_outdoor", 0.91, -9.5],
 	&"carbine_dry": [&"carbine_dry", 1.0, -10.0],
 	&"carbine_equip": [&"carbine_equip", 1.0, -6.0],
 	&"carbine_mag_out": [&"smg_mag_out", 1.12, -1.0],
 	&"carbine_mag_in": [&"carbine_mag_in", 1.0, -5.0],
 	&"carbine_charge": [&"carbine_charge", 1.0, -5.0],
-	&"carbine_tail_indoor": [&"ar_tail_indoor", 0.95, -3.5],
+	&"carbine_tail_indoor": [&"ar_tail_indoor", 0.95, -8.5],
 	&"dmr_dry": [&"dmr_dry", 1.0, -7.0],
 	&"dmr_equip": [&"dmr_equip", 1.0, -5.0],
 	&"dmr_mag_out": [&"ar_mag_out", 0.96, -1.0],
 	&"dmr_mag_in": [&"dmr_mag_in", 1.0, -5.0],
 	&"dmr_charge": [&"dmr_charge", 1.0, -6.0],
-	&"dmr_tail_indoor": [&"sniper_tail_indoor", 0.99, -4.5],
+	&"dmr_tail_indoor": [&"sniper_tail_indoor", 0.99, -6.0],
 	&"lmg_dry": [&"lmg_dry", 1.0, -11.5],
 	&"lmg_equip": [&"lmg_equip", 1.0, -6.0],
 	&"lmg_mag_out": [&"lmg_mag_out", 1.0, -6.0],
 	&"lmg_mag_in": [&"lmg_mag_in", 1.0, -5.0],
 	&"lmg_charge": [&"lmg_charge", 1.0, -5.5],
-	&"lmg_tail_indoor": [&"ar_tail_indoor", 0.74, -3.0],
+	&"lmg_tail_indoor": [&"ar_tail_indoor", 0.74, -12.0],
 	# Midge 9: small and fast, with a hard crack and real pressure. Splitter 12: two short barrels, wide and hard. Ridgeback .45: deep crack, long wood and steel lever.
-	&"midge_shot": [&"gun_midge", 1.0, 7.5],
+	&"midge_shot": [&"gun_midge", 1.0, 2.0],
 	&"midge_dry": [&"midge_dry", 1.0, -6.0],
 	&"midge_equip": [&"midge_equip", 1.0, -6.0],
 	&"midge_mag_out": [&"midge_mag_out", 1.0, -5.5],
 	&"midge_mag_in": [&"midge_mag_in", 1.0, -4.5],
 	&"midge_charge": [&"midge_charge", 1.0, -5.0],
-	&"midge_tail_indoor": [&"smg_tail_indoor", 0.99, -5.0],
-	&"splitter_shot": [&"gun_splitter", 1.0, 2.5],
+	&"midge_tail_indoor": [&"smg_tail_indoor", 0.99, -11.0],
+	&"splitter_shot": [&"gun_splitter", 1.0, -1.25],
 	&"splitter_dry": [&"shop_lever_dead", 1.16, -1.0],
 	&"splitter_equip": [&"splitter_equip", 1.0, -7.0],
 	&"splitter_reload_open": [&"splitter_reload_open", 1.0, -6.0],
 	&"splitter_reload_insert": [&"splitter_reload_insert", 0.92, -1.0],
 	&"splitter_reload_close": [&"splitter_reload_close", 1.0, -5.0],
-	&"splitter_tail_indoor": [&"gun_tail_indoor", 0.85, -5.5],
-	&"splitter_tail_outdoor": [&"gun_tail_outdoor", 0.74, -4.5],
-	&"ridgeback_shot": [&"gun_ridgeback", 1.0, 2.0],
+	&"splitter_tail_indoor": [&"gun_tail_indoor", 0.85, -14.5],
+	&"splitter_tail_outdoor": [&"gun_tail_outdoor", 0.74, -13.5],
+	&"ridgeback_shot": [&"gun_ridgeback", 1.0, 1.5],
 	&"ridgeback_dry": [&"ridgeback_dry", 1.0, -8.0],
 	&"ridgeback_equip": [&"ridgeback_equip", 1.0, -6.5],
 	&"ridgeback_lever": [&"ridgeback_lever", 1.0, -9.0],
 	&"ridgeback_reload_open": [&"ridgeback_reload_open", 1.0, -8.0],
 	&"ridgeback_reload_insert": [&"ridgeback_reload_insert", 1.0, -12.0],
 	&"ridgeback_reload_close": [&"ridgeback_reload_close", 1.0, -7.0],
-	&"ridgeback_tail_indoor": [&"sniper_tail_indoor", 0.9, -3.25],
-	&"ridgeback_tail_outdoor": [&"gun_tail_outdoor", 0.73, -3.25],
+	&"ridgeback_tail_indoor": [&"sniper_tail_indoor", 0.9, -5.25],
+	&"ridgeback_tail_outdoor": [&"gun_tail_outdoor", 0.73, -5.25],
 	# Tacker N40: air instead of powder, so no room tail.
 	&"tacker_dry": [&"tacker_dry", 1.0, -12.5],
 	&"tacker_equip": [&"tacker_equip", 1.0, -8.0],
 	&"tacker_mag_out": [&"tacker_mag_out", 1.0, -7.0],
 	&"tacker_mag_in": [&"tacker_mag_in", 1.0, -6.0],
 	&"tacker_charge": [&"tacker_charge", 1.0, -6.0],
-	&"tacker_tail_indoor": [&"smg_tail_indoor", 1.1, -15.5],
-	&"tacker_tail_outdoor": [&"gun_tail_outdoor", 1.01, -14.5],
+	&"tacker_tail_indoor": [&"smg_tail_indoor", 1.1, -20.5],
+	&"tacker_tail_outdoor": [&"gun_tail_outdoor", 1.01, -19.5],
 }
 
 static func _source(base: StringName) -> StringName:
@@ -379,6 +381,10 @@ static func _too_soon(base: StringName) -> bool:
 			gap = 350
 		&"@forge_denied_left", &"@forge_denied_right", &"@forge_denied_front", &"@forge_denied_back":
 			gap = 350
+		&"@hurt_left", &"@hurt_right", &"@hurt_front", &"@hurt_back":
+			gap = 180
+		&"@kiln_arc_twitch", &"@kiln_fire_catch":
+			gap = 160
 		&"@step_left", &"@step_right", &"@step_front", &"@step_back":
 			gap = 60
 	if now - int(_last_ms.get(base, -100000)) < gap:
@@ -405,9 +411,12 @@ static func variant_count(base: StringName) -> int:
 		_counts[base] = n
 	return _counts[base]
 
+## Radio calls of a man who has just been hit. He does not call on the radio, his voice comes from AudioDirector.
+const WORDLESS: Array[StringName] = [&"enemy_callout_hurt", &"enemy_callout_man_down", &"enemy_callout_gore", &"enemy_callout_hazard"]
+
 ## True when the sound exists (lets callers fall back to another one).
 static func exists(base: StringName) -> bool:
-	return variant_count(base) >= 0
+	return base in WORDLESS or variant_count(base) >= 0
 
 static func stream_path(base: StringName, index: int) -> String:
 	base = _source(base)
@@ -418,8 +427,8 @@ static func load_stream(base: StringName, index := 1) -> AudioStream:
 	return _load(stream_path(base, index)) if exists(base) else null
 
 ## Play `base` if it exists, else `fallback` (with its own base volume).
-static func play_or(base: StringName, fallback: StringName, pitch_var := 0.05, db_offset := 0.0) -> void:
-	play(base if exists(base) else fallback, pitch_var, db_offset)
+static func play_or(base: StringName, fallback: StringName, pitch_var := 0.05, db_offset := 0.0, from := 0.0) -> void:
+	play(base if exists(base) else fallback, pitch_var, db_offset, from)
 
 static func pick_index(base: StringName, rng_value: int) -> int:
 	var n := variant_count(base)
@@ -513,7 +522,8 @@ static func _ensure_pool() -> bool:
 		tree.root.add_child.call_deferred(_pool)
 	return false   # first call only schedules the pool (one sound lost at most)
 
-static func play(base: StringName, pitch_var := 0.05, db_offset := 0.0) -> void:
+## from: seconds of the file that are left out.
+static func play(base: StringName, pitch_var := 0.05, db_offset := 0.0, from := 0.0) -> void:
 	if shutting_down or not _ensure_pool():
 		return
 	base = weapon_alias(base)
@@ -529,9 +539,29 @@ static func play(base: StringName, pitch_var := 0.05, db_offset := 0.0) -> void:
 	p.bus = _bus(base)
 	p.volume_db = _gain(base) + db_offset + _detail_trim(_source(base)) + float(FILE_TRIM.get(StringName("%s_%d" % [base, idx]), 0.0))
 	p.pitch_scale = _rate(base) * (1.0 + randf_range(-pitch_var, pitch_var))
-	p.play()
+	if p == _own_shot:
+		_own_shot = null                 # the pool has come round, this voice is something else now
+	if base in GUN_SHOTS and base != &"explosion":
+		var now := Time.get_ticks_msec()
+		if _own_shot != null and _own_shot.playing:
+			_own_shot.volume_db -= CHOKE_DB
+		if now - _own_shot_ms < BURST_MS:
+			p.volume_db += BURST_DB
+		_own_shot = p
+		_own_shot_ms = now
+	p.play(from)
 	plays += 1
 	last_name = base
+
+## An own shot is long: crack, pressure, the slap of the place. The next one turns it down (the engine ramps that over one mix step, about
+## 10 ms), so every round of a burst stands alone and only the last one rings out in full. The first round of a burst hits hardest: behind it
+## the others step back a little, or a long burst becomes a roar that covers the enemies.
+const CHOKE_DB := 18.0
+const OTHERS_DB := 5.0               ## guns of others, over their level until 0.4: the own ones have become bigger
+const BURST_DB := -3.0
+const BURST_MS := 165                ## slower than this are single shots
+static var _own_shot_ms := -100000
+static var _own_shot: AudioStreamPlayer
 
 static var tuning: FxTuning
 static var far_layers := 0           ## far-layer gunshot tails scheduled (tests)
@@ -577,6 +607,8 @@ static func _cue_group(base: StringName) -> String:
 		return "call"
 	if _zombie_kind.has(base) or base == &"zombie_swipe_miss":
 		return "undead"
+	if base in [&"enemy_hurt", &"enemy_dying"]:
+		return "hurt"
 	if base in GUN_SHOTS and base != &"explosion":
 		return "shot"
 	if base in _survival_names or base in [&"amb_outbreak_echo", &"amb_pipe_leak"]:
@@ -720,7 +752,7 @@ const BEHIND_DB := -10.0
 ## 3D low-pass cutoff. With `voice` the sound plays on that player instead of the shared pool, which hands out its slots again after
 ## less than a second in a fight. Gunshots beyond far_layer_distance add a delayed, dull tail (speed of sound) so distance reads.
 static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &"", pitch_var := 0.05, db_offset := 0.0, pitch_mul := 1.0, voice: AudioStreamPlayer3D = null) -> bool:
-	if shutting_down or not source.is_inside_tree():
+	if shutting_down or not source.is_inside_tree() or base in WORDLESS:
 		return false
 	if not exists(base):
 		base = fallback
@@ -749,6 +781,8 @@ static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &
 	var db := _gain(base) + db_offset + t.occlusion_db * walls
 	var cutoff := 9000.0 if walls == 0 else t.occlusion_cutoff_hz / float(walls)
 	var filter_db := -26.0 if walls > 0 else -5.0
+	if group == "shot":
+		db += OTHERS_DB
 	if group != "":
 		# Stereo panning alone cannot separate directly ahead from directly behind.
 		var rear := clampf(local.normalized().z, 0.0, 1.0)
@@ -771,10 +805,32 @@ static func play_at(source: Node3D, at: Vector3, base: StringName, fallback := &
 			far_layers += 1
 			var delay := minf(dist / t.speed_of_sound, 1.5)
 			var tail_db := db + t.far_layer_db
+			var room_ref: WeakRef = weakref(room)
 			source.get_tree().create_timer(delay).timeout.connect(func() -> void:
-				if not shutting_down and is_instance_valid(room) and room.is_inside_tree():
-					_voice(room, at, stream, base, tail_db, t.far_layer_cutoff_hz, -18.0, pitch_var * 2.0, false, 0.92))
+				var space := room_ref.get_ref() as Node
+				if not shutting_down and space and space.is_inside_tree():
+					_voice(space, at, stream, base, tail_db, t.far_layer_cutoff_hz, -18.0, pitch_var * 2.0, false, 0.92))
 	return true
+
+## A running sound on something that moves. The caller moves it, sets its level and frees it.
+static func loop_at(parent: Node3D, base: StringName, pitch := 1.0) -> AudioStreamPlayer3D:
+	var stream := load_stream(base) if not shutting_down and parent.is_inside_tree() else null
+	if stream == null:
+		return null
+	stream = stream.duplicate()
+	if "loop" in stream:
+		stream.set("loop", true)
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.bus = _bus(base)
+	p.unit_size = 5.5
+	p.max_distance = 30.0
+	p.max_db = 0.0
+	p.volume_db = _gain(base)
+	p.pitch_scale = pitch
+	parent.add_child(p)
+	p.play(randf() * stream.get_length())
+	return p
 
 ## Keep the direct attack audible through debris and delayed tails. Only a new
 ## shot can replace the oldest attack when every slot is protected.

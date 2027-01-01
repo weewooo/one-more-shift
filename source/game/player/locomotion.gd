@@ -395,13 +395,27 @@ func physics_tick(body: CharacterBody3D, yaw: float, dt: float) -> void:
 	v = MovementMath.soft_cap(v, t, dt, t.grapple_soft_cap if (grapple != null and grapple.cap_active()) else -1.0)
 	body.velocity = v
 	_pre_vy = v.y
+	var before := body.global_position
 	body.move_and_slide()
+	if not roped:
+		unhang(body, v, before, dt)
 	LooseProp.brush(body, v)
 	if roped and grapple != null:
 		grapple.post_move(body)
 	_finish(body, input)
 	if state in [State.GROUND, State.SPRINT, State.CROUCH, State.WALLRUN] and not roped:
 		_step(MovementMath.hspeed(body.get_position_delta()))
+
+## Pressed into a corner of two walls, the solver may use up its slides without any travel: the body hangs in the air while its fall speed
+## grows (seen at the gatehouse of the zombie map, held 3 s). One step off the walls and the fall goes on. Call after move_and_slide().
+static func unhang(body: CharacterBody3D, v: Vector3, before: Vector3, dt: float) -> void:
+	if v.y > -1.0 or body.is_on_floor() or body.global_position.distance_squared_to(before) > 0.000001:
+		return
+	var off := Vector3.ZERO
+	for i in body.get_slide_collision_count():
+		off += MovementMath.horizontal(body.get_slide_collision(i).get_normal())
+	body.move_and_collide(off.limit_length(1.0) * 0.004)
+	body.move_and_collide(Vector3.DOWN * -v.y * dt)
 
 ## Travel, not desired speed, drives both the camera and footstep contact.
 func _step(distance: float) -> void:

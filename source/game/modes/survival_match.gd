@@ -914,7 +914,10 @@ func quote(i: int, s: Dictionary) -> Dictionary:
 				var weapon: String = site.gun(box_gun()).display_name
 				if box.seat != i:
 					return {"name": weapon, "note": "PARTNER'S PICK", "idle": true}
-				return {"action": "TAKE", "name": weapon, "cost": 0, "note": "%d s" % ceili(TUNE.box_claim - box.t)}
+				var offer := {"action": "TAKE", "name": weapon, "cost": 0, "note": "%d s" % ceili(TUNE.box_claim - box.t)}
+				if Kiln.about(box_gun()) != "":
+					offer["desc"] = Kiln.about(box_gun()).to_upper()
+				return offer
 			return {"action": "OPEN", "name": "SUPPLY CRATE", "cost": int(TUNE.box_cost), "desc": "RANDOM GUN"}
 		&"power":
 			return {} if power else {"action": "", "name": "SWITCH THE POWER ON", "cost": 0}

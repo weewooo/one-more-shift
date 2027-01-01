@@ -89,7 +89,11 @@ func _routes() -> void:
 	nav.navigation_mesh = mesh
 	room.add_child(nav)
 	add_child(room)
-	for i in 5:
+	# Navigation sync can span several physics ticks in one slow render frame.
+	var map := nav.get_navigation_map()
+	for i in 120:
+		if NavigationServer3D.map_get_iteration_id(map) > 0 and NavigationServer3D.map_get_closest_point_owner(map, Vector3(0, 0, -6)) == nav.get_rid():
+			break
 		await get_tree().physics_frame
 	if not ChunkEncounters._reachable(room, Vector3(0, 0, -6)):
 		failures.append("valid entrance route rejected")

@@ -325,8 +325,8 @@ func _ground() -> void:
 		box(Vector3(0, -0.04, s * (EDGE + 0.25)), Vector3(EDGE * 2.0 + 1.0, 6.04, 0.5), &"brick_dark")
 		box(Vector3(s * (EDGE + 0.25), -0.04, 0), Vector3(0.5, 6.04, EDGE * 2.0), &"brick_dark")
 
-## Parts of two roofs came down. The low sun falls through, about one ceiling height further north-west.
-const ROOF_HOLES := {&"hall": Rect2(3.0, 17.5, 7.0, 6.0), &"canteen": Rect2(-23.2, 42.6, 4.6, 3.8)}
+## Part of a roof came down. The low sun falls through, about one ceiling height further north-west.
+const ROOF_HOLES := {&"canteen": Rect2(-23.2, 42.6, 4.6, 3.8)}
 ## Look of the four walls per zone: wall, plinth, dado, trim.
 const LOOK := {
 	&"court": [&"wall_sand", &"concrete", &"brick_dark", &"trim"],
@@ -730,7 +730,8 @@ func _carve_stations(id: StringName) -> void:
 
 ## Runs draw calls into a separate mesh, used for blockers that leave the map later.
 func detached_mesh(draw: Callable) -> MeshInstance3D:
-	var kept := [_meshes, _layers, _vis_tops.size(), _zone]
+	var kept := [_meshes, _layers, _vis_tops.size(), _zone, _picture]
+	_picture = Picture.new()
 	_meshes = {}
 	_layers = _no_layers()
 	draw.call()
@@ -739,6 +740,8 @@ func detached_mesh(draw: Callable) -> MeshInstance3D:
 	remove_child(mesh)
 	_meshes = kept[0]
 	_layers = kept[1]
+	_picture.seal_alone(mesh)
+	_picture = kept[4]
 	_vis_tops.resize(kept[2])
 	return mesh
 

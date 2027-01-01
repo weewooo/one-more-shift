@@ -1,12 +1,14 @@
 extends RefCounted
 ## What Push needs before its scene opens, done behind the loading picture in single steps, so that the picture keeps moving:
 ## shared models, the list of rooms and the first rooms of the chain. The scene itself then only has to put them in place.
-## Everything stays on the main thread; only files are read by the engine's loader. Guessing wrong costs time, never the result:
+## Files are read by the engine's loader, rooms are built on other threads. Guessing wrong costs time, never the result:
 ## endless.gd decides about the seed, the streamer builds whatever is missing.
 
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const PushRoute := preload("res://game/world/gen/push_route.gd")
 const FIRST := 8                       ## pieces of the chain built ahead: what the streamer asks for from the first door
+const Locker := preload("res://game/world/props/gun_locker.gd")
+const PipelineWarm := preload("res://game/fx/pipeline_warm.gd")
 const PLACE := "res://game/world/chunks/places/%s.gd"
 ## Every room asks for these while it is being built. Read there, the main thread waited 0.3 s for them.
 const SCRIPTS := ["res://game/world/chunks/kit_fit.gd", "res://game/world/props/loose_fill.gd", "res://game/world/chunks/exit_sign.gd"]
@@ -43,6 +45,7 @@ static func _run(tree: SceneTree) -> void:
 		job.call()
 		GenProf.mark("prep.shared", t)
 		await tree.process_frame
+	await _rehearse(tree)
 	while ChunkLibrary.step(true):
 		await tree.process_frame
 	if ChunkLibrary.all().is_empty():
@@ -58,16 +61,51 @@ static func _run(tree: SceneTree) -> void:
 		if not _scenes.has(id):
 			ResourceLoader.load_threaded_request(ChunkLibrary.scene_path(id))
 	await _fetch(tree)
+	# Built on another thread. Here each room held the picture for 60 to 250 ms. One after the other: the tables the rooms fill together
+	# (materials, stored models) do not stand two builders at once, side by side it crashed or lost its tasks in every third start.
+	var todo := {}
 	for id in first:
 		if not _scenes.has(id):
 			while ResourceLoader.load_threaded_get_status(ChunkLibrary.scene_path(id)) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				await tree.process_frame
 			_scenes[id] = ResourceLoader.load_threaded_get(ChunkLibrary.scene_path(id))
-		t1 = GenProf.t()
-		ChunkLibrary.prepare(id, _scenes[id])
-		GenProf.mark("prep.room %s" % id, t1)
+		if not ChunkLibrary.has_spare(id):
+			todo[id] = _scenes[id]
+	var out := {}                       # only the thread writes into it
+	var task := WorkerThreadPool.add_task(_build.bind(todo, out), true, "first rooms")
+	while not WorkerThreadPool.is_task_completed(task):
 		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	for id: StringName in out:
+		ChunkLibrary.keep_spare(id, out[id])
 	_busy = false
+
+static var _rehearsed := false
+
+## The first machine of a kind reads its sounds and has its shapes built by the physics engine: up to 230 ms for the electric fence, in the
+## middle of a hall. So each stands far below the world once, for one frame, behind the loading picture. The gun locker as well.
+static func _rehearse(tree: SceneTree) -> void:
+	if _rehearsed:
+		return
+	_rehearsed = true
+	var stage := Node3D.new()
+	stage.position.y = -900.0
+	tree.root.add_child(stage)
+	var all: Array = ChunkBase.HAZARD_SCENES.values().filter(func(p: String) -> bool: return ResourceLoader.exists(p))
+	for path: String in all + [""]:
+		var t := GenProf.t()
+		var thing: Node = (load(path) as PackedScene).instantiate() if path != "" else Locker.new()
+		stage.add_child(thing)
+		await tree.process_frame
+		if thing is Node3D:
+			PipelineWarm.shaders(thing, {}, true)       # a shader that dies with its machine is built anew for the next one, and freeing it waits for that
+		thing.free()
+		GenProf.mark("prep.rehearse %s" % path.get_file(), t)
+	stage.free()
+
+static func _build(todo: Dictionary, out: Dictionary) -> void:
+	for id: StringName in todo:
+		out[id] = ChunkLibrary.build_node(todo[id])
 
 static func _ask(path: String) -> void:
 	if not _scripts.has(path) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
@@ -99,7 +137,7 @@ static func take_seed() -> int:
 ## Rooms of the chain in the order they are met, each once. An own generator, the one of the run is not touched.
 static func order(seed_value: int, pieces: int) -> Array[StringName]:
 	var out: Array[StringName] = []
-	var chain := PushRoute.new(seed_value)
+	var chain := PushRoute.lay(seed_value)
 	chain.ensure_depth(pieces)
 	for p: ChunkGenerator.Placed in chain.placed.slice(0, pieces):
 		if p.def.id not in out:

@@ -30,7 +30,7 @@ const BOX := {
 ## Guns that take their rounds one by one. "hand" feeds, the other one keeps hold. "seat" = where a round ends up (gun space, view size),
 ## "port" = where it waits before the push, seen from the seat, "away" = below the picture (view axes), "tilt" = turn of the part that is loaded.
 const ROUNDS := {
-	&"pump": {"left": true, "load": [Vector3(-0.045, 0.085, 0.030), Vector3(16.0, 14.0, -58.0)], "seat": Vector3(0.0, 0.034, -0.105),
+	&"pump": {"left": true, "load": [Vector3(-0.020, 0.030, -0.020), Vector3(10.0, 9.0, -26.0)], "seat": Vector3(0.0, 0.034, -0.105),
 		"port": [Vector3(0.0, -0.030, 0.045), Vector3(22.0, 0.0, 0.0)], "away": Vector3(-0.10, -0.24, 0.10), "tilt": 0.0, "shell": 0.0100, "size": 0.062},
 	&"revolver": {"left": true, "load": [Vector3(-0.050, 0.070, 0.030), Vector3(8.0, 14.0, -28.0)], "seat": Vector3(0.0, 0.081, -0.0486),
 		"port": [Vector3(-0.010, -0.004, 0.050), Vector3.ZERO], "away": Vector3(-0.09, -0.25, 0.08), "tilt": 0.0, "shell": 0.0, "size": 0.0},
@@ -88,6 +88,8 @@ static func rounds(style: StringName, plan: Array[float], seconds: float, before
 			var step := plan[i + 1] - t
 			# Quick loading keeps the next rounds in the palm, slow loading goes back to the pouch.
 			var reach := clampf((step - 0.16) / 0.17, 0.0, 1.0)
+			if style == &"pump":      # every shell comes from below the picture, one beat each, else it would appear in the open hand
+				reach = clampf((step - 0.12) / 0.08, 0.0, 1.0)
 			var middle := t + step * 0.46
 			m.mag.append([middle, port[0] * (1.0 - reach) + away * reach, port[1] * (1.0 - reach) + lean * reach, true])
 			m.gone.append(Vector2(t + 0.02, middle))
@@ -131,7 +133,12 @@ static func rounds(style: StringName, plan: Array[float], seconds: float, before
 		_:
 			feeding.append([minf(close, last + 0.34), hold, Vector3(0.0, -0.02, 0.0), 0.7])
 			home = maxf(minf(close + 0.02, last + 0.40), seconds - 0.04) if before > 0 else close + 0.02
-			if before > 0 and home - BACK > last + 0.16:      # up there until it may fire again
+			if style == &"pump" and before > 0:      # sinks as soon as the last shell is in: held up there the left arm lies across the picture
+				m.gun.append([last + 0.30, p * 0.4, r * 0.4, false])
+			elif style == &"pump":                   # still tilted while the forend is worked, down when it may fire
+				m.gun.append([close, p * 0.8, r * 0.6, false])
+				home = seconds
+			elif before > 0 and home - BACK > last + 0.16:      # up there until it may fire again
 				m.gun.append([home - BACK, p + Vector3(0.0, -0.004, 0.004), r + Vector3(-3.0, 0.0, 4.0), false])
 	m.gun.append([home, Vector3.ZERO, Vector3.ZERO, true])
 	if home == seconds:

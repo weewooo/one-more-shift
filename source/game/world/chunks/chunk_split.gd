@@ -83,7 +83,8 @@ func _recess(x: float, y: float, single: bool) -> void:
 		var jamb := _p(x + s * 2.38, y, return_u)
 		var inner := _p(x + s * 1.82, y, face)
 		if single and s < 0:
-			vbar(jamb + Vector3.UP * 2.4, nose + Vector3(s * 2.38, -0.22, 0), 0.14, &"steel_light", 0.16)
+			# A stay up to the wall carries the open corner: a strut below hung across the view of the door, a post stood in the way to the stair.
+			vbar(nose + Vector3(s * 2.38, 0.2, 0), _p(x + s * 2.38, y + 6.2, face), 0.09, &"steel_light")
 			continue
 		ramp(inner + Vector3.UP * 3.58, jamb + Vector3.UP * 3.58, 0.28, &"panel_green", 3.58)
 		vbar(inner + Vector3.UP * 0.19, jamb + Vector3.UP * 0.19, 0.34, &"trim", 0.38)
@@ -93,7 +94,7 @@ func _recess(x: float, y: float, single: bool) -> void:
 
 ## Service cabinet shares the entry jamb with the feeder. The raised handle and hinges face the aisle.
 func _entry_panel() -> void:
-	var p := _p(3.36, 0, 2.16)
+	var p := _p(3.42, 0, 1.12)                   # back against the wall: alone beside the cabin it was a floating dark board
 	cover_col(p, Vector3(0.68, 2.14, 1.1))
 	ChunkDress.bevel_box(self, p + Vector3.UP * 1.07, Vector3(0.68, 2.14, 1.1), &"trim", 0.065)
 	var door := p + Vector3(-0.345, 1.15, 0)
@@ -135,9 +136,11 @@ func _elbow(a: Vector3, bend: Vector3, b: Vector3, r: float, mat: StringName) ->
 	vpipe(first - incoming * 0.06, first + incoming * 0.025, r * 1.14, &"trim_light", 12)
 	vpipe(last - outgoing * 0.025, last + outgoing * 0.06, r * 1.14, &"trim_light", 12)
 
-## A loaded lifting frame turns the west lane into a wallrun beside the quicker centre aisle.
+const CARGO_X := 1.2
+
+## The container on the crane is the landmark between the two ways: left of it the low way runs free to its door, right of it the stair begins.
 func _loading_crane() -> void:
-	var x := -4.7 if not _m else -2.65
+	var x := CARGO_X
 	var u := 12.35
 	var cargo := _p(x, 0, u)
 	var size := Vector3(2.6, 2.6, 6)
@@ -154,23 +157,22 @@ func _loading_crane() -> void:
 		for i in 12:
 			vbox(_p(-9.24 + i * 1.68, 8.59, rail), Vector3(0.09, 0.67, 0.5), &"paint_yellow")
 		var z := u + side * 2.81
-		box(_p(x, 2.6, z), Vector3(2.7, 0.33, 0.27), &"hazard")
+		box(_p(x, 2.6, z), Vector3(2.7, 0.33, 0.27), &"paint_yellow")
 		for dx: float in [-1.08, 1.08]:
 			vbar(_p(x + dx, 2.93, z), _p(x + dx, 7.93, rail), 0.05, &"trim")
 		vbox(_p(x + side * 1.08, 2.6, u), Vector3(0.17, 0.18, 5.37), &"paint_yellow")
-		var lamp := _p(2.1, 8.44, rail)
+		var lamp := _p(-2.4, 8.44, rail)
 		vboxc(lamp, Vector3(2.82, 0.15, 0.37), &"trim")
 		vboxc(lamp + Vector3.DOWN * 0.086, Vector3(2.66, 0.024, 0.25), &"lamp_warm")
-		vbox(_p(x + side * 1.62, 0.005, u), Vector3(0.16, 0.007, 6.72), &"hazard")
 	box(_p(x, 7.92, u), Vector3(3.2, 0.6, 2.64), &"paint_yellow")
-	for side: float in [-1, 1]:
-		vbox(_p(x, 8.04, u + side * 1.33), Vector3(2.75, 0.36, 0.04), &"hazard")
-	anchor(_p(2.1, 8.23, u - 1.05))
-	light(_p(2.1, 7.96, u), 10, 2.6, Color("ffd093"))
+	anchor(_p(-2.4, 8.23, u - 1.05))
+	light(_p(-2.4, 7.96, u), 10, 2.6, Color("ffd093"))
+
+const TOWER_X := -1.2
 
 ## The tall pressure receiver splits the service aisle into a safe flank and an exposed pit edge.
 func _separator() -> void:
-	var x := -3.38 if not _m else -2.4
+	var x := TOWER_X                             # right of the line from the door to the far door, for both directions
 	var u := 21.2 if not _m else 23.4
 	var p := _p(x, 0, u)
 	var h := 6.45
@@ -179,7 +181,7 @@ func _separator() -> void:
 		_col_xf(Transform3D(Basis(Vector3.UP, k * PI / 4.0), p + Vector3.UP * 3.06), Vector3(2.66, 5.44, 1.05), true)
 	colbox(p + Vector3.UP * 5.78, Vector3(1.42, 0.67, 1.42))
 	vcyl(p + Vector3.UP * 0.34, 1.5, 0.4, &"trim", 24, Basis.IDENTITY, 1.37)
-	vcyl(p + Vector3.UP * 0.74, 1.37, 5.03, &"corrugated_rust", 24)
+	vcyl(p + Vector3.UP * 0.74, 1.37, 5.03, &"steel", 24)
 	vcyl(p + Vector3.UP * 5.77, 1.37, 0.68, &"steel_light", 24, Basis.IDENTITY, 0.51)
 	for y in [0.74, 2.05, 4.7, 5.71]:
 		vcyl(p + Vector3.UP * y, 1.43, 0.12, &"steel", 24)
@@ -197,15 +199,17 @@ func _separator() -> void:
 	anchor(_p(x, 8.15, 26))
 	light(_p(x + 2.2, 4.5, u - 2.7), 8, 2.6, Color("ffc084"))
 
+const FEED_Y := 8.6            ## the feeds run under the roof: at 5 m they cut the tower and the far door in two
+
 ## Two filter vessels feed the receiver in the service pit.
 func _manifold() -> void:
 	var front := Vector3.FORWARD if _m else Vector3.BACK
-	var base := _p(-4.9, 0, 12.0)
+	var base := _p(-6.5, 0, 12.0)
 	cover_col(base, Vector3(3.55, 0.23, 2.4))
 	ChunkDress.bevel_box(self, base + Vector3.UP * 0.115, Vector3(3.55, 0.23, 2.4), &"concrete_dark", 0.065)
-	var rail_y := 5.1
+	var rail_y := FEED_Y
 	for i in 2:
-		var x := -5.72 + i * 1.65
+		var x := -7.32 + i * 1.65
 		var u := 11.6 + i * 0.85
 		var pipe_mat := &"steel_light" if i == 0 else &"paint_blue"
 		var p := _p(x, 0.23, u)
@@ -235,16 +239,15 @@ func _manifold() -> void:
 		colbox(_p((x + end_x) * 0.5, rail_y - 0.2, u), Vector3(end_x - x - 0.5, 0.4, 0.4))
 		vpipe(_p(-0.06, rail_y, u), _p(0.06, rail_y, u), 0.25, &"trim", 12)
 	# The bolted trapeze hangs from truss 12. The work light sits below the west saddle.
-	for x in [-3.1, 3.4]:
+	for x in [-3.6, 3.4]:
 		for u in [11.24, 12.8]:
 			vbar(_p(x, rail_y - 0.3, u), _p(x, TRUSS_BOTTOM, u), 0.052, &"trim")
 		vbar(_p(x, TRUSS_BOTTOM, 11.12), _p(x, TRUSS_BOTTOM, 12.92), 0.105, &"steel_light")
 		vbar(_p(x, rail_y - 0.26, 11.1), _p(x, rail_y - 0.26, 12.94), 0.11, &"steel_light")
-	var lamp := _p(-3.1, rail_y - 0.37, 12)
+	var lamp := _p(-3.6, rail_y - 0.37, 12)
 	ChunkDress.bevel_box(self, lamp, Vector3(0.35, 0.14, 1.52), &"trim")
 	vboxc(lamp + Vector3.DOWN * 0.084, Vector3(0.24, 0.03, 1.36), &"lamp_warm")
-	light(lamp + Vector3.DOWN * 0.45, rail_y + 2.8, 2.4)
-	ChunkDress.stain(self, -5.15, _z(10.75), 2.3, 0.85, 0.0)
+	light(lamp + Vector3.DOWN * 2.2, rail_y + 1.0, 2.8)
 
 func fx_biome() -> StringName:
 	return &"hall"
@@ -325,8 +328,9 @@ func _shell(yu: float) -> void:
 	for u in [7.0, 15.0, 23.0, 33.0]:
 		anchor(_p(-7, H - 1.3, u))
 		anchor(_p(7, H - 1.3, u))
-	ChunkDress.pipe_run(self, _p(-W + 1.0, H - 2.4, 1.0), _p(-W + 1.0, H - 2.4, L - 1.0), 0.16, &"steel_light", 3.0, Vector3.LEFT * 0.5)
-	ChunkDress.cable_tray(self, _p(W - 1.2, H - 2.2, 1.0), _p(W - 1.2, H - 2.2, L - 1.0), 0.6, Vector3.RIGHT * 0.7)
+	# Between the windows and the trusses, before they ran across the panes.
+	ChunkDress.pipe_run(self, _p(-W + 1.0, 9.74, 1.0), _p(-W + 1.0, 9.74, L - 1.0), 0.16, &"steel_light", 3.0, Vector3.LEFT * 0.5)
+	ChunkDress.cable_tray(self, _p(W - 1.2, 9.78, 1.0), _p(W - 1.2, 9.78, L - 1.0), 0.6, Vector3.RIGHT * 0.7)
 
 ## A transverse drain and the cambered lip of the service bay. All five joins are flush.
 func _drain_bay(x0: float, start: float, y: float, u: float, mat: StringName) -> void:
@@ -344,8 +348,6 @@ func _drain_bay(x0: float, start: float, y: float, u: float, mat: StringName) ->
 		var a := _p(x, y + p.y, u + p.x)
 		var b := _p(x, y + q.y, u + q.x)
 		ramp(a, b, w, &"trim" if i == 1 else mat, 0.3)
-		var mark := Vector3(lane_x - x, 0.006, 0)
-		vbar(a + mark, b + mark, 0.15, &"paint_yellow", 0.005)
 	for d in [0.8, 0.94, 1.08]:
 		vbox(_p(x, y - 0.149, u + d), Vector3(w - 0.8, 0.005, 0.04), &"steel_light")
 	for side in [-1.0, 1.0]:
@@ -357,9 +359,9 @@ func _drain_bay(x0: float, start: float, y: float, u: float, mat: StringName) ->
 			box(_p(edge, y - 0.3, u + 1.25), Vector3(0.18, 0.3, 2.5), &"concrete_dark")
 
 func _lights() -> void:
-	for u in [6.0, 14.0, 22.0]:
+	for u in [6.0, 14.0, 22.0, 31.0]:
 		for x in [-8.0, 8.0]:
-			light(_p(x, H - 2.5, u), 17.0, 3.8, Color(1.0, 0.70, 0.43) if u == 14.0 else Color(0.58, 0.81, 1.0))
+			light(_p(x, H - 2.5, u), 17.0, 3.8, Color(1.0, 0.78, 0.55) if u == 14.0 else Color(0.8, 0.9, 1.0))
 			prop("res://assets/models/env/lights/lamp_hanging_industrial.glb", _p(x, H + 0.005, u))
 
 # ---- up variants ----------------------------------------------------------------------------------------------------
@@ -375,8 +377,7 @@ func _gallery() -> void:
 	# A return flight beyond the workshop reconnects the lower aisle and the gallery.
 	_st(12.96, 0, 37.35, 12.96, UP_Y, 28.75, 2.68)
 	_rl(11.62, 11.62, 28.75, L - 0.5, UP_Y)
-	vbox(_p(12.96, UP_Y, 28.56), Vector3(2.62, 0.012, 0.23), &"hazard")
-	vbox(_p(12.96, 0, 37.53), Vector3(2.62, 0.012, 0.23), &"hazard")
+
 	DressB.wall_lamp(self, _p(14.5, 3.4, 37.3), Vector3.LEFT)
 	light(_p(13.5, 3.25, 37.3), 7.8, 2.0)
 	alt("return stair")
@@ -419,10 +420,10 @@ func _gallery() -> void:
 	_rl(-11, -11, 7.5, 10, 3.0)
 	_st(-12.5, 3, 10, -12.5, 6, 15, 3.0)
 	# A chamfer supports the west perch and a walk-in loading bay occupies the opposite corner.
-	ramp(_p(-14.5, 5.6, 23.8), _p(-11.75, 5.6, 27.5), 0.36, &"brick", 5.6)
+	ramp(_p(-14.5, 5.6, 23.8), _p(-11.75, 5.6, 27.5), 0.36, &"concrete", 5.6)
 	_workshop(_p(6, 0, 27.5), _p(14.5, 0, 20.3), 5.6)
 	prop_cover(_p(13.15, 0, 25.5), &"pallet_boxes", Vector3(1.45, 1.2, 1.0))
-	wall_z(_z(27.5), 6, W, 0, 5.6, [10.0], &"brick", 0.32, false)
+	wall_z(_z(27.5), 6, W, 0, 5.6, [10.0], &"concrete", 0.32, false)
 	pillar(_p(-11.75, 0, 27.5), 5.6, 0.54, &"steel")
 	_dispatch_bridge()
 	# ground: cover, shelving, hazard
@@ -440,7 +441,7 @@ func _gallery() -> void:
 		barrel(_p(2.0, 0, 14.0))
 	alt("gallery")
 	alt("catwalk")
-	for p in [_p(-6, 0, 7), _p(3, 0, 16), _p(-3, 0, 24), _p(9, 0, 5)]:
+	for p in [_p(-3.6, 0, 7), _p(3, 0, 16), _p(-3, 0, 24), _p(9, 0, 5)]:
 		slot(p, &"ground")
 	slot(_p(0, 0, 3.5), &"entrance")
 	slot(_p(13, 3, 8.5), &"elevated")
@@ -459,7 +460,7 @@ func _dispatch_bridge() -> void:
 		vbox(_p(-3.5, 5.36, u), Vector3(15, 0.28, 0.26), &"paint_yellow")
 		for x in [-6.4, 2.2]:
 			pillar(_p(x, 0, u), 5.6, 0.38, &"steel")
-			vbox(_p(x, 0.48, u), Vector3(0.42, 0.56, 0.42), &"hazard")
+			vbox(_p(x, 0, u), Vector3(0.46, 0.5, 0.46), &"trim")
 			vbar(_p(x, 4.1, u), _p(x - 1.4, 5.5, u), 0.15, &"steel_light", 0.18)
 		for x in [-10.9, -6.4, -2.0, 2.2, 3.9]:
 			vbox(_p(x, UP_Y, u), Vector3(0.17, 1.06, 0.23), &"steel")
@@ -496,8 +497,7 @@ func _basement() -> void:
 	_rl(-5.9, 2.85, 28.94, 28.94, 0)
 	_rl(-5.9, 2.85, 32.06, 32.06, 0)
 	_rl(2.85, 2.85, 28.94, 32.06, 0)
-	vbox(_p(-6.04, 0, 30.5), Vector3(0.23, 0.012, 2.95), &"hazard")
-	vbox(_p(3.12, DN_Y, 30.5), Vector3(0.23, 0.012, 2.95), &"hazard")
+
 	var wall_normal := Vector3.FORWARD if _m else Vector3.BACK
 	DressB.wall_lamp(self, _p(-0.2, -1.02, 32), wall_normal)
 	light(_p(-0.2, -1.16, 31.52), 7.4, 2.1)
@@ -527,7 +527,7 @@ func _basement() -> void:
 	_rl(6.21, 2.85, 13.59, 11.17, 0)
 	for tip in [_p(7.79, -0.3, 11.41), _p(6.21, -0.3, 13.59)]:
 		vbar(_p(3, -3.1, 10.3), tip, 0.18, &"steel_light", 0.2)
-	vbar(_p(7.79, -0.26, 11.41), _p(6.21, -0.26, 13.59), 0.14, &"hazard", 0.32)
+	vbar(_p(7.79, -0.26, 11.41), _p(6.21, -0.26, 13.59), 0.14, &"steel_light", 0.32)
 	_rl(2.85, 2.85, 21.4, 29, 0)
 	_rl(2.85, 2.85, 36, L - 0.5, 0)
 	_pump_station()
@@ -561,8 +561,8 @@ func _basement() -> void:
 		prop_cover(_p(-5.95, 0, 24.28), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
 	# A second opening at the back lets the player flank along the west wall.
 	_workshop(_p(-14.5, 0, 15.7), _p(-10.95, 0, 23), H)
-	wall_x(-10.95, minf(_z(23), _z(27.5)), maxf(_z(23), _z(27.5)), 0, H, [_z(25.25)], &"brick", 0.3, false, 2.4)
-	ramp(_p(-10.95, H, 27.5), _p(-14.5, H, 30.5), 0.3, &"brick", H)
+	wall_x(-10.95, minf(_z(23), _z(27.5)), maxf(_z(23), _z(27.5)), 0, H, [_z(25.25)], &"concrete", 0.3, false, 2.4)
+	ramp(_p(-10.95, H, 27.5), _p(-14.5, H, 30.5), 0.3, &"concrete", H)
 	prop_cover(_p(-13.42, 0, 11.6), &"rack_bay_loaded", Vector3(1.292, 4.5, 2.86), 0, true)
 	if not bare:
 		prop_cover(_p(-12.72, 0, 13.94), &"storage_cart", Vector3(1.6, 1.38, 1.1), _yaw(0.0))
@@ -589,7 +589,7 @@ func _pump_station() -> void:
 	for u in [29.3, 35.7]:
 		pillar(_p(6.6, DN_Y, u), 4.68, 0.36, &"steel")
 		vbar(_p(6.6, -2.0, u), _p(5, -0.5, u), 0.18, &"steel_light", 0.18)
-		vbox(_p(6.6, DN_Y, u), Vector3(0.43, 0.74, 0.43), &"hazard")
+		vbox(_p(6.6, DN_Y, u), Vector3(0.43, 0.5, 0.43), &"trim")
 	# Both cover positions need standing room between the cabinet and the handrails.
 	prop_cover(_p(5.5, 0, 34.18), &"electrical_cabinet_wide", Vector3(0.92, 1.12, 0.43), _yaw(0.0))
 	prop_cover(_p(12.25, DN_Y, 33.5), &"tank_horizontal", Vector3(2.532, 3.15, 6.64), 0.0, true)
@@ -608,7 +608,7 @@ func _pump_station() -> void:
 	slot(_p(4.8, 0, 32), &"flank")
 	slot(_p(5, DN_Y, 33), &"ground")
 
-## A brick front at an oblique angle with a 3.2 m wide loading door. The room floor continues inside.
+## A concrete front at an oblique angle with a 3.2 m wide loading door. The room floor continues inside.
 func _workshop(a: Vector3, b: Vector3, height: float) -> void:
 	var along := a.direction_to(b)
 	var out := along.cross(Vector3.UP)
@@ -619,16 +619,14 @@ func _workshop(a: Vector3, b: Vector3, height: float) -> void:
 	var right := center + along * 1.6
 	var lintel := Vector3.UP * DOOR_H
 	var top := Vector3.UP * height
-	ramp(a + lintel, left + lintel, 0.32, &"brick", DOOR_H)
-	ramp(right + lintel, b + lintel, 0.32, &"brick", DOOR_H)
-	ramp(a + top, b + top, 0.32, &"brick", height - DOOR_H)
+	ramp(a + lintel, left + lintel, 0.32, &"concrete", DOOR_H)
+	ramp(right + lintel, b + lintel, 0.32, &"concrete", DOOR_H)
+	ramp(a + top, b + top, 0.32, &"concrete", height - DOOR_H)
 	for jamb in [left, right]:
 		vbox(jamb, Vector3(0.18, DOOR_H, 0.18), &"trim")
 	var header := lintel + out * 0.23 + Vector3.UP * 0.14
 	vbar(a + header, b + header, 0.18, &"steel", 0.32)
-	header += out * 0.11
-	vbar(left + header, right + header, 0.05, &"lamp_dim", 0.11)
-	light(center + Vector3.UP * 3.1 - out * 0.45, 5.5, 1.7)
+	light(center + Vector3.UP * 3.1 - out * 0.45, 4.5, 0.8)      # a side room: no lit strip over it, only the exits shine
 	if height > 6:
 		var mullion := Vector3.UP * 6.4 + out * 0.175
 		vbar(a + mullion, b + mullion, 0.045, &"glass_dark", 2.6)
@@ -685,23 +683,12 @@ func _return_hoist() -> void:
 	_flow(0, UP_Y, 21, Vector3.LEFT)
 	_flow(-8, UP_Y, 21, Vector3.LEFT)
 	_flow(-12.5, UP_Y, 16.8)
-	# A braced orange fan over the outbound wall and matching suspended
-	# spreader markings distinguish this unloading station from the fork.
-	for s: float in [-1, 1]:
-		for i in 3:
-			var foot := _p(s * (0.48 + i * 1.02), 6.04, 1.02)
-			var crown := _p(s * (4.15 + i * 1.04), 9.69, 1.02)
-			vbar(foot, crown, 0.38, &"paint_yellow", 0.46)
-			vbar(foot + Vector3.BACK * 0.21, crown + Vector3.BACK * 0.21, 0.065, &"lamp_warm", 0.084)
-		vbox(_p(s * 4.7, 9.68, 0.88), Vector3(4.0, 0.29, 0.76), &"trim")
-		vbar(_p(s * 6.25, 9.81, 1.21), _p(s * 6.25, 10.1, 5), 0.21, &"steel_light")
-	vbox(_p(0, 5.86, 0.88), Vector3(6.6, 0.3, 0.76), &"trim")
-	for x: float in [-3.76, -1.54]:
+	for x: float in [CARGO_X - 1.11, CARGO_X + 1.11]:
 		vbox(_p(x, 2.67, 15.31), Vector3(0.36, 0.19, 0.056), &"lamp_warm")
 		vbox(_p(x, 8.63, 13.65), Vector3(0.32, 0.54, 0.12), &"lamp_warm")
 	# Mark the underside of the existing solid hoist for a crosswalk swing.
-	vbox(_p(-2.65, 7.87, 13.36), Vector3(1.34, 0.06, 0.32), &"lamp_warm")
-	anchor(_p(-2.65, 7.77, 13.36))
+	vbox(_p(CARGO_X, 7.87, 13.36), Vector3(1.34, 0.06, 0.32), &"lamp_warm")
+	anchor(_p(CARGO_X, 7.77, 13.36))
 
 func _return_pressure() -> void:
 	_flow(9, DN_Y, 34.8)
@@ -721,8 +708,8 @@ func _return_pressure() -> void:
 			vbox(_p(x, 9.65, u), Vector3(0.39, 0.42, 0.14), &"trim")
 			vpipe(_p(x, 9.68, u - 0.08), _p(x, 9.68, u + 0.08), 0.30, &"trim_light", 12)
 	# Mark the horizontal manifold's solid underside from the lower aisle.
-	vbox(_p(6.92, 4.84, 12.45), Vector3(1.15, 0.08, 0.16), &"lamp_cool")
-	anchor(_p(6.92, 4.78, 12.45))
+	vbox(_p(6.92, FEED_Y - 0.26, 12.45), Vector3(1.15, 0.08, 0.16), &"lamp_cool")
+	anchor(_p(6.92, FEED_Y - 0.32, 12.45))
 	light(_p(6.62, -1.39, 7.17), 6.7, 2.0, Color("90d5ff"))
 
 func _return_dial(p: Vector3, r: float) -> void:
@@ -751,7 +738,7 @@ func _dress() -> void:
 		_lane([_p(0, y, 4.5), _p(10.2, y, 4.5), _p(10.9, y, 5.2), _p(10.9, y, 5.75)])
 		_lane([_p(10.9, DN_Y + y, 15.6), _p(9, DN_Y + y, 17.5), _p(9, DN_Y + y, 26.42)])
 		_lane([_p(9, DN_Y + y, 28.92), _p(9, DN_Y + y, L - 1.4)])
-		vbox(_p(10.9, y, 5.88), Vector3(2.9, 0.01, 0.22), &"hazard")
+
 		DressB.wall_lamp(self, _p(14.5, 1.9, 6.5), Vector3.LEFT)
 		light(_p(13.7, 1.8, 6.5), 8.0, 2.4)
 		if not _m:
@@ -765,7 +752,7 @@ func _dress() -> void:
 		_lane([_p(9, UP_Y + y, 27.12), _p(12.96, UP_Y + y, 27.12), _p(12.96, UP_Y + y, 28.4)])
 		_lane([_p(0, y, 4.5), _p(4, y, 8.5), _p(4.8, y, 8.5)])
 		_lane([_p(12.5, UP_Y + y, 15.2), _p(12.5, UP_Y + y, 18), _p(9, UP_Y + y, 21.5), _p(9, UP_Y + y, L - 1.4)])
-		vbox(_p(4.89, y, 8.5), Vector3(0.2, 0.01, 2.9), &"hazard")
+
 	var into := -1.0 if _m else 1.0
 	# Continue the side-wall bays across both end walls without covering a doorway.
 	DressB.wall(self, true, _z(0.5), -into, -14.5, 14.5, 0, H, &"concrete_dark", 1.0, 5.5, [Vector2(0, 4)])
@@ -777,7 +764,7 @@ func _dress() -> void:
 	for x in [-9.0, 9.0]:
 		var level := 0.0 if x < 0 else yu
 		ChunkDress.door_surround(self, x, _z(L - 0.5), into, level, DOOR_W, DOOR_H, not _m)
-		vbox(_p(x, level + y, L - 1.0), Vector3(3.6, 0.01, 0.6), &"hazard")
+
 		var lamp_x := float(x) - signf(x) * 3.17
 		DressB.wall_lamp(self, _p(lamp_x, level + 2.6, L - 0.5), Vector3(0, 0, into))
 		light(_p(x, level + 3.1, L - 3.15), 6.5, 2.3)

@@ -452,6 +452,7 @@ func _spawn(idx: int, a: Dictionary, s: Dictionary, r: RandomNumberGenerator) ->
 	var _ts := GenProf.t()
 	GenProf.note("spawn " + String(kind))
 	var e := RIFLEMAN.instantiate() as Rifleman
+	e.in_parts = true
 	e.skin_b = kind == &"grenadier" or r.randf() < 0.4
 	e.variant = kind
 	e.equipment_seed = hash([streamer.gen.seed_, idx, a["spawned"]])

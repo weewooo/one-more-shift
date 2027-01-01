@@ -17,6 +17,7 @@ var _gap := 0.0                     ## 0..1 weapons give way for an own hit
 var _gap_hold := 0.0
 var _gap_depth := 1.0
 var suppressions := 0
+var _own := 0.0                     ## s in which the own shot opens the muffled mix
 
 const REVERBS := {
 	&"hall": {"room_size": 0.72, "damping": 0.45, "wet": 0.14, "pre_delay_ms": 28.0, "spread": 0.9},
@@ -70,10 +71,17 @@ func suppress(seconds := -1.0) -> void:
 	suppressions += 1
 	_suppress = maxf(_suppress, tuning.suppress_hold if seconds < 0.0 else seconds)
 
+## The own gun stands in front of everything that muffles the world: near misses do not touch it, near death only half.
+func own_shot() -> void:
+	_own = tuning.own_shot_open
+	_cutoff = maxf(_cutoff, target_cutoff())
+
 func target_cutoff() -> float:
 	var open := tuning.lowpass_open_hz
 	var hp := 1.0 - clampf(_hp_fraction / tuning.lowpass_hp, 0.0, 1.0)
 	var c := lerpf(log(open), log(tuning.lowpass_closed_hz), hp * hp)
+	if _own > 0.0:
+		return exp(lerpf(log(open), c, 0.5))
 	if _suppress > 0.0:
 		c = minf(c, log(tuning.suppress_cutoff_hz))
 	return exp(c)
@@ -81,6 +89,7 @@ func target_cutoff() -> float:
 func duck_depth() -> float:
 	return _duck_state
 
+var _level := Vector2.INF             ## what the buses were last set to: ducking, gap
 func _process(dt: float) -> void:
 	if tuning == null:
 		return
@@ -93,12 +102,15 @@ func _process(dt: float) -> void:
 	# In within a frame or two.
 	_gap = move_toward(_gap, 1.0 if _gap_hold > 0.0 else 0.0, dt / (0.008 if _gap_hold > 0.0 else 0.03))
 	_gap_hold = maxf(_gap_hold - dt, 0.0)
-	for b in AudioBuses.DUCKED:
+	var level := Vector2(_duck_state, _gap * _gap_depth)
+	for b in (AudioBuses.DUCKED if level != _level else []):
 		var amp := AudioBuses.effect(b, "AudioEffectAmplify") as AudioEffectAmplify
 		if amp:
 			var amount := 1.5 if b == &"Music" else (0.45 if b == &"Weapons" else 1.0)
 			amp.volume_db = tuning.duck_db * _duck_state * amount + (tuning.hit_gap_db * _gap * _gap_depth if b == &"Weapons" else 0.0)
+	_level = level
 	_suppress = maxf(_suppress - dt, 0.0)
+	_own = maxf(_own - dt, 0.0)
 	var goal := target_cutoff()
 	_cutoff = exp(lerpf(log(_cutoff), log(goal), minf(dt * 8.0, 1.0)))
 	var mi := AudioBuses.effect_index(&"Master", "AudioEffectLowPassFilter")

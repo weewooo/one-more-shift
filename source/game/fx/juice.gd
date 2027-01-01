@@ -95,6 +95,9 @@ const STOP := {
 }
 const STOP_FX_AT := 0.016
 const STOP_AIR := 0.07           ## a body in the air does not hang longer than this
+const STOP_FALL_AT := 0.08        ## s a shot zombie falls before it hangs ...
+const STOP_FALL := 0.35            ## ... at this pace, never quite still
+const STOP_FALL_AFTER := 0.6     ## the last one of a hall falls on at this pace at least
 const STOP_GAP := 0.35           ## s between two of them. A stronger one, "last" and "boss" always come
 const STOP_GAP_AUTO := 0.55      ## under automatic fire
 const STOP_NEAR := 3.0           ## m around the body in which blood and sparks stop

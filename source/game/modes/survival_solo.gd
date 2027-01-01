@@ -32,7 +32,9 @@ func start(run_: Node, player_: Node3D, seed_value: int, wave: int) -> bool:
 	run.arena.add_child(map)
 	if map.has_method(&"build_dynamic"):
 		map.build_dynamic()
-	_motion = player.locomotion.tuning
+	_motion = grounded(player.locomotion.tuning)
+	player.locomotion.tuning = _motion
+	player.locomotion.air_jumps_left = 0
 	game = Match.new()
 	game.name = "ZombieMatch"
 	game.density = Difficulty.scale(get_tree(), &"density")
@@ -229,6 +231,12 @@ static func apply_perks(mods: RunModifiers, owned: Array) -> void:
 	mods.kick_distance_mult = t.kick_bonus if owned.has(&"longhaul") else 1.0
 	mods.kick_force_mult = mods.kick_distance_mult
 	mods.update_reload(false)
+
+## No double jump in this mode (owner, 2026-12-30): one jump over the whole pack was too strong. The other modes keep theirs.
+static func grounded(base: MovementTuning) -> MovementTuning:
+	var t := base.duplicate() as MovementTuning
+	t.air_jumps = 0
+	return t
 
 static func motion_for(base: MovementTuning, owned: Array) -> MovementTuning:
 	if not owned.has(&"longhaul"):

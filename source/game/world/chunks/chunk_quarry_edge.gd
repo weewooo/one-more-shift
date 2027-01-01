@@ -7,6 +7,7 @@ extends ChunkLvl
 const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const Canyon := preload("res://game/world/chunks/canyon_mesh.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Head := preload("res://game/world/chunks/tunnel_head.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 52.0
 const W := 27.0                ## to the edge of the room, the ground you walk on ends at about 18
@@ -58,8 +59,8 @@ func _layout() -> void:
 ## Timber-framed tunnel mouth in the canyon wall.
 func _portal(x: float, z: float, into: float) -> void:
 	var wall := z + into * 0.25
-	wall_z(wall, x - 3.4, x + 3.4, 0, 5.4, [x], &"concrete_dark")
-	HallKit.mine_gate(self, x, z + into * 0.5, into, 0)
+	Head.build(self, rock.land, x, z, into, 0, Vector3(16.5, 20.0, 16.5), Head.DRY)
+	Head.keep_dice(land)
 	for s: float in [-1.0, 1.0]:
 		box(Vector3(x + s * 2.75, 0, z + into * 1.2), Vector3(0.42, 4.3, 0.46), &"wood")
 		box(Vector3(x + s * 2.75, 0, z + into * 2.5), Vector3(0.42, 4.3, 0.46), &"wood")
@@ -71,9 +72,6 @@ func _portal(x: float, z: float, into: float) -> void:
 	for i in 7:
 		HallKit._beam(self, Vector3(x - 2.7 + i * 0.9, 4.77, z + into * 1.75), Vector3(0.82, 0.09, 2.5), &"wood")
 	colbox(Vector3(x, 4.72, z + into * 1.75), Vector3(6.4, 0.12, 2.4))
-	# The rock closes over the timbers, so that no bare wall shows.
-	rock.wall([[x - 4.2, z + into * 1.9, 0, -into, 0.55, 4.55], [x, z + into * 2.1, 0, -into, 0.7, 4.75], [x + 4.2, z + into * 1.9, 0, -into, 0.6, 4.55]], false)
-	colbox(Vector3(x, 5.4, wall), Vector3(6.8, 8.6, 0.5))
 	k.at(Vector3(x, 0, z + into * 2.5))
 	k.b(0, 4.02, 0, 0.8, 0.14, 0.3, &"trim", 0.0, true)
 	k.b(0, 4.1, -1.1, 0.1, 0.06, 2.4, &"trim", 0.0, true)               # arm back to the timbers
@@ -84,9 +82,9 @@ func _portal(x: float, z: float, into: float) -> void:
 const WEST := [[-5.6, -0.1, -1, 0, 0.8], [-8.6, -4.2, -0.9, 0.5, 0.8], [-13.5, -6.0, -0.8, 0.6, 0.95], [-16.6, -10.5, -1, 0.1, 1.2], [-15.4, -14.6, -1, 0, 0.85],
 	[-17.4, -19.5, -1, 0, 0.7], [-20.4, -23.5, -1, 0.3, 0.6], [-23.4, -26.6, -1, 0, 0.5], [-20.0, -29.4, -0.8, -0.5, 0.95], [-17.2, -32.6, -1, 0.1, 1.3],
 	[-16.8, -37.5, -1, 0, 1.05], [-18.6, -42.5, -1, -0.2, 0.8], [-17.4, -47.2, -0.6, -0.8, 0.8], [-14.7, -49.4, 0.1, -1, 0.65]]
-const EAST := [[5.6, -0.1, 1, 0, 0.8], [8.4, -1.9, 0.4, 1, 0.8], [14.0, -2.2, 0.1, 1, 0.9], [20.4, -4.2, 0.8, 0.6, 1.1, 0.0], [21.2, -9.0, 1, 0.1, 0.95, 1.3], [20.6, -15.0, 1, 0, 0.7, 3.0],
+const EAST := [[5.6, -0.1, 1, 0, 0.8], [8.4, -1.9, 0.4, 1, 0.8], [14.0, -2.2, 0.1, 1, 0.9], [20.4, -4.2, 0.8, 0.6, 1.1, 0.0], [21.2, -9.0, 1, 0.1, 0.95, 0.8], [20.6, -15.0, 1, 0, 0.7, 3.0],
 	[22.6, -19.5, 1, 0, 0.5, 3.0], [23.0, -23.0, 1, 0, 0.55, 3.0], [20.8, -27.0, 1, 0.1, 0.95, 3.0], [20.4, -33.0, 1, 0, 0.8, 3.0], [21.6, -39.0, 1, 0, 0.65, 3.0],
-	[21.0, -44.5, 1, -0.2, 0.9, 1.3], [19.4, -48.4, 0.6, -0.8, 0.85, 0.2], [14.0, -49.8, 0, -1, 0.8], [6.0, -48.8, 0, -1, 1.0], [0.0, -49.6, 0, -1, 0.8], [-7.3, -49.4, 0, -1, 0.62]]
+	[21.0, -44.5, 1, -0.2, 0.9, 1.0], [19.8, -49.6, 0.6, -0.8, 0.85, 0.0], [14.0, -51.0, 0, -1, 0.8], [6.0, -48.8, 0, -1, 1.0], [0.0, -49.6, 0, -1, 0.8], [-7.3, -49.4, 0, -1, 0.62]]
 
 func _rim() -> void:
 	for line: Array in [WEST, EAST]:
@@ -96,7 +94,7 @@ func _rim() -> void:
 		colbox(Vector3(s * (W - 0.25), 0, -L * 0.5), Vector3(0.5, 15.0, L), true)
 	# Rock falls close both gullies: this is where the canyon would go on.
 	for item: Array in [[-20.6, -26.6, 2.6, 1.9, 2.2, 0.4], [-22.6, -25.6, 2.4, 2.8, 2.0, 1.1], [-22.4, -27.8, 2.2, 2.2, 2.4, 2.2],
-			[-14.6, -44.8, 2.0, 1.4, 1.7, 0.7], [-6.2, -9.0, 1.7, 1.2, 1.4, 2.0], [7.6, -46.0, 2.2, 1.7, 1.9, 0.3], [-1.0, -46.6, 1.5, 1.1, 1.3, 1.2]]:
+			[-14.6, -44.8, 2.0, 1.4, 1.7, 0.7], [-6.2, -9.0, 1.7, 1.2, 1.4, 2.0], [4.8, -47.4, 2.2, 1.7, 1.9, 0.3], [-1.0, -46.6, 1.5, 1.1, 1.3, 1.2]]:
 		rock.block(Vector3(item[0], 0, item[1]), Vector3(item[2], item[3], item[4]), item[5])
 	for item: Array in [[22.0, -20.6, 2.2, 2.0, 2.0, 0.6], [21.4, -23.2, 1.8, 1.5, 1.9, 1.7]]:
 		rock.block(Vector3(item[0], DECK, item[1]), Vector3(item[2], item[3], item[4]), item[5])
@@ -109,7 +107,7 @@ func _butte() -> void:
 	# Two horns on top: they hide the exit from the entry and give cover up here.
 	_horn(Vector3(-5.2, DECK, -22.6), Vector3(1.7, 4.4, 1.5))
 	_horn(Vector3(0.4, DECK, -30.0), Vector3(1.5, 3.1, 1.0))
-	for p: Array in [[-8.6, -20.0, 1.0], [3.2, -20.2, 0.8], [-8.4, -31.6, 0.8], [2.8, -32.0, 1.1]]:
+	for p: Array in [[-7.2, -20.0, 0.8], [3.2, -20.2, 0.8], [-8.4, -31.6, 0.8], [2.8, -32.0, 1.1]]:
 		land.boulder(Vector3(p[0], 0, p[1]), Vector3(p[2], p[2] * 1.1, p[2] * 0.9))
 	# Down beside the exit.
 	stairs(Vector3(-4.5, 0, -36.4), Vector3(-4.5, DECK, -31.0), 2.6, &"steel_light")
@@ -129,8 +127,8 @@ func _terrace() -> void:
 	vbox(Vector3(mid, DECK, -27), Vector3(wide - 0.05, 0.014, 23.9), &"sand")
 	for side: float in [-1.0, 1.0]:
 		var top := Vector3(mid, DECK, -27 - side * 12)
-		var foot := Vector3(mid, 0, -27 - side * 22.5)
-		ramp(foot, top, wide, &"earth", 0.5)
+		var foot := Vector3(mid, 0, -27 - side * (20.4 if side > 0.0 else 18.2))      # ends before the sand of the end wall begins
+		ramp(foot, top, wide, &"sand", 0.5)
 		var x := TERRACE
 		var a := Vector3(x, 0, foot.z)
 		var b := Vector3(x, DECK, top.z)
@@ -162,7 +160,7 @@ func _terrace() -> void:
 		colbox(Vector3(TERRACE + 2.2, DECK, -33.0 + x), Vector3(3.0, 2.3, 0.3))
 	colbox(Vector3(TERRACE + 2.2, DECK + 2.2, -33.0), Vector3(3.2, 2.6, 3.6))
 	# Field post in the lee of the cliff.
-	for item: Array in [[&"generator", 17.0, -25.6, -PI * 0.5], [&"drums", 16.6, -29.6, 0.2], [&"sandbags", 12.6, -20.4, 0.0], [&"tarp", 16.8, -18.0, -PI * 0.5], [&"sacks", 13.2, -37.2, 0.4]]:
+	for item: Array in [[&"generator", 17.0, -25.6, -PI * 0.5], [&"drums", 16.6, -29.6, 0.2], [&"sandbags", 15.4, -21.4, 0.0], [&"tarp", 16.8, -18.0, -PI * 0.5], [&"sacks", 13.2, -37.2, 0.4]]:
 		k.put(item[0], Vector3(item[1], DECK, item[2]), item[3])
 	_sail(Vector3(15.6, DECK, -22.0), Vector3(4.2, 2.9, 5.0))
 	slot(Vector3(14.2, DECK, -23.4), &"elevated")
@@ -263,15 +261,8 @@ func _tower() -> void:
 
 	_signs()
 
-## What the eye catches from the entry: a lamp string across the gap west of the butte (way out), red pennants up the ramp and
-## over the bridge (high way), and a plank sign that points both ways.
+## Plank sign at the entry that points both ways.
 func _signs() -> void:
-	HallKit.garland(self, Vector3(-16.9, 5.6, -19.0), Vector3(-5.4, 6.6, -22.4), 0.9, &"cable", 1.1)
-	for i in 6:
-		_pennant(Vector3(TERRACE + 0.35, lerpf(0.0, DECK, i / 5.0), lerpf(-5.2, -15.0, i / 5.0)))
-	for x: float in [2.4, 9.8]:
-		_pennant(Vector3(x, DECK, -24.55))
-	HallKit.banner(self, Vector3(-3.0, DECK + 7.3, -25.9), 1.5, 2.6, &"paint_red")
 	k.at(Vector3(3.3, 0, -6.6), 0.25)
 	k.b(0, 0, 0, 0.16, 2.3, 0.14, &"wood_old")
 	for item: Array in [[1.75, -1.0, &"paint_white"], [1.25, 1.0, &"paint_red"]]:
@@ -280,11 +271,6 @@ func _signs() -> void:
 		for s: float in [-1.0, 1.0]:
 			k.bar(tip, tip + Vector3(-item[1] * 0.24, s * 0.12, 0), 0.05, item[2], 0.02)
 		k.bar(tip, tip + Vector3(-item[1] * 0.75, 0, 0), 0.05, item[2], 0.02)
-
-func _pennant(p: Vector3) -> void:
-	vbar(p, p + Vector3(0, 2.1, 0), 0.06, &"wood_old")
-	for flip: float in [1.0, -1.0]:
-		land.facet(p + Vector3(0, 2.05, 0), p + Vector3(0, 1.5, 0), p + Vector3(0.12, 1.7, -0.85), Vector3.RIGHT * flip, &"paint_red", false)
 
 func _camp() -> void:
 	# The dead haul truck splits the wide western way in two.
@@ -316,7 +302,7 @@ func _tracks() -> void:
 		rock.soft(p + Vector3.UP * (0.022 + 0.0006 * (i % 9)), Vector3(cos(i * 1.0), 0, sin(i * 1.0)), 1.9, 1.3, &"sand_soft" if i % 3 else &"soil_soft")
 
 func _plants() -> void:
-	for p: Array in [[-14.4, -7.6, 0, 2.7], [8.0, -7.6, 0, 1.9], [-15.2, -41.0, 0, 2.4], [9.0, -43.4, 0, 2.6], [18.8, -17.0, DECK, 1.8], [-20.6, -23.0, 0.5, 2.2], [19.0, -36.0, DECK, 2.1]]:
+	for p: Array in [[-14.4, -7.6, 0, 2.7], [8.0, -7.6, 0, 1.9], [-15.2, -41.0, 0, 2.4], [7.2, -48.0, 0.2, 2.6], [18.8, -17.0, DECK, 1.8], [-20.6, -23.0, 0.5, 2.2], [19.0, -36.0, DECK, 2.1]]:
 		rock.cactus(Vector3(p[0], p[2], p[1]), p[3])
 	for i in 26:
 		var p := Vector3(land.rng.randf_range(-15.0, 8.5), 0, -4.0 - i * 1.7)

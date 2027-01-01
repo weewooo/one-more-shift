@@ -106,7 +106,11 @@ func _on_shot(def: Resource) -> void:
 	intensity.add_heat(0.25 if intensity.aware > 0 else 0.06)
 	var id: Variant = def.get("id") if def else null
 	var wid := StringName(id) if id != null and String(id) != "" else _weapon
-	_gun_layers(wid)
+	var mix := _mix()
+	if mix != null and mix.tuning != null:
+		mix.own_shot()
+	var auto: bool = def != null and def.get("auto") == true
+	_gun_layers(wid, float(def.get("fire_interval")) if auto else 0.0)
 	if SHELL.has(wid) and is_inside_tree():
 		var spec: Array = SHELL[wid]
 		get_tree().create_timer(float(spec[1]) * randf_range(0.9, 1.15)).timeout.connect(func() -> void: Sfx.play(spec[0], 0.12, -15.0))
@@ -114,25 +118,43 @@ func _on_shot(def: Resource) -> void:
 		_shot_pending = true
 		_resolve_shot.call_deferred()
 
-## Stacked on the weapon's own shot: bass where the shot has none of its own, the dry steel of the action (the two kiln guns add their arc
-## and their steam) and the air of the room. Every gun has its own speed and level of each layer in Sfx.PROFILES.
-func _gun_layers(wid: StringName) -> void:
+## Stacked on the weapon's own shot: bass where the shot has none of its own, the dry steel of the action (the Rivet Arc adds its
+## discharge) and the air of the room. Every gun has its own speed and level of each layer in Sfx.PROFILES.
+## gap: seconds between the shots of an automatic gun, 0 for the others.
+func _gun_layers(wid: StringName, gap := 0.0) -> void:
 	for layer: String in ["sub", "action"]:
 		var cue := StringName("%s_%s" % [wid, layer])
 		if Sfx.exists(cue):
 			Sfx.play(cue, 0.05)
 	if wid == &"kiln_arc":
 		Sfx.play(&"kiln_arc_snap", 0.06)
-	elif wid == &"kiln_scatter":
-		Sfx.play(&"kiln_scatter_vent", 0.04)
+	# An automatic gun gets the full answer of the room behind its last shot. Under the burst it would be 5 dB below the attacks, fill the gaps
+	# that keep the shots apart and drive the limiter.
+	var key := StringName("burst_%s" % wid)
+	var now := Time.get_ticks_msec()
+	var going: bool = gap > 0.0 and now - int(Sfx._last_ms.get(key, -100000)) < gap * 1600.0
+	Sfx._last_ms[key] = now
+	if not going:
+		_gun_tail(wid, 0.0, BURST_TAIL_DB if gap > 0.0 else 0.0)
+	if gap > 0.0 and is_inside_tree():
+		get_tree().create_timer(gap * 1.3).timeout.connect(func() -> void:
+			if Sfx._last_ms.get(key) == now:
+				_gun_tail(wid, gap * 1.3))
+
+const BURST_TAIL_DB := -7.0
+
+## from: how long ago the shot was, the tail starts where it would be by now.
+func _gun_tail(wid: StringName, from := 0.0, db := 0.0) -> void:
 	var mix := _mix()
 	var room := mix.reverb_name if mix != null else &"hall"
+	if from > 0.0:       # the quiet one at the start of the burst does not hold this one back
+		Sfx._last_ms.erase(StringName("%s_tail_%s" % [wid, "outdoor" if room == &"outdoor" else "indoor"]))
 	if room == &"outdoor":
-		Sfx.play_or(StringName("%s_tail_outdoor" % wid), &"gun_tail_outdoor", 0.06)
+		Sfx.play_or(StringName("%s_tail_outdoor" % wid), &"gun_tail_outdoor", 0.06, db, from)
 		return
 	# Small rooms need a shorter impression. Tunnels already have the wettest reverb.
 	var trim := -4.0 if room == &"small" else (-1.5 if room == &"tunnel" else 0.0)
-	Sfx.play_or(StringName("%s_tail_indoor" % wid), &"gun_tail_indoor", 0.04, trim)
+	Sfx.play_or(StringName("%s_tail_indoor" % wid), &"gun_tail_indoor", 0.04, trim + db, from)
 
 func _resolve_shot() -> void:
 	_shot_pending = false
@@ -163,9 +185,11 @@ func _resolve_shot() -> void:
 ## The own bullet arrives after the crack of the gun and louder than the ones of others, or the wall stays mute under the own fire.
 func _own_impact(source: Node3D, at: Vector3, surface: StringName, db := 0.0) -> void:
 	var t := FxDirector.tuning
+	var owner_ref: WeakRef = weakref(source)
 	get_tree().create_timer(t.own_impact_delay + source.global_position.distance_to(at) / t.speed_of_sound).timeout.connect(func() -> void:
-		if is_instance_valid(source):
-			play_impact(source, at, surface, db + float(OWN_IMPACT_DB.get(surface, 0.0))))
+		var emitter := owner_ref.get_ref() as Node3D
+		if emitter and emitter.is_inside_tree():
+			play_impact(emitter, at, surface, db + float(OWN_IMPACT_DB.get(surface, 0.0))))
 
 ## Keep the normal surface or body sound. Sfx groups simultaneous pellet
 ## contacts by direction, so a volley does not multiply the metallic layer.
@@ -179,16 +203,50 @@ func _on_hit(target: Node, info: Dictionary) -> void:
 	## props (barrels, crates, panels): a surface knock where the bullet landed
 	if target == null or not info.get("player_shot", false) or not info.has("point"):
 		return
-	if target is Node3D and info.get("weapon") is WeaponDef:
+	if target is Node3D and info.get("weapon") is WeaponDef and not info.get("kiln_secondary", false):
 		_kiln_contact(target, info["point"], info["weapon"])
+	if target.is_in_group(&"enemy"):
+		_cry(target as Node3D, info)
 	if target.is_in_group(&"enemy") or target.is_in_group(&"player") or target.is_in_group(&"launchable"):
 		return
 	if target is Node3D:
 		play_impact(target, info["point"], FxSurface.of(target), -3.0)
 
-func _on_killed(target: Node, _info: Dictionary) -> void:
+func _on_killed(target: Node, info: Dictionary) -> void:
 	if target and target.is_in_group(&"enemy"):
 		intensity.on_kill()
+		_cry(target as Node3D, info)
+
+const CRY_GAP := 1.4                ## s, the same soldier does not answer every bullet of a burst
+const CRY_CHANCE := 0.55
+const CRY_DELAY := 0.14              ## s after the bullet: in the same moment the shot covers the chest of the voice and only a squeak of it is left
+const LAST_BREATH := 0.75           ## how many of those who fall are heard
+var _cried := {}                    ## enemy instance id -> ms of his last sound
+
+## A soldier who is hit: short breath or grunt at once, on his own voice pitch. A shot through the head is silent, so is a second cry while the
+## first still hangs in the air. The dead have horde_voices.gd. (Untyped on purpose: the menu does not load the enemy scripts.)
+func _cry(who: Node3D, info: Dictionary) -> void:
+	var config := who.get(&"config") as EnemyConfig if who != null else null
+	if config == null or config.weapon == &"claws" or not who.is_inside_tree() or not who.has_method(&"eye"):
+		return
+	var key := who.get_instance_id()
+	var now := Time.get_ticks_msec()
+	var dying: bool = bool(who.call(&"is_dead")) or info.get("lethal", false) == true
+	if dying:
+		if _cried.get(key, 0) < 0:
+			return                                                    # hit and killed arrive one after the other for the same bullet
+		_cried[key] = -1
+		if info.get("zone", WeaponDef.Zone.BODY) == WeaponDef.Zone.HEAD or randf() > LAST_BREATH:
+			return
+	else:
+		if info.get("source") == "bleed" or now - int(_cried.get(key, -100000)) < CRY_GAP * 1000.0 or randf() > CRY_CHANCE:
+			return
+		_cried[key] = now
+	var actor_ref: WeakRef = weakref(who)
+	get_tree().create_timer(CRY_DELAY).timeout.connect(func() -> void:
+		var actor := actor_ref.get_ref() as Node3D
+		if actor and actor.is_inside_tree() and (dying or not bool(actor.call(&"is_dead"))):
+			Sfx.play_at(actor, actor.call(&"eye"), &"enemy_dying" if dying else &"enemy_hurt", &"", 0.02, 0.0, Sfx.zombie_pitch(actor)))
 
 func _on_player_damaged(amount: float, _info: Dictionary) -> void:
 	intensity.add_heat(clampf(amount / 20.0, 0.3, 1.5))
@@ -315,7 +373,9 @@ func _scan() -> void:
 			if not e.is_connected(&"shot", _on_enemy_shot):   # still wired when it only left the tree for a moment
 				e.connect(&"shot", _on_enemy_shot)
 			_connected[key] = true
-			e.tree_exited.connect(func() -> void: _connected.erase(key), CONNECT_ONE_SHOT)
+			e.tree_exited.connect(func() -> void:
+				_connected.erase(key)
+				_cried.erase(key), CONNECT_ONE_SHOT)
 		if e.has_method("is_dead") and e.is_dead():
 			continue
 		if (e as Node3D).global_position.distance_to(player.global_position) > ENEMY_RANGE:

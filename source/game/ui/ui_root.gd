@@ -237,6 +237,24 @@ func _show_gameplay(on: bool) -> void:
 			if layer is CanvasLayer:
 				layer.visible = on
 
+var _hidden: Array[CanvasLayer] = []
+
+## The perk choice of the arena: of the HUD only the crosshair and the gun stay. Afterwards old messages are gone.
+func show_choice(on: bool) -> void:
+	hud.only_weapon = on
+	for layer in _hidden:
+		layer.show()
+	_hidden.clear()
+	if on:
+		for layer in get_children():
+			if layer is CanvasLayer and layer.visible and layer != hud and layer != menu_layer:
+				layer.hide()
+				_hidden.append(layer)
+		return
+	hints.current = 0
+	kill_feed.entries.clear()
+	feed.entries.clear()
+
 func _arena_available() -> bool:
 	var push := get_parent().get_node_or_null("Push") as PushRun
 	return (push != null and push.arena_reached) or ArenaUnlock.is_arena_unlocked()

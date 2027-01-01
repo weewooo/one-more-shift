@@ -30,7 +30,7 @@ func _ready() -> void:
 	paths.append({"a": Vector3(7.7, 4, -13.5), "b": Vector3(7.7, 4, -38.5), "width": 2.8})
 	paths.append({"a": Vector3(-5.6, -1.4, -18.5), "b": Vector3(-5.6, -1.4, -33.5), "width": 2.6})
 	for pair in [[-17, -10], [-35, -42]]:
-		paths.append({"a": Vector3(-5.6, -1.4, pair[0]), "b": Vector3(-5.6, 0, pair[1]), "width": 2.6})
+		paths.append({"a": Vector3(-7.7, -1.4, pair[0]), "b": Vector3(-7.7, 0, pair[1]), "width": 2.6})
 	for i in paths.size():
 		for down in [false, true]:
 			for sprint in [true, false]:
@@ -40,4 +40,4 @@ func _ready() -> void:
 	for msg in fails:
 		printerr("FAIL ", msg)
 	print("PUMPHOUSE: %d walks, %d failures" % [runs, fails.size()])
-	AudioDirector.quit_game(0 if fails.is_empty() and runs == 28 else 1)
+	AudioDirector.quit_game(0 if fails.is_empty() and runs == 32 else 1)

@@ -101,7 +101,8 @@ func _frame(center: Vector3, size: Vector3) -> void:
 	if size.y > 2.4:
 		_box(center, Vector3(size.x + 0.04, 0.095, size.z + 0.04), EDGE)
 
-func _shell(w: float, d: float, h: float) -> void:
+## sheets: the roof plates with their open slots. A hall that brings its own roof goes without.
+func _shell(w: float, d: float, h: float, sheets := true) -> void:
 	const ROOF := 15.0
 	for face in 4:
 		var span := w if face % 2 == 0 else d
@@ -123,7 +124,7 @@ func _shell(w: float, d: float, h: float) -> void:
 		_box(Vector3(0, ROOF - 1.12, z), Vector3(w, 0.15, 0.18), STEEL)
 		for i in range(-int(w / 2), int(w / 2), 2):
 			_box(Vector3(i + 1, ROOF - 0.58, z), Vector3(2.23, 0.09, 0.1), EDGE, Basis(Vector3.BACK, 0.47 if i % 4 == 0 else -0.47))
-		if z < 20:
+		if sheets and z < 20:
 			_box(Vector3(0, ROOF + 0.21, z + 2.5), Vector3(w + 2, 0.25, 3.35), EDGE)
 	for x in range(-int(w / 2), int(w / 2) + 1, 5):
 		_box(Vector3(x, ROOF - 0.035, 0), Vector3(0.16, 0.24, d), STEEL)          # the roof sheets lie on these

@@ -24,7 +24,11 @@ const PARTS := {
 	"RightFoot": ["RightLeg", LATERAL, [-40, 30], [-12, 12], [-12, 12], 0.25],
 }
 
+## A dead man's back: how far trunk and hips may go backwards (deg). Together the ranges above fold a body in half at the belt.
+const BACK := {"Spine": 7.0, "Spine2": 6.0, "LeftUpLeg": -14.0, "RightUpLeg": -14.0}
+
 var rids := {}            ## bone -> joint
+var _frames := {}         ## bone -> [axes in the parent, axes in the bone]
 var _torque := {}
 
 func build(sk: Skeleton3D, by_name: Dictionary) -> void:
@@ -46,8 +50,8 @@ func build(sk: Skeleton3D, by_name: Dictionary) -> void:
 		var rid := PhysicsServer3D.joint_create()
 		PhysicsServer3D.joint_make_generic_6dof(rid, a.get_rid(), Transform3D(in_a, pivot), b.get_rid(), Transform3D(in_b, Vector3.ZERO))
 		# A pose outside the human range (a keyed one can be) widens its own joint. It is never forced back with a jerk.
-		var turn := (a.global_basis.orthonormalized() * in_a).inverse() * (b.global_basis.orthonormalized() * in_b)
-		var now := _angles(turn.get_rotation_quaternion())
+		_frames[bone] = [in_a, in_b]
+		var now := _now(a, b, bone)
 		for k in 3:
 			var least := minf(deg_to_rad(spec[2 + k][0]), now[k] - 0.02)
 			var most := maxf(deg_to_rad(spec[2 + k][1]), now[k] + 0.02)
@@ -63,6 +67,22 @@ func build(sk: Skeleton3D, by_name: Dictionary) -> void:
 			_param(rid, k, PhysicsServer3D.G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY, 0.0)
 			_param(rid, k, PhysicsServer3D.G6DOF_JOINT_ANGULAR_MOTOR_FORCE_LIMIT, 0.0)
 		rids[bone] = rid
+
+## The narrow back from here on. A pose that is already further stays where it is, it only cannot go on.
+func stiffen_back(by_name: Dictionary) -> void:
+	for bone: String in BACK:
+		if not rids.has(bone):
+			continue
+		var x := _now(by_name[PARTS[bone][0]], by_name[bone], bone).x
+		var back := deg_to_rad(BACK[bone])
+		if bone.ends_with("Leg"):
+			_param(rids[bone], 0, PhysicsServer3D.G6DOF_JOINT_ANGULAR_UPPER_LIMIT, -minf(back, x - 0.02))
+		else:
+			_param(rids[bone], 0, PhysicsServer3D.G6DOF_JOINT_ANGULAR_LOWER_LIMIT, -maxf(back, x + 0.02))
+
+func _now(a: PhysicalBone3D, b: PhysicalBone3D, bone: String) -> Vector3:
+	var turn: Basis = (a.global_basis.orthonormalized() * _frames[bone][0]).inverse() * (b.global_basis.orthonormalized() * _frames[bone][1])
+	return _angles(turn.get_rotation_quaternion())
 
 ## Friction in Nm: trunk, left leg, right leg. `arms` < 0 = like the trunk.
 func hold(trunk: float, left: float, right: float, arms := -1.0) -> void:
@@ -80,6 +100,7 @@ func free_all() -> void:
 	for bone: String in rids:
 		PhysicsServer3D.free_rid(rids[bone])
 	rids.clear()
+	_frames.clear()
 	_torque.clear()
 
 static func _param(rid: RID, axis: int, what: PhysicsServer3D.G6DOFJointAxisParam, value: float) -> void:

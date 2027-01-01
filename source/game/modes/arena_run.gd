@@ -63,7 +63,9 @@ var _spawn_timer := 0.0
 var _offered: Array[StringName] = []
 var _history: Array = []
 var _player: Node3D
-var _picker: Node
+var _picker: Node             ## ArenaUpgrade, untyped and loaded by path: `-s` runs compile this before the autoloads exist
+var aid_health := 0          ## what the last wave gave for free, for the perk choice
+var aid_rounds := 0
 
 static func begin(tree: SceneTree, seed_value: int) -> void:
 	tree.set_meta(META, {"seed": seed_value, "wave": 1})
@@ -137,6 +139,8 @@ func _ready() -> void:
 	_picker = (load("res://game/ui/arena_upgrade.gd") as GDScript).new()
 	_picker.name = "ArenaUpgrade"
 	arena.add_child(_picker)
+	state_changed.connect(_picker.run_moved)
+	wave_started.connect(_picker.room_stands)
 	var tracker := (load("res://game/ui/arena_tracker.gd") as GDScript).new() as Control
 	tracker.run = self
 	_picker.add_child(tracker)
@@ -156,6 +160,7 @@ func start(player: Node3D) -> void:
 	_build_room()
 
 func _exit_tree() -> void:
+	_drop_next()
 	var ev := _events()
 	if ev.killed.is_connected(_on_killed):
 		ev.killed.disconnect(_on_killed)
@@ -187,25 +192,25 @@ func _build_room() -> void:
 	if def == null:
 		push_error("ArenaRun: no eligible chunk")
 		return
-	if is_instance_valid(_room_node):
-		_player.reset_traversal()
-		_clear_room()
+	var old := _room_node
 	room_id = def.id
 	_history.append(def.id)
 	if _history.size() > 2:
 		_history.pop_front()
-	_room_node = (load(def.scene_path) as PackedScene).instantiate() as Node3D
+	_room_node = _take_next(def)
+	if _room_node == null:
+		_room_node = _make_room(load(def.scene_path) as PackedScene, def)
 	_room_node.name = "Room%d_%s" % [wave, def.id]
-	ChunkLibrary.bake_nav(def)
-	_nav = NavigationRegion3D.new()
-	_nav.name = "Nav"
-	_nav.navigation_mesh = def.nav_mesh
-	_room_node.add_child(_nav)
-	(_room_node as ChunkBase).build_static()
-	arena.add_child(_room_node)
-	arena.nav_region = _nav
-	if _room_node.has_method("build_dynamic"):
+	_nav = _room_node.get_node("Nav") as NavigationRegion3D
+	if is_instance_valid(old):
+		_player.reset_traversal()
+		_clear_room(old)
+		if not await _swap(old, _room_node as ChunkBase):
+			return
+	else:
+		arena.add_child(_room_node)
 		_room_node.call_deferred("build_dynamic")
+	arena.nav_region = _nav
 	# player-only containment: the chunk's open connectors lead into void
 	var b := def.bounds.grow(0.5)
 	_clip = FallGuard.add_clip_box(arena, b)
@@ -234,16 +239,114 @@ func _build_room() -> void:
 	_set_state(State.FIGHT)
 	get_tree().set_meta(META, {"seed": seed_, "wave": wave})
 	wave_started.emit(wave, room_id)
+	_prepare_next()
 
-func _clear_room() -> void:
+# The next room is known as soon as this one stands. It is built on another thread during the fight: built in place it stopped the
+# picture for as long as the whole room takes.
+var _next := {}               ## {def, task, out: {node}}
+
+static func _make_room(scene: PackedScene, def: ChunkDef) -> ChunkBase:
+	var room := ChunkLibrary.build_node(scene)
+	ChunkLibrary.bake_nav(def)
+	var nav := NavigationRegion3D.new()
+	nav.name = "Nav"
+	nav.navigation_mesh = def.nav_mesh
+	room.add_child(nav)
+	return room
+
+func _prepare_next() -> void:
+	_drop_next()
+	var def := pick_room(ChunkLibrary.all(), seed_, wave + 1, _history)
+	if def == null or ResourceLoader.load_threaded_request(def.scene_path) != OK:
+		return
+	var job := {"def": def, "task": -1, "out": {}}
+	_next = job
+	while ResourceLoader.load_threaded_get_status(def.scene_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	var t := GenProf.t()
+	var scene := ResourceLoader.load_threaded_get(def.scene_path) as PackedScene
+	GenProf.mark("arena.next_read", t)
+	if scene == null or not is_same(_next, job) or not is_inside_tree():
+		return
+	var out: Dictionary = job.out                 # only the thread writes into it
+	job.task = WorkerThreadPool.add_task(func() -> void: out["node"] = _make_room(scene, def), false, "next arena room")
+
+## True while the room that is wanted next is still being built.
+func _next_busy() -> bool:
+	return not _next.is_empty() and (int(_next.task) < 0 or not WorkerThreadPool.is_task_completed(_next.task))
+
+func _take_next(def: ChunkDef) -> ChunkBase:
+	if _next.is_empty() or _next.def != def or int(_next.task) < 0:
+		_drop_next()
+		return null
+	var job := _next
+	_next = {}
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	return job.out.get("node")
+
+func _drop_next() -> void:
+	var job := _next
+	_next = {}
+	if not job.is_empty() and int(job.task) >= 0:
+		WorkerThreadPool.wait_for_task_completion(job.task)
+		if job.out.get("node") != null:
+			job.out["node"].free()
+
+## The old room goes and the new one comes in portions, a few frames in the dark. In one frame both together took 25 to 50 ms.
+## False when the run has ended meanwhile.
+const SWAP_US := 2500          ## and more where a frame takes long anyway
+
+func _swap(old: Node3D, room: ChunkBase) -> bool:
+	var parts := room.get_children()
+	for part in parts:
+		room.remove_child(part)
+	_player.set_physics_process(false)          # the floor is gone for a moment
+	var us := SWAP_US
+	var t0 := Time.get_ticks_usec()
+	room.build_dynamic_begin()                 # its holder is the last part to come
+	parts.append(room._dyn)
+	room.remove_child(room._dyn)
+	arena.add_child(room)
+	while true:
+		if Time.get_ticks_usec() - t0 > us:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+			if not is_inside_tree() or state != State.TRANSITION or not is_instance_valid(_player):
+				if is_instance_valid(_player):
+					_player.set_physics_process(true)
+				for part: Node in parts:
+					part.free()
+				return false
+			us = clampi(int(get_process_delta_time() * 1000000.0 / 3.0), SWAP_US, SWAP_US * 5)
+		if is_instance_valid(old):
+			var props := old.get_node_or_null("Dynamic")
+			if props != null and props.get_child_count() > 0:
+				props.get_child(-1).free()
+			elif old.get_child_count() > 0:
+				old.get_child(-1).free()
+			else:
+				old.free()
+		elif not parts.is_empty():
+			room.add_child(parts.pop_front())
+		elif room.build_dynamic_step(500):
+			break
+	_player.set_physics_process(true)
+	return true
+
+func _clear_room(old: Node3D) -> void:
+	# Hidden at once: what is only queued would stand in the new room for one picture.
 	for group in [&"enemy", &"enemy_grenade", &"ammo_drop", &"health_drop"]:
+		get_tree().call_group(group, &"hide")
 		get_tree().call_group(group, &"queue_free")
 	# Dropped guns and knives are siblings of the corpse. Removing it skips its fade cleanup.
 	for item in arena.get_children():
 		if item is WeaponDrop:
+			item.hide()
 			item.queue_free()
-	if is_instance_valid(_room_node):
-		_room_node.queue_free()
+	old.hide()
+	old.process_mode = Node.PROCESS_MODE_DISABLED        # its props go one after the other
 	if is_instance_valid(_clip):
 		_clip.queue_free()
 
@@ -367,14 +470,16 @@ func roll_kit(target: Node) -> void:
 func _clear_wave() -> void:
 	score += progress.finish_wave()
 	var needs := _supply_state()
-	var aid := PackedStringArray()
-	if needs.low_ammo and _player.weapon_holder.add_ammo(TUNE.wave_ammo_floor, false):
-		aid.append("Reserve ammo")
+	var hp: Damageable = _player.health.damageable
+	aid_rounds = -_player.weapon_holder.total_ammo()
+	aid_health = -ceili(hp.health)
+	if needs.low_ammo:
+		_player.weapon_holder.add_ammo(TUNE.wave_ammo_floor, false)
 	if needs.hp <= TUNE.critical_fraction:
 		_player.health.restore(TUNE.critical_heal)
-		aid.append("+%d HP" % TUNE.critical_heal)
-	_notice = "   /   ".join(aid)
-	_notice_left = TUNE.notice_seconds
+	aid_rounds += _player.weapon_holder.total_ammo()
+	aid_health += ceili(hp.health)
+	_notice = ""
 	_set_state(State.PICK)
 	wave_cleared.emit(wave)
 	var options := UpgradePool.roll(_rng, mods, 3, _supply_state())
@@ -395,6 +500,14 @@ func _on_picked(id: StringName) -> void:
 	if id != &"":
 		_apply_effects(UpgradePool.apply(id, mods))
 	wave += 1
+	# Building the room stops the picture. First the picked perk arrives at its place and the old room goes dark.
+	var pause: float = _picker.room_wait() if is_instance_valid(_picker) else 0.0
+	if pause > 0.0:
+		await get_tree().create_timer(pause, true).timeout
+	while is_inside_tree() and _next_busy():
+		await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	_build_room.call_deferred()
 
 func _apply_effects(fx: Dictionary) -> void:

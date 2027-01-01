@@ -12,7 +12,11 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	for id in [6, 0, 2]:
 		GameSettings.apply_preset(id, false)
-		await get_tree().create_timer(0.7).timeout
+		# Preset changes rebuild the pools asynchronously. A rebuild during the
+		# sample resets storm history and contaminates the frame timings.
+		await get_tree().process_frame
+		while not FxDirector.warm_done():
+			await get_tree().process_frame
 		seed(4204)
 		for kind in FxDirector.pools.pools:
 			for particle: GPUParticles3D in FxDirector.pools.pools[kind]:
@@ -20,7 +24,10 @@ func _ready() -> void:
 				particle.seed = 4204
 		var label: String = GameSettings.PRESET_NAMES[id]
 		print("PROFILE ", label, " size ", get_viewport().get_visible_rect().size, " scale ", get_viewport().scaling_3d_scale)
-		FxDirector.blast(TARGET)
+		# Preload both full and storm-limited effects, then let the window expire.
+		for i in 3:
+			FxDirector.blast(TARGET)
+			await RenderingServer.frame_post_draw
 		await get_tree().create_timer(3.0).timeout
 		for active in [false, true]:
 			if not await _measure(label, active):

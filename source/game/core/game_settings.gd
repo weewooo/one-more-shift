@@ -101,6 +101,7 @@ const DEFAULTS := {
 	# graphics (fx reads the gfx_* keys)
 	&"gfx_preset": 1,           ## 0 Low, 1 Medium, 2 High, 3 Custom, 4 Ultra, 5 Competitive, 6 Laptop
 	&"gfx_renderer": 0,         ## 0 automatic, 1 full (Forward+), 2 light (Mobile). Not part of a preset, takes effect at the next start
+	&"speed_offer": 0,          ## asked once whether a lighter preset is wanted (settings/speed_watch.gd): 0 not yet, 1 switched, 2 kept
 	&"gfx_shadows": 2,          ## 0 off .. 3 high
 	&"gfx_ssr": false,
 	&"gfx_ssao": true,
@@ -162,7 +163,7 @@ const RANGES := {
 	&"vol_master": Vector2(0.0, 1.0), &"vol_weapons": Vector2(0.0, 1.0), &"vol_enemies": Vector2(0.0, 1.0), &"vol_sfx": Vector2(0.0, 1.0),
 	&"vol_ui": Vector2(0.0, 1.0), &"vol_music": Vector2(0.0, 1.0), &"vol_ambience": Vector2(0.0, 1.0),
 	&"render_scale": Vector2(0.25, 1.0), &"gore": Vector2(0.0, 1.0), &"window_mode": Vector2(0, 2), &"monitor": Vector2(0, 16),
-	&"gfx_preset": Vector2(0, 6), &"gfx_renderer": Vector2(0, 2), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
+	&"gfx_preset": Vector2(0, 6), &"speed_offer": Vector2(0, 2), &"gfx_renderer": Vector2(0, 2), &"gfx_shadows": Vector2(0, 3), &"gfx_particles": Vector2(0.25, 1.0), &"gfx_decals": Vector2(0, 512),
 	&"gfx_sharpen": Vector2(0.0, 1.0), &"gfx_aa": Vector2(0, 4), &"gfx_grain": Vector2(0.0, 0.1),
 	&"gfx_upscaler": Vector2(0, 2), &"gfx_msaa": Vector2(0, 3), &"gfx_anisotropy": Vector2(0, 4), &"gfx_lod_bias": Vector2(0.5, 2.0),
 	&"gfx_texture_quality": Vector2(0, 2), &"gfx_motion_blur_strength": Vector2(0.0, 1.0), &"gfx_shadow_distance": Vector2(30.0, 250.0), &"gfx_view_distance": Vector2(160.0, 640.0),
@@ -177,6 +178,10 @@ const GFX_KEYS: Array[StringName] = [&"gfx_shadows", &"gfx_figure_shadows", &"gf
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Custom", "Ultra", "Competitive", "Laptop"]
 const PRESET_ORDER: Array[int] = [5, 6, 0, 1, 2, 4, 3]
 const CUSTOM_PRESET := 3
+const LAPTOP_PRESET := 6
+const LAPTOP_LINES := 540.0    ## height of the 3D picture on the Laptop preset, whatever the screen has. The menus stay sharp
+## High and Ultra leave out SSIL, SSR and the far blur: a blind judge found the picture without them equal or better, and they cost
+## over 2 ms of the graphics card at 1440p. Whoever wants them switches them on in the options.
 const PRESETS := {
 	6: {&"gfx_shadows": 0, &"gfx_figure_shadows": true, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false,
 		&"gfx_particles": 0.25, &"gfx_decals": 16, &"gfx_bloom": false, &"gfx_motion_blur": false,
@@ -185,11 +190,11 @@ const PRESETS := {
 		&"gfx_anisotropy": 0, &"gfx_lod_bias": 2.0, &"gfx_texture_quality": 0, &"gfx_sdfgi": false,
 		&"gfx_motion_blur_strength": 0.0, &"gfx_dof": false, &"gfx_shadow_distance": 30.0, &"gfx_view_distance": 160.0, &"gfx_fog_quality": 0,
 		&"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
-	0: {&"gfx_shadows": 1, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 1.5, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 60.0, &"gfx_view_distance": 220.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
+	0: {&"gfx_shadows": 1, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.5, &"gfx_decals": 64, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.4, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.02, &"gfx_screen_fx": true, &"render_scale": 0.75, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 2, &"gfx_lod_bias": 2.0, &"gfx_texture_quality": 1, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 45.0, &"gfx_view_distance": 200.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": false},
 	1: {&"gfx_shadows": 2, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 0.75, &"gfx_decals": 128, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 3, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 120.0, &"gfx_view_distance": 400.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 1, &"gfx_ssr_quality": 1, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	2: {&"gfx_shadows": 3, &"gfx_figure_shadows": false, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_view_distance": 500.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	4: {&"gfx_shadows": 3, &"gfx_figure_shadows": false, &"gfx_ssr": true, &"gfx_ssao": true, &"gfx_ssil": true, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 384, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 0.75, &"gfx_texture_quality": 2, &"gfx_sdfgi": true, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": true, &"gfx_shadow_distance": 200.0, &"gfx_view_distance": 640.0, &"gfx_fog_quality": 2, &"gfx_ssao_quality": 3, &"gfx_ssr_quality": 3, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
-	5: {&"gfx_shadows": 1, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.35, &"gfx_decals": 48, &"gfx_bloom": false, &"gfx_motion_blur": false, &"gfx_sharpen": 0.5, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.25, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 50.0, &"gfx_view_distance": 260.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
+	2: {&"gfx_shadows": 3, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 256, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.0, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 160.0, &"gfx_view_distance": 500.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 2, &"gfx_ssr_quality": 2, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	4: {&"gfx_shadows": 3, &"gfx_figure_shadows": false, &"gfx_ssr": false, &"gfx_ssao": true, &"gfx_ssil": false, &"gfx_volfog": true, &"gfx_particles": 1.0, &"gfx_decals": 384, &"gfx_bloom": true, &"gfx_motion_blur": false, &"gfx_sharpen": 0.3, &"gfx_aa": 2, &"gfx_reflections": true, &"gfx_contact_shadows": true, &"gfx_grain": 0.03, &"gfx_screen_fx": true, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 0.75, &"gfx_texture_quality": 2, &"gfx_sdfgi": true, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 200.0, &"gfx_view_distance": 640.0, &"gfx_fog_quality": 1, &"gfx_ssao_quality": 3, &"gfx_ssr_quality": 3, &"gfx_chromatic": 0.5, &"gfx_vignette": 0.5, &"gfx_light_shafts": true},
+	5: {&"gfx_shadows": 0, &"gfx_figure_shadows": true, &"gfx_ssr": false, &"gfx_ssao": false, &"gfx_ssil": false, &"gfx_volfog": false, &"gfx_particles": 0.35, &"gfx_decals": 48, &"gfx_bloom": false, &"gfx_motion_blur": false, &"gfx_sharpen": 0.5, &"gfx_aa": 1, &"gfx_reflections": false, &"gfx_contact_shadows": false, &"gfx_grain": 0.0, &"gfx_screen_fx": false, &"render_scale": 1.0, &"gfx_upscaler": 0, &"gfx_msaa": 0, &"gfx_anisotropy": 4, &"gfx_lod_bias": 1.25, &"gfx_texture_quality": 2, &"gfx_sdfgi": false, &"gfx_motion_blur_strength": 0.5, &"gfx_dof": false, &"gfx_shadow_distance": 50.0, &"gfx_view_distance": 260.0, &"gfx_fog_quality": 0, &"gfx_ssao_quality": 0, &"gfx_ssr_quality": 0, &"gfx_chromatic": 0.0, &"gfx_vignette": 0.0, &"gfx_light_shafts": false},
 }
 ## Reset-per-category groups (Options tabs).
 const CATEGORIES := {
@@ -242,12 +247,15 @@ func start_laptop_session() -> void:
 	_values[&"gfx_preset"] = 6
 	_values[&"resolution"] = Vector2i(1280, 720)
 
-## Starting point on integrated graphics: the Laptop preset with the 3D picture at 540 lines, the menus stay sharp.
+## Starting point on integrated graphics: the Laptop preset.
 func use_light_defaults(screen: Vector2i) -> void:
-	for key in PRESETS[6]:
-		_values[key] = PRESETS[6][key]
-	_values[&"gfx_preset"] = 6
-	_values[&"render_scale"] = clampf(snappedf(540.0 / maxf(screen.y, 1.0), 0.05), 0.25, 0.75)
+	for key in PRESETS[LAPTOP_PRESET]:
+		_values[key] = PRESETS[LAPTOP_PRESET][key]
+	_values[&"gfx_preset"] = LAPTOP_PRESET
+	_values[&"render_scale"] = laptop_scale(screen)
+
+static func laptop_scale(screen: Vector2i) -> float:
+	return clampf(snappedf(LAPTOP_LINES / maxf(screen.y, 1.0), 0.05), 0.25, PRESETS[LAPTOP_PRESET][&"render_scale"])
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -258,11 +266,29 @@ func _ready() -> void:
 	var first_start := not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak")
 	load_settings()
 	if first_start and DisplayApplier.weak_gpu():
-		use_light_defaults(DisplayApplier.native_size(int(get_value(&"monitor"))))
+		use_light_defaults(get_value(&"resolution"))
 		save_settings()
+	if _restart_light():
+		return
 	if OS.get_cmdline_user_args().has("--laptop") or OS.get_cmdline_args().has("--laptop"):
 		start_laptop_session()
 	apply_all()
+	if DisplayServer.get_name() != "headless":
+		add_child(load("res://game/settings/speed_watch.gd").new())
+
+const LIGHT_START := "--light-start"
+
+## Integrated graphics get the light renderer, but the engine opens a renderer before it can know the card. So the first start
+## begins a second time, before anything is on the screen, and never twice.
+func _restart_light() -> bool:
+	DisplayApplier.store_renderer(int(_values[&"gfx_renderer"]))
+	var given := OS.get_cmdline_user_args()
+	if not DisplayApplier.light_is_new or DisplayApplier.compatibility() or DisplayApplier.mobile() or given.has(LIGHT_START):
+		return false
+	print("[settings] integrated graphics, starting again with the light renderer")
+	OS.set_restart_on_exit(true, OS.get_cmdline_args() + PackedStringArray(["--"]) + given + PackedStringArray([LIGHT_START]))
+	get_tree().quit()
+	return true
 
 func get_value(key: StringName) -> Variant:
 	var v: Variant = _values.get(key, DEFAULTS.get(key))
@@ -352,6 +378,8 @@ func apply_preset(id: int, persist := true) -> void:
 		_bulk = true
 		for k in PRESETS[id]:
 			set_value(k, PRESETS[id][k], false)
+		if id == LAPTOP_PRESET:
+			set_value(&"render_scale", laptop_scale(get_value(&"resolution")), false)
 		_bulk = false
 	set_value(&"gfx_preset", id, false)
 	if persist:
@@ -384,7 +412,7 @@ func reset_category(cat: StringName, persist := true) -> void:
 	_bulk = false
 	if cat == &"graphics":
 		if DisplayApplier.weak_gpu():
-			use_light_defaults(DisplayApplier.native_size(int(get_value(&"monitor"))))
+			use_light_defaults(get_value(&"resolution"))
 			for k in CATEGORIES.graphics:
 				_apply_key(k)
 				changed.emit(k)
@@ -413,6 +441,17 @@ static func _validate_settings(cfg: ConfigFile) -> Error:
 		if cfg.has_section_key("settings", String(key)) and typeof(cfg.get_value("settings", String(key))) == typeof(DEFAULTS[key]):
 			return OK
 	return OK if cfg.has_section("input") else ERR_FILE_CORRUPT
+
+## The file stores every single value, but a named preset means what this version makes of it. One value changed by hand
+## makes it Custom, and Custom stays as it is.
+func _follow_preset() -> void:
+	var id := int(_values[&"gfx_preset"])
+	if not PRESETS.has(id):
+		return
+	for key in PRESETS[id]:
+		_values[key] = PRESETS[id][key]
+	if id == LAPTOP_PRESET:
+		_values[&"render_scale"] = laptop_scale(get_value(&"resolution"))
 
 func save_settings() -> Error:
 	return SafeConfig.write(path, _saved_config(), _validate_settings)
@@ -447,6 +486,7 @@ func load_settings() -> bool:
 	if not cfg.has_section_key("settings", "gfx_view_distance"):
 		var preset: Dictionary = PRESETS.get(_values[&"gfx_preset"], DEFAULTS)
 		_values[&"gfx_view_distance"] = preset[&"gfx_view_distance"]
+	_follow_preset()
 	var version := int(cfg.get_value("meta", "version", 1))
 	var migrated := version < SETTINGS_VERSION
 	if migrated:

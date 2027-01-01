@@ -44,6 +44,7 @@ burst_size = 3
 burst_recovery = 0.32
 damage = 36.0
 head_multiplier = 1.85
+body_multiplier = 1.2
 fire_interval = 0.075
 mag_size = 24
 reserve_max = 120

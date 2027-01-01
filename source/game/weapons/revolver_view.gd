@@ -10,8 +10,9 @@ extends Node3D
 ## Interrupt rules: reload > inspect; fire, ADS, sprint, reload and swap cancel inspect; swap cancels reload (holder).
 
 const HIP_POS := Vector3(0.17, -0.157, -0.61)
-## Shotguns are held a little up and out at the hip, otherwise their firing hand lies below the picture (m).
-const HIP_SHIFT := {&"pump": Vector3(0.0, 0.020, -0.055), &"kiln_scatter": Vector3(0.0, 0.020, -0.055)}
+## Place at the hip per gun (m), so that every long gun takes about the same share of the picture. Tall and thick ones lie lower and further out.
+const HIP_SHIFT := {&"pump": Vector3(0.020, -0.020, -0.070), &"kiln_scatter": Vector3(0.018, -0.024, -0.070), &"smg": Vector3(0.016, -0.062, -0.055),
+	&"sniper": Vector3(0.008, -0.018, -0.020), &"ridgeback": Vector3(-0.016, 0.014, 0.110)}
 ## Turn of the one-handed guns at the hip (degrees), away while aiming and loading: the arm comes in from the lower right.
 const HIP_TURN := {&"revolver": Vector3(1.65, 16.0, 3.5), &"pistol": Vector3(1.0, 14.0, 2.0)}
 ## Per style: glb, model scale + offset inside the view (scale is relative to real size: the glbs are authored in real metres,
@@ -445,6 +446,7 @@ func _apply_fov() -> void:
 
 func on_fire(action_rate := 1.0) -> void:
 	anim.action_rate = maxf(0.1, action_rate)
+	snap.reach = absf(muzzle_local().z)
 	snap.fire(lerpf(1.0, snap.feel.snap_ads, _ads_t))
 	if anim is MagAnim:
 		(anim as MagAnim).shot_back = snap.feel.body_jolt * float(GameSettings.get_value(&"motion_scale"))
@@ -552,7 +554,7 @@ func _reload_event(slot: int, is_last: bool, m: ViewMotion) -> void:
 	match ev:
 		&"insert":
 			_rec_pos.impulse(m.insert_push * (1.0 - 0.5 * _ads_t))
-			_settle.impulse(Vector3(-40.0, 0.0, 25.0) if style == &"pump" else Vector3(-25.0, 0.0, -30.0))
+			_settle.impulse(Vector3(-14.0, 0.0, 8.0) if style == &"pump" else Vector3(-25.0, 0.0, -30.0))
 		&"mag_out":
 			_rec_pos.impulse(Vector3(0.0, -0.8, 0.5) * (1.0 - 0.5 * _ads_t))
 			_settle.impulse(Vector3(18.0, 0.0, -45.0))
@@ -744,6 +746,7 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 	_hook = arms.cast_amount()
 	pose_pos += m.hook_pos * _hook
 	L["pose"] = [pose_pos * fx, pose_rot * fx]
+	snap.hip = 1.0 - _ads_t
 	snap.step(dt)
 	L["recoil"] = [(_rec_pos.value * 0.01 + snap.pos + snap.heave_pos) * fx, (_rec_rot.value + snap.rot + snap.heave_rot) * fx]
 	L["reload"] = [_load_pos * rw, _load_rot * rw]
@@ -757,6 +760,8 @@ func update_view(dt: float, horiz_speed: float, grounded: bool, ads: bool, reloa
 		var pump := anim as PumpAnim
 		var rack := (pump.rack_amount() - 0.28 * pump.lock_amount()) * fx
 		var beat := snap.feel.action_beat
+		if pump.after_reload():      # calm work of the hands, not the throw after a shot
+			rack *= 0.4
 		L["rack"] = [Vector3(0.0, -0.004, -0.014).lerp(Vector3(-0.012, -0.012, 0.035), beat) * rack, Vector3(4.0, 0.0, 6.0).lerp(Vector3(9.0, 5.0, 17.0), beat) * rack]
 	elif anim is RevolverAnim:
 		var latch := (anim as RevolverAnim).catch_amount() * fx

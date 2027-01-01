@@ -352,6 +352,8 @@ func claim_hit(id: int, amount: float, packed: Dictionary, who: Node) -> void:
 	var e := u.body
 	e.set_meta(&"net_hit_seat", net.hub.seat_of(who))
 	e.damageable.take_damage(minf(amount, most), info)
+	if info.has("kiln_effect"):
+		preload("res://game/combat/kiln_hits.gd").after_hit(e, info)      # current and fire of the guest's gun are decided here
 	e.remove_meta(&"net_hit_seat")
 
 func claim_launch(id: int, velocity: Vector3, packed: Dictionary, who: Node) -> void:

@@ -75,6 +75,12 @@ var _theme := &""                     ## of the sector planned next
 var _seen := {}                       ## theme -> sector it was last played in
 var _last_link := &""
 
+## (seed) -> PushRoute. Test builds lay a chain that begins with the room to look at. Empty in every normal game.
+static var maker := Callable()
+
+static func lay(seed_value: int) -> ChunkGenerator:
+	return maker.call(seed_value) if maker.is_valid() else new(seed_value)
+
 func _init(seed_value: int, library: Array = []) -> void:
 	super(seed_value, library)
 	_open_first = false

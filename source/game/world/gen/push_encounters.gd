@@ -8,6 +8,8 @@ const Rules := preload("res://game/world/gen/push_rules.gd")
 const PushRoute := preload("res://game/world/gen/push_route.gd")
 const Fixtures := preload("res://game/world/gen/push_fixtures.gd")
 const Blackout := preload("res://game/world/gen/push_blackout.gd")
+## Links with ground to fight on: the roof court beside the skybridge. All others are a rest between two halls.
+const LINK_POSTS := {&"skybridge": 3}
 const LET_GO := 0.25          ## s between two looks at hunters that lost their hall
 
 signal sector_entered(sector: int, title: String, text: String)
@@ -52,8 +54,16 @@ func _hall_at(idx: int) -> int:
 	# Turning round to look at the last hall is not a new one: the count only goes up.
 	return maxi(_hall, route().hall_of(idx))
 
-func _plan_for(idx: int, _p: ChunkGenerator.Placed, recovery: bool) -> Dictionary:
+func _plan_for(idx: int, p: ChunkGenerator.Placed, recovery: bool) -> Dictionary:
 	var piece: Dictionary = route().info[idx]
+	if piece.link and LINK_POSTS.has(p.def.id):
+		# A few commons of the hall it belongs to, no special and no bounty.
+		var few := Rules.plan(route().seed_, piece.hall, DIFFICULTY.scale(get_tree(), &"density"), recovery)
+		few.want = mini(int(few.want), int(LINK_POSTS[p.def.id]))
+		few.hot = false
+		few.bounty_slot = -1
+		few.bounty_points = 0
+		return few
 	if piece.link:
 		return {"hall": piece.hall, "tier": 0, "want": 0, "kinds": [], "compact_slot": -1, "hot": false, "bounty_slot": -1, "bounty_points": 0}
 	return Rules.plan(route().seed_, piece.hall, DIFFICULTY.scale(get_tree(), &"density"), recovery)
@@ -73,6 +83,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_track_hall(dt)
 	_track_hunters(dt)
+	_let_run(dt)
 	_machines(dt)
 
 ## Everybody on his feet.
@@ -122,6 +133,86 @@ func _track_hall(dt: float) -> void:
 			_pending_hunters.append_array(Rules.HUNTERS)
 			hunters_arrived.emit(hunts)
 			hunter_log.append({"hall": _hall, "t": snappedf(hall_time, 0.1), "n": Rules.HUNT_GROUP})
+
+# --- running through --------------------------------------------------------------------------------------------------
+const RUN_LOOK := 0.2         ## s between two looks at the halls
+var _run_t := 0.0
+var _ran := 99.0              ## s since somebody ran
+var _left_for := 0.0          ## s since the last one of the players left the piece before
+var _rear := 0                ## piece of the player furthest back
+
+## Whoever runs on fights the hall he is in, not three at once: a hall wakes man by man when somebody comes in or shoots into it, and
+## lets him go when he is out.
+func _let_run(dt: float) -> void:
+	_left_for += dt
+	_run_t -= dt
+	if _run_t > 0.0:
+		return
+	_run_t = RUN_LOOK
+	var rear := 1 << 30
+	var front := 0                                     # piece of the player furthest ahead
+	var runs := false
+	for who in people():
+		var body := who as Node3D
+		var at := streamer._room_at(body.global_position)
+		if at < 0:
+			at = streamer.cur
+		front = maxi(front, at)
+		rear = mini(rear, at)
+		runs = runs or Vector2(body.velocity.x, body.velocity.z).length() > Rules.RUN_SPEED
+	if rear != _rear:
+		_rear = rear
+		_left_for = 0.0
+	_ran = 0.0 if runs else _ran + RUN_LOOK
+	runs = _ran < Rules.RUN_HOLD
+	SquadBoard.shooter_cap = Rules.shooters(_hall, runs)
+	SquadBoard.shooter_gap = Rules.quiet(_hall) if runs else 0.0
+	var gone := false
+	for idx: int in armed:
+		var link: bool = route().info[idx].link
+		var behind := idx < rear if link else route().hall_of(idx) < route().hall_of(rear)
+		var a: Dictionary = armed[idx]
+		var asleep: Array[Rifleman] = []
+		var awake := 0
+		for node: Node in a.container.get_children():
+			var e := node as Rifleman
+			if e == null or e.is_dead():
+				continue
+			e.stays = behind
+			if e.waits or not e.has_meta(&"push_turn"):
+				if e.brain.state != EnemyBrain.State.IDLE or e.mode != Rifleman.Mode.ALIVE:
+					e.waits = false                    # somebody came too near, or shot at him
+				else:
+					e.waits = true
+					asleep.append(e)
+				e.set_meta(&"push_turn", true)
+			awake += int(not e.waits)
+			if not e.waits and not behind and idx <= front and float(a.get("open", 0.0)) > Rules.LOOK_AFTER and not e.has_meta(&"push_looked"):
+				e.set_meta(&"push_looked", true)
+				if e.brain.state == EnemyBrain.State.IDLE:
+					_call(e)                           # nobody hides in a corner for long
+			if behind and not gone and _left_for > Rules.LET_GO_AFTER and e.mode == Rifleman.Mode.ALIVE \
+					and _nearest_distance(e.global_position) > Rules.LET_GO_FROM and not _seen(e):
+				gone = true                            # one per look, the bounty of an elite hall as well: he is past it
+				e.queue_free()
+		if behind or (idx > front and awake == 0):
+			continue
+		a["open"] = float(a.get("open", 0.0)) + RUN_LOOK * (1.0 if runs else Rules.STOPS)
+		var hall := route().hall_of(idx)
+		var first := 0 if idx > front else (2 if link else Rules.first_awake(hall))
+		var turns := maxi(first + int(a.open / Rules.wakes_every(hall)) - awake - int(a.kills), first - 1 - awake)      # nearly all down: the next ones at once
+		if turns <= 0:
+			continue
+		asleep.sort_custom(func(x: Rifleman, y: Rifleman) -> bool: return _nearest_distance(x.global_position) < _nearest_distance(y.global_position))
+		for e in asleep.slice(0, turns):
+			e.waits = false
+			if link:                                   # from the court he cannot see the bridge: he heard the steps and comes out
+				_call(e)
+
+func _call(e: Rifleman) -> void:
+	var prey := NetShare.nearest(get_tree(), e.global_position)
+	if prey != null:
+		e.brain.clue(prey.global_position.snapped(Vector3(1.5, 0.5, 1.5)), 1.0)
 
 # --- hunters --------------------------------------------------------------------------------------------------------
 func _track_hunters(dt: float) -> void:
@@ -222,6 +313,7 @@ func _send_hunter(kind: StringName, at: Vector3) -> void:
 		box.name = "Hunters"
 		room.add_child(box)
 	var e := RIFLEMAN.instantiate() as Rifleman
+	e.in_parts = true
 	e.variant = kind
 	e.equipment_seed = hash([route().seed_, _hall, hunts, _pending_hunters.size()])
 	e.set_meta(&"no_points", true)

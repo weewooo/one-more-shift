@@ -1,6 +1,6 @@
-# Run the explicitly reviewed headless checks in series. Without -Run, only show the plan.
+# Run the explicitly reviewed headless checks under the shared load guard. Without -Run, only show the plan.
 # Example: .\tests\sw_batch.ps1 -Run -Only render,nav_portals
-param([switch]$Run, [string[]]$Only)
+param([switch]$Run, [string[]]$Only, [ValidateRange(1,4)][int]$Workers=3)
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\tools\env.ps1"
@@ -13,9 +13,9 @@ $checks = [ordered]@{
     stream = 'SW STREAM PASS'
     bounds = 'SW BOUNDS PASS'
     bunker = 'SW-BUNKER PASS '
-    crossing = 'CROSSING PASSED'
+    crossing = 'CROSSING PASSED walks=74 jumps=4 issues=0'
     longrooms = 'SW LONGROOMS PASS'
-    pump_room = 'PUMPHOUSE: 28 walks, 0 failures'
+    pump_room = 'PUMPHOUSE: 32 walks, 0 failures'
     turbine = 'SW_TURBINE PASS'
     freight = 'SW_FREIGHT failures=\[\]'
     nav_difficulty = 'RIFLEMAN DIFFICULTY errors=0'
@@ -24,7 +24,7 @@ $checks = [ordered]@{
     arsenal = 'SW ARSENAL PASSED'
     arsenal_feel = 'SW HANDLING PASSED'
     arsenal_optic = 'SW REFLEX PASSED'
-    access = 'SW-ACCESS: (\d+) / \1 passed'
+    access = 'SW-ACCESS: ([1-9]\d*) / \1 passed'
     access_ui = 'SW-UI PASSED'
     ui_polish_difficulty = 'UI DIFFICULTY PASSED'
     balance = 'SW_BALANCE PASS errors=0'
@@ -46,20 +46,21 @@ $checks = [ordered]@{
     corr = 'CORRIDORS: 48 walks, 0 failures'
     dock = 'DOCK GARAGE: 196 walks, 9 sightlines, 0 issues'
     stairart_routes = 'SW-STAIRART 16 walks, 0 failures'
-    sky_routes = 'Skyline: 32 routes, 4 drops, 0 failures'
+    sky_routes = 'Skyline: 38 routes, 4 drops, 0 failures'
     streetart = 'SW_STREETART PASS walks=17 heights=38 issues=0'
-    split = 'Split: 0 failures'
+    split = 'Split: 0 failures in 232 walks and 28 routes'
     court = 'COURTYARD: .* 0 failures'
-    atrium = 'ATRIUM: .* 0 issues'
+    atrium = 'ATRIUM: 408 walks, 0 issues'
     nav_seams = 'SEAM NAVIGATION: 0 failures in 70 queries'
     nav = 'NAVIGATION: 0 failures'
 }
+if ($Only) { $Only = @($Only -split ',') }
 foreach ($name in $Only) {
     if (!$checks.Contains($name)) { throw "Unregistered test: $name" }
 }
 $plan = foreach ($name in $checks.Keys) {
     if ($Only -and $name -notin $Only) { continue }
-    $script = $name -in 'access', 'arena', 'balance', 'longrooms'
+    $script = $name -in 'access'
     $file = if ($script) { "sw_$name.gd" } elseif ($name -in 'ui_polish_difficulty','probe_enemy_aim') { "$name.tscn" } else { "sw_$name.tscn" }
     $fps = if ($name -in 'render','arsenal_feel','arsenal_optic','pilot','corr','pump_room','access','access_ui','ui_polish_difficulty') { 60 } else { 120 }
     $limit = switch ($name) {
@@ -73,7 +74,7 @@ $plan = foreach ($name in $checks.Keys) {
         { $_ -in 'atrium','court','split','nav','dock','crossing' } { 200000 }
         default { 30000 }
     }
-    $flags = @('--headless', '--audio-driver', 'Dummy', '--path', $env:FPS_ROOT)
+    $flags = @()
     if ($name -ne 'longrooms') { $flags += @('--fixed-fps', $fps) }
     $flags += @('--quit-after', $limit)
     if ($script) { $flags += '-s' }
@@ -88,27 +89,45 @@ if (!$Run) { $plan; return }
 
 $directory = Join-Path $env:FPS_ROOT 'docs\reports\SWARM\batch'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
-$stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
+$stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + "-$PID"
 $csv = "$directory\$stamp.csv"
-$previous = $env:APPDATA
 $failed = 0
-try {
-    foreach ($case in $plan) {
-        $name = $case.Name
-        $head = git -C $env:FPS_ROOT rev-parse --short HEAD
-        $env:APPDATA = Join-Path $env:TEMP ("sw_" + $name + "_" + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $env:APPDATA | Out-Null
-        $start = [DateTime]::UtcNow
-        Write-Host "RUN $name $head"
-        if (Test-Path -LiteralPath "$PSScriptRoot\$($case.File)") {
-            $flags = $case.Flags
-            $ErrorActionPreference = 'Continue'
-            $log = @(& $env:GODOT @flags 2>&1 | ForEach-Object { "$_" })
-            $code = $LASTEXITCODE
-            $ErrorActionPreference = 'Stop'
+$head = if ($env:OMS_ACCEPTANCE_CANDIDATE -match "^[a-f0-9]{40}$") { $env:OMS_ACCEPTANCE_CANDIDATE } else { git -C $env:FPS_ROOT rev-parse --short HEAD }
+$runner = Join-Path $env:FPS_ROOT 'tools/gd.ps1'
+$shell = if ($PSVersionTable.PSEdition -eq 'Core') { "$PSHOME/pwsh.exe" } else { "$PSHOME/powershell.exe" }
+# Each guarded process has its own user profile. Only this parent writes the CSV.
+foreach ($isolated in $false,$true) {
+    $queue = [Collections.Queue]::new(@($plan | Where-Object { ($_.Name -in 'longrooms','leak','stream') -eq $isolated }))
+    $active = @()
+    while ($queue.Count -or $active.Count) {
+        while ($queue.Count -and $active.Count -lt $Workers -and (!$isolated -or !$active.Count)) {
+            $case = $queue.Dequeue()
+            $name = $case.Name
+            $path = "$directory/$stamp-$name"
+            $start = [DateTime]::UtcNow
+            Write-Host "RUN $name $head"
+            $process = $null
+            if ($case.Ready) {
+                $argsList = @('-NoProfile','-NonInteractive','-File',"`"$runner`"",'-TimeoutSec','3600') + $case.Flags
+                $process = Start-Process -FilePath $shell -ArgumentList $argsList -NoNewWindow -PassThru -RedirectStandardOutput "$path.out" -RedirectStandardError "$path.err"
+                $null = $process.Handle
+            }
+            $active += @{ Test=$case; Process=$process; Start=$start; Path=$path }
+            if ($isolated) { break }
+        }
+        $item = $active | Where-Object { !$_.Process -or $_.Process.HasExited } | Select-Object -First 1
+        if (!$item) { Start-Sleep -Milliseconds 150; continue }
+        $active = @($active | Where-Object { $_ -ne $item })
+        $name = $item.Test.Name
+        $start = $item.Start
+        if ($item.Process) {
+            $item.Process.WaitForExit()
+            $code = $item.Process.ExitCode
+            $item.Process.Dispose()
+            $log = @(Get-Content -LiteralPath "$($item.Path).out","$($item.Path).err")
         } else {
             $code = 127
-            $log = @("ERROR: Missing $($case.File)")
+            $log = @("ERROR: Missing $($item.Test.File)")
         }
         $scripts = @($log -match 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script')
         $errors = @($log -match '^ERROR:')
@@ -118,9 +137,9 @@ try {
         if ($name -eq 'freight') { $passed = $passed -and ($log -match 'SW_FREIGHT routes=18 ') }
         if ($name -eq 'motion') { $passed = $passed -and $matchesFound.Count -eq 14 -and ($log -match 'Motion transitions PASS') }
         if ($name -eq 'probe_enemy_aim') { $passed = $passed -and $matchesFound.Count -eq 4 }
-        if ($name -eq 'motion_grip') { $passed = $passed -and @($log -match 'grip / support / shoulder errors').Count -eq 24 }
+        if ($name -eq 'motion_grip') { $passed = $passed -and @($log -match 'grip / support / shoulder errors').Count -eq 48 }
         if ($name -eq 'stairart_routes') { $passed = $passed -and ($log -match 'SW-STAIRART elbow/stair portal 2/2') }
-        if ($name -eq 'foundry') { $passed = $passed -and ($log -match 'FOUNDRY INTAKES: 21 mounted launch targets') }
+        if ($name -eq 'foundry') { $passed = $passed -and ($log -match 'FOUNDRY INTAKES: 15 mounted launch targets') }
         if ($name -eq 'foundry_combo') { $passed = $passed -and ($log -match 'FOUNDRY QF .* contacts=1 ') }
         if ($name -eq 'lash_move') { $passed = $passed -and @($log -match 'PAD LINEAR fps=(30|60|120|240) ').Count -eq 4 }
         if ($name -eq 'lash') { $passed = $passed -and @($log -match 'QF spike contact ticks=').Count -eq 2 }
@@ -135,12 +154,10 @@ try {
         $row | Export-Csv -LiteralPath $csv -Append -Encoding UTF8
         Write-Host "$result $name exit=$code scripts=$($scripts.Count) errors=$($errors.Count) warnings=$($warnings.Count) $($row.Marker)"
         if (!$passed -or $warnings.Count -or $name -in 'render','motion','motion_grip','probe_enemy_aim','lash','lash_move','arsenal','arsenal_feel','arsenal_optic','freight','foundry','foundry_combo','stairart_routes','balance','bounds','trap','bunker','crossing','longrooms','visual') {
-            $log | Set-Content -LiteralPath "$directory\$stamp-$name.txt" -Encoding UTF8
+            # Keep raw stdout and stderr separately. The CSV identifies the matching pair.
             $log | Where-Object { $_ -match 'FAIL|ERROR|WARNING|SW_RENDER' } | Select-Object -First 8
         }
     }
-} finally {
-    $env:APPDATA = $previous
 }
 Write-Host "Completed $($plan.Count) checks, $failed failed. $csv"
 exit [int]($failed -gt 0)

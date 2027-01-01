@@ -2,8 +2,18 @@
 // One projected sample instead of three: every facet picks one plane, so the change of plane falls on a facet edge.
 // Two offset samples plus two broad macro samples hide the tile. Usage: docs/PAINTED_TEXTURES.md
 
-uniform sampler2D paint_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
+// PT_SET (painted_set.gdshader): all opaque materials of a room in one surface. The same names then mean columns of a table and layers of an array.
+#ifdef PT_SET
+#define PT_TEX float
+#define PT_READ(tex, uv, dx, dy) textureGrad(paint_set, vec3(uv, tex), dx, dy).rgb
+#else
+#define PT_TEX sampler2D
+#define PT_READ(tex, uv, dx, dy) textureGrad(tex, uv, dx, dy).rgb
+#endif
+
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable, hint_default_black;
+#ifndef PT_SET
+uniform sampler2D paint_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;
 uniform sampler2D wall_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_black;   // walls of a floor + wall material
 uniform float wall_tile_m = 0.0;                       // above 0: steep faces and ceilings use wall_tex at this size
 uniform vec4 tint : source_color = vec4(1.0);
@@ -22,6 +32,7 @@ uniform float bricks = 6.0;
 uniform float slab_tone = 1.0;                         // layout 1 and 2: tone difference between slabs or boards. 0 = one surface
 uniform bool turn_floor = false;                       // boards and ribs along x instead of z on floors
 uniform bool turn_wall = false;                        // boards and ribs lying instead of standing on walls
+#endif
 
 varying vec3 pt_pos;
 varying vec3 pt_nrm;
@@ -57,7 +68,7 @@ void pt_plane(vec3 n, out vec3 ru, out vec3 rv, out float shift) {
 }
 
 // x light/dark -1..1, y warm/cool -1..1, z second colour 0..1, w macro tone -1..1
-vec4 pt_sample_layer(sampler2D tex, float tile, int mode, vec2 uv_m, vec2 dx_m, vec2 dy_m) {
+vec4 pt_sample_layer(PT_TEX tex, float tile, int mode, vec2 uv_m, vec2 dx_m, vec2 dy_m) {
 	vec3 far_tone = textureGrad(macro_tex, uv_m / 17.0, dx_m / 17.0, dy_m / 17.0).rgb;
 	vec3 mid_tone = textureGrad(macro_tex, uv_m.yx / 5.3 + 0.31, dx_m.yx / 5.3, dy_m.yx / 5.3).rgb;
 	vec2 uv = uv_m / tile;
@@ -77,17 +88,17 @@ vec4 pt_sample_layer(sampler2D tex, float tile, int mode, vec2 uv_m, vec2 dx_m, 
 			dy = dy.yx;
 		}
 		slab = fract(h * 8.0) - 0.5;
-		p = textureGrad(tex, uv, dx, dy).rgb;
+		p = PT_READ(tex, uv, dx, dy);
 	} else if (mode == 2) {
 		float h = pt_hash(vec2(floor(uv.x * parts), 3.0));
 		slab = fract(h * 8.0) - 0.5;
-		p = textureGrad(tex, vec2(uv.x + floor(h * parts) / parts, uv.y + fract(h * 5.0)), dx, dy).rgb;
+		p = PT_READ(tex, vec2(uv.x + floor(h * parts) / parts, uv.y + fract(h * 5.0)), dx, dy);
 	} else if (mode == 3) {
 		float course = floor(uv.y * parts);
-		p = textureGrad(tex, uv + vec2(floor(pt_hash(vec2(course, 9.0)) * bricks) / bricks, 0.0), dx, dy).rgb;
+		p = PT_READ(tex, uv + vec2(floor(pt_hash(vec2(course, 9.0)) * bricks) / bricks, 0.0), dx, dy);
 	} else {
 		float pick = smoothstep(0.36, 0.60, mid_tone.b + (far_tone.b - 0.5) * 0.4);
-		p = mix(textureGrad(tex, uv, dx, dy).rgb, textureGrad(tex, uv + alt_step, dx, dy).rgb, pick);
+		p = mix(PT_READ(tex, uv, dx, dy), PT_READ(tex, uv + alt_step, dx, dy), pick);
 	}
 	float m = (far_tone.r - 0.5) * 0.55 + (mid_tone.r - 0.5) * 0.25 + slab * slab_tone * 0.07;
 	return vec4(p.r * 2.0 - 1.0, p.g * 2.0 - 1.0 + (far_tone.g - 0.5) * 0.5 * macro, p.b, m);

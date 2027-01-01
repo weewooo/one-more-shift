@@ -125,7 +125,7 @@ func _quays() -> void:
 		var into := signf(-5.75 - x)
 		vboxc(Vector3(x - into * 0.12, 0.012, -26), Vector3(0.34, 0.024, 40), &"trim")
 		vboxc(Vector3(x + into * 0.012, -1.45, -26), Vector3(0.024, 0.32, 39.9), &"slab_pale")
-		vboxc(Vector3(x + into * 0.01, -2.75, -26), Vector3(0.02, 1.7, 39.9), &"moss_dark")
+		vboxc(Vector3(x + into * 0.01, -2.75, -26), Vector3(0.02, 1.7, 39.9), &"wall_drowned")
 		for z in range(-44, -7, 6):
 			vboxc(Vector3(x + into * 0.05, -1.8, z), Vector3(0.1, 3.6, 0.36), &"concrete_dark")
 
@@ -298,7 +298,7 @@ func _cranes() -> void:
 			vbar(hook + Vector3(g[0], g[1], 0), hook + Vector3(g[2], g[3], 0), 0.09, &"steel_light")
 
 # ---- work places ----------------------------------------------------------------------------------------------------
-## Net baskets on a skid: slatted sides, folded orange net over the rim, a few floats.
+## Net baskets on a skid: slatted sides, the net folded inside under a grey cover.
 func _net_crate(p: Vector3, yaw: float, w: float, h: float, d: float) -> void:
 	k.at(p, yaw)
 	for x: float in [-0.4, 0.4]:
@@ -307,11 +307,9 @@ func _net_crate(p: Vector3, yaw: float, w: float, h: float, d: float) -> void:
 	for i in 3:
 		var y := 0.16 + i * h * 0.22
 		k.b(0, y, 0, w, h * 0.15, d, &"wood" if i % 2 else &"wood_old", 0.0, true)
-	for i in 5:
-		var x := (i - 2) * w * 0.19
-		k.taper(x, 0.12 + h * 0.6, 0.06 * sin(i * 4.0), w * 0.24, d * 0.86, w * 0.13, d * 0.5, h * (0.2 + 0.05 * (i % 2)), &"paint_ochre" if i % 2 else &"car_b", 0.12 * sin(i * 3.0))
-	for i in 4:
-		k.b(-w * 0.36 + i * w * 0.24, 0.154 + h * 0.59, d * 0.46 + 0.03 * (i % 2), 0.17, 0.17, 0.17, &"paint_white", i * 0.6, true)
+	k.taper(0, 0.1 + h * 0.66, 0, w * 0.94, d * 0.92, w * 0.86, d * 0.8, h * 0.2, &"sack", 0.0, true)
+	for x: float in [-0.3, 0.3]:
+		k.b(x * w, 0.12, 0, 0.06, h * 0.76, d + 0.03, &"trim", 0.0, true)
 	_contact(p, w, d, yaw)
 
 func _contact(p: Vector3, w: float, d: float, yaw: float) -> void:
@@ -348,8 +346,8 @@ func _east_quay() -> void:
 	_model("welding_trolley", welder)
 	cover_col(welder, Vector3(2.45, 1.3, 1.6))
 	_shaft_bench(Vector3(3.55, 0, -28.4))
-	_net_crate(Vector3(3.3, 0, -36.6), 0.0, 2.6, 1.3, 2.0)
-	cover_col(Vector3(3.3, 0, -36.6), Vector3(2.6, 1.25, 2.0))
+	_net_crate(Vector3(4.6, 0, -36.8), 0.0, 2.6, 1.3, 2.0)
+	cover_col(Vector3(4.6, 0, -36.8), Vector3(2.6, 1.25, 2.0))
 	_winch(Vector3(6.6, 0, -41.6))
 	_net_crate(Vector3(-4.4, 0, -49.0), 0.0, 2.5, 1.25, 1.45)
 	cover_col(Vector3(-4.4, 0, -49.0), Vector3(2.5, 1.2, 1.45))

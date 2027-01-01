@@ -61,6 +61,9 @@
   ],
   "zombie": [
     "The Gale P9 is semi-automatic. Tap {fire} once per shot.",
+    "In round one every headshot kills, with any gun. Take your time and aim.",
+    "Gas or a blackout? The countdown on screen names the zone. Be out of it before it reaches zero.",
+    "There is no double jump here. Keep a way out behind you before the pack closes in.",
     "Watch the windows. Zombies climb through the openings into the yard.",
     "Stand close to a gun on the wall and aim at it. Hold {weapon_pickup} to buy it.",
     "You can only refill a gun at the wall that sells it. Hold {weapon_pickup} there with the gun on you.",

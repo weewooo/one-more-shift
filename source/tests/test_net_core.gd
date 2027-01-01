@@ -98,9 +98,10 @@ func _link() -> void:
 		var host := NetLink.new()
 		var guest := NetLink.new()
 		var seen := {}
-		host.hello.connect(func(id: int, info: Dictionary) -> void:
+		var admit := func(id: int, info: Dictionary) -> void:
 			seen["hello"] = info
-			host.admit(id))
+			host.admit(id)
+		host.hello.connect(admit)
 		host.closed.connect(func(_id: int, polite: bool) -> void: seen["closed"] = polite)
 		guest.refused.connect(func(id: StringName, text: String) -> void: seen["refused"] = [id, text])
 		host.open(a, true, {})
@@ -131,6 +132,11 @@ func _link() -> void:
 			check(seen.get("cut") == false, "a closed line is no goodbye")
 		else:
 			check(seen.has("refused") and seen.refused[0] == &"version" and not seen.has("hello"), "other version: %s" % seen)
+		host.hello.disconnect(admit)
+		host.close()
+		guest.close()
+		a.other = null
+		b.other = null
 
 ## Loss is counted from the numbers of the packets, also across the wrap at 65536 and with packets out of order.
 func _meter() -> void:

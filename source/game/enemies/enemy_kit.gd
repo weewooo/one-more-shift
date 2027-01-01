@@ -20,6 +20,13 @@ class Keeper extends Node:
 	var reused := 0
 	var entered := false          ## a keeper is added deferred, bodies may come back before that
 
+	func attach_to(scene: WeakRef) -> void:
+		var parent := scene.get_ref() as Node
+		if parent == null or not parent.is_inside_tree() or parent.is_queued_for_deletion():
+			queue_free()
+			return
+		parent.add_child(self)
+
 	func _enter_tree() -> void:
 		entered = true
 
@@ -132,7 +139,8 @@ static func _keep(near: Node) -> Keeper:
 	var top := near
 	while top.get_parent() != null and top.get_parent() != near.get_tree().root:
 		top = top.get_parent()
-	top.add_child.call_deferred(_keeper)
+	# A short-lived scene can disappear before the deferred call is dispatched.
+	_keeper.attach_to.call_deferred(weakref(top))
 	return _keeper
 
 ## One part of the build, the slow ones on their own. True = finished.

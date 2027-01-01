@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/smoke_solid.gd" id="1"]
+
+[node name="SmokeSolid" type="Node3D"]
+script = ExtResource("1")

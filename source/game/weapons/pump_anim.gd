@@ -54,7 +54,7 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 		var t_close: float = _plan[_plan.size() - 1]
 		if not _rack_done and elapsed >= t_close:
 			_rack_done = true
-			_rack_t = 0.0
+			_rack_t = BACK_START      # with the sound of the close slot, the hand is on the forend already
 	_rack_t += dt
 	s = maxf(s, slide(_rack_t))
 	pump.position = _pump_home + Vector3(0, 0, TRAVEL * s)
@@ -62,6 +62,10 @@ func update(dt: float, _cock: float, reloading: bool, elapsed: float) -> void:
 ## 0..1..0 while the forend is being worked (after a shot or at the end of a reload): the gun body reacts to it.
 func rack_amount() -> float:
 	return maxf(slide(_since_shot), slide(_rack_t))
+
+## The forend was last worked to end a reload.
+func after_reload() -> bool:
+	return _rack_t < _since_shot
 
 ## Brief forward stop, after the hand has finished pulling the forend.
 func lock_amount() -> float:

@@ -18,6 +18,8 @@ varying vec3 obj;
 
 void vertex() {
 	obj = VERTEX;
+	pt_pos = VERTEX;      // without them the strokes came out of leftover memory and changed whenever something else was drawn
+	pt_nrm = NORMAL;
 }
 
 float diamond_sdf(vec2 p, float r) {

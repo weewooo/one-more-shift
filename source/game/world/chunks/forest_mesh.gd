@@ -111,6 +111,11 @@ func cliff(a: Vector3, b: Vector3, inward: Vector3, count: int, reach := 1.0, ri
 				var normal := inward if j < 4 else Vector3.UP
 				facet(prev[j], edge[j], edge[j + 1], normal, key)
 				facet(prev[j], edge[j + 1], prev[j + 1], normal, seam)
+			# The back, down to the ground: seen from a high place or from the next room it was an open shell.
+			var rear := inward * 0.08
+			var foot := Vector3.UP * (minf(a.y, b.y) - 0.23)
+			facet(prev[5] + rear, edge[5] + rear, edge[5].slide(Vector3.UP) + foot + rear, -inward, &"rock_dark", false)
+			facet(prev[5] + rear, edge[5].slide(Vector3.UP) + foot + rear, prev[5].slide(Vector3.UP) + foot + rear, -inward, &"rock_dark", false)
 		prev = edge
 
 ## Irregular granite blocks with a sloping sod cap. Pebbles below boot height are visual only.

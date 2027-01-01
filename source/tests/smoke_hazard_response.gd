@@ -1,18 +1,17 @@
-extends SceneTree
+extends Node
 ## Real actors, actual trap events, own clocks and simultaneous payouts.
 var failures: Array = []
 var awards: Array = []
 
-func _init() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
 	var world := Node3D.new()
-	root.add_child(world)
-	current_scene = world
+	add_child(world)
 	# The pure runner executes before the scene tree can host decals and tweens.
 	var continuity = load("res://tests/test_gore_continuity.gd").new()
-	var continuity_failures: Array = continuity.play(self)
+	var continuity_failures: Array = continuity.play(get_tree())
 	print("HAZARD CONTINUITY ", continuity_failures)
 	failures.append_array(continuity_failures)
 	var spike = load("res://tests/test_spike_pin.gd").new()
@@ -20,10 +19,10 @@ func _run() -> void:
 	print("SPIKE PIN ", spike_failures)
 	failures.append_array(spike_failures)
 	# Retire all spike probe bodies before listening for skillshot awards.
-	await process_frame
+	await get_tree().process_frame
 	var evaluator := load("res://game/combat/skillshot_evaluator.gd").new() as Node
 	world.add_child(evaluator)
-	root.get_node("Events").skillshot.connect(func(a: Dictionary): awards.append(a))
+	get_tree().root.get_node("Events").skillshot.connect(func(a: Dictionary): awards.append(a))
 	var actors := []
 	var traps := []
 	for i in 2:
@@ -37,7 +36,7 @@ func _run() -> void:
 		world.add_child(trap)
 		traps.append(trap)
 	for j in 3:
-		await physics_frame
+		await get_tree().physics_frame
 	for i in 2:
 		var actor: Rifleman = actors[i]
 		var tags := ["slide_kick","slide"] if i == 0 else ["kick","airborne","grapple"]
@@ -58,7 +57,7 @@ func _run() -> void:
 	if actors[0].local_time.target_scale() >= 0.3:
 		failures.append("kick masked finish")
 	for j in 245:
-		await physics_frame
+		await get_tree().physics_frame
 	for actor in actors:
 		if actor.local_time.scale != 1.0 or actor.physical.finish_left > 0.0:
 			failures.append("restore")
@@ -67,6 +66,6 @@ func _run() -> void:
 				failures.append("invalid physical state")
 	world.queue_free()
 	for j in 10:
-		await process_frame
+		await get_tree().process_frame
 	print("HAZARD RESPONSE ", failures)
-	root.get_node("AudioDirector").quit_game(0 if failures.is_empty() else 1)
+	get_tree().root.get_node("AudioDirector").quit_game(0 if failures.is_empty() else 1)

@@ -163,6 +163,7 @@ func spawn_at(spot: Node3D, skin_b := false) -> Rifleman:
 	if (rogue != null and rogue.survival) or get_tree().get_meta(&"oms_survival", false):
 		return null
 	var e := RIFLEMAN.instantiate() as Rifleman
+	e.in_parts = rogue != null
 	var mix := mix_for(room_number)
 	var kind: StringName = mix[_spawn_count % mix.size()]
 	e.skin_b = skin_b if kind != &"grenadier" else true
@@ -273,7 +274,7 @@ func _build() -> void:
 		_box("MezzRailE", Vector3(24.85, 4.1, -13), Vector3(0.3, 1.0, 12))
 	_box("MezzPostA", Vector3(7.0, 1.65, -17.5), Vector3(0.5, 3.3, 0.5))
 	_box("MezzPostB", Vector3(7.0, 1.65, -8.5), Vector3(0.5, 3.3, 0.5))
-	_ramp("Ramp", Vector3(-3, 0, -13), Vector3(6.0, 3.3, -13), 3.2)
+	_ramp("Ramp", Vector3(-3, 0, -13), Vector3(6.04, 3.6, -13), 3.2)     # ends level with the deck: at 3.3 it stopped everybody 0.3 below
 	_box("MezzCrate", Vector3(17, 4.2, -12), Vector3(2, 1.2, 1.2))
 	_cover_markers(Vector3(17, 4.2, -12), Vector3(2, 1.2, 1.2))
 	# grapple beams (overhead)

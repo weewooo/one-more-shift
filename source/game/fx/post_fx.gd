@@ -276,7 +276,7 @@ static func _apply_engine_quality(q: FxQuality) -> void:
 	var ssao := [RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH]
 	var ssil := [RenderingServer.ENV_SSIL_QUALITY_VERY_LOW, RenderingServer.ENV_SSIL_QUALITY_LOW, RenderingServer.ENV_SSIL_QUALITY_MEDIUM, RenderingServer.ENV_SSIL_QUALITY_HIGH]
 	var level := clampi(q.ssao_quality, 0, 3)
-	RenderingServer.environment_set_ssao_quality(ssao[level], level < 3, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(ssao[level], true, 0.5, 2, 50.0, 300.0)      # full size cost 0.3 ms at 1440p, not visible in picture pairs
 	RenderingServer.environment_set_ssil_quality(ssil[level], true, 0.5, 4, 50.0, 300.0)   # bounce light has no fine detail: half size on every level
 	RenderingServer.environment_set_volumetric_fog_volume_size(q.volfog_size, q.volfog_depth)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
@@ -284,7 +284,8 @@ static func _apply_engine_quality(q: FxQuality) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow)
 	RenderingServer.positional_soft_shadow_filter_set_quality(shadow)
 	var few := q.shadow_filter <= 0 and q.figure_shadows
-	RenderingServer.directional_shadow_atlas_set_size(1024 if few else int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096)), true)
+	var full := int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096))
+	RenderingServer.directional_shadow_atlas_set_size(1024 if few else (full / 2 if shadow <= 1 else full), true)
 
 ## Pure benchmark presets only. DisplayApplier owns the live viewport, including independent MSAA.
 ## gfx_aa: 0 off, 1 FXAA, 2 TAA, 3 FSR 2 native AA, 4 SMAA, 5 MSAA 4x. gfx_upscaler: 0 bilinear, 1 FSR 1.0, 2 FSR 2.2.

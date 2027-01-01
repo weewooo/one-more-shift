@@ -35,6 +35,7 @@ func _yard() -> void:
 	barrel(Vector3(-1.4, 0, -45.6))
 	skyline(-0.4, 60.0, &"mesa")
 	_works_behind()
+	set_meta(&"kept_clear", true)
 	alt("loading dock")
 
 # ---- shell ----------------------------------------------------------------------------------------------------------
@@ -278,10 +279,7 @@ func _open_crate(p: Vector3, yaw: float) -> void:
 	h.b(-1.62, 0.16, 0, 0.08, 1.7, 2.2, &"wood")                    # the wall that still stands, with its belts
 	for y: float in [0.3, 1.0, 1.7]:
 		h.b(-1.69, y, 0, 0.07, 0.12, 2.2, &"wood_old", 0.0, true)
-	for i in 6:                                                     # front wall lies flat before it, board by board
-		h.b(-1.3 + i * 0.52, 0.02, 2.02, 0.46, 0.05, 1.5 - 0.1 * (i % 3), &"wood" if i % 3 else &"wood_old", 0.03 * (i % 2))
-	for z: float in [1.6, 2.45]:
-		h.b(0, 0.07, z, 3.0, 0.05, 0.12, &"wood_old")
+
 
 ## Steel cage with something packed tight in it and a canvas tied over the top.
 func _cage(p: Vector3, size: Vector3, yaw: float, inside: StringName, cloth: StringName) -> void:
@@ -332,42 +330,29 @@ func _goods() -> void:
 			vboxc(Vector3(d[0] + d[2] * 0.5 + 0.05, 0.75, d[1] + (i - 0.5) * d[3] * 0.6), Vector3(0.12, 0.6, 0.24), &"rubber")
 		vbox(Vector3(d[0], 1.2, d[1]), Vector3(d[2] + 0.04, 0.03, d[3] + 0.04), &"paint_ochre")
 	_cabinet(Vector3(-10.66, 0, -26.5), Vector3(1.9, 1.15, 0.9), 0.0, &"paint_green")
-	# Way in: the opened motor crate left, the container right; what fell off leads to the ramp of the dock.
+	# Way in: the opened motor crate left, the container right. The lane from the door runs left of the hook and past the lorry to the gate.
 	_open_crate(Vector3(-5.6, 0, -6.6), deg_to_rad(-14))
 	_container(Vector3(7.9, 0, -6.9), deg_to_rad(16))
 	_bobbins(Vector3(-5.8, 0, -14.2), Vector3(3.3, 1.2, 1.5), deg_to_rad(7), 3)
-	_spill()
 	_cage(Vector3(-3.0, 0, -42.6), Vector3(2.8, 1.18, 1.8), 0.0, &"cable", &"canvas")
 	_bobbins(Vector3(-8.7, 0, -42.4), Vector3(2.4, 1.1, 1.8), 0.0, 2)
 	# East side, one step after the other toward the gate.
-	_tubes(Vector3(4.0, 0, -13.6), Vector3(2.9, 1.06, 1.6), deg_to_rad(-9), &"steel_light", &"wall_teal")
+	_tubes(Vector3(6.4, 0, -13.6), Vector3(2.9, 1.06, 1.6), 0.0, &"steel_light", &"wall_teal")
 	_cage(Vector3(6.05, 0, -20.9), Vector3(2.8, 1.32, 1.6), 0.0, &"packing_board", &"canvas")
 	# Under the hook: the cradle that waits for the drum, chocks and the drum set down before it.
-	var cradle := _piece(Vector3(3.6, 0, -29.6), Vector3(3.0, 1.1, 1.7), 0.0)
+	var cradle := _piece(Vector3(4.9, 0, -29.6), Vector3(3.0, 1.1, 1.7), 0.0)
 	cradle.b(0, 0, 0, 3.0, 0.22, 1.7, &"wood_old")
 	for x: float in [-1.0, 1.0]:
 		cradle.taper(x, 0.22, 0, 0.9, 1.6, 0.3, 1.4, 0.88, &"crane_worn", 0.0, false, Vector3(-x * 0.2, 0, 0))
 	for z: float in [-0.6, 0.6]:
 		cradle.b(0, 0.22, z, 1.6, 0.3, 0.16, &"steel")
-	_bobbins(Vector3(7.0, 0, -28.4), Vector3(2.4, 1.2, 1.5), 0.3, 2)
-	_case(Vector3(5.8, 0, -34.7), Vector3(2.8, 1.22, 1.5), 0.0, &"wood", &"paint_red")
+	_bobbins(Vector3(8.2, 0, -29.6), Vector3(2.4, 1.2, 1.5), 0.0, 2)
+	_case(Vector3(7.2, 0, -34.7), Vector3(2.8, 1.22, 1.5), 0.0, &"wood", &"paint_red")
 	var motor := _cabinet(Vector3(8.35, 0, -41.7), Vector3(2.5, 1.12, 1.45), 0.0, &"paint_green")
 	motor.b(0.6, 1.12, 0, 0.6, 0.14, 0.6, &"steel")
 	_flatbed(Vector3(11.3, 0, -39.4), deg_to_rad(8))
 	_fuel(Vector3(16.3, 0, -36.4))
 
-## Loose cable, three rolled bobbins and boards from the crate to the foot of the ramp. Nothing here stops a foot.
-func _spill() -> void:
-	var line := [[-3.4, -8.6], [-4.6, -9.7], [-6.4, -9.5], [-7.7, -10.4], [-7.2, -11.7], [-8.6, -12.2], [-10.3, -11.4], [-11.9, -11.9], [-13.0, -11.2]]
-	for i in line.size() - 1:
-		vpipe(Vector3(line[i][0], 0.05, line[i][1]), Vector3(line[i + 1][0], 0.05, line[i + 1][1]), 0.05, &"cable", 7)
-	for b: Array in [[-9.4, -9.6, 0.7], [-10.9, -13.0, -0.4], [-2.2, -11.4, 1.3]]:
-		k.at(Vector3(b[0], 0, b[1]), b[2])
-		k.drum(Vector3(0, 0.26, 0), 0.17, 0.4, &"paint_ochre", 0, 12)
-		for s: float in [-1.0, 1.0]:
-			k.drum(Vector3(s * 0.22, 0.26, 0), 0.26, 0.05, &"wall_teal", 0, 14)
-	for b: Array in [[-7.0, -8.3, 0.5, 1.6], [-8.1, -8.9, 1.2, 1.2], [-3.0, -9.9, -0.4, 1.4]]:
-		vbox(Vector3(b[0], 0.0, b[1]), Vector3(b[3], 0.05, 0.16), &"wood", b[2])
 
 ## Low trailer that got stuck in the sand, two bobbins strapped on it.
 func _flatbed(p: Vector3, yaw: float) -> void:
@@ -455,18 +440,19 @@ func _winder() -> void:
 ## Beyond the east wall the works goes on: water tower, two stacks and a conveyor, nearer than the rocks and paler than the yard.
 func _works_behind() -> void:
 	for q: Array in [[23.0, -13.0, 15.0], [24.6, -16.4, 12.4]]:
+		vcyl(Vector3(q[0], -9.0, q[1]), 1.2, 9.0, &"brick_dark", 14, Basis.IDENTITY, 0.95)          # everything out here stands on the plain
 		vcyl(Vector3(q[0], 0, q[1]), 0.95, q[2], &"brick_dark", 14, Basis.IDENTITY, 0.7)
 		vcyl(Vector3(q[0], q[2] - 1.6, q[1]), 0.82, 0.8, &"slab_pale", 14)
 	for x: float in [-1.4, 1.4]:
 		for z: float in [-1.4, 1.4]:
-			vbar(Vector3(24.0 + x * 1.3, 0, -31.0 + z * 1.3), Vector3(24.0 + x, 8.4, -31.0 + z), 0.26, &"steel")
+			vbar(Vector3(24.0 + x * 1.62, -9.0, -31.0 + z * 1.62), Vector3(24.0 + x, 8.4, -31.0 + z), 0.26, &"steel")
 	vcyl(Vector3(24.0, 8.4, -31.0), 2.3, 3.0, &"crane_worn", 16)
 	vcyl(Vector3(24.0, 11.4, -31.0), 2.4, 1.2, &"steel", 16, Basis.IDENTITY, 0.3)
 	vbar(Vector3(21.6, 2.4, -44.0), Vector3(23.6, 8.0, -20.6), 1.3, &"corrugated_rust", 1.0)
 	for t: float in [0.2, 0.55, 0.9]:
 		var p := Vector3(21.6, 2.4, -44.0).lerp(Vector3(23.6, 8.0, -20.6), t)
-		vbar(Vector3(p.x - 0.7, 0, p.z), p, 0.2, &"steel")
-		vbar(Vector3(p.x + 0.7, 0, p.z), p, 0.2, &"steel")
+		vbar(Vector3(p.x - 1.4, -9.0, p.z), p, 0.24, &"steel")
+		vbar(Vector3(p.x + 1.4, -9.0, p.z), p, 0.24, &"steel")
 
 # ---- sand and ground ------------------------------------------------------------------------------------------------
 func _sand() -> void:
@@ -487,12 +473,12 @@ func _sand() -> void:
 	for d: Array in [[1.4, -11.4, 7.0, 0.3, 3.2, -2.0], [7.6, -24.6, 8.0, 0.36, 3.6, -1.7], [-7.4, -20.6, 6.0, 0.28, 2.8, -2.2], [1.0, -38.6, 8.5, 0.34, 3.8, -1.9]]:
 		rock.dune(Vector3(d[0], 0, d[1]), Vector3(d[2], d[3], d[4]), d[5])          # low tongues right across the lanes
 	rock.drift(Vector3(-4.95, 0, -30.4), Vector3(8.4, 0.55, 1.7), -PI * 0.5)
-	rock.drift(Vector3(-12.6, 0, -46.4), Vector3(9.6, 1.6, 3.4), 0.0)
+	rock.drift(Vector3(-9.6, 0, -46.6), Vector3(5.0, 1.0, 2.6), 0.0)          # clear of the foot of the dock ramp at x -12.6
 	rock.drift(Vector3(-3.4, 0, -46.7), Vector3(5.0, 0.9, 2.4), 0.0)
-	for f: Array in [[13.2, -39.6, 0.55], [14.9, -45.4, 0.7], [13.0, -29.6, 0.45], [-15.6, -44.8, 0.5]]:
+	for f: Array in [[13.2, -39.6, 0.55], [14.9, -45.4, 0.7], [13.0, -29.6, 0.45]]:
 		rock.land.ferns(Vector3(f[0], 0.12, f[1]), f[2])
-	# Fingers of dust, all combed by the same wind. [from x, from z, length, how many]
-	for f: Array in [[13.0, -30.0, 8.0, 7], [13.4, -21.6, 7.0, 6], [11.6, -40.0, 9.5, 9], [10.4, -46.2, 9.0, 9], [11.6, -12.0, 5.5, 5], [-8.0, -45.4, 6.0, 6], [6.4, -46.6, 7.0, 7], [-5.6, -34.4, 4.5, 4]]:
+	# Fingers of dust, all combed by the same wind, only round the drifts they come from. [from x, from z, length, how many]
+	for f: Array in [[13.0, -30.0, 5.0, 4], [12.6, -42.0, 5.0, 5]]:
 		var wind := Vector3(-0.94, 0, 0.34)
 		for i in int(f[3]):
 			var side: Vector3 = Vector3(wind.z, 0, -wind.x) * (((i + rock.rng.randf_range(-0.45, 0.45)) - (f[3] - 1) * 0.5) * 1.15)
@@ -522,7 +508,7 @@ func _wear() -> void:
 			match (row * 3 + col) % 4:
 				0: Ground.patch(self, &"tarmac_old", at, rng.randf_range(1.6, 3.2), rng.randf_range(1.0, 1.8), yaw, 0.0, true)
 				1: Ground.crack(self, at + Vector3.UP * 0.004, rng.randf() * TAU, rng.randf_range(1.4, 2.6))
-				2: Ground.wear(self, at + Vector3.UP * 0.004, rng.randf_range(1.6, 2.6), rng.randf_range(0.5, 0.9), yaw)
+
 				3: Ground.patch(self, &"tarmac_new", at, rng.randf_range(1.0, 1.7), rng.randf_range(0.7, 1.2), yaw, 0.0, false)
 	# Lorries turned here: from the winder round to the cab, and out through the gate.
 	Ground.tracks(self, Vector3(-1.4, 0.009, -2.2), Vector3(-9.0, 0.009, -6.2), Vector3(-14.4, 0.009, -10.4), 1.2, 0.2)          # the fork lift, to the ramp
@@ -531,5 +517,3 @@ func _wear() -> void:
 	# The dock: one worn field in every bay, the forks went the same way for years.
 	for d: Array in [[-13.6, -18.4, 1.3, 1.5], [-13.8, -23.6, 1.5, 1.9], [-13.4, -32.2, 1.4, 2.0], [-13.9, -38.4, 1.3, 1.1]]:
 		Ground.coat(self, &"floor_worn", d[0] - d[2], d[0] + d[2], d[1] - d[3], d[1] + d[3], 1.204)
-	for d: Array in [[-13.2, -20.9, 0.5], [-14.4, -28.6, 1.4], [-13.0, -35.6, 0.2]]:
-		Ground.wear(self, Vector3(d[0], 1.208, d[1]), 2.4, 0.7, d[2])

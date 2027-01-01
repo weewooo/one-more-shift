@@ -31,7 +31,7 @@ extends Resource
 @export var boss_rest := 18.0                                ## ... after a Tyrant
 @export var rest_last := 3.0                                 ## the last seconds of a pause, one signal lamp each. An early start still runs through them
 @export var ready_hold := 0.6                                ## s of holding the key for an early start, everybody has to
-@export var last_kill_pace := 0.45                           ## own time of the last zombie of a round, alone only
+@export var last_kill_pace := 0.65                           ## own time of the last zombie of a round, alone only
 @export var last_kill_seconds := 0.35
 @export var straggler_first := 6                             ## before this round the last ones keep their pace, a player may take his time
 @export var round_counts: Array[int] = [6, 8, 12, 16, 20]   ## rounds 1..5, solo
@@ -52,6 +52,7 @@ extends Resource
 
 @export_group("Match enemies")
 ## Later rounds bring more and faster zombies, never sponges: health grows slowly and stops.
+@export var head_kills_until := 1                            ## last round in which every head shot kills, whatever the gun
 @export var health_rounds: Array[float] = [1, 10, 20, 30]
 @export var health_values: Array[float] = [60, 186, 246, 286]
 @export var health_per_round := 4.0                          ## after the last entry

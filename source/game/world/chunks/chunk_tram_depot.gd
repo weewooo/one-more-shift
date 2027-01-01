@@ -5,6 +5,7 @@ extends ChunkLvl
 const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const Town := preload("res://game/world/chunks/kit_town.gd")
+const Wall := preload("res://game/world/chunks/town_wall.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 48.0
 const DECK := 3.6
@@ -17,37 +18,27 @@ func meta() -> Dictionary:
 func fx_biome() -> StringName:
 	return &"street"
 
-# Shared streetscape. The recessed end bays keep the street connector open.
+# Shared streetscape: one brick works all round, a tall house on one side, the car shed with its gates on the other, low gate houses at
+# both ends. The recessed end bays keep the street connector open.
 static func street(c: ChunkLvl, length: float, east: bool) -> void:
 	c.skyline(-1, 23)
 	c.floor_(-16, 16, -length, 0, 0, &"asphalt", 1.2)
 	c.entry(Vector3.ZERO, ConnectorDef.STREET)
 	c.exit_(Vector3(0, 0, -length), Vector3.FORWARD, ConnectorDef.STREET)
 	var s := 1.0 if east else -1.0
-	c.wall_x(-15.75 * s, -length, 0, 0, 11, [], &"brick_dark")
-	ChunkDress.windows(c, Vector3(-15.5 * s, 0, -2), Vector3.FORWARD, 12, 4, [4.6, 8.6], Vector3.RIGHT * s, 2.4, 2.1)
-	ChunkDress.wall_pipe(c, -15.5 * s, s, 2.85, -length + 1, -1, 0.12, &"rust")
-	c.wall_x(15.75 * s, -length + 8, -12, 0, 8, [], &"panel_blue")
-	for ends in [[Vector3(10 * s, 0, -0.25), Vector3(15.75 * s, 0, -12)], [Vector3(15.75 * s, 0, -length + 8), Vector3(12 * s, 0, -length + 0.25)]]:
+	Wall.house(c, Vector3(-15.5 * s, 0, 0), Vector3(-15.5 * s, 0, -length), Vector3.RIGHT * s, 11.0, {"floors": [2.6, 5.8, 9.0]})
+	var last := maxi(1, roundi((length - 20.0) / 5.6)) - 1
+	Wall.house(c, Vector3(15.5 * s, 0, -12), Vector3(15.5 * s, 0, -length + 8), Vector3.LEFT * s, 8.0, {"floors": [2.6, 6.0], "bay": 5.6, "window": Vector2(2.2, 1.7), "gates": range(0, last + 1, 2)})
+	for ends in [[Vector3(10 * s, 0, -0.5), Vector3(15.5 * s, 0, -12)], [Vector3(15.5 * s, 0, -length + 8), Vector3(12 * s, 0, -length + 0.5)]]:
 		var a: Vector3 = ends[0]
 		var b: Vector3 = ends[1]
-		var axis := a.direction_to(b)
-		var xf := Transform3D(Basis(axis, Vector3.UP, axis.cross(Vector3.UP)), (a + b) * 0.5 + Vector3.UP * 3)
-		c.boxx(xf, Vector3(a.distance_to(b) + 0.1, 6, 0.46), &"concrete", true)
-		c.vbar(a + Vector3.UP * 1.1, b + Vector3.UP * 1.1, 0.52, &"paint_yellow", 0.2)
-	for end: float in [-0.25, -length + 0.25]:
-		c.box(Vector3(-10.25 * s, 0, end), Vector3(10.5, 6, 0.5), &"brick", true)
+		var out := a.direction_to(b).cross(Vector3.UP)
+		Wall.house(c, a, b, out if out.x * s < 0.0 else -out, 8.0, {"floors": [2.6, 6.0], "deep": 0.0, "blind": [0]})
+	for end: float in [-0.5, -length + 0.5]:
 		var edge := 10.0 if end > -1 else 12.0
-		c.box(Vector3((5 + edge) * s * 0.5, 0, end), Vector3(edge - 5, 6, 0.5), &"steel", true)
-		var face := -0.5 if end > -1 else -length + 0.5
-		var normal := Vector3.FORWARD if end > -1 else Vector3.BACK
-		ChunkDress.windows(c, Vector3(-7.4 * s, 0, face), Vector3.LEFT * s, 3, 2.9, [3.7], normal, 1.7, 1.5)
-		c.vbox(Vector3(-10.25 * s, 0, face + normal.z * 0.05), Vector3(10.5, 0.9, 0.1), &"concrete_dark")
-		# The coping juts out on the street side only: on the other one the next street has its own.
-		c.vbox(Vector3(-10.25 * s, 6, end + normal.z * 0.04), Vector3(10.5, 0.16, 0.58), &"concrete")
-		c.vbox(Vector3((5 + edge) * s * 0.5, 6, end + normal.z * 0.04), Vector3(edge - 5, 0.16, 0.58), &"trim_light")
-		for x in [-5.25, 5.25]:
-			c.vbox(Vector3(x, 0.7, end), Vector3(0.35, 1.5, 0.51), &"hazard")
+		var into := Vector3.FORWARD if end > -1 else Vector3.BACK
+		Wall.house(c, Vector3(-5 * s, 0, end), Vector3(-15.5 * s, 0, end), into, 6.0, {"floors": [3.4], "deep": 0.0, "bay": 3.5})
+		Wall.house(c, Vector3(5 * s, 0, end), Vector3(edge * s, 0, end), into, 8.0, {"floors": [2.6, 6.0], "deep": 0.0, "bay": 5.0})
 
 static func transit_prop(c: ChunkLvl, base: Vector3, bench: bool, yaw := 0.0) -> void:
 	var file := MODELS + ("platform_bench.glb" if bench else "signal_mast.glb")
@@ -62,19 +53,10 @@ static func transit_prop(c: ChunkLvl, base: Vector3, bench: bool, yaw := 0.0) ->
 func _layout() -> void:
 	set_bounds(-16, 16, -1.2, 13, -L, 0)
 	street(self, L, true)
-	# Pale ceramic splashback keeps silhouettes legible on the shadowed
-	# service side. The transom strips share a material, with no light nodes.
-	for i in 11:
-		var bay := Vector3(-15.489,0,-4 - 4*i)
-		vbox(bay + Vector3.UP*0.26,Vector3(0.018,2.14,3.98),&"paint_white")
-		vbox(bay + Vector3.UP*0.1,Vector3(0.021,0.16,3.98),&"paint_blue")
-		vbox(bay + Vector3.UP*2.4,Vector3(0.021,0.09,3.98),&"paint_blue")
-		if i % 2 == 0:
-			vbox(bay + Vector3.UP*2.5,Vector3(0.024,0.072,2.8),&"lamp_cool_dim")
 	for x in [-0.78, 0.78]:
 		vbox(Vector3(CAR + x, 0.003, -24), Vector3(0.11, 0.018, 43), &"steel_light")
-	for i in 42:
-		vbox(Vector3(CAR, 0.002, -3.5 - i), Vector3(2.45, 0.008, 0.18), &"wood")
+	for x in [-0.66, 0.66]:                                      # groove beside the rail head, the track lies in the paving
+		vbox(Vector3(CAR + x, 0.002, -24), Vector3(0.12, 0.01, 43), &"cable")
 	ChunkDress.lane(self, -2.35, -45, -3)
 	ChunkDress.lane(self, -6.65, -45, -3)
 	# Connected steel deck bridges onto the roof of the stationary tram.
@@ -108,8 +90,7 @@ func _layout() -> void:
 	alt("tram roof")
 	alt("service gallery")
 	alt("west loading lane")
-	HallKit.garland(self, Vector3(-15.4, 6.8, -10.0), Vector3(12.0, 6.6, -12.0), 1.2, &"cable", 1.7)
-	# The museum tram was pulled out for the anniversary: flags, a red carpet, and nobody came.
+	# An older car waits for its overhaul on the second track.
 	var town := Town.new(self)
 	town.old_tram(Vector3(3.4, 0, -30.0), 0.12)
 	Ground.flush_rails(self, Vector3(4.9, 0, -44.0), Vector3(2.72, 0, -25.6), 1.56)
@@ -117,13 +98,6 @@ func _layout() -> void:
 		Ground.old_street(self, [[1.2, -6.4, 5.0, 2.6, 0.2], [-9.6, -9.0, 3.6, 2.2, 1.4], [8.4, -39.6, 4.4, 2.4, 0.5], [-0.6, -38.4, 4.0, 2.8, 1.2], [-10.4, -36.6, 4.6, 2.0, 0.1]])
 	if not bare:
 		HallKit.new(self).put(&"road_works", Vector3(3.5, 0, -7.0), -0.12)      # the repair in the road belongs to somebody
-	vbox(Vector3(1.0, 0.004, -21.0), Vector3(1.6, 0.012, 5.4), &"paint_red")
-	for z: float in [-19.0, -23.0]:
-		for x: float in [-0.1, 2.1]:
-			vcyl(Vector3(x, 0, z), 0.16, 0.05, &"pipe_brass", 10)
-			vcyl(Vector3(x, 0.05, z), 0.035, 0.95, &"pipe_brass", 8)
-	for i in 4:
-		HallKit.banner(self, Vector3(-15.2 if i % 2 else 15.2, 7.4, -14.0 - i * 6.0), 1.2, 3.2, &"paint_red" if i % 2 else &"paint_ochre", false)
 	# Nothing leans on the tram or stands on its track.
 	HallFill.run(self, {"walls": false, "tags": "street works", "keep": [Rect2(CAR - 1.7, -L + 0.5, 4.8, L - 1.0)], "islands": 4, "way": 1.6, "skip": [&"stall", &"cafe", &"lathe", &"planter"],
 		"island_ids": [&"sandbags", &"crates", &"reel", &"barricade"]})

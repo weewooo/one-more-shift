@@ -1,27 +1,24 @@
-extends "res://game/world/chunks/kit_fit.gd"
-## The town library on the evening of a lecture about the sky: globe below, the sun with its planets hanging in the well above, green lamps
-## still on over open books. The way out leads up between the stacks.
+extends "res://game/world/chunks/kit_place.gd"
+## Town library. The way out is on the upper floor: stairs on the left, escalator on the right, boards over the lobby show both. Two bookcases
+## frame the door above.
 const BARE := true
 const House := preload("res://game/world/chunks/kit_house.gd")
+const Y := 5.0                       ## upper floor
+const WARM := Color("ffd9a4")
+
+var house: House
 
 func build() -> void:
-	var house := House.new(c)
-	marks.orrery(Vector3(-6.6, 6.0, -41.1))
-	_atlas()
-	_coffers()
-	put("lending", -4.4, 0, -5.6, 3.2, 1.15, 1.2, 0, [&"wood", &"paint_green"])
-	put("index", -3.7, 0, -18.6, 3.0, 1.2, 1.1, 0, [&"wood_old", &"wood"])
-	put("index", -3.7, 0, -24.4, 3.2, 1.2, 1.1, 0, [&"wood_old", &"wood"])
-	put("maps", 3.8, 0, -19.0, 3.0, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
-	put("maps", -2.6, 0, -34.8, 2.6, 1.1, 1.2, 90, [&"wood", &"slab_pale"])
+	house = House.new(c)
+	_ways_up()
+	put("lending", -4.6, 0, -6.2, 3.2, 1.15, 1.2, 0, [&"wood", &"paint_green"])
+	put("index", -4.6, 0, -21.6, 3.0, 1.2, 1.1, 0, [&"wood_old", &"wood"])
+	put("maps", 4.6, 0, -20.6, 3.0, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
+	put("maps", 2.6, 0, -36.8, 2.6, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
 	put("maps", -7.6, 0, -45.4, 2.8, 1.1, 1.1, 0, [&"wood", &"slab_pale"])
-	put("books", 6.0, 0, -12.4, 2.4, 1.1, 0.9, 25, [&"wood_old", &"paint_red"])
-	put("books", 3.4, 0, -36.8, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_blue"])
-	put("books", 3.2, 0, -43.0, 2.4, 1.1, 0.9, 90, [&"wood_old", &"paint_ochre"])
-	house.reading_table(Vector3(6.4, 0, -30.6), 0.0)
 	house.reading_table(Vector3(8.8, 0, -42.4), PI * 0.5)
-	put("index", 7.6, 5.0, -44.6, 2.4, 1.2, 1.0, 0, [&"wood_old", &"wood"])
-	put("books", -4.4, 5.0, -32.6, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_green"])
+	put("index", 8.0, 5.0, -44.6, 2.4, 1.2, 1.0, 0, [&"wood_old", &"wood"])
+	_upstairs()
 	for s: float in [-1.0, 1.0]:                                  # glass rooms: periodicals and local history, wall to wall
 		house.bookcase(Vector3(s * 13.9, 0, -13.5), PI * 0.5, 5.0, 3.2)
 		house.bookcase(Vector3(s * 13.9, 0, -20.6), PI * 0.5, 4.4, 2.4)
@@ -30,36 +27,57 @@ func build() -> void:
 	for z: float in [-15.0, -21.5, -28.0]:
 		house.bookcase(Vector3(9.6, -4.5, z), 0.0, 4.4, 2.8)
 	put("index", -5.6, -4.5, -27.0, 2.8, 1.2, 1.1, 0, [&"wood_old", &"wood"])
-	put("books", 5.6, -4.5, -36.6, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_red"])
 	put("maps", -4.0, -4.5, -40.4, 2.8, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
 	for l: Array in [[-3.4, 3.4, -6.4, 6.0, 2.2, "ffd9a0"], [0.0, 3.4, -21.6, 7.0, 2.0, "ffd9a0"], [-3.0, 3.4, -35.0, 7.0, 2.2, "ffcf90"], [5.0, 7.6, -44.0, 8.0, 2.6, "ffe0ae"]]:
 		c.light(Vector3(l[0], l[1], l[2]), l[3], l[4], Color(l[5]))
 
-## Open atlas of the town on wires over the gallery: two pages of streets in green and white, a red ribbon that points to the door.
-func _atlas() -> void:
-	k.at(Vector3(4.6, 8.3, -31.6))
-	for s: float in [-1.0, 1.0]:
-		k.bar(Vector3(0, 0, 0), Vector3(s * 3.9, 0.9, 0), 2.5, &"slab_pale", 0.12)
-		k.bar(Vector3(0, -0.12, 0), Vector3(s * 4.0, 0.78, 0), 2.66, &"paint_green", 0.08)
-		for i in 7:
-			var a := Vector3(s * (0.5 + i * 0.5), 0.1 + (0.5 + i * 0.5) * 0.23, -1.1)
-			k.bar(a, a + Vector3(0, 0, 0.5 + 0.24 * ((i * 5) % 7)), 0.2, [&"paint_blue", &"paint_ochre", &"paint_green"][i % 3], 0.05)
-			k.bar(a + Vector3(0, 0, 1.3), a + Vector3(0, 0, 1.6 + 0.1 * (i % 5)), 0.26, [&"paint_ochre", &"paint_green", &"paint_red"][i % 3], 0.05)
-		for z: float in [-1.0, 1.0]:
-			k.bar(Vector3(s * 3.6, 0.9, z), Vector3(s * 3.4, 2.9, z), 0.03, &"cable")
-	k.bar(Vector3(0.1, 0.0, -1.2), Vector3(0.5, -1.7, -1.5), 0.05, &"paint_red", 0.3)
+## Lobby: a board that splits left and right. Over the first step of both flights one that points up.
+func _ways_up() -> void:
+	way_board(Vector3(0.0, 2.95, -4.4), 0.0, 3.6, 0.95, [[-1.0, &"paint_white"], [1.0, &"paint_white"]])
+	way_board(Vector3(-12.75, 2.75, -2.2), 0.0, 1.6, 0.95, [[0.0, &"paint_white"]])
+	way_board(Vector3(12.75, 2.75, -2.2), 0.0, 1.6, 0.95, [[0.0, &"paint_white"]])
+	for x: float in [-1.4, 1.4]:
+		c.drop(Vector3(x, 3.9, -4.4), 6.0, 0.05, &"steel")
+	for s: float in [-1.0, 1.0]:                                  # carried by the outer wall, the stair well above is open
+		c.vbar(Vector3(s * 13.4, 3.2, -2.2), Vector3(s * 14.6, 3.2, -2.2), 0.08, &"steel")
 
-func _coffers() -> void:
-	for iz in 5:
-		for ix in 7:
-			var p := Vector3(-8.0 + ix * 2.7, 4.595, -29.4 - iz * 2.0 - (6.6 if iz > 3 else 0.0))
-			if not c._solid_at(p + Vector3.UP * 0.2) or c._solid_at(p - Vector3.UP * 0.2):
-				continue
-			for s: float in [-1.0, 1.0]:
-				c.vbox(p + Vector3(s * 1.15, -0.2, 0), Vector3(0.24, 0.2, 1.9), &"wood_old")
-				c.vbox(p + Vector3(0, -0.2, s * 0.84), Vector3(2.1, 0.2, 0.24), &"wood_old")
-			c.vbox(p - Vector3.UP * 0.05, Vector3(2.0, 0.04, 1.5), &"slab_pale")
-			c.vbox(p - Vector3.UP * 0.1, Vector3(0.24, 0.08, 0.24), &"pipe_brass")
+# ---- upper floor ----------------------------------------------------------------------------------------------------
+## Upper floor: the reading room. Desks under the windows of both wings, low shelves along the rail, a corner with sofas by the well, the
+## librarian beside the way out. Lanes of 2.5 m and more all the way round.
+func _upstairs() -> void:
+	c.call(&"wing_lamps", 1.5, WARM)
+	# Both wings: desks under the windows, low shelves along the rail.
+	for s: float in [-1.0, 1.0]:
+		for z: float in [-14.9, -22.6 if s < 0.0 else -21.2]:
+			put("study", s * 13.2, Y, z, 1.3, 1.25, 3.2, 0, [&"wood", &"wood_old"])
+			c.light(Vector3(s * 12.9, Y + 1.7, z), 4.5, 1.2, Color(0.8, 1.0, 0.7))
+		for z: float in [-12.3, -25.0]:
+			house.bookcase(Vector3(s * 8.75, Y, z), PI * 0.5, 2.8, 1.1)
+	# Reading corner by the well: carpet, two sofas facing each other, low shelves as its back.
+	HallKit.inlay(c, -9.0, -2.6, -36.4, -30.0, Y, 0.8, [&"paint_green", &"paint_ochre"], true)
+	k.put(&"sofa", Vector3(-5.8, Y, -35.6), 0.0)
+	k.put(&"sofa", Vector3(-5.8, Y, -30.9), PI)
+	house.bookcase(Vector3(-9.3, Y, -33.2), PI * 0.5, 4.4, 1.1)
+	_floor_lamp(Vector3(-3.6, Y, -35.7))
+	_floor_lamp(Vector3(-8.0, Y, -30.8))
+	c.light(Vector3(-5.8, Y + 2.0, -33.2), 7.5, 2.4, Color("ffcf90"))
+	# Desk of the librarian beside the way to the exit, the books that came back next to it.
+	put("lending", 9.6, Y, -34.6, 1.2, 1.15, 3.2, 0, [&"wood", &"paint_green"])
+	put("books", 5.0, Y, -31.2, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_green"])
+	c.light(Vector3(8.6, Y + 2.6, -33.6), 7.0, 1.8, WARM)
+	# Over the entry: the bound newspapers, wall to wall, with a sofa under them.
+	for x: float in [-6.2, -1.6]:
+		house.bookcase(Vector3(x, Y, -1.0), 0.0, 4.4, 2.2)
+	k.put(&"sofa", Vector3(2.6, Y, -1.05), PI)
+	c.light(Vector3(-4.0, Y + 2.7, -3.4), 8.0, 1.7, WARM)
+
+func _floor_lamp(p: Vector3) -> void:
+	k.at(p)
+	k.cyl(0, 0, 0, 0.2, 0.05, &"trim", 14)
+	k.cyl(0, 0.05, 0, 0.025, 1.5, &"pipe_brass", 8)
+	k.cyl(0, 1.5, 0, 0.28, 0.34, &"lamp_dim", 14, 0.16)
+	c._prop_cols[c._cols.size()] = true
+	c.colbox(p, Vector3(0.36, 1.8, 0.36))
 
 # ---- things of a library --------------------------------------------------------------------------------------------
 ## Lending desk: curved front of slats, card trays, the stamp, one book open.
@@ -129,3 +147,26 @@ func _c_books(w: float, h: float, d: float, a: StringName, b: StringName, _e: St
 				if rng.randf() < 0.92:
 					k.b(x + bw * 0.5, 0.22 + r * 0.42, s * d * 0.24, bw - 0.008, rng.randf_range(0.25, 0.34), d * 0.34, mats[rng.randi() % 6])
 				x += bw
+
+## Reading desk for six: a divider with a shelf of books in the middle, green lamps, chairs pushed in on both sides.
+func _c_study(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
+	for x: float in [-0.5, 0.5]:
+		k.b(x * (w - 0.1), 0, 0, 0.1, 0.74, d - 0.36, b)
+	k.b(0, 0, 0, w - 0.2, h - 0.04, 0.1, b)
+	k.b(0, 0.74, 0, w, 0.06, d - 0.3, a, 0.0, true)
+	k.b(0, h - 0.05, 0, w - 0.1, 0.05, 0.34, a, 0.0, true)
+	var books: Array[StringName] = [&"paint_red", &"paint_green", &"paint_ochre", &"paint_blue", &"slab_pale", &"brick_dark"]
+	for s: float in [-1.0, 1.0]:
+		for i in 3:
+			var x := (i - 1) * w * 0.32
+			k.b(x, 0.8, s * 0.3, 0.42, 0.025, 0.26, &"paint_white", 0.2 * sin(i * 4.0 + s))
+			k.cyl(x + 0.36, 0.8, s * 0.24, 0.08, 0.03, &"pipe_brass", 10)
+			k.cyl(x + 0.36, 0.83, s * 0.24, 0.016, 0.2, &"pipe_brass", 6)
+			k.taper(x + 0.36, 1.02, s * 0.26, 0.34, 0.2, 0.24, 0.1, 0.1, &"lamp_green", 0.0, true)
+			for j in 4:
+				k.b(x - 0.36 + j * 0.075, 0.8, s * 0.11, 0.065, 0.24 + 0.03 * ((i + j) % 3), 0.12, books[(i * 2 + j) % 6])
+			var z := s * (d * 0.5 - 0.22)                            # chair, its back is the outer edge
+			k.b(x, 0.42, z - s * 0.02, 0.42, 0.05, 0.4, a, 0.0, true)
+			k.b(x, 0.44, s * (d * 0.5 - 0.03), 0.4, 0.48, 0.04, a, 0.0, true)
+			for q: Vector2 in [Vector2(-0.17, -0.17), Vector2(0.17, -0.17), Vector2(-0.17, 0.17), Vector2(0.17, 0.17)]:
+				k.b(x + q.x, 0, z + q.y, 0.04, 0.42, 0.04, b)

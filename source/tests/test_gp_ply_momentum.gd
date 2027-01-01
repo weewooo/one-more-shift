@@ -58,7 +58,7 @@ func run() -> Array:
 		f.append("lash hold %.2f must be longer than 1.2 s" % t.lash_hold_time)
 	if t.kick_slow_time < 0.8 or t.kick_up < 0.25:
 		f.append("kick flight shortened")
-	# --- pass detection (slow-mo ends early once the target reaches the player)
+	# --- pass detection (a prop leaves the slow motion there, an enemy only calms down)
 	var eye := Vector3(0, 1.6, 0)
 	var fwd := Vector3(0, 0, -1)
 	if Launch.passed_player(eye + fwd * 3.0, eye, fwd, t.lash_pass_margin):

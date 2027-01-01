@@ -1,69 +1,64 @@
-# Headless test run: unit tests (tests/run_tests.gd), then every tests/smoke_*.tscn headless. Exit code 0 = all pass.
-# Fails on a non-zero exit code OR on any "SCRIPT ERROR" / "Parse Error" / "Failed to load script" line in the output
-# (a runtime error inside a test's run() would otherwise be swallowed by GDScript and look like a pass).
-# Smoke scenes must also print a "...PASSED" line (they quit themselves; --quit-after is only a failsafe).
-# It first re-runs the Godot import and fails on any import error (an aborted import leaves audio unimported and smokes silently weak).
-# The audio smoke (smoke_weapon) must report more than 0 sounds played ("sfx plays N").
-# -SkipSmoke runs only the unit tests.
-# All runs here are --headless (no window). Visual/GUI runs go through tools\bg.ps1 (hidden desktop, no focus).
-param([switch]$SkipSmoke)
-. "$PSScriptRoot\env.ps1"
-$ErrorActionPreference = 'Continue'
-
-$script:LastLines = @()
-function Invoke-Godot([string[]]$GodotArgs, [switch]$RequirePassed) {
-	$lines = & $env:GODOT @GodotArgs 2>&1 | ForEach-Object { "$_" }
-	$code = $LASTEXITCODE
-	$lines | ForEach-Object { Write-Host $_ }
-	$script:LastLines = $lines
-	$bad = @($lines | Where-Object { $_ -match 'SCRIPT ERROR|Parse Error|Failed to load script|Compile Error' })
-	if ($bad.Count -gt 0 -and $code -eq 0) { Write-Host "script errors in output ($($bad.Count)): treating as failure"; $code = 1 }
-	if ($RequirePassed -and $code -eq 0 -and -not ($lines | Where-Object { $_ -match 'PASSED' })) { Write-Host 'no PASSED marker (scene cut off by --quit-after or crashed): treating as failure'; $code = 1 }
-	return $code
+# Tier 3 runs the shared suite once in the isolated acceptance snapshot.
+[CmdletBinding(DefaultParameterSetName='Suite')]
+param(
+    [ValidateSet(1,2,3)][int]$Tier = 2,
+    [Parameter(ParameterSetName='Unit')][switch]$SkipSmoke,
+    [Parameter(ParameterSetName='Focus')][string[]]$Only,
+    [Parameter(ParameterSetName='Docs')][string]$Base = 'HEAD',
+    [Parameter(ParameterSetName='Release')][string]$ReleaseExe,
+    [switch]$Plan
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$mode = $PSCmdlet.ParameterSetName
+if (($mode -eq 'Docs' -and $Tier -ne 1) -or
+    ($mode -in 'Unit','Focus' -and $Tier -ne 2) -or
+    ($mode -eq 'Release' -and $Tier -ne 3)) {
+    throw 'Use -Base with Tier 1, -Only or -SkipSmoke with Tier 2, -ReleaseExe with Tier 3.'
 }
-
-# import (also builds the script class cache so class_name types resolve); import errors fail the run
-$phase = [Diagnostics.Stopwatch]::StartNew()
-Write-Host 'IMPORT START'
-$imp = & $env:GODOT --headless --audio-driver Dummy --path $env:FPS_ROOT --import 2>&1 | ForEach-Object { "$_" }
-$impCode = $LASTEXITCODE
-$impBad = @($imp | Where-Object { $_ -match '^ERROR:|SCRIPT ERROR|Failed loading resource|Parse Error|Compile Error' })
-if ($impCode -ne 0 -or $impBad.Count -gt 0) {
-	$imp | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }
-	Write-Host "IMPORT FAILED (exit $impCode, $($impBad.Count) error lines)"
-	exit 1
+if ($Tier -eq 1) {
+    Write-Host "Tier 1: Markdown changes from $Base to working tree, local links and Git whitespace. No Godot."
+    if ($Plan) { return }
+    & "$PSScriptRoot/check_docs.ps1" -Base $Base
+    exit 0
 }
-Write-Host ("IMPORT PASSED ({0:N1} s)" -f $phase.Elapsed.TotalSeconds)
-$phase.Restart()
-Write-Host 'UNIT TESTS START'
-$code = Invoke-Godot @('--headless', '--audio-driver', 'Dummy', '--path', $env:FPS_ROOT, '-s', 'res://tests/run_tests.gd') -RequirePassed
-if ($code -ne 0) { Write-Host "UNIT TESTS FAILED (exit $code)"; exit $code }
-Write-Host ("UNIT TESTS PASSED ({0:N1} s)" -f $phase.Elapsed.TotalSeconds)
-if ($SkipSmoke) { exit 0 }
-$phase.Restart()
-$failed = @()
-$scenes = @(Get-ChildItem (Join-Path $env:FPS_ROOT 'tests') -Filter 'smoke_*.tscn' | Sort-Object Name)
-if (-not $scenes) { throw 'No smoke scenes found.' }
-Write-Host "SMOKE START ($($scenes.Count) scenes)"
-foreach ($scene in $scenes) {
-	Write-Host "--- smoke: $($scene.Name)"
-	$argsForScene = @('--headless', '--audio-driver', 'Dummy', '--path', $env:FPS_ROOT, "res://tests/$($scene.Name)")
-	if ($scene.Name -eq 'smoke_stairs.tscn') {
-		# Walking the full stair set needs more than 40,000 ticks. Keep the physics rate and all assertions.
-		$argsForScene += @('--fixed-fps', '120', '--quit-after', '200000')
-	} else {
-		$argsForScene += @('--quit-after', '40000')
-	}
-	# Paced by fixed frames: four walks of 1.5 km, every gun in real time.
-	if ($scene.Name -match '^smoke_(open_walk|feel_input|zombie_buy)') { $argsForScene = $argsForScene[0..5] + @('--fixed-fps', '120', '--quit-after', '200000') }
-	$c = Invoke-Godot $argsForScene -RequirePassed
-	if ($c -eq 0 -and $scene.Name -eq 'smoke_weapon.tscn') {
-		$m = $script:LastLines | Where-Object { $_ -match 'sfx plays (\d+)' } | Select-Object -First 1
-		if (-not $m -or [int]([regex]::Match($m, 'sfx plays (\d+)').Groups[1].Value) -eq 0) { Write-Host 'audio smoke played 0 sounds (audio unimported?)'; $c = 1 }
-	}
-	if ($c -ne 0) { $failed += $scene.Name; Write-Host "SMOKE FAILED: $($scene.Name) (exit $c)" }
+$selection = @{}
+if ($SkipSmoke) { $selection.Only = @('unit') }
+if ($Only) { $selection.Only = $Only }
+if ($selection.Only) {
+    Write-Host "Tier 2 development only: $($selection.Only -join ', '). Full suite still required."
+} else {
+    Write-Host "Tier $Tier - full import, unit and smoke suite."
 }
-if ($failed.Count -gt 0) { Write-Host "SMOKE FAILED: $($failed -join ', ')"; exit 1 }
-Write-Host ("SMOKE PASSED ({0} scenes, {1:N1} s)" -f $scenes.Count, $phase.Elapsed.TotalSeconds)
-Write-Host 'ALL TESTS + SMOKE PASSED'
-exit 0
+if ($Tier -eq 3) {
+    Write-Host 'One clean snapshot: shared suite, integrated acceptance, QA export and negative public-build check.'
+    Write-Host 'Separate review required: independent reviewer, human playtest, relevant hardware and live network checks.'
+    if (!$ReleaseExe) { Write-Host 'No release artifact specified. Release verification still pending.' }
+    else { Write-Host "Public artifact check: $ReleaseExe" }
+}
+if ($Plan) { return }
+if ($Tier -eq 3) {
+    if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Tier 3 requires pwsh 7.' }
+    $candidate = git -C $root rev-parse --verify HEAD
+    if ($LASTEXITCODE) { throw 'No candidate commit' }
+    $dirty = git -C $root status --porcelain --untracked-files=no
+    if ($LASTEXITCODE -or $dirty) { throw "Commit candidate changes before Tier 3: $dirty" }
+    $dirty = git -C $root ls-files --others --exclude-standard -- . ':(exclude).claude/agents/*.md'
+    if ($LASTEXITCODE -or $dirty) { throw "Commit candidate changes before Tier 3: $dirty" }
+    Write-Host "Candidate: $candidate"
+    if ($ReleaseExe) {
+        & "$PSScriptRoot/check_public.ps1" $ReleaseExe
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        Write-Host "Artifact SHA256: $((Get-FileHash -LiteralPath $ReleaseExe -Algorithm SHA256).Hash)"
+    }
+}
+if ($Tier -eq 2) {
+    & "$PSScriptRoot/test_parallel.ps1" -Jobs 3 @selection
+    exit $LASTEXITCODE
+}
+& "$PSScriptRoot/accept-oms.ps1" -RunFull -BuildQa -Candidate $candidate
+$result = $LASTEXITCODE
+if ((git -C $root rev-parse HEAD) -ne $candidate) { throw 'Candidate changed during suite' }
+git -C $root diff --quiet $candidate --
+if ($LASTEXITCODE) { throw 'Candidate files changed during suite' }
+exit $result

@@ -1,11 +1,13 @@
 extends ChunkBase
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Wall := preload("res://game/world/chunks/town_wall.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 ## Loading dock 32 x 42 m: interior (door in) -> three bay doors -> walled yard with trucks and a container stack that climbs to
 ## the roof -> weighbridge -> 10 m street opening. Bonus storeroom behind a roller door (barrels: an explosion opens it).
 
+const SHEET := &"sheet_depot"      ## a freight depot of pale sheet metal on a concrete foot, inside and outside
 const W := 16.0
 const L := 42.0
 const YARD_END := -28.0
@@ -33,12 +35,25 @@ func _layout() -> void:
 	colbox(Vector3(0, -0.08, -26.7), Vector3(8.2, 0.08, 0.32))
 	floor_(-W, W, -12.5, 0, 0, &"concrete")
 	HallKit.open_roof(self, -W, W, -12.5, 0, H, &"corrugated_rust", 0.5, [Rect2(-7.0, -8.4, 6.0, 4.2), Rect2(4.0, -6.4, 5.0, 3.6)])
-	wall_z(-0.25, -W, W, 0, H, [0.0], &"brick")
-	wall_x(-W + 0.25, -L, 0, 0, H, [], &"brick")
-	wall_x(W - 0.25, -L, 0, 0, H, [], &"brick")
-	wall_z(-12.75, -W, W, 0, H, [-8.0, 0.0, 8.0], &"brick", 0.5, true, 4.0, 4.5)
+	wall_z(-0.25, -W, W, 0, H, [0.0], SHEET)
+	for s: float in [-1.0, 1.0]:
+		wall_x(s * (W - 0.25), -12.5, 0, 0, H, [], SHEET)
+		Wall.shed(self, Vector3(s * (W - 0.5), 0, -13.0), Vector3(s * (W - 0.5), 0, -L), Vector3.LEFT * s, H, {"mat": SHEET, "bay": 4.9})
+	wall_z(-12.75, -W, W, 0, H, [-8.0, 0.0, 8.0], SHEET, 0.5, true, 4.0, 4.5)
 	for threshold in [YARD_END, -L]:
-		wall_z(threshold + 0.25, -W, W, 0, H, [0.0], &"brick", 0.5, true, 10.0, 6.0)
+		# Gate houses left and right, over the lane only a steel portal: a brick wall that hung in the air there held on nothing.
+		_openings.append([Vector3(0, 0, threshold + 0.25), true, 10.0])
+		door_marks.append([Vector3(0, 0, threshold + 0.25), true, 10.0, 6.0])
+		for s: float in [-1.0, 1.0]:
+			box(Vector3(s * 10.5, 0, threshold + 0.25), Vector3(11.0, H, 0.5), SHEET, true)
+			vbox(Vector3(s * 10.5, H, threshold + 0.25), Vector3(11.1, 0.14, 0.7), &"concrete")
+			vbox(Vector3(s * 5.25, 0, threshold + 0.25), Vector3(0.6, H, 0.66), &"concrete")
+		box(Vector3(0, 6.0, threshold + 0.25), Vector3(10.0, 0.6, 0.42), &"steel")
+		vbox(Vector3(0, 7.3, threshold + 0.25), Vector3(10.0, 0.18, 0.3), &"steel")
+		for i in 6:
+			var x := -5.0 + i * 1.67
+			vbar(Vector3(x, 6.6, threshold + 0.25), Vector3(x + 0.83, 7.3, threshold + 0.25), 0.1, &"trim")
+			vbar(Vector3(x + 0.83, 7.3, threshold + 0.25), Vector3(x + 1.65, 6.6, threshold + 0.25), 0.1, &"trim")
 	# bonus storeroom (roller door opens by goal or explosion)
 	wall_x(10, -12.5, -0.5, 0, H, [-6.0], &"concrete_dark", 0.5, true, 3.0, 3.5)
 	shutter(Vector3(10, 1.75, -6), Vector3(0.3, 3.5, 3.0))
@@ -48,7 +63,7 @@ func _layout() -> void:
 	# interior
 	_dispatch_gallery()
 	_sorting_line()
-	var freight := Vector3(4.65, 0.42, -7)
+	var freight := Vector3(4.65, 0.42, -7.65)
 	cover_col(freight, Vector3(2.0, 1.9, 2.0))
 	for off in [-0.5, 0.5]:
 		ChunkDress.kit(self, &"crate_wood_large", freight + Vector3(0, 0, off), Vector3(2.0, 0.95, 0.98), true)
@@ -94,7 +109,7 @@ func _layout() -> void:
 	_dock_dress()
 	_weighbridge()
 	_vegetate()
-	HallFill.run(self, {"tags": "freight", "islands": 2, "way": 1.7, "island_ids": [&"sandbags", &"crates"]})
+	HallFill.run(self, {"tags": "freight", "islands": 0, "way": 1.7, "keep": [Rect2(-1.9, -42, 3.8, 42)]})
 
 # ---- GP-2.6b look ---------------------------------------------------------------------------------------------------
 ## Collision box flagged as a prop envelope (kit models drawn on it are exempt from the wall check).
@@ -115,27 +130,28 @@ func _stack(base: Vector3, cols: int, rows: int, cw: float, cd: float, ch: float
 
 ## A two-ended service deck feeds cartons to the cross-stack. The west side is a walkable aisle.
 func _sorting_line() -> void:
-	var base := Vector3(4.2, 0, -6.25)
-	box(base, Vector3(4.3, 0.42, 7.8), &"concrete_dark")
+	# 1.5 m stay free between the foot of each ramp and the wall behind it: a body turns there without touching.
+	var base := Vector3(4.2, 0, -6.35)
+	box(base, Vector3(4.3, 0.42, 6.0), &"concrete_dark")
 	for side: float in [-1.0, 1.0]:
-		ramp(base + Vector3(0, 0, side * 5.5), base + Vector3(0, 0.42, side * 3.9), 4.3, &"concrete", 0.46)
-		ChunkDress.lane_x(self, base.z + side * 3.76, 2.15, 6.25, 0.095, 0.42)
-		ChunkDress.lane(self, 4.2 + side * 1.97, -9.93, -2.57, 0.085, 0.42, &"paint_white")
-	var line := Vector3(4.65, 0.42, -4.4)
+		ramp(base + Vector3(0, 0, side * 4.3), base + Vector3(0, 0.42, side * 3.0), 4.3, &"concrete", 0.46)
+		ChunkDress.lane_x(self, base.z + side * 2.86, 2.15, 6.25, 0.095, 0.42)
+		ChunkDress.lane(self, 4.2 + side * 1.97, -9.2, -3.5, 0.085, 0.42, &"paint_white")
+	var line := Vector3(4.65, 0.42, -5.0)
 	var size := Vector3(1.11, 1.265, 3.0)
 	_prop_col(line, size)
 	ChunkDress.kit(self, &"conveyor_3m_loaded", line, size, true)
-	_covers.append(Vector3(3.2, 0.42, -4.5))
-	for z in [-2.7, -4.25, -5.8]:
+	_covers.append(Vector3(3.2, 0.42, -5.1))
+	for z in [-3.5, -4.9, -6.3]:
 		var post := Vector3(2.2, 0.42, z)
 		ChunkDress.bevel_box(self, post + Vector3.UP * 0.032, Vector3(0.25, 0.064, 0.25), &"trim", 0.01)
 		vcyl(post + Vector3.UP * 0.064, 0.053, 0.966, &"steel_light", 10)
 		vcyl(post + Vector3.UP * 0.76, 0.056, 0.17, &"paint_yellow", 10)
 	for h in [0.92, 1.45]:
-		vpipe(Vector3(2.2, h, -2.7), Vector3(2.2, h, -5.8), 0.05, &"paint_green", 10)
-	colbox(Vector3(2.2, 0.42, -4.25), Vector3(0.11, 1.08, 3.2))
+		vpipe(Vector3(2.2, h, -3.5), Vector3(2.2, h, -6.3), 0.05, &"paint_green", 10)
+	colbox(Vector3(2.2, 0.42, -4.9), Vector3(0.11, 1.08, 2.9))
 	# Switch box and status lens at the feed end, bolted to a short stanchion.
-	var mast := Vector3(5.52, 0.42, -3.2)
+	var mast := Vector3(5.52, 0.42, -3.8)
 	box(mast, Vector3(0.095, 1.51, 0.095), &"trim")
 	ChunkDress.bevel_box(self, mast + Vector3.UP * 1.75, Vector3(0.42, 0.48, 0.24), &"paint_green", 0.04)
 	colbox(mast + Vector3.UP * 1.51, Vector3(0.42, 0.48, 0.24))
@@ -189,7 +205,7 @@ func _bay(dx: float) -> void:
 		vbox(Vector3(x, 1.25, -13.93), Vector3(0.32, 0.22, 0.02), &"paint_yellow")
 		# Two independent steel leaves meet at the centre of the opening.
 		vbox(Vector3(dx + side, 0, -11.75), Vector3(1.985, 0.014, 1.30), &"steel")
-		vbox(Vector3(dx + side * 1.86, 0.014, -11.75), Vector3(0.19, 0.008, 1.22), &"hazard")
+		vbox(Vector3(dx + side * 1.86, 0.014, -11.75), Vector3(0.19, 0.008, 1.22), &"paint_ochre")
 		ChunkDress._patch(self, Vector3(dx + side * 0.93, 0.023, -11.75), Vector3(0.28, 0.002, 1.16))
 	boxc(Vector3(dx, 4.64, -13.46), Vector3(4.84, 0.28, 0.92), &"steel")
 	vboxc(Vector3(dx, 4.56, -13.93), Vector3(4.72, 0.06, 0.02), &"trim_light")
@@ -212,7 +228,7 @@ func _weighbridge() -> void:
 		var post := Vector3(side * 4.65, 0, z)
 		box(post, Vector3(0.35, 6.24, 0.4), &"steel")
 		box(post, Vector3(0.61, 0.9, 0.72), &"concrete_dark")
-		vbox(post + Vector3.UP * 0.9, Vector3(0.37, 0.38, 0.42), &"hazard")
+		vbox(post + Vector3.UP * 0.9, Vector3(0.37, 0.38, 0.42), &"paint_ochre")
 		vbar(post + Vector3.UP * 5, Vector3(side * 3.35, 6.24, z), 0.13, &"steel")
 		var guard := Vector3(side * 2.46, 0, z)
 		colbox(guard, Vector3(0.22, 0.42, 8.7))
@@ -220,10 +236,9 @@ func _weighbridge() -> void:
 		ChunkDress.lane(self, guard.x, z - 4.25, z + 4.25, 0.105, 0.42)
 		ChunkDress.lane(self, side * 1.16, z - 4.2, z + 4.2, 0.56, DECK, &"rubber")
 		for end in [-4.33, 4.33]:
-			vbox(Vector3(side * 1.15, DECK, z + end), Vector3(2.28, 0.012, 0.18), &"hazard")
+			vbox(Vector3(side * 1.15, DECK, z + end), Vector3(2.28, 0.012, 0.18), &"paint_ochre")
 		ChunkDress.lane(self, side * 4.55, -L, z - 0.48, 0.105, 0, &"paint_white")
 		ChunkDress.lane(self, side * 4.55, z + 0.48, YARD_END, 0.105, 0, &"paint_white")
-		DressB.wall(self, false, side * 15.5, -side, -L + 0.6, YARD_END - 0.2, 0, H, &"concrete_dark", 1.1, 4.0)
 	boxc(Vector3(0, 6.38, z), Vector3(9.68, 0.38, 0.46), &"steel")
 	DressB.strip(self, Vector3(0, 6.11, z), 4.0, true, &"lamp_cool")
 	anchor(Vector3(0, 6.08, z))
@@ -256,7 +271,7 @@ func _weighbridge() -> void:
 	_col_xf(stop, Vector3(0.58, 1.14, 4.0), false)
 	ChunkDress.bevel_box(self, stop.origin, Vector3(0.58, 1.14, 4.0), &"concrete", 0.08, stop.basis)
 	for end in [-1.45, 1.45]:
-		vboxc(stop * Vector3(0.295, 0.34, end), Vector3(0.012, 0.14, 0.78), &"hazard", stop.basis)
+		vboxc(stop * Vector3(0.295, 0.34, end), Vector3(0.012, 0.14, 0.78), &"paint_ochre", stop.basis)
 	_covers.append(Vector3(-9.3, 0, z - 1.8))
 	_covers.append(Vector3(-7.5, 0, z))
 	DressB.wall(self, true, -L + 0.5, 1.0, -15.4, 15.4, 0, H, &"concrete_dark", 1.0, 4.0, [Vector2(0, 10.8)])
@@ -282,7 +297,7 @@ func _dispatch_gallery() -> void:
 			var foot := deck * Vector3(side * 2.07, -3.45, end)
 			boxx(Transform3D(frame, foot + Vector3.UP * 2.96), Vector3(0.21, 5.92, 0.21), &"steel")
 			vboxc(foot + Vector3.UP * 0.14, Vector3(0.35, 0.28, 0.35), &"trim", frame)
-			vboxc(foot + Vector3.UP * 1.02, Vector3(0.23, 0.46, 0.23), &"hazard", frame)
+			vboxc(foot + Vector3.UP * 1.02, Vector3(0.23, 0.46, 0.23), &"paint_ochre", frame)
 			vbar(foot + Vector3.UP * 2.35, foot + Vector3.UP * 3.32 - frame.x * side * 0.95, 0.12, &"steel")
 		boxx(deck.translated_local(Vector3(side * 2.1, 0.51, 0)), Vector3(0.2, 1.02, 3.1), &"panel_green")
 		vboxc(deck * Vector3(side * 2.1, 1.04, 0), Vector3(0.27, 0.07, 3.1), &"steel_light", frame)
@@ -360,14 +375,12 @@ func _dock_dress() -> void:
 	for i in 4:
 		ChunkDress.lane(self, 0.0, -1.2 - i * 2.4, -2.4 - i * 2.4, 0.1, 0.0, &"paint_white")
 	ChunkDress.stain(self, -5.0, -3.0, 3.4, 2.4, 0.0, true)
-	ChunkDress.stain(self, 4.6, -8.7, 2.6, 1.6, 0.42)
+	ChunkDress.stain(self, 4.6, -8.5, 2.2, 1.4, 0.42)
 	ChunkDress.stain(self, 1.0, -7.0, 2.2, 2.8)
 	ChunkDress.puddle(self, -2.2, -2.2, 1.8, 1.0, 0.0, 0.2)
 	# yard walls: concrete plinth, steel pilasters, coping, grime, exit frame
-	DressB.wall(self, false, -15.5, 1.0, -27.2, -13.4, 0.0, H, &"concrete_dark", 1.0, 4.0, [], &"trim")
-	DressB.wall(self, false, 15.5, -1.0, -27.2, -13.4, 0.0, H, &"concrete_dark", 1.0, 4.0, [], &"trim")
-	DressB.wall(self, true, -27.5, 1.0, -15.4, 15.4, 0.0, 8.0, &"concrete_dark", 1.0, 4.0, [Vector2(0.0, 10.8)], &"trim")
-	DressB.wall(self, true, -13.0, -1.0, -15.4, 15.4, 0.0, H, &"panel_blue", 1.2, 4.0, door_gaps)
+	DressB.wall(self, true, -27.5, 1.0, -14.95, 14.95, 0.0, 8.0, &"concrete_dark", 1.0, 4.0, [Vector2(0.0, 10.8)], &"trim")
+	DressB.wall(self, true, -13.0, -1.0, -14.95, 14.95, 0.0, H, &"panel_blue", 1.2, 4.0, door_gaps)
 	DressB.door(self, true, -27.5, 1.0, 0.0, 0.0, 10.0, 6.0, false)
 	DressB.wall_lamp(self, Vector3(-6.5, 4.6, -27.5), Vector3(0, 0, 1), &"lamp_warm")
 	DressB.wall_lamp(self, Vector3(6.5, 4.6, -27.5), Vector3(0, 0, 1), &"lamp_warm")

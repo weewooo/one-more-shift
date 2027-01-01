@@ -1,6 +1,5 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## The last working pump: the forecourt has run dry, but one mechanic keeps the pipeline alive. The big drop over the road says what was sold
-## here, a red pumpjack bows into the bend, and for the look back a pale fan cooler stands under the west cliff.
+## Petrol station on the dry road and the pipeline behind it: pipes at the fitters' bay, one pump jack in the bend.
 const BARE := true
 const TEAL := &"tiles_teal"
 const RED := &"paint_red"
@@ -10,28 +9,24 @@ func build() -> void:
 	marks.pumpjack(Vector3(9.3, 0, -39.5))
 	_drop(Vector3(-2.2, 6.9, -10.6))
 	_bay(Vector3(-14.6, 0, -35.4))
-	_cooler(Vector3(-12.6, 0, -46.6))
 	_collar(Vector3(15.5, 1.9, -22.95))
-	# Along the road, left and right in turn, every six metres one thing somebody left there on purpose.
-	put("agave", -4.4, 0, -5.4, 2.6, 1.0, 1.1, 0, [RED, &"slab_pale"])
-	put("air", 4.6, 0, -11.2, 1.9, 1.35, 1.0, 14, [TEAL, BONE])
-	put("bumper", -4.6, 0, -23.2, 2.6, 1.05, 1.0, -8, [&"slab_pale", RED])
-	put("motor", 1.6, 0, -23.8, 2.6, 1.2, 1.25, 12, [TEAL, &"steel_light"])
-	put("pipes_cut", -4.8, 0, -29.8, 3.0, 1.15, 1.5, 6, [&"steel_light", &"rust"])
-	put("weight", 0.8, 0, -35.6, 2.6, 1.15, 1.2, -10, [&"slab_pale", &"paint_ochre"])
-	put("motor", -7.4, 0, -42.1, 2.6, 1.2, 1.25, 80, [RED, &"steel_light"])
-	put("weight", 0.4, 0, -42.2, 2.4, 1.15, 1.1, 8, [&"concrete", &"paint_ochre"])
-	put("culvert", -7.4, 0, -48.4, 2.8, 1.15, 1.2, -14, [&"sandstone_light", &"sandstone"])
-	put("culvert", -0.6, 0, -52.6, 2.6, 1.1, 1.2, 10, [&"sandstone_light", &"sandstone"])
-	put("pipes_cut", 10.6, 0, -10.2, 3.2, 1.2, 1.5, -20, [&"paint_blue", &"rust"])
-	put("bumper", 10.8, 0, -18.0, 2.8, 1.1, 1.0, 5, [&"concrete", TEAL])
-	put("pipes_cut", 10.4, 0, -26.0, 3.2, 1.2, 1.5, 12, [&"steel_light", &"rust"])
-	put("motor", 8.0, 0, -31.8, 2.8, 1.2, 1.25, -6, [TEAL, &"steel_light"])
-	put("culvert", 6.4, 0, -47.8, 2.8, 1.15, 1.2, 30, [&"sandstone_light", &"sandstone"])
+	# The asphalt stays free from door to door. Beside it five groups, each belongs to one thing: planters at the forecourt, pipes at the
+	# fitters' bay, weights right of the bend, motor and weight at the pumpjack, stone of the culvert at the way out.
+	put("agave", -5.4, 0, -5.4, 2.6, 1.0, 1.1, 0, [RED, &"slab_pale"])
 	put("agave", -9.6, 0, -9.8, 2.4, 1.0, 1.1, 90, [RED, &"slab_pale"])
+	put("air", 5.8, 0, -11.2, 1.9, 1.35, 1.0, 0, [TEAL, BONE])
+	put("pipes_cut", -6.2, 0, -27.0, 3.0, 1.15, 1.5, 0, [&"steel_light", &"rust"])
+	put("pipes_cut", -6.2, 0, -30.4, 3.2, 1.2, 1.5, 0, [&"paint_blue", &"rust"])
+	put("weight", 7.4, 0, -23.4, 2.6, 1.15, 1.2, 0, [&"slab_pale", &"paint_ochre"])
+	put("bumper", 7.4, 0, -26.4, 2.8, 1.1, 1.0, 0, [&"concrete", TEAL])
+	put("motor", 5.95, 0, -38.0, 2.6, 1.2, 1.25, 90, [TEAL, &"steel_light"])
+	put("weight", 5.0, 0, -42.0, 2.4, 1.15, 1.1, 90, [&"concrete", &"paint_ochre"])
+	put("motor", -8.6, 0, -40.8, 2.6, 1.2, 1.25, 0, [RED, &"steel_light"])
+	put("culvert", -9.2, 0, -47.4, 2.8, 1.15, 1.2, 0, [&"sandstone_light", &"sandstone"])
+	put("culvert", 4.4, 0, -46.2, 2.8, 1.15, 1.2, 0, [&"sandstone_light", &"sandstone"])
 	# Oil on the road where the tanker used to stop, wind over the rest.
 	for p: Array in [[-1.2, -13.4, 1.0, 0.4], [1.4, -17.6, 0.7, 2.0], [-2.4, -33.0, 0.9, 1.1], [0.6, -39.4, 0.8, 0.2]]:
-		Ground.oil(c, Vector3(p[0], 0.0235, p[1]), p[2], p[3])
+		Ground.oil(c, Vector3(p[0], 0.0235, p[1]), p[2], p[3], &"tar")
 	c.light(Vector3(-12.4, 3.0, -35.4), 7.0, 3.0, Color("ffbd72"))
 	c.light(Vector3(9.0, 2.6, -42.4), 6.5, 2.6, Color("ffb06a"))
 	c.light(Vector3(-10.6, 3.2, -45.6), 6.0, 2.2, Color("a3dfff"))
@@ -81,29 +76,6 @@ func _bay(p: Vector3) -> void:
 	k.b(0, 3.26, 0.3, 1.4, 0.05, 0.2, &"lamp_warm", 0.0, true)
 	for x: float in [-0.7, 0.7]:
 		k.bar(Vector3(x, 3.4, 0.3), Vector3(x, 3.86, 0.3), 0.03, &"trim")
-
-## Fan cooler: ivory six-blade fan before a dark grille, a duct that knees down into the ground.
-func _cooler(p: Vector3) -> void:
-	k.at(p, 1.0)
-	k.b(0, 0, 0, 3.8, 0.4, 2.2, &"concrete")
-	k.b(0, 0.4, -0.3, 3.6, 3.8, 1.3, TEAL)
-	c._col_xf(k.xf.translated_local(Vector3(0, 2.1, -0.2)), Vector3(3.8, 4.2, 2.0), false)
-	var o := Vector3(0, 2.3, 0.42)
-	for i in 24:
-		var a := TAU * i / 24.0
-		var b := TAU * (i + 1) / 24.0
-		k.bar(o + Vector3(cos(a), sin(a), 0) * 1.62, o + Vector3(cos(b), sin(b), 0) * 1.62, 0.34, &"steel_light", 0.2)
-	k.drum(o + Vector3(0, 0, -0.04), 1.54, 0.08, &"cable", 1, 24)
-	for i in 6:
-		var a := TAU * i / 6.0 + 0.3
-		var out := Vector3(cos(a), sin(a), 0)
-		var side := Vector3(-sin(a), cos(a), 0)
-		k.bar(o + out * 0.3 + Vector3(0, 0, 0.06), o + out * 1.42 + side * 0.24 + Vector3(0, 0, 0.12), 0.1, BONE, 0.5)
-	k.drum(o + Vector3(0, 0, 0.14), 0.32, 0.24, RED, 1, 16)
-	for i in 2:
-		k.pipe(Vector3(-1.2 + i * 2.4, 4.2, -0.4), Vector3(-1.2 + i * 2.4, 4.9, -0.4), 0.3, &"steel", 12)
-	k.pipe(Vector3(-1.2, 4.75, -0.4), Vector3(1.2, 4.75, -0.4), 0.3, &"steel", 12)
-	k.b(1.96, 0.7, -0.2, 0.12, 1.6, 0.8, RED, 0.0, true)
 
 ## The joint of the pipeline that came apart: two bolted flanges, a rubber sleeve that hangs down.
 func _collar(p: Vector3) -> void:

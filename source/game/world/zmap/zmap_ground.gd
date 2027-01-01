@@ -70,8 +70,13 @@ static func patch(m: ChunkBase, mat: StringName, at: Vector3, length: float, wid
 		ring[i] = at + b * (p + p.normalized() * grow)
 	_fan(m, mat, at, ring)
 
-## Old repair: darker or paler top layer. No seam drawn round it, an outline turns it into a plate.
-static func repair(m: ChunkBase, at: Vector3, length: float, width: float, yaw := 0.0, mat: StringName = &"tarmac_new") -> void:
+## Old repair: darker or paler top layer. No seam drawn round it, an outline turns it into a plate. In the yards it is cut straight, as a saw does.
+static func repair(m: ChunkBase, at: Vector3, length: float, width: float, yaw := 0.0, mat: StringName = &"tarmac_track") -> void:
+	if m is ZombieMap:
+		var b := Basis(Vector3.UP, snappedf(yaw, PI * 0.5))
+		var up := at + Vector3.UP * Y.repair
+		_fan(m, mat, up, PackedVector3Array([up + b * Vector3(-length, 0, -width) * 0.5, up + b * Vector3(length, 0, -width) * 0.5, up + b * Vector3(length, 0, width) * 0.5, up + b * Vector3(-length, 0, width) * 0.5]))
+		return
 	patch(m, mat, at + Vector3.UP * Y.repair, length, width, yaw, 0.0, false)
 
 ## Repairs, cracks and one oil stain of an ordinary street. list: [x, z, length, width, yaw]. The street is black asphalt: a repair
@@ -86,8 +91,8 @@ static func old_street(m: ChunkBase, list: Array) -> void:
 			patch(m, &"asphalt_patch", p + Vector3(-1.8, 0, 0.8) + Vector3.UP * Y.oil, 1.6, 1.0, r[4], 0.0, false)
 
 ## One flat stain a shade darker than the floor. No black core and no drops, they looked like something set into the ground.
-static func oil(m: ChunkBase, at: Vector3, size: float, yaw := 0.0) -> void:
-	patch(m, &"tarmac_track", at + Vector3.UP * Y.oil, size * 1.8, size * 1.1, yaw, 0.0, false)
+static func oil(m: ChunkBase, at: Vector3, size: float, yaw := 0.0, mat: StringName = &"tarmac_track") -> void:
+	patch(m, mat, at + Vector3.UP * Y.oil, size * 1.8, size * 1.1, yaw, 0.0, false)
 
 ## Strip with straight sides and torn ends along a curve.
 static func _strip(m: ChunkBase, mat: StringName, pts: PackedVector3Array, width: float, y: float, rng: RandomNumberGenerator, rough := 0.06) -> void:
@@ -149,15 +154,6 @@ static func crack(m: ChunkBase, at: Vector3, yaw: float, length: float, width :=
 			branches -= 1
 		last = p
 
-## Paint worn through along a walking line: small torn flakes, dense on the line and lost beside it, never one big patch.
-static func wear(m: ChunkBase, at: Vector3, length: float, width: float, yaw: float) -> void:
-	var rng := _rng(at)
-	var b := Basis(Vector3.UP, yaw)
-	for k in int(length * 3.4):
-		var side := rng.randfn(0.0, 0.32) * width
-		var size := rng.randf_range(0.16, 0.55) * clampf(1.2 - absf(side) / width, 0.4, 1.0)
-		patch(m, &"floor_worn", at + b * Vector3(rng.randf_range(-0.5, 0.5) * length, 0.0002 * k, side), size, size * rng.randf_range(0.3, 0.55), yaw + rng.randf_range(-0.35, 0.35))
-
 ## Large field of another ground: a big calm outline whose rim is broken by steps and tongues, never round and never soft.
 static func field(m: ChunkBase, mat: StringName, at: Vector3, half: Vector2, yaw := 0.0, y := 0.002, seed_ := 0) -> void:
 	var rng := _rng(at + Vector3.ONE * seed_)
@@ -176,32 +172,9 @@ static func field(m: ChunkBase, mat: StringName, at: Vector3, half: Vector2, yaw
 		ring.append(at + b * Vector3(cos(a) * half.x * r, 0, sin(a) * half.y * r) + Vector3.UP * y)
 	_fan(m, mat, at + Vector3.UP * y, ring)
 
-## Painted floor with straight sides and chipped corners. Bites show the floor below.
+## Painted floor or slab with straight sides. A torn rim looks like a plate or spilled paint.
 static func coat(m: ChunkBase, mat: StringName, x0: float, x1: float, z0: float, z1: float, y := 0.003) -> void:
-	var rng := _rng(Vector3(x0, z0, x1))
-	var ring := PackedVector3Array()
-	var corners := [Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)]
-	var c := Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5)
-	for i in 4:
-		var a: Vector3 = corners[i]
-		var b: Vector3 = corners[(i + 1) % 4]
-		var inward := (c - (a + b) * 0.5).normalized()
-		var length := a.distance_to(b)
-		var t := rng.randf_range(0.3, 0.7)
-		ring.append(a.lerp(b, t / length))
-		while t < length - 1.0:
-			t += rng.randf_range(0.7, 2.6)
-			if t > length - 0.6:
-				break
-			var w := rng.randf_range(0.12, 0.5)
-			var deep := rng.randf_range(0.05, 0.22)
-			ring.append(a.lerp(b, t / length))
-			ring.append(a.lerp(b, (t + w * 0.2) / length) + inward * deep)
-			ring.append(a.lerp(b, (t + w * 0.7) / length) + inward * deep * 0.8)
-			ring.append(a.lerp(b, minf(1.0, (t + w) / length)))
-			t += w
-		ring.append(b.lerp(a, rng.randf_range(0.2, 0.5) / length))
-	_fan(m, mat, c, ring)
+	_fan(m, mat, Vector3((x0 + x1) * 0.5, y, (z0 + z1) * 0.5), PackedVector3Array([Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)]))
 
 ## Pieces of coal that rolled out, thick in the middle, single ones further off. Below ankle height.
 static func coal(m: ZombieMap, at: Vector3, half: Vector2) -> void:
@@ -212,6 +185,17 @@ static func coal(m: ZombieMap, at: Vector3, half: Vector2) -> void:
 		var size := rng.randf_range(0.06, 0.16) * (1.25 - 0.5 * r)
 		m.vboxc(at + Vector3(cos(a) * r * half.x, size * 0.35, sin(a) * r * half.y), Vector3(size, size * 0.8, size * 1.1), &"rubber" if k % 5 else &"trim",
 			Basis(Vector3(rng.randf(), 1, rng.randf()).normalized(), rng.randf() * TAU))
+
+## Paint worn through along a walking line: small torn flakes, dense on the line and lost beside it, never one big patch.
+static func wear(m: ChunkBase, at: Vector3, length: float, width: float, yaw: float) -> void:
+	if not m is ZombieMap:                     # in the bright halls the chips read as litter (Sven, 2026-12-31)
+		return
+	var rng := _rng(at)
+	var b := Basis(Vector3.UP, yaw)
+	for k in int(length * 3.4):
+		var side := rng.randfn(0.0, 0.32) * width
+		var size := rng.randf_range(0.16, 0.55) * clampf(1.2 - absf(side) / width, 0.4, 1.0)
+		patch(m, &"floor_worn", at + b * Vector3(rng.randf_range(-0.5, 0.5) * length, 0.0002 * k, side), size, size * rng.randf_range(0.3, 0.55), yaw + rng.randf_range(-0.35, 0.35))
 
 ## Two rails flush with the floor in a dark groove.
 static func flush_rails(m: ChunkBase, a: Vector3, b: Vector3, gauge := 1.0) -> void:
@@ -240,43 +224,29 @@ static func apron(m: ZombieMap, a: Vector3, b: Vector3, width: float, inward: Ve
 	var edge := (a + b) * 0.5 + inward * (width + 0.07)
 	m.vboxc(edge + Vector3.UP * 0.005, Vector3(length, 0.010, 0.14) if along else Vector3(0.14, 0.010, length), &"tar")
 
-static func _cone(m: ZombieMap, at: Vector3, fallen := false, yaw := 0.0) -> void:
-	var b := Basis(Vector3.UP, yaw) * (Basis(Vector3.RIGHT, 1.38) if fallen else Basis.IDENTITY)
-	var o := at + Vector3.UP * (0.15 if fallen else 0.0)
-	m.vboxc(o + b * Vector3(0, 0.02, 0), Vector3(0.34, 0.04, 0.34), &"rubber", b)
-	m.vcyl(o + b * Vector3(0, 0.04, 0), 0.115, 0.46, &"car_b", 8, b, 0.03)
-	m.vcyl(o + b * Vector3(0, 0.22, 0), 0.085, 0.1, &"paint_white", 8, b, 0.066)
 
-## Gate Court. Lorries came through the main gate and swung round to the dock door. Dark tarmac in the drive, bare trodden earth along the
-## west side where nobody drove, a pale concrete slab in front of the gatehouse.
+## Gate Court. Lorries came through the main gate and swung round to the dock door. Dark tarmac in the drive, concrete along the walls,
+## repairs and tyre tracks: nothing but what lorries leave on a yard.
 static func _court(m: ZombieMap) -> void:
 	apron(m, Vector3(-10, 0, 31), Vector3(12, 0, 31), 1.3, Vector3.BACK)
 	apron(m, Vector3(-10, 0, 32.44), Vector3(-10, 0, 55), 1.0, Vector3.RIGHT)
 	apron(m, Vector3(12, 0, 32.44), Vector3(12, 0, 55), 1.0, Vector3.LEFT)
-	field(m, &"dirt_dark", Vector3(-6.4, 0, 49.6), Vector2(3.0, 5.6), 0.08, 0.002)
-	field(m, &"dirt", Vector3(-6.7, 0, 49.8), Vector2(2.5, 4.9), 0.08, 0.003)
-	field(m, &"slab_pale", Vector3(5.0, 0, 36.0), Vector2(4.6, 2.2), 0.0, 0.003)
-	field(m, &"dirt", Vector3(9.4, 0, 52.4), Vector2(1.9, 2.4), 0.4, 0.003)
 	tracks(m, Vector3(0.6, 0, 54.6), Vector3(0.2, 0, 44.4), Vector3(10.6, 0, 45.6), 1.75, 0.3)
 	tracks(m, Vector3(2.2, 0, 54.4), Vector3(2.6, 0, 47.0), Vector3(1.2, 0, 40.4), 1.6, 0.24)
-	repair(m, Vector3(-1.9, 0, 39.6), 4.2, 1.5, 0.35)
+	repair(m, Vector3(-1.9, 0, 39.6), 2.6, 1.2)
 	repair(m, Vector3(6.4, 0, 43.4), 3.0, 1.2, -0.5, &"tarmac_old")
 	repair(m, Vector3(-1.4, 0, 51.4), 2.6, 1.6, 0.15, &"tarmac_old")
 	repair(m, Vector3(6.4, 0, 50.6), 3.8, 1.1, 1.2)
 	for k: Array in [[0.4, 40.4, 0.7, 5.2, 0.045], [-3.0, 45.6, 1.1, 4.0, 0.035], [9.8, 38.0, 2.3, 4.4, 0.04], [5.2, 53.6, -1.9, 3.6, 0.035], [-8.6, 36.6, 0.2, 3.4, 0.035]]:
 		crack(m, Vector3(k[0], 0, k[1]), k[2], k[3], k[4], 3)
 	oil(m, Vector3(3.0, 0, 46.0), 0.5, 1.4)
-	Paint.band(m, Vector3(2.6, 0, 38.0), Vector3(7.6, 0, 38.0), 0.2)
 	Paint.band(m, Vector3(5.2, 0, 47.9), Vector3(10.8, 0, 47.9), 0.13)
-	papers(m, Vector3(1.6, 0, 33.6), 1.4, 9)
-	for c: Array in [[Vector3(2.5, 0, 38.4), false], [Vector3(-0.1, 0, 36.9), true], [Vector3(-2.4, 0, 50.0), false], [Vector3(8.6, 0, 41.7), false], [Vector3(10.2, 0, 50.7), true]]:
-		_cone(m, c[0], c[1], (c[0] as Vector3).x)
 
 ## Canteen: cream tiles, green tiles framing the kitchen side and a checkered strip to the counter.
 static func _canteen(m: ZombieMap) -> void:
-	# The kitchen behind the counter has its own red-brown tiles
-	m.vbox(Vector3(-22.4, 0, 52.4), Vector3(14.0, 0.006, 5.0), &"tiles_red")
-	m.vbox(Vector3(-22.4, 0, 49.85), Vector3(14.0, 0.008, 0.12), &"trim_light")
+	# The kitchen behind the counter has its own red-brown tiles, from wall to wall
+	m.vbox(Vector3(-22.5, 0, 52.45), Vector3(17.0, 0.006, 5.1), &"tiles_red")
+	m.vbox(Vector3(-22.5, 0, 49.85), Vector3(17.0, 0.008, 0.12), &"trim_light")
 	for row in 3:
 		for i in 30:
 			if (i + row) % 2 == 0:
@@ -284,36 +254,25 @@ static func _canteen(m: ZombieMap) -> void:
 	for x: float in [-30.6, -14.4]:
 		m.vbox(Vector3(x, 0, 37.6), Vector3(0.5, 0.006, 11.6), &"floor_green")
 	m.vbox(Vector3(-22.5, 0, 31.5), Vector3(16.0, 0.006, 0.5), &"floor_green")
-	# Spilled soup, sheets from the notice board
-	field(m, &"spill", Vector3(-25.2, 0, 41.6), Vector2(0.9, 0.55), 0.5, 0.009)
+	# Sheets from the notice board
 	papers(m, Vector3(-19.6, 0, 37.2), 1.5, 10)
-	papers(m, Vector3(-27.0, 0, 36.6), 1.0, 6)
 	crack(m, Vector3(-16.6, 0, 42.4), 2.4, 3.2, 0.03)
 
 static func _street(m: ZombieMap) -> void:
 	for s: float in [-1.0, 1.0]:
 		m.vboxc(Vector3(-45.0 + s * 6.9, 0.007, 22), Vector3(0.2, 0.018, 65.8), &"concrete_dark")
-	field(m, &"dirt_dark", Vector3(-45.0, 0, 20.8), Vector2(2.3, 5.2), 0.0, 0.002)
-	field(m, &"dirt", Vector3(-45.0, 0, 20.6), Vector2(1.9, 4.6), 0.0, 0.003)
-	field(m, &"tarmac_old", Vector3(-43.6, 0, 46.4), Vector2(3.6, 4.4), 0.1, 0.003)
-	field(m, &"tarmac_new", Vector3(-47.0, 0, 6.8), Vector2(3.0, 3.6), -0.1, 0.003)
 	tracks(m, Vector3(-47.2, 0, 54), Vector3(-47.4, 0, 30), Vector3(-46.6, 0, -9), 1.6)
 	tracks(m, Vector3(-42.6, 0, 52), Vector3(-42.2, 0, 24), Vector3(-43.0, 0, 0), 1.6, 0.22)
 	for r: Array in [[-48.0, 46.0, 3.6, 1.4, 1.4], [-41.6, 33.0, 4.6, 1.3, 1.7], [-48.4, 14.5, 3.2, 1.3, 1.4], [-42.0, 1.0, 4.0, 1.3, 1.2]]:
-		repair(m, Vector3(r[0], 0, r[1]), r[2], r[3], r[4], &"tarmac_new" if r[1] > 20 else &"tarmac_old")
+		repair(m, Vector3(r[0], 0, r[1]), r[2], r[3], r[4], &"tarmac_track" if r[1] > 20 else &"tarmac_old")
 	for k: Array in [[-50.6, 40.0, 0.4, 5.0], [-44.6, 27.0, 1.2, 5.5], [-39.6, 18.0, 2.6, 4.2], [-49.8, 4.0, 0.7, 4.6], [-43.0, -5.6, 2.2, 3.6]]:
 		crack(m, Vector3(k[0], 0, k[1]), k[2], k[3], 0.04)
 	oil(m, Vector3(-44.0, 0, 38.0), 0.6, 0.8)
-	papers(m, Vector3(-42.4, 0, 14.8), 1.6, 12, [&"panel_sand", &"paint_white", &"trim_light"])
-	papers(m, Vector3(-37.6, 0, 47.4), 1.2, 7)
 
-## Loading Dock: tarmac lanes, a pale container apron in the middle and earth washed in from the south wall.
+## Loading Dock: tarmac lanes, concrete slabs where containers are set down.
 static func _dock(m: ZombieMap) -> void:
-	field(m, &"slab_pale", Vector3(34.2, 0, 37.4), Vector2(8.6, 3.6), 0.0, 0.002)
-	field(m, &"slab_pale", Vector3(35.6, 0, 48.4), Vector2(5.4, 2.7), 0.0, 0.002)
-	field(m, &"dirt_dark", Vector3(24.0, 0, 52.4), Vector2(7.0, 2.7), 0.04, 0.002)
-	field(m, &"dirt", Vector3(23.6, 0, 52.9), Vector2(6.2, 2.1), 0.04, 0.003)
-	field(m, &"dirt", Vector3(34.6, 0, 20.4), Vector2(4.6, 1.3), -0.03, 0.003)
+	coat(m, &"concrete", 25.6, 41.6, 34.0, 41.0, 0.002)
+	coat(m, &"concrete", 30.0, 41.6, 45.9, 50.6, 0.002)
 	tracks(m, Vector3(17.0, 0, 46.0), Vector3(30, 0, 47.0), Vector3(45.0, 0, 37.0), 1.8, 0.3)
 	tracks(m, Vector3(22.0, 0, 22.0), Vector3(23, 0, 36.0), Vector3(44.0, 0, 33.6), 1.8, 0.3)
 	repair(m, Vector3(21.0, 0, 30.6), 4.2, 1.6, 0.4)
@@ -323,33 +282,21 @@ static func _dock(m: ZombieMap) -> void:
 		crack(m, Vector3(k[0], 0, k[1]), k[2], k[3], 0.04)
 	oil(m, Vector3(39.0, 0, 36.0), 0.9, 0.3)
 	oil(m, Vector3(29.6, 0, 32.2), 0.7, 1.0)
-	papers(m, Vector3(33.4, 0, 30.4), 1.5, 9, [&"panel_sand", &"packing_board", &"paint_white"])
 
-## Sorting Hall: green painted walkways round both lines, red bays under the machines, bare floor worn through where people turned.
+## Sorting Hall: green painted walkways round both lines, bare concrete everywhere else.
 static func _hall(m: ZombieMap) -> void:
-	for x: float in [-15.55, -3.95]:
-		coat(m, &"floor_red", x - 5.0, x + 5.0, 4.9, 11.1, 0.002)
 	coat(m, &"floor_green", -22.6, 3.2, 1.9, 4.6, 0.003)
 	coat(m, &"floor_green", -22.6, 3.2, 11.4, 14.0, 0.003)
 	coat(m, &"floor_green", -22.8, -20.8, 4.6, 11.4, 0.003)
 	coat(m, &"floor_green", 1.4, 3.4, 4.6, 11.4, 0.003)
 	for z: float in [1.8, 4.7, 11.3, 14.1]:
 		Paint.band(m, Vector3(-22.6, 0, z), Vector3(3.2, 0, z), 0.11)
-	# Trolley rails let into the floor, from the canteen side to the dock door
-	flush_rails(m, Vector3(-30.4, 0, 24.8), Vector3(-1.0, 0, 24.8))
-	flush_rails(m, Vector3(-1.0, 0, 24.8), Vector3(11.8, 0, 23.0))
-	papers(m, Vector3(-14.0, 0, 23.9), 1.8, 16, [&"packing_board", &"paint_white", &"panel_sand"])
-	for w: Array in [[-21.6, 3.2, 1.7, 1.0, 0.7], [2.2, 12.8, 1.5, 1.1, -0.6], [-9.8, 3.2, 2.2, 0.8, 0.05], [-9.8, 12.8, 1.8, 0.7, 0.0], [2.4, 7.4, 0.8, 1.7, 0.1]]:
-		wear(m, Vector3(w[0], 0.006, w[1]), maxf(w[2], w[3]) * 2.8, minf(w[2], w[3]) * 0.8, w[4] + (PI * 0.5 if w[3] > w[2] else 0.0))
 	coat(m, &"floor_dark", -29.0, -22.4, 11.8, 16.8, 0.002)
 	tracks(m, Vector3(11.4, 0, 23.0), Vector3(-2.0, 0, 24.6), Vector3(-19.6, 0, 25.6), 1.1, 0.16, &"track_soft")
 	tracks(m, Vector3(8.8, 0, 20.0), Vector3(8.6, 0, 8.0), Vector3(-6.0, 0, -1.0), 1.1, 0.16, &"track_soft")
 	oil(m, Vector3(-1.8, 0, 14.9), 0.7, 0.3)
 	oil(m, Vector3(-17.2, 0, 3.0), 0.5, 1.2)
-	field(m, &"spill", Vector3(7.4, 0, 14.2), Vector2(1.2, 0.7), 0.4, 0.009)
-	papers(m, Vector3(-19.2, 0, 0.8), 1.7, 14)
 	papers(m, Vector3(-25.6, 0, 17.4), 1.3, 10)
-	papers(m, Vector3(0.6, 0, -2.4), 1.5, 9, [&"packing_board", &"paint_white", &"panel_sand"])
 	for k: Array in [[-28.0, 24.0, 0.4, 5.0], [8.0, 1.0, 1.9, 4.0], [-12.0, 25.4, 0.1, 4.2]]:
 		crack(m, Vector3(k[0], 0, k[1]), k[2], k[3], 0.03)
 
@@ -363,32 +310,22 @@ static func _cold(m: ZombieMap) -> void:
 	for r: Array in [[20.0, 1.8, 1.7, 1.1, 0.2], [50.0, 1.8, 1.6, 1.1, -0.3], [33.4, 1.8, 1.2, 1.0, 0.1], [17.0, -7.6, 0.8, 1.8, 0.0], [54.0, 6.4, 0.8, 2.2, 0.0]]:
 		field(m, &"rime", Vector3(r[0], 0, r[1]), Vector2(r[2], r[3]), r[4], 0.007)
 	tracks(m, Vector3(36.4, 0, 14.0), Vector3(36.2, 0, 2.0), Vector3(43.6, 0, -8.6), 1.1, 0.16, &"track_soft")
-	papers(m, Vector3(29.6, 0, -8.8), 1.3, 8)
 
-## Engine Shed: oily dark floor, red-brown machine bays, a pale worn path along the track.
+## Engine Shed: one concrete floor with oil on it, the track in a dark bed.
 static func _shed(m: ZombieMap) -> void:
-	coat(m, &"floor_red", -46.2, -34.6, -36.4, -34.6, 0.002)
-	coat(m, &"floor_sand", -54.4, -47.6, -21.8, -17.6, 0.002)
-	coat(m, &"floor_sand", -35.4, -28.0, -23.8, -17.6, 0.002)
-	field(m, &"ballast", Vector3(-39.0, 0, -26.0), Vector2(15.8, 1.55), 0.0, 0.003)
+	coat(m, &"floor_dark", -55.0, -23.0, -27.25, -24.75, 0.002)
 	for z: float in [-24.2, -27.8]:
 		Paint.band(m, Vector3(-54.0, 0, z), Vector3(-24.0, 0, z), 0.12)
-	for w: Array in [[-45.0, -21.8, 2.2, 1.1, 0.1], [-26.6, -28.4, 1.5, 2.6, 0.1]]:
-		wear(m, Vector3(w[0], 0.005, w[1]), maxf(w[2], w[3]) * 2.8, minf(w[2], w[3]) * 0.8, w[4] + (PI * 0.5 if w[3] > w[2] else 0.0))
 	for o: Array in [[-44.6, -22.6, 1.3, 0.2], [-33.8, -20.8, 0.9, 1.0], [-36.8, -29.8, 1.1, -0.3], [-28.6, -33.4, 0.8, 0.5], [-52.0, -25.0, 0.7, 1.4]]:
 		oil(m, Vector3(o[0], 0, o[1]), o[2], o[3])
-	papers(m, Vector3(-27.0, 0, -31.4), 1.2, 7)
 	crack(m, Vector3(-53.0, 0, -29.8), 0.3, 4.6, 0.035)
 	crack(m, Vector3(-30.0, 0, -17.0), 2.8, 4.0, 0.035)
 
-## Rail Yard: warm ballast under both tracks, pale aprons for the running lanes, dark cinders by the tower.
+## Rail Yard: grey stone ballast under both tracks, pale aprons for the running lanes, dark cinders by the tower.
 static func _rail(m: ZombieMap) -> void:
 	for z: float in [-26.5, -39.5]:
-		field(m, &"dirt_dark", Vector3(3.5, 0, z), Vector2(22.6, 2.9), 0.0, 0.002, 1)
-		field(m, &"ballast", Vector3(3.5, 0, z), Vector2(22.4, 2.45), 0.0, 0.003, 2)
+		field(m, &"cinder", Vector3(3.5, 0, z), Vector2(22.5, 2.6), 0.0, 0.003, 2)
 	field(m, &"cinder", Vector3(18.6, 0, -50.0), Vector2(4.6, 3.6), 0.2, 0.014)
-	field(m, &"dirt", Vector3(-16.4, 0, -33.4), Vector2(1.9, 3.6), 0.0, 0.003)
-	field(m, &"dirt", Vector3(21.6, 0, -31.0), Vector2(3.4, 2.0), 0.1, 0.003)
 	for r: Array in [[-13.6, -32.6, 3.4, 1.6, 1.4], [16.6, -33.4, 3.4, 1.2, 1.3]]:
 		repair(m, Vector3(r[0], 0, r[1]), r[2], r[3], r[4], &"tarmac_old")
 	for k: Array in [[-10.0, -34.0, 0.4, 3.0], [15.0, -30.6, 1.0, 3.0], [22.0, -45.0, 2.9, 4.8]]:
@@ -402,16 +339,13 @@ static func _rail(m: ZombieMap) -> void:
 		for e: float in [0.0, 1.0]:
 			Paint.band(m, Vector3(y[0], 0, y[1] - e * y[3]), Vector3(y[0] + y[2], 0, y[1] - e * y[3]), 0.13)
 			Paint.band(m, Vector3(y[0] + e * y[2], 0, y[1]), Vector3(y[0] + e * y[2], 0, y[1] - y[3]), 0.13)
-	for r: Array in [[-6.2, -19.0, 3.6, 1.7, 0.1, &"tarmac_new"], [6.8, -22.0, 3.0, 1.2, -0.1, &"tarmac_old"], [-14.6, -47.6, 3.0, 1.6, 0.2, &"tarmac_new"], [3.0, -50.2, 4.0, 1.3, 0.0, &"concrete_dark"]]:
+	for r: Array in [[6.8, -22.0, 3.0, 1.2, -0.1, &"tarmac_old"], [3.0, -50.2, 4.0, 1.3, 0.0, &"concrete_dark"]]:
 		repair(m, Vector3(r[0], 0.013, r[1]), r[2], r[3], r[4], r[5])
-	field(m, &"dirt", Vector3(-17.4, 0, -49.0), Vector2(1.6, 4.6), 0.0, 0.015)
 	tracks(m, Vector3(13.0, 0.01, -17.0), Vector3(2.0, 0.01, -18.6), Vector3(-15.0, 0.01, -22.0), 1.7, 0.24, &"track_soft")
 	tracks(m, Vector3(-16.0, 0.01, -46.0), Vector3(0.0, 0.01, -50.6), Vector3(16.0, 0.01, -46.4), 1.7, 0.24, &"track_soft")
-	papers(m, Vector3(8.0, 0.95, -32.0), 1.0, 8)
 
-## Power House: a red machine island, green deck lanes, chequered plate in front of the switches.
+## Power House: green lanes round the generator on bare concrete.
 static func _power(m: ZombieMap) -> void:
-	coat(m, &"floor_red", 38.6, 46.4, -39.8, -24.6, 0.002)
 	for x: float in [37.8, 47.2]:
 		Paint.band(m, Vector3(x, 0, -40.6), Vector3(x, 0, -23.8), 0.14)
 	for z: float in [-40.6, -23.8]:
@@ -419,22 +353,17 @@ static func _power(m: ZombieMap) -> void:
 	coat(m, &"floor_green", 31.0, 54.0, -46.0, -43.2, 0.003)
 	coat(m, &"floor_green", 48.8, 52.0, -43.2, -19.0, 0.003)
 	coat(m, &"floor_green", 33.0, 36.2, -43.2, -29.0, 0.003)
-	for w: Array in [[34.6, -44.4, 1.6, 1.1, 0.3], [50.4, -30.8, 1.2, 2.2, 0.0], [50.2, -44.6, 1.6, 1.0, -0.2], [43.8, -17.6, 2.6, 1.2, 0.1]]:
-		wear(m, Vector3(w[0], 0.006, w[1]), maxf(w[2], w[3]) * 2.8, minf(w[2], w[3]) * 0.8, w[4] + (PI * 0.5 if w[3] > w[2] else 0.0))
 	for o: Array in [[40.2, -26.4, 0.9, 0.4], [46.0, -36.2, 1.0, 1.1], [48.6, -23.4, 0.8, 0.2]]:
 		oil(m, Vector3(o[0], 0, o[1]), o[2], o[3])
 	papers(m, Vector3(37.0, 1.25, -51.6), 1.4, 12)
-	papers(m, Vector3(33.4, 0, -33.0), 1.2, 7)
 	crack(m, Vector3(31.4, 0, -40.0), 1.2, 4.4, 0.035)
 
 ## Boiler Vault: ash and coal dust spread from the firebox doors over a dark floor.
 static func _boiler(m: ZombieMap) -> void:
-	coat(m, &"floor_red", -38.0, -29.2, -49.8, -45.4, 0.002)
-	for a: Array in [[-38.6, -47.5, 1.0, 1.3, 0.0], [-28.6, -47.7, 1.0, 1.3, 0.0], [-46.0, -43.7, 1.9, 1.0, 0.1]]:
+	for a: Array in [[-38.6, -47.5, 1.0, 1.3, 0.0], [-28.6, -47.7, 1.0, 1.3, 0.0]]:
 		field(m, &"ash", Vector3(a[0], 0, a[1]), Vector2(a[2], a[3]) * 1.25, a[4], 0.004)
 		coal(m, Vector3(a[0], 0, a[1]), Vector2(a[2], a[3]))
 	Paint.band(m, Vector3(-46.8, 0, -48.8), Vector3(-39.6, 0, -48.8), 0.16)
 	tracks(m, Vector3(-46.0, 0, -43.4), Vector3(-41.0, 0, -44.0), Vector3(-38.6, 0, -46.6), 0.7, 0.12, &"track_soft")
 	oil(m, Vector3(-51.2, 0, -51.6), 0.8, 0.4)
-	papers(m, Vector3(-25.6, 0, -43.2), 1.1, 6)
 	crack(m, Vector3(-53.0, 0, -45.6), 0.1, 4.8, 0.035)

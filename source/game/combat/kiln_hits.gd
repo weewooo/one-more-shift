@@ -1,64 +1,126 @@
-extends Node
-## One effect per primary impact. Only direct shots and resolved pellet batches
-## call after_hit. Damageable remains the sole owner of damage and kill events.
-const Electric := preload("res://game/fx/electric_execution.gd")
-const BURN := &"KilnBurn"
-const ARCS := &"kiln_arcs"
+extends RefCounted
+## What the hits of the Rivet Arc and the Furnace 8 do beyond their bullets, in every mode. Damageable stays the only owner of damage and
+## kills. The host (or the solo player) decides: after_hit() is called for his own shots and for the ones a guest claims. Everybody sees
+## it through show(), which hangs on the damage event of the body, so the other PC needs no message of its own.
+const Bolt := preload("res://game/fx/spark_bolt.gd")
+const PATCH := "res://game/fx/flame_patch.gd"
+const AILMENT := "res://game/enemies/kiln_ailment.gd"
+const ARC := &"chain_spark"
+const FIRE := &"hot_pellets"
+const WET: Array[String] = ["live_puddle", "transformer"]
+const FUEL: Array[String] = ["gas_tank", "car_alarm"]
 static var tune := preload("res://game/data/kiln_tuning.gd").new()
 
-var _gun: WeaponDef
-var _tier := 0
-var _remaining := 0
-var _elapsed := 0.0
-var _dir := Vector3.ZERO
-
-static func secondary(gun: WeaponDef, effect: StringName, tier: int, point: Vector3, dir: Vector3) -> Dictionary:
+static func secondary(gun: WeaponDef, effect: StringName, tier: int, point: Vector3, dir: Vector3, by: Variant = null) -> Dictionary:
 	# Do not replay a headshot, point-blank bonus, last round, airborne target
 	# or pellet count from the original shot on another target or a later tick.
-	return {"weapon": gun, "player_shot": true, "source": String(effect),
+	var info := {"weapon": gun, "player_shot": true, "source": String(effect),
 		"kiln_secondary": true, "kiln_effect": effect, "kiln_tier": clampi(tier, 0, 2),
 		"point": point, "dir": dir, "normal": -dir, "impulse": 0.0, "tags": [String(effect)]}
+	if is_instance_valid(by):
+		info["attacker"] = by
+	return info
 
+## One call per bullet, or per target of a pellet volley. A guest only sees it at once here, the host does the rest.
 static func after_hit(target: Node, info: Dictionary) -> void:
 	if not is_instance_valid(target) or not target is Rifleman or not target.is_inside_tree() or target.is_queued_for_deletion():
 		return
-	if not info.get("player_shot", false) or info.get("kiln_secondary", false) or not info.has("health_before"):
+	if not info.get("player_shot", false) or not info.has("health_before"):
+		return
+	var lights: bool = info.get("kiln_lights", false)      # the flames on the floor caught him
+	if info.get("kiln_secondary", false) and not lights:
 		return
 	var actor := target as Rifleman
-	if actor.hunt == null or not actor.get_tree().get_meta(&"oms_survival", false):
-		return
 	var gun := info.get("weapon") as WeaponDef
-	if not gun:
+	var effect := StringName(info.get("kiln_effect", &""))
+	if gun == null or effect == &"":
+		return
+	if actor.puppet != null:
+		show(actor, info)
 		return
 	var tier := clampi(int(info.get("kiln_tier", 0)), 0, 2)
-	var effect := StringName(info.get("kiln_effect", &""))
-	if gun.id == &"kiln_arc" and effect == &"chain_spark":
-		# A lethal primary impact is still conductive. Never select its corpse.
-		var start: Vector3 = info.get("point", actor.aim_point())
-		var victim := _nearest(actor, start, tune.arc_range[tier])
-		if victim:
+	var by: Variant = info.get("attacker")
+	if effect == ARC:
+		var from: Vector3 = info.get("point", actor.aim_point())
+		_conduct(actor, info)
+		var out: Array[Rifleman] = [actor]
+		for i in tune.arc_jumps:
+			# A lethal primary impact is still conductive. Never select its corpse.
+			var victim := _nearest(out, from, tune.arc_range[tier])
+			if victim == null:
+				break
+			out.append(victim)
 			var end := victim.aim_point()
-			var arc := secondary(gun, effect, tier, end, start.direction_to(end))
-			_draw_arc(actor, start, end)
+			var arc := secondary(gun, effect, tier, end, from.direction_to(end), by)
+			arc["arc"] = from - end
+			from = end
 			victim.damageable.take_damage(tune.arc_damage[tier], arc)
-	elif gun.id == &"kiln_scatter" and effect == &"hot_pellets" and not actor.is_dead():
-		if actor.has_node(NodePath(String(BURN))):
-			return
-		var burn := new()
-		burn.name = BURN
-		burn._gun = gun
-		burn._tier = tier
-		burn._remaining = tune.burn_ticks
-		burn._dir = info.get("dir", Vector3.FORWARD)
-		actor.add_child(burn)
-		_ember(actor, info.get("point", actor.aim_point()))
+	elif effect == FIRE:
+		of(actor).ignite(gun, tier, by, 1 if lights else 0)
 
-static func _nearest(actor: Rifleman, origin: Vector3, radius: float) -> Rifleman:
+## Called by the body for every damage it takes, on both PCs.
+static func show(actor: Rifleman, info: Dictionary) -> void:
+	var effect := StringName(info.get("kiln_effect", &""))
+	if effect == ARC:
+		if info.get("arc") is Vector3:
+			var end: Vector3 = info.get("point", actor.aim_point())
+			Bolt.strike(actor.get_parent() as Node3D, end + info["arc"], end, 0.10, 0.36)
+			Sfx.play_at(actor, end, &"kiln_arc_jump", &"kiln_arc_impact", 0.08)
+		of(actor).shock()
+	elif effect == FIRE:
+		var ticks: bool = info.get("kiln_secondary", false) and not info.get("kiln_lights", false)
+		of(actor).blaze(tune.burn_interval * 1.6 if ticks else tune.burn_seconds())
+
+## The state of this body, made with the first hit.
+static func of(actor: Rifleman) -> Node3D:
+	var n := actor.get_node_or_null(^"KilnAilment") as Node3D
+	if n == null:
+		n = (load(AILMENT) as GDScript).new()
+		n.name = "KilnAilment"
+		actor.add_child(n)
+	return n
+
+## Muzzle side of a shot: the bolt to where it went, the breath of the furnace. `ends` = where bullet or pellets stopped, `misses` = the
+## ones on world geometry as [point, normal].
+static func fired(holder: Node3D, gun: WeaponDef, ends: PackedVector3Array, misses: Array) -> void:
+	if gun.id != &"kiln_arc" and gun.id != &"kiln_scatter":
+		return
+	var world := holder.get_tree().current_scene as Node3D
+	if world == null:
+		return
+	if gun.id == &"kiln_scatter":
+		_scorch(holder, world, gun, misses)
+	var fx := holder.get_node_or_null(^"/root/FxDirector")
+	var cam := holder.get_viewport().get_camera_3d()
+	if fx == null or not fx.visuals or fx.muzzle == null or cam == null:
+		return
+	var muzzle: Vector3 = fx.muzzle.muzzle_position(cam)
+	if gun.id == &"kiln_arc":
+		if not ends.is_empty():
+			Bolt.strike(world, muzzle, ends[0], 0.045, 0.16)
+	elif not bool(FxQuality.read_setting(&"flash_reduction")):
+		FlamePuff.burst(world, muzzle - cam.global_basis.z * 0.5, -cam.global_basis.z, 0.7, 11.0)
+
+## Pellets on floor and walls. All that fell close together burn as one fire, only on something flat: on a wall they just flare up.
+static func _scorch(holder: Node3D, world: Node3D, gun: WeaponDef, misses: Array) -> void:
+	var fires: Array[Vector3] = []
+	var walls := 0
+	for m: Array in misses:
+		var p: Vector3 = m[0]
+		if (m[1] as Vector3).y > 0.7:
+			if not fires.any(func(o: Vector3) -> bool: return o.distance_to(p) < 0.9) and fires.size() < 2:
+				fires.append(p)
+				load(PATCH).light(world, p, gun, holder.get("player"))
+		elif walls < 3:
+			walls += 1
+			FlamePuff.burst(world, p + m[1] * 0.08, ((m[1] as Vector3) + Vector3.UP).normalized(), 0.55, 1.6)
+
+static func _nearest(taken: Array[Rifleman], origin: Vector3, radius: float) -> Rifleman:
 	var candidates: Array[Rifleman] = []
 	var distances := {}
-	for node in actor.get_tree().get_nodes_in_group(&"enemy"):
+	for node in taken[0].get_tree().get_nodes_in_group(&"enemy"):
 		var other := node as Rifleman
-		if not other or other == actor or other.hunt == null or other.is_queued_for_deletion() or other.is_dead():
+		if not other or other in taken or other.is_queued_for_deletion() or other.is_dead():
 			continue
 		if other.is_rising() and other.hunt.depth > 1.2:
 			continue
@@ -68,7 +130,7 @@ static func _nearest(actor: Rifleman, origin: Vector3, radius: float) -> Riflema
 		candidates.append(other)
 		distances[other] = d
 	candidates.sort_custom(func(a: Rifleman, b: Rifleman) -> bool: return distances[a] < distances[b])
-	var space := actor.get_world_3d().direct_space_state
+	var space := taken[0].get_world_3d().direct_space_state
 	for i in mini(candidates.size(), tune.max_los_queries):
 		var other := candidates[i]
 		var query := PhysicsRayQueryParameters3D.create(origin, other.aim_point(), 1)
@@ -77,59 +139,28 @@ static func _nearest(actor: Rifleman, origin: Vector3, radius: float) -> Riflema
 			return other
 	return null
 
-func _physics_process(dt: float) -> void:
-	var actor := get_parent() as Rifleman
-	if not actor or actor.is_dead() or actor.is_queued_for_deletion() or not get_tree().get_meta(&"oms_survival", false):
-		queue_free()
-		return
-	_elapsed += dt * actor.local_time.scale
-	if _elapsed < tune.burn_interval:
-		return
-	_elapsed -= tune.burn_interval
-	_remaining -= 1
-	var point := actor.aim_point()
-	_ember(actor, point)
-	var info := secondary(_gun, &"hot_pellets", _tier, point, _dir)
-	var killed := actor.damageable.take_damage(tune.burn_damage[_tier], info)
-	if killed or _remaining <= 0:
-		set_physics_process(false)
-		queue_free()
+## Current in a body that stands in water or at a transformer sets that off, with its own rules and its own deaths.
+static func _conduct(actor: Rifleman, info: Dictionary) -> void:
+	for trap in actor.get_tree().get_nodes_in_group(&"hazard"):
+		if trap is TrapHazard and trap.hazard_type in WET:
+			var near: bool = trap.global_position.distance_to(actor.global_position) < tune.conduct
+			if trap is LivePuddleHazard:
+				near = LivePuddleHazard.in_water(trap.to_local(actor.global_position)) and absf(trap.to_local(actor.global_position).y) < 0.5
+			if near:
+				_trip(trap, info)
 
-static func _ember(actor: Rifleman, point: Vector3) -> void:
-	var fx := actor.get_node_or_null("/root/FxDirector")
-	if fx and fx.visuals and fx.pools != null and not bool(FxQuality.read_setting(&"flash_reduction")):
-		fx.pools.emit("spark", point, Vector3.UP, 0.30)
+## Fire next to a red barrel or a gas tank.
+static func kindle(at: Vector3, tree: SceneTree, info: Dictionary) -> void:
+	for barrel in tree.get_nodes_in_group(&"explosive"):
+		if barrel is ExplosiveBarrel and barrel.damageable.alive and barrel.global_position.distance_to(at) < tune.fuse:
+			barrel.apply_hit(barrel.damageable.max_health * 2.0, info.duplicate())
+	for trap in tree.get_nodes_in_group(&"hazard"):
+		if trap is TrapHazard and trap.hazard_type in FUEL and trap.global_position.distance_to(at) < tune.fuse + 0.6:
+			_trip(trap, info)
 
-## One static ribbon with a single fade. No strobe, camera shake or point light.
-static func _draw_arc(actor: Rifleman, start: Vector3, end: Vector3) -> void:
-	var fx := actor.get_node_or_null("/root/FxDirector")
-	if not fx or not fx.visuals or actor.get_tree().get_node_count_in_group(ARCS) >= tune.arc_slots:
-		return
-	var camera := actor.get_viewport().get_camera_3d()
-	if not camera or start.is_equal_approx(end):
-		return
-	var reduced := bool(FxQuality.read_setting(&"flash_reduction"))
-	var side := (end - start).cross(camera.global_basis.z).normalized()
-	if side.is_zero_approx():
-		side = camera.global_basis.x
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.albedo_color = Color(0.22, 0.80, 1.0, 0.38 if reduced else 0.91)
-	var strip := ImmediateMesh.new()
-	strip.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, material)
-	for p in Electric.path(Vector3.ZERO, end - start, side, 0.0, 1, 5 if reduced else 10):
-		strip.surface_add_vertex(p - side * 0.014)
-		strip.surface_add_vertex(p + side * 0.014)
-	strip.surface_end()
-	var arc := MeshInstance3D.new()
-	arc.mesh = strip
-	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	arc.top_level = true
-	actor.add_child(arc)
-	arc.global_position = start
-	arc.add_to_group(ARCS)
-	var fade := arc.create_tween()
-	fade.tween_property(material, "albedo_color:a", 0.0, tune.arc_duration)
-	fade.tween_callback(arc.queue_free)
+static func _trip(trap: Node, info: Dictionary) -> void:
+	for part in trap.get_children():
+		if part is HazardTrigger and part.armed:
+			part.apply_hit(1.0, {"source": info.source if info.has("source") else "player", "player_shot": true, "tags": [], "point": part.global_position,
+				"dir": info.get("dir", Vector3.UP), "normal": Vector3.UP})
+			return

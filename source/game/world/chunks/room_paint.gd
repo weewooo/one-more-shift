@@ -50,7 +50,7 @@ static func blob(w: float, d: float, seed_: int, yaw := 0.0, rough := 0.2) -> Pa
 	var count := 16
 	for i in count:
 		var a := TAU * (i + rng.randf_range(-0.22, 0.22)) / count
-		var r := 1.0 - (rng.randf_range(0.0, rough) + (rough if i % 3 == 0 else 0.0))
+		var r := 1.0 - rng.randf_range(0.0, rough) * 0.7           # a chipped oval: with a dent at every third point all stains were stars
 		pts.append(Vector2(cos(a) * w * 0.5 * r, sin(a) * d * 0.5 * r).rotated(yaw))
 	return pts
 

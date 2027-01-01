@@ -234,7 +234,7 @@ func _fit_range() -> void:
 		_stencil("%d M" % dist, Vector3(-1.65 if dist == 25 else 0.0, 0.013, 15 - dist + 0.53), 0.48, true)
 	for x in [-3.0, 9.0]:
 		for y in [0.14, 1.64, 9.4]:
-			_kit.vbox(Vector3(x, y, 0), Vector3(1.045, 0.32, 1.045), &"hazard")
+			_kit.vbox(Vector3(x, y, 0), Vector3(1.045, 0.32, 1.045), &"hazard" if y < 1.0 else &"trim")
 		for side in [-1, 1]:
 			_kit.vbox(Vector3(x + side * 0.48, 0.5, 0), Vector3(0.09, 1.1, 1.06), &"trim")
 	# Both overhangs need actual support.
@@ -242,8 +242,22 @@ func _fit_range() -> void:
 		_kit.vbar(Vector3(x, 6.8, -15.0), Vector3(x, 13.85, -15.0), 0.095, &"steel")
 	for x in [-18.25, -15.75]:
 		_kit.vbar(Vector3(x, 0, 7.15), Vector3(x, 2.25, 7.15), 0.18, &"steel")
+	# The roof stays open over the middle only: one pool of sun on the range instead of stripes over everything.
+	for z in range(-20, 21, 5):
+		if z < 5 or z > 15:
+			_kit.vbox(Vector3(0, 15.24, z), Vector3(41, 0.2, 1.9), &"roof_dark")
+		else:
+			_kit.vbox(Vector3(-17.0, 15.24, z), Vector3(7, 0.2, 1.9), &"roof_dark")
+			_kit.vbox(Vector3(9.0, 15.24, z), Vector3(23, 0.2, 1.9), &"roof_dark")
 	_kit.build_static()
 	add_child(_kit)
+	for corner: Vector3 in [Vector3(-13, 6.5, -13), Vector3(13, 6.5, -13), Vector3(-13, 6.5, 13), Vector3(13, 6.5, 13)]:
+		var wash := OmniLight3D.new()
+		wash.position = corner
+		wash.light_color = Color("cfe6ee")
+		wash.light_energy = 2.2
+		wash.omni_range = 14.0
+		_kit.add_child(wash)
 	# Pools of warm light below the existing hanging lamps.
 	for z in [-10, 10]:
 		var lamp := OmniLight3D.new()

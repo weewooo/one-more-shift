@@ -17,6 +17,7 @@ const TRACER_AIR := 80.0   ## m a tracer flies when the shot meets nothing
 const FIRE_BUFFER := 0.3   ## s a trigger press is remembered while on cooldown/reloading
 const RELOAD_WAIT := 0.6   ## s a reload press waits for a running burst, a buffered shot or the grenade hand
 const BURST_RESET := 0.25  ## s after the last shot (beyond fire_interval) until the consecutive-shot counter resets
+const HIP_HOLD := 1.15      ## fire intervals after a shot at the hip in which the view stays up (WeaponFeel.hip_recovery)
 const SPRINT_RESUME := 0.35  ## s after the last shot until the sprint pose may come back
 
 @export var defs: Array[WeaponDef] = []
@@ -49,6 +50,7 @@ var _impacts: Array[MeshInstance3D] = []
 var _impact_mesh: CylinderMesh
 var _impact_mat: StandardMaterial3D
 var _survival := false
+var _misses := []            ## [point, normal] on world geometry of the last shot
 var _scarce := false           ## Push and Roaming: guns are the ammunition (game/combat/scarce_ammo.gd)
 var swap_hold := 0.0           ## s the pickup key has been held on the current offer
 var _swap_lock := false        ## one hold is one swap
@@ -618,13 +620,14 @@ func _shoot(def: WeaponDef) -> void:
 	var dir := -basis.z
 	last_shot = {"origin": origin, "dir": dir, "hit": {}, "def": def, "ends": PackedVector3Array()}
 	var ends := PackedVector3Array()
+	_misses.clear()
 	var ads := rig.ads
 	var rc := def.recoil_for(burst, ads)
 	var ryaw := def.feel.shot_noise(burst, 6) * def.recoil_yaw * (def.recoil_ads_mult if ads else 1.0)
 	# Preserve the weapon's ballistic recoil. The optional short camera impulse follows comfort settings.
 	var motion := float(GameSettings.get_value(&"motion_scale"))
-	rig.punch(def.feel, burst, (def.recoil_ads_mult if ads else 1.0) * motion)
-	rig.kick(rc.x, rc.y + ryaw, def.recoil_recovery)   # after the ray is read: the shot is never pushed by its own kick
+	rig.punch(def.feel, burst, (def.recoil_ads_mult if ads else def.feel.hip_snap) * motion)
+	rig.kick(rc.x, rc.y + ryaw, def.recoil_recovery, 0.0 if ads else def.feel.hip_recovery, def.fire_interval * HIP_HOLD)   # after the ray is read: the shot is never pushed by its own kick
 	if def.shake_trauma > 0.0:
 		rig.add_shake(def.shake_trauma)
 	view.on_fire(state().fire_rate_mult)
@@ -660,6 +663,7 @@ func _shoot(def: WeaponDef) -> void:
 	if volley != null:
 		volley.resolve()
 	_knock_back(def, origin, dir, struck)
+	KilnHits.fired(self, def, ends, _misses)
 
 ## Close-range knockback (pump): a living target hit by enough pellets of one shot is launched along the shot.
 func _knock_back(def: WeaponDef, origin: Vector3, dir: Vector3, struck: Dictionary) -> void:
@@ -679,7 +683,7 @@ func _knock_back(def: WeaponDef, origin: Vector3, dir: Vector3, struck: Dictiona
 func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: Volley = null) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * def.range_m, 0b11 | EnemyPhysical.CORPSE_LAYER)
 	q.collide_with_areas = true
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := BulletRay.cast(get_world_3d().direct_space_state, q)
 	if hit.is_empty():
 		return hit
 	var col: Object = hit["collider"]
@@ -711,7 +715,7 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 		var info := {"weapon": def, "point": hit["position"], "normal": hit["normal"],
 				"player_shot": true, "dir": dir, "impulse": def.hit_impulse, "tags": tags,
 				"distance": distance, "last_bullet": state().mag == 0}
-		if _survival:
+		if _survival or def.id in Kiln.SPECIAL:      # what the two guns do beyond their bullets works in every mode
 			Kiln.mark_hit(def, info)
 		if NetProp.forward(col, amount, info):
 			EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
@@ -720,10 +724,11 @@ func _cast(origin: Vector3, dir: Vector3, def: WeaponDef, struck := {}, volley: 
 			volley.add(tgt, col, zone, amount, info)
 		else:
 			col.apply_hit(amount, info)
-			if _survival and volley == null and info.has("kiln_effect") and is_instance_valid(tgt):
+			if volley == null and info.has("kiln_effect") and is_instance_valid(tgt):
 				KilnHits.after_hit(tgt, info)
 	else:
 		_add_impact(hit["position"], hit["normal"], volley != null)
+		_misses.append([hit["position"], hit["normal"]])
 		EnemyFx.surface(get_tree().current_scene, col, hit["position"], hit["normal"])
 	return hit
 
@@ -737,7 +742,7 @@ func _cast_past(q: PhysicsRayQueryParameters3D, hit: Dictionary) -> Dictionary:
 		for pb in (bone.get_meta(&"hazard_target") as Rifleman).physical.bones:
 			out.append(pb.get_rid())
 		q.exclude = out
-		hit = get_world_3d().direct_space_state.intersect_ray(q)
+		hit = BulletRay.cast(get_world_3d().direct_space_state, q)
 		if hit.is_empty():
 			return hit
 	return {}
@@ -799,7 +804,7 @@ func _start_reload() -> bool:
 	for k in plan.size():
 		var silent := not was_empty and events[k] == &"close" and s.def.view_style in [&"pump", &"lever"]   # a round is still chambered: no rack
 		_rl_names.append(&"" if silent else WeaponState.reload_sound(s.def.sound, events[k]))
-		var from := plan[k] + (PumpAnim.BACK_START if s.def.view_style == &"pump" and events[k] == &"close" else 0.0)
+		var from: float = plan[k]
 		_rl_times.append(maxf(from - float(Sfx.LEAD.get(_rl_names[-1], 0.0)), 0.0))   # its click falls on the visible contact
 	if "reload_events" in view:
 		view.set("reload_events", events)

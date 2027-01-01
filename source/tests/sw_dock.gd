@@ -53,7 +53,7 @@ func _ready() -> void:
 			if id == "garage_climb":
 				routes.append({"a": Vector3(x, 6, -40.7), "b": Vector3(x, 6, -51.5), "width": 1.1})
 		if id == "loading_dock":
-			for x in [-3.5, 3.5, -14.1]:
+			for x in [-3.5, 1.8, -14.1]:
 				routes.append({"a": Vector3(x, 0, -30.0), "b": Vector3(x, 0, -39.3), "width": 1.1})
 			var kiosk := Vector3(9.2, 0, -35)
 			var reach := Vector3.FORWARD.rotated(Vector3.UP, -PI / 8.0) * 3.0
@@ -61,7 +61,7 @@ func _ready() -> void:
 			for x in [-8.0, 8.0]:
 				routes.append({"a": Vector3(x, 0, -8.25), "b": Vector3(x, 0, -14.6), "width": 1.1})
 		else:
-			for x in [-11.0, 7.0]:
+			for x in [-11.0, 5.9]:
 				routes.append({"a": Vector3(x, goal.y, -43.8), "b": Vector3(x, goal.y, -51.3), "width": 1.1})
 			routes.append({"a": Vector3(-3.76, 0, -15.45), "b": Vector3(-9.42, 1.3, -16.35), "width": 2.1})
 			routes.append({"a": Vector3(-11, 0, -6), "b": Vector3(-11, -3, -17.5), "width": 2.0})
@@ -114,5 +114,5 @@ func _check_vans(room: ChunkBase, id: String) -> void:
 		styles[style] = true
 		if (slide.position.z < -0.65) != (style == "Service") or child.has_node("ToolBay") != (style == "Service"):
 			fails.append("%s: door position does not match service kit" % id)
-	if count != 10 or styles.size() != 4:
-		fails.append("%s: expected ten imported vans in four configurations, got %d in %d" % [id, count, styles.size()])
+	if count != (11 if id == "garage_climb" else 12) or styles.size() != 4:
+		fails.append("%s: unexpected imported van count in four configurations, got %d in %d" % [id, count, styles.size()])

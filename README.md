@@ -71,6 +71,8 @@ In the download folder, run this PowerShell command and compare the result with 
 (Get-FileHash -LiteralPath .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
 ```
 
+The main branch shows work in progress. For the code that matches the Windows installer, see the [v0.4.3 source snapshot](https://github.com/weewooo/one-more-shift/tree/v0.4.3/source).
+
 Inspect the [game scripts and scenes](source/game/), [test sources](source/tests/) and [C# installer](source/tools/installer/).
 
 ### WebRTC source code

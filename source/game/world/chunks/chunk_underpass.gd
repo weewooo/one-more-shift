@@ -1,6 +1,5 @@
 extends ChunkLvl
-## Town underpass, "The Night Cup": the coffee seller was pulling the shutter down after the last shift when the switchbox across
-## the passage sparked. One cup still stands under the lever. High walk on the left, stairs through the trench on the right.
+## Town underpass: tiled walls, concrete floor, a coffee counter with its shutter half down. High walk on the left, stairs through the trench on the right.
 
 const Paint := preload("res://game/world/chunks/room_paint.gd")
 const ROOMS := "res://assets/models/oms_rooms/"
@@ -29,7 +28,8 @@ func _layout() -> void:
 	_ribs()
 	_services()
 	_shop()
-	hazard_scene(&"electric", Vector3(-2.275, 0, -8.0), PI * 0.5)
+	# Its door is shut: nothing narrows the walk, and it is live only once somebody tears the door off.
+	hazard_scene(&"electric_closed", Vector3(-2.275, 0, -8.0), PI * 0.5)
 	anchor(Vector3(0, H - 0.5, -3.5))
 	anchor(Vector3(-0.3, H - 0.4, -8.5))
 	alt("dry walkway")
@@ -60,10 +60,10 @@ func _shell() -> void:
 		box(Vector3(-0.55, TY, -3.15 if z > -6 else -8.85), Vector3(0.3, -TY - 0.5, 2.3), &"concrete_dark")
 
 func _floors() -> void:
-	floor_(-3, 3, -2.0, 0, 0, &"floor_worn")
-	floor_(-3, 3, -L, -10.0, 0, &"floor_worn")
-	floor_(-3, -0.4, -10.0, -2.0, 0, &"floor_blue")
-	floor_(-0.4, 3, -7.6, -4.4, TY, &"floor_blue", 0.5)
+	floor_(-3, 3, -2.0, 0, 0, &"concrete")
+	floor_(-3, 3, -L, -10.0, 0, &"concrete")
+	floor_(-3, -0.4, -10.0, -2.0, 0, &"concrete")
+	floor_(-0.4, 3, -7.6, -4.4, TY, &"concrete_wet", 0.5)
 	stairs(Vector3(1.0, 0, -2.0), Vector3(1.0, TY, -4.4), 2.8, &"concrete")
 	stairs(Vector3(1.0, TY, -7.6), Vector3(1.0, 0, -10.0), 2.8, &"concrete")
 	box(Vector3(-0.55, TY - 0.3, -6.0), Vector3(0.3, -TY + 0.3, 3.4), &"glaze_deep")
@@ -76,19 +76,8 @@ func _floors() -> void:
 		vbox(Vector3(-0.31, 0, z), Vector3(0.23, 1.0, 0.07), &"trim_light")
 	Paint.tiles(self, Vector3(-0.22, TY, -4.98), Vector3.FORWARD, Vector3.UP, 2.04, 2.2, [[0.3, TILE_LOW], [1.9, TILE_MID], [9, TILE_HIGH]], 21)
 	Paint.tiles(self, Vector3(-0.4, 0, -7.02), Vector3.BACK, Vector3.UP, 2.04, 1.0, [[0.7, TILE_MID], [9, TILE_HIGH]], 22)
-	# Where people walked, queued and turned.
-	for i in 3:
-		var z: float = [-2.7, -5.95, -9.4][i]
-		Paint.patch(self, -1.42, z, 1.05, 2.9, 0, &"floor_worn", 31 + i, 0.12 * (i - 1))
-		Paint.patch(self, -1.2 - 0.2 * i, z - 0.5, 0.5, 1.7, 0, &"slab_pale", 41 + i, -0.1, 0.008)
-	Paint.patch(self, 1.4, -5.75, 1.8, 2.2, TY, &"floor_worn", 51)
-	Paint.patch(self, 1.62, -5.1, 1.1, 1.1, TY, &"slab_pale", 52, 0.4, 0.008)
-	for z: float in [-1.0, -11.0]:
-		Paint.patch(self, 0.25, z, 2.3, 1.3, 0, &"slab_pale", int(-z) + 60)
-	# Ivory lip along the drop, chipped, and a pale worn end on every step.
-	for i in 9:
-		var from := -2.0 - i * 0.9
-		Paint.rect(self, Vector3(-0.55, 0, from), Paint.FLOOR_U, Paint.FLOOR_V, 0, 0.03 + 0.05 * (i % 3), 0.1, 0.78 - 0.06 * (i % 2), &"paint_white")
+	# One tiled kerb along the drop, and a pale worn end on every step.
+	Paint.rect(self, Vector3(-0.62, 0, -2.0), Paint.FLOOR_U, Paint.FLOOR_V, 0, 0, 0.2, 8.0, &"glaze_mid")
 	var count := maxi(2, int(absf(TY) / 0.22))
 	for side: float in [-1, 1]:
 		for i in count:
@@ -107,28 +96,7 @@ func _tiled() -> void:
 	Paint.tiles(self, Vector3(2.5, TY, -L + 0.5), Vector3.BACK, Vector3.UP, 5.74, 3.65 - TY, low, 6, [Rect2(0, 0, 1.55, -TY)])
 	Paint.tiles(self, Vector3(2.5, TY, SHOP[0]), Vector3.BACK, Vector3.UP, 1.84, 0.88, [[9, [&"glaze_deep", &"glaze_navy", &"glaze_teal"]]], 7)
 	Paint.tiles(self, Vector3(2.5, 1.95, SHOP[0]), Vector3.BACK, Vector3.UP, 1.84, 1.7, [[1.0, TILE_MID], [9, TILE_HIGH]], 8)
-	# The swifts: a dark one crosses the entrance bay, pale ones answer it all the way back to the counter.
-	var west := Vector3(-2.5, 0, 0)
-	var u := Vector3.FORWARD
-	_wind(west, u, [Vector2(1.25, 0.55), Vector2(2.1, 1.0), Vector2(2.9, 1.75), Vector2(3.3, 2.6)], 0.24)
-	_wind(west, u, [Vector2(3.72, 0.5), Vector2(4.4, 0.8), Vector2(5.2, 1.6), Vector2(5.75, 2.75)], 0.3)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(4.62, 1.62), 1.75, 0.42, &"glaze_navy", 0.012)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(2.6, 2.25), 0.62, 0.5, &"glaze_ivory", 0.012)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(2.0, 1.35), 0.8, 0.35, &"glaze_navy", 0.012)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(5.35, 2.7), 0.5, 0.55, &"glaze_ivory", 0.012)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(3.95, 2.75), 0.42, 0.3, &"glaze_ivory", 0.012)
-	_wind(west, u, [Vector2(10.75, 0.7), Vector2(10.1, 1.1), Vector2(9.4, 1.9), Vector2(9.0, 2.8)], 0.22)
-	Paint.swift(self, west, u, Vector3.UP, Vector2(9.75, 1.9), 1.15, -0.45, &"glaze_ivory", 0.012, true)
-	var east := Vector3(2.5, 0, 0)
-	u = Vector3.BACK
-	_wind(east, u, [Vector2(-8.2, 0.2), Vector2(-7.6, 0.7), Vector2(-6.9, 1.5), Vector2(-6.35, 2.6)], 0.24)
-	Paint.swift(self, east, u, Vector3.UP, Vector2(-7.25, 1.55), 1.2, 0.5, &"glaze_navy", 0.012)
-	Paint.swift(self, east, u, Vector3.UP, Vector2(-6.6, 2.6), 0.5, 0.6, &"glaze_ivory", 0.012)
-	Paint.swift(self, east, u, Vector3.UP, Vector2(-9.75, 1.75), 1.25, 0.35, &"glaze_ivory", 0.012)
-	Paint.swift(self, east, u, Vector3.UP, Vector2(-2.3, 1.95), 1.05, -0.3, &"glaze_ivory", 0.012, true)
 
-func _wind(o: Vector3, u: Vector3, line: Array, half: float) -> void:
-	Paint.ribbon(self, o, u, Vector3.UP, PackedVector2Array(line), PackedFloat32Array([0.02, half * 0.7, half, 0.04]), &"glaze_pale", 0.008)
 
 func _ribs() -> void:
 	for z: float in RIBS:
@@ -161,7 +129,7 @@ func _services() -> void:
 		vpipe(Vector3(-2.42, H - 0.2 - i * 0.07, z), Vector3(1.8, H - 0.2 - i * 0.07, z), 0.034, &"cable", 7)
 	vbox(Vector3(-2.38, 2.02, -8.0), Vector3(0.24, 0.13, 1.25), &"trim")
 	for lamp: Array in [[Vector3(-0.83, 3.62, -4.46), 0.94, &"lamp_cool", Color("bcdcff"), 6.2, 2.0], [Vector3(1.0, 3.62, -7.5), 0.75, &"lamp_cool", Color("bcdcff"), 6.0, 1.5],
-			[Vector3(0.07, 3.62, -10.2), 1.1, &"lamp_white", Color("dfeaff"), 6.0, 2.2]]:
+			[Vector3(0.07, 3.62, -10.2), 1.1, &"lamp_white", Color("e6eefc"), 6.0, 2.2]]:
 		var p: Vector3 = lamp[0]
 		vbox(p + Vector3.UP * 0.05, Vector3(lamp[1] + 0.12, H - p.y - 0.05, 0.24), &"trim")
 		vbox(p, Vector3(lamp[1], 0.055, 0.16), lamp[2])
@@ -186,7 +154,6 @@ func _shop() -> void:
 	# The light sits under the bar and falls on the counter.
 	vbox(Vector3(2.66, 1.0, mid), Vector3(0.16, 0.04, 1.4), &"lamp_warm")
 	light(Vector3(2.36, 0.72, mid), 4.6, 2.8, Color("ffc98a"))
-	prop(ROOMS + "steam_cup_blade.glb", Vector3(2.256, 1.354, -3.86))
 	prop(ROOMS + "lever_brewer.glb", Vector3(2.69, -0.178, -4.96), -PI * 0.5)
 	prop(ROOMS + "coffee_grinder.glb", Vector3(2.73, -0.178, -5.48), -PI * 0.5)
 	prop(ROOMS + "shift_cup.glb", Vector3(2.578, -0.1, -5.025), -PI * 0.5)

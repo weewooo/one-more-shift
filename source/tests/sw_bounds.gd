@@ -13,7 +13,18 @@ func _blocked(centre: Vector3, dir: Vector3) -> bool:
 
 func _ready() -> void:
 	var game := preload("res://game/world/gen/endless_rooms.tscn").instantiate()
-	game.seed_override = 42
+	# This test walks straight across two 12 m rooms. Railway districts turn 90 degrees.
+	var lib := ChunkLibrary.all()
+	for candidate in range(1, 33):
+		var gen := ChunkGenerator.new(candidate, lib)
+		if gen.generate_chunks(8) and gen.placed[2].def.is_fork() and gen.placed[2].def.id != &"railway_fork":
+			game.seed_override = candidate
+			break
+	if game.seed_override <= 0:
+		game.free()
+		_check(false, "Missing straight fork fixture")
+		_finish()
+		return
 	game.enemies = false
 	add_child(game)
 	streamer = game.streamer
@@ -22,7 +33,7 @@ func _ready() -> void:
 	player.set_physics_process(false)
 	await get_tree().physics_frame
 	if not streamer.live.has(0) or not streamer.live.has(1):
-		_check(false, "Missing opening on seed 42")
+		_check(false, "Missing opening on straight fork seed")
 		_finish()
 		return
 	_check(ChunkLibrary.build_node(preload("res://game/world/hazards/spike_wall.tscn")) == null, "Accepted non-room root")
@@ -119,6 +130,7 @@ func _check_return_route(player: CharacterBody3D) -> void:
 		await get_tree().physics_frame
 		if streamer.live.has(fork):
 			break
+
 	var rear: Vector3 = first.entry_world(0).pos - streamer.offset
 	var direction: Vector3 = last.exit_world(0).facing
 	var finish: Vector3 = last.exit_world(0).pos - streamer.offset + direction * 1.6
@@ -178,7 +190,7 @@ func _check_all_ports() -> void:
 			sockets.append([gate, at, port.facing, def.id])
 			if port.type == ConnectorDef.ROOFTOP or port.type == ConnectorDef.STREET:
 				var x := 3.2 if port.type == ConnectorDef.ROOFTOP else 7.0
-				sockets.append([gate, at + Vector3(x, 6, 0), port.facing, def.id])
+				sockets.append([gate, at + Vector3.UP * 6 + port.facing.cross(Vector3.UP) * x, port.facing, def.id])
 	await get_tree().physics_frame
 	for entry in sockets:
 		_check(_blocked(entry[1], entry[2]), "No seal on %s" % entry[3])

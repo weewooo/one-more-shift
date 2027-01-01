@@ -21,7 +21,7 @@ const BIOMES := {
 	&"harbor": preload("res://game/fx/data/profile_harbor.tres"),
 	&"forest": preload("res://game/fx/data/profile_forest.tres"),
 	&"quarry": preload("res://game/fx/data/profile_quarry.tres"),
-	# Themes of the Push halls: one main hue and one counter-colour each.
+	# Air of the Push sectors: goods halls, works and water share one neutral air each; colour comes from lamps and daylight.
 	&"push_freight": preload("res://game/fx/data/profile_push_freight.tres"),
 	&"push_works": preload("res://game/fx/data/profile_push_works.tres"),
 	&"push_water": preload("res://game/fx/data/profile_push_water.tres"),
@@ -31,6 +31,8 @@ const BIOMES := {
 	&"push_rails": preload("res://game/fx/data/profile_push_rails.tres"),
 	&"push_dust": preload("res://game/fx/data/profile_push_dust.tres"),
 	&"push_dry": preload("res://game/fx/data/profile_push_dry.tres"),
+	&"push_tram": preload("res://game/fx/data/profile_push_tram.tres"),
+	&"push_army": preload("res://game/fx/data/profile_push_army.tres"),
 }
 const SKY_STEP := 0.02                 ## colour step of the blended sky gradient
 const SCAN_INTERVAL := 0.3

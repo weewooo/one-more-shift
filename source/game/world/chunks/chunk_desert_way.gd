@@ -9,6 +9,7 @@ const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Canyon := preload("res://game/world/chunks/canyon_mesh.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
+const Wall := preload("res://game/world/chunks/town_wall.gd")
 const Van := preload("res://game/world/chunks/sw_vehicle.gd")
 const ST := ConnectorDef.STREET
 const WARM := Color(1.0, 0.8, 0.58)
@@ -70,10 +71,10 @@ func _road() -> void:
 	exit_(Vector3(-4.0, 0, -depth), Vector3.FORWARD, ST)
 	# Behind us the yard wall, ahead the land rises. The banks grow from waist height to the first real rock.
 	for span: Array in [[-24.0, -5.7], [5.7, 24.0]]:
-		box(Vector3((span[0] + span[1]) * 0.5, 0, -0.25), Vector3(span[1] - span[0], 4.2, 0.5), &"concrete_dark", true)
-		vbox(Vector3((span[0] + span[1]) * 0.5, 4.2, -0.25), Vector3(span[1] - span[0], 0.12, 0.62), &"concrete")
+		Wall.yard(self, Vector3(span[0], 0, -0.5), Vector3(span[1], 0, -0.5), Vector3.FORWARD, 4.2)
 		colbox(Vector3((span[0] + span[1]) * 0.5, 4.2, -0.25), Vector3(span[1] - span[0], 10.0, 0.5))
-	var west := [[-20.0, -0.6, -1, 0.1, 0.28], [-19.0, -9, -1, 0, 0.3], [-20.4, -20, -1, 0, 0.32], [-18.4, -31, -1, 0, 0.45], [-19.0, -41, -1, 0, 0.6], [-16.4, -49, -0.8, -0.5, 0.75], [-11.4, -54.6, -0.6, -0.8, 0.8], [-9.6, -57.9, -1, 0, 0.8]]
+	# From z -16 to -30 the bank stands further back: its sand lay over the foot of the stairs to the station roof.
+	var west := [[-20.0, -0.6, -1, 0.1, 0.28], [-19.4, -9, -1, 0, 0.3], [-22.0, -17, -1, 0, 0.32], [-22.0, -28, -1, 0, 0.4], [-19.0, -34, -1, 0, 0.5], [-19.0, -41, -1, 0, 0.6], [-16.4, -49, -0.8, -0.5, 0.75], [-11.4, -54.6, -0.6, -0.8, 0.8], [-9.6, -57.9, -1, 0, 0.8]]
 	var east := [[18.6, -0.6, 1, 0.1, 0.28], [19.6, -12, 1, 0, 0.3], [18.0, -24, 1, 0, 0.36], [19.4, -35, 1, 0, 0.5], [16.4, -44, 1, -0.2, 0.7], [10.0, -51.4, 0.5, -0.9, 0.8], [3.6, -54.8, 0.6, -0.8, 0.8], [1.6, -57.9, 1, 0, 0.8]]
 	for line: Array in [west, east]:
 		rock.wall(line)
@@ -97,8 +98,10 @@ func _road() -> void:
 				HallKit.garland(self, poles[i - 1] + Vector3(x, 6.77, 0), p + Vector3(x, 6.77, 0), 0.7)
 	for b: Array in [] if bare else [[-12.6, -36.4, 2.6, 2.0, 2.2, 0.5], [9.6, -39.6, 2.9, 2.4, 2.4, 1.3], [6.6, -46.4, 2.0, 1.4, 1.8, 0.2], [-10.8, -47.4, 2.2, 1.7, 1.9, 2.0], [12.0, -29.6, 1.8, 1.1, 1.6, 0.9]]:
 		rock.block(Vector3(b[0], 0, b[1]), Vector3(b[2], b[3], b[4]), b[5])
-	for d: Array in [[8.4, -1.4, 9.0, 1.3, 3.0, 0.0], [-9.6, -1.4, 8.0, 0.9, 2.6, 0.0], [3.6, -31.0, 5.0, 0.7, 2.4, 0.9]]:
-		rock.drift(Vector3(d[0], 0, d[1]), Vector3(d[2], d[3], d[4]), d[5])
+	# Blown against the yard wall, crest at the wall. In the open sand lies as a dune: a drift has a steep back.
+	for d: Array in [[11.0, -2.0, 10.0, 1.2, 3.0], [-11.4, -1.8, 9.0, 0.9, 2.6]]:
+		rock.drift(Vector3(d[0], 0, d[1]), Vector3(d[2], d[3], d[4]), PI)
+	rock.dune(Vector3(6.4, 0, -31.0), Vector3(5.0, 0.6, 3.4), 0.9)
 	for p: Array in [[-15.6, -28.0, 2.3], [13.6, -16.6, 2.7], [8.4, -52.0, 1.9], [-7.4, -40.0, 1.6]]:
 		rock.cactus(Vector3(p[0], 0, p[1]), p[2])
 	for i in 30:
@@ -112,7 +115,8 @@ func _road() -> void:
 	if not bare:
 		barrel(Vector3(-6.4, 0, -13.0), &"gas")
 	barrel(Vector3(11.6, 0, -34.6), &"gas")
-	skyline(-3, 66.0, &"mesa")
+	set_meta(&"kept_clear", true)
+	skyline(-9, 66.0, &"mesa")
 	alt("station roof")
 
 ## Old asphalt as a band with broken edges, a worn centre line and cracks filled with sand.
@@ -167,7 +171,7 @@ func _station(at: Vector3) -> void:
 	box(c + Vector3(0, 3.3, 0), Vector3(5.6, 0.3, 7.8), &"concrete")
 	vbox(c + Vector3(2.84, 3.25, 0), Vector3(0.14, 0.5, 7.9), &"paint_red")
 	vbox(c, Vector3(4.2, 0.03, 6.6), &"wood_old")
-	k.put(&"shelf_office", c + Vector3(-1.75, 0, -1.6), PI * 0.5)
+	_goods_shelf(c + Vector3(-1.8, 0, -1.6))
 	k.put(&"vending", c + Vector3(-1.5, 0, 1.6), PI * 0.5)
 	for x: float in [-1.0, 1.0]:
 		box(c + Vector3(x * 2.4, 3.6, -3.7), Vector3(0.3, 0.5, 0.3), &"concrete")
@@ -188,6 +192,32 @@ func _station(at: Vector3) -> void:
 			vbox(mast + Vector3(x, y, 0.21), Vector3(0.42, 0.42, 0.04), &"paint_white")
 			vbox(mast + Vector3(x, y, -0.21), Vector3(0.42, 0.42, 0.04), &"paint_white")
 	anchor(mast + Vector3(0, 5.5, 0))
+
+## Shelf of the shop: oil cans, tins, cartons and bottles, half sold out.
+func _goods_shelf(p: Vector3) -> void:
+	k.at(p, PI * 0.5)
+	k.b(0, 0, -0.17, 2.0, 2.0, 0.04, &"steel_light")
+	for x: float in [-1.0, 0.0, 1.0]:
+		k.b(x, 0, 0, 0.05, 2.0, 0.38, &"trim")
+	for r in 4:
+		var y := 0.18 + r * 0.46
+		k.b(0, y - 0.03, 0, 2.0, 0.04, 0.38, &"steel_light", 0.0, true)
+		var x := -0.88
+		var i := 0
+		while x < 0.9:
+			var kind := (i * 5 + r * 3) % 7
+			if absf(x) > 0.07 and kind != 6:
+				if kind in [0, 3]:
+					k.b(x, y + 0.01, 0.02, 0.2, 0.26, 0.2, &"packing_board" if r % 2 else &"paint_ochre", 0.1 * sin(i * 2.0), true)
+				elif kind == 1:
+					k.b(x, y + 0.01, 0.03, 0.17, 0.24, 0.1, &"paint_red", 0.0, true)
+					k.b(x + 0.03, y + 0.25, 0.03, 0.06, 0.05, 0.05, &"cable", 0.0, true)
+				else:
+					k.cyl(x, y + 0.01, 0.05, 0.06, 0.16, &"paint_blue" if kind == 2 else &"slab_pale", 8)
+			x += 0.24
+			i += 1
+	_prop_cols[_cols.size()] = true
+	colbox(p, Vector3(0.42, 2.0, 2.0))
 
 ## Pipeline on trestles along the right side, one joint has come apart.
 func _pipeline() -> void:
@@ -213,16 +243,7 @@ func _mouth() -> void:
 		rock.scree(line)
 	_seal([[-25.0, -5.2], [5.2, 25.0]], [[-25.0, 0.8], [11.2, 25.0]])
 	_carriageway([[0.0, 0.0], [0.5, -9.0], [1.6, -16.0]], 3.7)
-	# The road is closed: barrier boards and a sign, then the tracks of the lorries go on alone.
-	if not bare:
-		k.put(&"barricade", Vector3(-0.8, 0, -17.2), 0.1)
-		k.put(&"barricade", Vector3(3.6, 0, -17.6), -0.15)
-	k.at(Vector3(6.4, 0, -15.8), 0.2)
-	for x: float in [-0.9, 0.9]:
-		k.b(x, 0, 0, 0.14, 2.5, 0.14, &"wood_old")
-	k.b(0, 1.4, 0.1, 2.6, 1.2, 0.07, &"paint_ochre", 0.0, true)
-	k.drum(Vector3(0, 2.0, 0.15), 0.42, 0.03, &"paint_red", 1, 14)
-	k.b(0, 1.92, 0.175, 0.6, 0.16, 0.02, &"paint_white", 0.0, true)
+	# The asphalt ends, the tracks of the lorries go on alone. Nothing stands across them: the way runs on under the arch.
 	var way := [[1.6, -14], [2.4, -24], [4.0, -36], [6.0, -49.6]]
 	rock.track(way)
 	rock.wind(-11.0, 14.0, -5.0, -30.0, 17, [[0.0, 0.0], [1.6, -14.0], [2.4, -24.0], [4.0, -36.0]], 3.9)
@@ -230,8 +251,10 @@ func _mouth() -> void:
 	# River bed: a paler, stony band that the canyon follows from here on.
 	for i in 40:
 		var z := -20.0 - i * 0.75
-		var x := lerpf(-9.0, 4.0, clampf((-z - 20.0) / 24.0, 0.0, 1.0)) + 1.4 * sin(i * 0.5)
-		rock.land.boulder(Vector3(x + rock.rng.randf_range(-2.6, 2.6), 0, z), Vector3(0.3, 0.12, 0.24) * rock.rng.randf_range(0.6, 1.5), false)
+		var x := lerpf(-9.0, 4.0, clampf((-z - 20.0) / 24.0, 0.0, 1.0)) + 1.4 * sin(i * 0.5) + rock.rng.randf_range(-2.6, 2.6)
+		var size := rock.rng.randf_range(0.6, 1.5)
+		if absf(x - rock._at(way, z)) > 1.9:                         # none on the tracks
+			rock.land.boulder(Vector3(x, 0, z), Vector3(0.3, 0.12, 0.24) * size, false)
 	_arch(Vector3(-3.4, 0, -33.0), Vector3(14.8, 0, -35.0), 8.6)
 	for b: Array in [] if bare else [[-8.6, -13.0, 2.4, 1.6, 2.0, 0.7], [10.6, -21.6, 2.8, 2.2, 2.4, 0.2], [-10.0, -23.0, 2.2, 1.4, 2.0, 1.4], [11.8, -29.6, 2.2, 1.7, 2.1, 2.1], [0.0, -26.0, 2.0, 1.3, 1.6, 0.4], [9.6, -42.0, 1.9, 1.5, 1.7, 1.0]]:
 		rock.block(Vector3(b[0], 0, b[1]), Vector3(b[2], b[3], b[4]), b[5])
@@ -243,31 +266,38 @@ func _mouth() -> void:
 	_items([] if bare else [[&"sandbags", 6.6, -24.6, 0.0], [&"crates", -4.6, -20.6, 0.4], [&"tarp", 12.6, -16.6, 0.8], [&"sandbags", 4.4, -40.4, 0.1]])
 	_posts([[-8.4, -20.8], [1.4, -20.6], [7.4, -27.2], [12.6, -24.6, 0, &"flank"], [-7.6, -26.0, 0, &"flank"], [2.6, -30.4], [10.4, -33.6], [6.0, -37.0], [2.0, -41.6], [9.0, -46.0]])
 	barrel(Vector3(9.4, 0, -18.4), &"gas")
+	set_meta(&"kept_clear", true)
 	skyline(-9, 68.0, &"mesa")
 	alt("river bed")
 	set_meta(&"locker_spot", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-7.4, 0, -7.6)))
 
-## Rock arch from wall to wall: thick at the feet, thin in the middle, with a flat back.
+## Rock arch from wall to wall. Its thickness is measured across the bow, so the feet stand broad in the sand (as a height it ran out to a
+## blade there). Both flanks have a ridge and bands of rock instead of one flat face.
 func _arch(a: Vector3, b: Vector3, high: float) -> void:
-	var n := 11
+	var n := 16
 	var along := (b - a).normalized()
 	var side := along.cross(Vector3.UP).normalized()
+	var mid := (a + b) * 0.5
+	var span := a.distance_to(b) * 0.5
 	var last := []
 	for i in n + 1:
-		var t := float(i) / n
-		var bow := sin(PI * t)
-		var low := high * pow(bow, 0.55) - 0.1
-		var thick := lerpf(3.6, 1.7, bow) + rock.rng.randf_range(-0.2, 0.3)
-		var half := lerpf(2.8, 1.5, bow) + rock.rng.randf_range(-0.2, 0.2)
-		var p := a.lerp(b, t)
-		var row := [p - side * half + Vector3.UP * low, p + side * half + Vector3.UP * low, p + side * half * 0.8 + Vector3.UP * (low + thick), p - side * half * 0.8 + Vector3.UP * (low + thick)]
+		var t := lerpf(-0.16, PI + 0.16, float(i) / n)                    # both feet reach under the sand
+		var bow := clampf(sin(t), 0.0, 1.0)
+		var in_ := -along * cos(t) * span + Vector3.UP * sin(t) * high
+		var out_ := -along * cos(t) * (span + lerpf(4.2, 2.0, bow)) + Vector3.UP * sin(t) * (high + 2.1)
+		var half := lerpf(3.0, 1.6, bow)
+		var ridge := in_.lerp(out_, 0.55)
+		var row := []
+		for q: Array in [[in_, -0.8], [in_, 0.8], [ridge, 1.12], [out_, 0.72], [out_, -0.72], [ridge, -1.12]]:
+			row.append(mid + (q[0] as Vector3) + side * half * float(q[1]) + Vector3(rock.rng.randf_range(-0.22, 0.22), rock.rng.randf_range(-0.16, 0.16), rock.rng.randf_range(-0.22, 0.22)))
 		if i > 0:
-			for j in 4:
-				var jj := (j + 1) % 4
-				var out: Vector3 = [Vector3.DOWN, side, Vector3.UP, -side][j]
-				var mat: StringName = [&"sandstone_dark", &"sandstone", &"sandstone_light", &"sandstone"][j]
-				rock.land.facet(last[j], last[jj], row[jj], out, mat)
-				rock.land.facet(last[j], row[jj], row[j], out, mat if i % 3 else &"sandstone_dark")
+			for j in 6:
+				var jj := (j + 1) % 6
+				var heart := (in_ + out_) * 0.5 + mid
+				var out: Vector3 = (last[j] + last[jj] + row[j] + row[jj]) * 0.25 - heart
+				for f: Array in ([[last[j], last[jj], row[jj]], [last[j], row[jj], row[j]]] if (i + j) % 2 else [[last[j], last[jj], row[j]], [last[jj], row[jj], row[j]]]):
+					var y: float = (f[0].y + f[1].y + f[2].y) / 3.0
+					rock.land.facet(f[0], f[1], f[2], out, &"sandstone_dark" if j == 0 else rock._band(y, 0.0, i + j))
 		last = row
 	anchor(a.lerp(b, 0.5) + Vector3.UP * (high - 0.1))
 
@@ -293,7 +323,7 @@ func _gorge() -> void:
 	_ground(24.0, &"sand")
 	entry(Vector3.ZERO, ST)
 	exit_(Vector3(-5.0, 0, -depth), Vector3.FORWARD, ST)
-	var west := [[-5.6, -0.1, -1, 0, 1.1], [-9.0, -6, -1, 0.3, 1.15], [-13.4, -13, -1, 0, 1.0], [-12.0, -21, -1, 0, 1.2], [-15.6, -28, -1, 0, 1.0], [-14.4, -36, -1, 0, 1.25], [-15.0, -44, -1, 0, 1.05], [-12.6, -50, -1, -0.2, 0.95], [-10.6, -55.9, -1, 0, 0.8]]
+	var west := [[-5.6, -0.1, -1, 0, 1.1], [-9.0, -6, -1, 0.3, 1.15], [-13.4, -13, -1, 0, 1.0], [-12.0, -21, -1, 0, 1.2], [-16.4, -28, -1, 0, 1.0], [-17.0, -37, -1, 0, 1.25], [-15.4, -44, -1, 0, 1.05], [-12.6, -50, -1, -0.2, 0.95], [-10.6, -55.9, -1, 0, 0.8]]
 	var east := [[5.6, -0.1, 1, 0, 1.1], [8.0, -5, 1, 0.4, 1.2], [16.6, -11.4, 1, 0, 1.0], [17.4, -20, 1, 0, 0.9], [17.0, -34, 1, 0, 1.05], [14.6, -41, 1, -0.2, 1.25], [9.0, -46, 0.8, -0.6, 1.2], [3.6, -51, 0.9, -0.4, 1.0], [0.6, -55.9, 1, 0, 0.8]]
 	for line: Array in [west, east]:
 		rock.wall(line)
@@ -307,19 +337,19 @@ func _gorge() -> void:
 	rock.drop([[-13.8, -24.9, 0, 1], [-9.4, -24.9, 0.3, 1]], 3.4, 0.7)
 	stairs(Vector3(-11.4, 0, -37.8), Vector3(-11.4, 3.4, -31.9), 2.0, &"plaster")
 	slot(Vector3(-11.4, 3.4, -28.6), &"elevated")
-	# The river bed winds from side to side. Dead wood and stones lie where the last flood left them.
-	var bed := [[0.0, -2.0], [2.6, -12.0], [-2.0, -22.0], [2.4, -32.0], [-1.0, -42.0], [-5.0, -55.4]]
+	# The river bed runs almost straight to the way out: it is the way, and one sees its end from the start. Stones lie along both banks.
+	var bed := [[0.0, -2.0], [0.7, -12.0], [-0.4, -22.0], [0.3, -32.0], [-1.6, -43.0], [-5.0, -55.4]]
 	rock.track(bed)
-	rock.wind(-9.0, 10.0, -3.0, -40.0, 24, bed)
-	rock.wind(-9.0, 4.0, -40.0, -54.0, 9, bed)
+	rock.wind(-9.0, 10.0, -3.0, -40.0, 14, bed)
+	rock.wind(-9.0, 4.0, -40.0, -54.0, 6, bed)
 	_well(Vector3(6.2, 0, -14.6))
 	_shade(Vector3(-7.6, 0, -11.4), 0.35)
 	_shade(Vector3(5.6, 0, -26.4), -0.12)
-	for i in 52:
-		var t := (i + 0.5) / 52.0 * (bed.size() - 1)
+	for i in 26:
+		var t := (i + 0.5) / 26.0 * (bed.size() - 1)
 		var a: Array = bed[int(t)]
 		var b: Array = bed[mini(int(t) + 1, bed.size() - 1)]
-		var x := lerpf(a[0], b[0], fposmod(t, 1.0)) + (1.0 if i % 2 else -1.0) * rock.rng.randf_range(2.6, 4.0)
+		var x := lerpf(a[0], b[0], fposmod(t, 1.0)) + (1.0 if i % 2 else -1.0) * rock.rng.randf_range(2.8, 4.4)
 		rock.land.boulder(Vector3(x, 0, lerpf(a[1], b[1], fposmod(t, 1.0))), Vector3(0.34, 0.16, 0.28) * rock.rng.randf_range(0.6, 1.7), false)
 	for p: Array in ([] if bare else [[-5.6, -15.6, 0.7], [5.2, -38.6, 2.4]]):
 		k.at(Vector3(p[0], 0, p[1]), p[2])
@@ -330,7 +360,7 @@ func _gorge() -> void:
 		_col_xf(Transform3D(Basis(Vector3.UP, p[2]), Vector3(p[0], 0.35, p[1])), Vector3(3.6, 0.7, 0.6), false)
 	for b: Array in [] if bare else [[4.6, -16.4, 2.4, 1.9, 2.0, 0.4], [-6.8, -21.4, 2.2, 1.5, 2.0, 1.3], [6.4, -30.6, 2.6, 2.0, 2.2, 0.1], [-5.6, -37.4, 2.3, 1.7, 1.9, 0.8], [3.4, -45.0, 2.0, 1.4, 1.8, 1.7], [-8.6, -46.0, 1.8, 1.3, 1.7, 0.3]]:
 		rock.block(Vector3(b[0], 0, b[1]), Vector3(b[2], b[3], b[4]), b[5])
-	for p: Array in [[-9.6, -17.0, 2.1], [11.0, -38.6, 2.4], [-9.6, -48.2, 1.8] if bare else [-10.6, -42.6, 1.8]]:
+	for p: Array in [[-9.6, -17.0, 2.1], [7.4, -5.6, 2.2] if bare else [11.0, -43.6, 2.4], [-9.6, -48.2, 1.8] if bare else [-10.6, -42.6, 1.8]]:
 		rock.cactus(Vector3(p[0], 0, p[1]), p[2])
 	for i in 22:
 		rock.land.ferns(Vector3(rock.rng.randf_range(-10, 9), 0, rock.rng.randf_range(-48, -8)), rock.rng.randf_range(0.3, 0.55))
@@ -340,6 +370,7 @@ func _gorge() -> void:
 	_posts([[3.6, -19.0], [-4.0, -29.0], [6.6, -33.4], [-4.4, -40.2], [2.0, -43.0], [-3.8, -48.4], [9.0, -36.0, 0, &"flank"], [-9.0, -20.0, 0, &"flank"], [12.4, -21.0, 3.4, &"elevated"], [12.4, -30.6, 3.4, &"elevated"]])
 	if not bare:
 		barrel(Vector3(-3.0, 0, -33.4), &"gas")
+	set_meta(&"kept_clear", true)
 	skyline(-9, 66.0, &"mesa")
 	alt("rock village")
 	alt("rope bridge")
@@ -411,8 +442,7 @@ func _village() -> void:
 		vbox(p + Vector3(0.6, 2.2, 0), Vector3(0.24, 0.3, 0.24), &"lamp_warm")
 		vbar(p + Vector3(0.6, 2.45, 0), p + Vector3(0.6, high + 0.05, 0), 0.03, &"cable")
 		light(p + Vector3(0.2, 1.9, 0), 5.5, 1.8, WARM)
-	HallKit.garland(self, Vector3(13.25, 6.6, -21.7), Vector3(13.9, 6.6, -23.6), 0.3, &"cable")
-	k.put(&"sacks", Vector3(11.0, 3.4, -28.6), 0.2)
+
 	for z: float in [-19.0, -30.4]:
 		k.at(Vector3(10.8, 3.4, z))
 		k.taper(0, 0, 0, 0.36, 0.36, 0.7, 0.7, 0.5, &"plaster", 0.0, true)

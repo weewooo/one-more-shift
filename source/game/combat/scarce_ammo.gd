@@ -8,13 +8,14 @@ extends RefCounted
 const META := &"scarce_ammo"
 const SIDEARM := &"pistol"
 ## Most rounds in reserve. Counted in damage, not in magazines: that way a gun with two shells lasts about as long as one with
-## thirty rounds (tests/sim_push_ammo.gd). Start and drops are shares of it.
-const CAP := {&"ar": 270, &"smg": 332, &"midge": 870, &"carbine": 236, &"lmg": 310, &"dmr": 110, &"sniper": 60, &"revolver": 118, &"ridgeback": 90,
+## thirty rounds (tests/sim_push_ammo.gd). Start and drops are shares of it. The five automatics hold 7 % less since their body hits
+## do 20 % more (WeaponDef.body_multiplier).
+const CAP := {&"ar": 250, &"smg": 308, &"midge": 806, &"carbine": 219, &"lmg": 287, &"dmr": 110, &"sniper": 60, &"revolver": 118, &"ridgeback": 90,
 	&"pump": 52, &"splitter": 135}
 const START_SHARE := 0.75
 const LOAD_MIN := 0.15
 const LOAD_MAX := 0.3
-const PAIR_SHARE := 0.55      ## Push for two: half the enemies each, so guns on the floor and at the start hold this much of it
+const PAIR_SHARE := 0.52      ## Push for two: half the enemies each, so guns on the floor and at the start hold this much of it
 const SWAP_HOLD := 0.25      ## s the pickup key is held for a swap
 const TAKE_RADIUS := 1.6     ## m around the feet that collects rounds of a carried type
 const DROP_SECONDS := 45.0   ## a gun outlives the body it came from

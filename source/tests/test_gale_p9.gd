@@ -7,7 +7,7 @@ func run() -> Array:
 	var failures := []
 	if P9.auto or P9.burst_size != 1 or P9.pellets != 1 or P9.spread_for(true, 0.0, 0.0) != 0.0:
 		failures.append("Gale P9 must fire a single accurate shot per press")
-	if P9.damage_for_zone(WeaponDef.Zone.BODY) != 26.0 or P9.damage_for_zone(WeaponDef.Zone.HEAD) != 52.0:
+	if not is_equal_approx(P9.damage_for_zone(WeaponDef.Zone.BODY), 26.0 * P9.body_multiplier) or P9.damage != 26.0 or P9.damage_for_zone(WeaponDef.Zone.HEAD) != 52.0:
 		failures.append("Gale P9 damage changed")
 	if P9.id in Loadout.WEAPONS or P9.id != &"pistol" or P9.sound != P9.id or P9.view_style != P9.id:
 		failures.append("Gale P9 must have dedicated survival-only presentation")

@@ -1,18 +1,18 @@
-extends SceneTree
-## Run headless in an isolated profile with -s tests/sw_balance.gd.
+extends Node
+## Run headless in an isolated profile with res://tests/sw_balance.tscn.
 
 const Difficulty := preload("res://game/settings/difficulty.gd")
 const KEYS := [&"density", &"accuracy", &"speed", &"aggression", &"damage", &"regen", &"ammo"]
 const ROLES := ["rifleman", "rifleman_b", "flanker", "heavy", "shotgunner", "rusher", "marksman"]
 var failures: Array[String] = []
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	if not OS.get_environment("APPDATA").get_file().begins_with("sw_balance_") or FileAccess.file_exists(PushBoard.PATH) or FileAccess.file_exists(RunRecords.PATH):
-		printerr("SW_BALANCE requires a fresh temporary APPDATA folder named sw_balance_*")
-		root.get_node("AudioDirector").quit_game(2)
+	if OS.get_environment("APPDATA") != OS.get_environment("OMS_TEST_PROFILE") or not OS.get_environment("APPDATA").get_file().begins_with("oms-gd-") or FileAccess.file_exists(PushBoard.PATH) or FileAccess.file_exists(RunRecords.PATH):
+		printerr("SW_BALANCE requires a fresh temporary APPDATA folder named oms-gd-*")
+		get_tree().root.get_node("AudioDirector").quit_game(2)
 		return
 	_difficulty()
 	_encounters()
@@ -31,21 +31,21 @@ func _run() -> void:
 	for reason in failures:
 		printerr("SW_BALANCE FAIL ", reason)
 	print("SW_BALANCE ", "PASS" if failures.is_empty() else "FAIL", " errors=", failures.size())
-	root.get_node("AudioDirector").quit_game(0 if failures.is_empty() else 1)
+	get_tree().root.get_node("AudioDirector").quit_game(0 if failures.is_empty() else 1)
 
 func _difficulty() -> void:
-	var settings := root.get_node("GameSettings")
+	var settings := get_tree().root.get_node("GameSettings")
 	for preset in [2, 0, 1]:
 		settings.apply_difficulty(preset, false)
 		for key in KEYS:
 			var value: float = settings.get_value(StringName("difficulty_" + String(key)))
-			if not is_equal_approx(Difficulty.scale(self, key), value):
+			if not is_equal_approx(Difficulty.scale(get_tree(), key), value):
 				failures.append("Preset %d ignored %s" % [preset, key])
-			DailySeed.begin(self)
-			if Difficulty.scale(self, key) != 1.0:
+			DailySeed.begin(get_tree())
+			if Difficulty.scale(get_tree(), key) != 1.0:
 				failures.append("Daily run inherited %s" % key)
-			DailySeed.clear(self)
-			if not is_equal_approx(Difficulty.scale(self, key), value):
+			DailySeed.clear(get_tree())
+			if not is_equal_approx(Difficulty.scale(get_tree(), key), value):
 				failures.append("Daily run overwrote %s" % key)
 	for role in ROLES:
 		var base := load("res://game/data/enemies/%s.tres" % role) as EnemyConfig
@@ -81,7 +81,7 @@ func _encounters() -> void:
 						early_seed = seed_id
 				if plan.hall != 1 + depth / 6 or plan.want != expected \
 						or a.want + b.want != plan.want or a.bounty_points + b.bounty_points != plan.bounty_points \
-						or a.kinds.count(&"heavy") + b.kinds.count(&"heavy") != plan.kinds.count(&"heavy"):
+						or (a.kinds.count(&"heavy") + a.kinds.count(&"brute")) + (b.kinds.count(&"heavy") + b.kinds.count(&"brute")) != (plan.kinds.count(&"heavy") + plan.kinds.count(&"brute")):
 					failures.append("Plan mismatch seed=%s depth=%s density=%s" % [seed_id, depth, density])
 					return
 	if early_flankers:
@@ -121,20 +121,20 @@ func _scores() -> void:
 	print("SW_BALANCE ranking high=", high + 13, " top=", board.all.size())
 
 func _rankings() -> void:
-	var settings := root.get_node("GameSettings")
-	var events := root.get_node("Events")
+	var settings := get_tree().root.get_node("GameSettings")
+	var events := get_tree().root.get_node("Events")
 	if ArenaRun.quota(1, 0.5) != 3 or ArenaRun.quota(1, 1.5) != 8 or ArenaRun.quota(99, 1.5) != 30 or ArenaRun.quota(99, 0.5) != 15:
 		failures.append("Arena quota did not scale and cap")
 	var stats := RunStats.new()
-	root.add_child(stats)
+	get_tree().root.add_child(stats)
 	var enemy := Node.new()
 	enemy.add_to_group(&"enemy")
-	root.add_child(enemy)
+	get_tree().root.add_child(enemy)
 	for preset in [0, 2, 1]:
 		stats.begin(1)
 		settings.apply_difficulty(preset, false)
 		var push := PushRun.new()
-		root.add_child(push)
+		get_tree().root.add_child(push)
 		if push.ranked != (preset == 1):
 			failures.append("Wrong eligibility at start for preset %d" % preset)
 		settings.set_value(&"difficulty_regen", 1.05, false)
@@ -169,47 +169,48 @@ func _rankings() -> void:
 	print("SW_BALANCE unranked presets=3 late kills ignored, progress retained")
 
 func _daily() -> bool:
-	var settings := root.get_node("GameSettings")
+	var settings := get_tree().root.get_node("GameSettings")
 	settings.apply_difficulty(2, false)
-	var seed_value := DailySeed.begin(self)
-	var world := (load("res://game/world/gen/endless_rooms.tscn") as PackedScene).instantiate()
+	var seed_value := DailySeed.begin(get_tree())
+	var world := (load("res://game/world/gen/push.tscn") as PackedScene).instantiate()
 	world.seed_override = seed_value + 1
 	world.enemies = false
-	root.add_child(world)
-	await physics_frame
+	get_tree().root.add_child(world)
+	await get_tree().physics_frame
 	var push := world.get_node("Push") as PushRun
 	var ui := world.get_node("UI")
 	if ui.get("bounty") == null or ui.get("stats") == null or ui.get("best_watch") == null:
 		world.queue_free()
-		DailySeed.clear(self)
+		DailySeed.clear(get_tree())
 		return false
 	if world.streamer.gen.seed_ != seed_value or ui.bounty.rng.seed != seed_value:
 		failures.append("Daily seed did not override debug seed for level or bounty")
 	settings.apply_difficulty(0, false)
-	root.get_node("Events").skillshot.emit({"points": 100, "id": &"dome_shot"})
+	get_tree().root.get_node("Events").skillshot.emit({"points": 100, "id": &"dome_shot"})
 	push._on_died()
 	ui.finish_run()
 	var rec := RunRecords.load_records()
-	if not push.ranked or not push.result.ranked or push.result.daily_rank != 1 or push.result.all_rank != 1 \
-			or PushBoard.day_best(PushBoard.load_board(), push.day_key) != 100 or rec.daily.get(push.day_key) != 100:
+	var daily_records := RunRecords.load_records(push.records_path())
+	if push.mode != &"push" or not push.ranked or not push.result.ranked or push.result.daily_rank != 1 or push.result.all_rank != 1 \
+			or PushBoard.day_best(PushBoard.load_board(push.board_path()), push.day_key) != 100 or daily_records.daily.get(push.day_key) != 100:
 		failures.append("Daily failed to rank while custom settings were saved")
 	print("SW_BALANCE daily seed=", seed_value, " generated=", world.streamer.gen.seed_, " score=", push.result.score)
 	# Reuse the loaded world and its actual UI listeners to test a paused settings change.
 	push.free()
-	DailySeed.clear(self)
+	DailySeed.clear(get_tree())
 	settings.apply_difficulty(1, false)
 	ui.stats.begin(1)
 	var next := PushRun.new()
 	next.name = "Push"
 	world.add_child(next)
 	ui.best_watch.left = 1.0
-	paused = true
+	get_tree().paused = true
 	settings.set_value(&"difficulty_ammo", 1.25, false)
 	settings.apply_difficulty(1, false)
-	paused = false
+	get_tree().paused = false
 	ui.best_watch._process(0.1)
-	root.get_node("Events").skillshot.emit({"points": 1000, "id": &"skeet"})
-	var events := root.get_node("Events")
+	get_tree().root.get_node("Events").skillshot.emit({"points": 1000, "id": &"skeet"})
+	var events := get_tree().root.get_node("Events")
 	events.encounter_tier_changed.emit(ArenaUnlock.ROOMS_NEEDED - 1, 1)
 	if ArenaUnlock.is_arena_unlocked() or not ui._arena_button.disabled:
 		failures.append("Arena unlocked before hall five")
@@ -234,7 +235,7 @@ func _daily() -> bool:
 	ui.finish_run()
 	var after := RunRecords.load_records()
 	if next.ranked or ui.best_watch.left > 0.0 or after.best != rec.best or after.top != rec.top \
-			or PushBoard.best_score(PushBoard.load_board()) != 100 or not ArenaUnlock.is_arena_unlocked() or after.codex.get("skeet") != 1:
+			or RunRecords.load_records(next.records_path()).best != daily_records.best or PushBoard.best_score(PushBoard.load_board(next.board_path())) != 100 or not ArenaUnlock.is_arena_unlocked() or after.codex.get("skeet") != 1:
 		failures.append("Pause settings change did not isolate ranks from progress")
 	print("SW_BALANCE pause ranked=", next.ranked, " best=", after.best.score, " arena=", ArenaUnlock.is_arena_unlocked())
 	next.free()
@@ -248,21 +249,21 @@ func _daily() -> bool:
 	if not _resupply(world.player):
 		failures.append("Weapon slots missing or Resupply check aborted")
 	world.queue_free()
-	await process_frame
-	await process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
 	return true
 
 func _resupply(player: Node3D) -> bool:
 	var holder: Node = player.get("weapon_holder")
 	if holder == null or holder.states.is_empty():
 		return false
-	var settings := root.get_node("GameSettings")
+	var settings := get_tree().root.get_node("GameSettings")
 	settings.set_value(&"difficulty_ammo", 0.5, false)
-	ArenaRun.begin(self, 42)
+	ArenaRun.begin(get_tree(), 42)
 	var wave := ArenaRun.new()
 	var arena := EnemyArena.new()
 	wave.arena = arena
-	root.add_child(wave)
+	get_tree().root.add_child(wave)
 	wave._player = player
 	for slot in holder.states:
 		slot.reserve = 0
@@ -273,6 +274,6 @@ func _resupply(player: Node3D) -> bool:
 	print("SW_BALANCE Resupply slots=", holder.states.size(), " drop scale=", holder._ammo_scale())
 	wave.free()
 	arena.free()
-	ArenaRun.end(self)
+	ArenaRun.end(get_tree())
 	settings.apply_difficulty(1, false)
 	return true

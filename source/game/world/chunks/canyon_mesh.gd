@@ -12,6 +12,7 @@ const PROFILE := [[-3.4, -0.04, 0.0], [-2.0, 0.22, 0.3], [-0.7, 0.85, 0.35], [0.
 ## Behind the edge: plateau, second tier, third tier.
 const BEHIND := [[13.0, 13.9, 1.2], [18.0, 14.8, 1.5], [20.0, 19.5, 1.5], [22.0, 22.0, 1.5], [31.0, 23.2, 2.0], [34.0, 28.5, 2.0], [40.0, 30.0, 2.0]]
 const DEPTH := 6.4
+const FAR_GROUND := -9.5       ## under the plain that skyline(-9) draws round the dry rooms
 
 var c: ChunkLvl
 var land: Forest
@@ -19,7 +20,7 @@ var rng: RandomNumberGenerator
 
 ## The same terrain in the wood: banks of earth and moss over grey rock.
 const DRY := {"low": &"sand", "flat": &"sand", "ledge": &"sandstone_light", "dark": &"sandstone_dark", "mid": &"sandstone", "light": &"sandstone_light"}
-const GREEN := {"low": &"earth_dark", "flat": &"moss_dark", "ledge": &"moss", "dark": &"rock_dark", "mid": &"moss_dark", "light": &"rock"}
+const GREEN := {"low": &"earth_dark", "flat": &"moss_dark", "ledge": &"moss_dark", "dark": &"rock_dark", "mid": &"moss_dark", "light": &"rock"}
 var look := DRY
 
 func _init(room: ChunkLvl, seed_: int, green := false) -> void:
@@ -77,6 +78,9 @@ func wall(points: Array, open_land := true) -> void:
 			if j == 0:
 				q.y = foot.y - 0.05
 			q = _inside(q, j < PROFILE.size())
+			if seam and dry and minf(absf(foot.z - c.bounds.position.z), absf(foot.z - c.bounds.end.z)) < 0.3:
+				# Exactly on the border: with up to half a metre between them the cut face of the next room stood there as a dark blade.
+				q.z = c.bounds.position.z if absf(foot.z - c.bounds.position.z) < 0.3 else c.bounds.end.z
 			if dry and j >= PROFILE.size() and sideways[i] != 0.0 and not seam:
 				q.x = foot.x + sideways[i] * (r[0] + (q - foot - out * d).dot(out))
 				q.z = clampf(foot.z + (q - foot).dot(side) * 0.3, c.bounds.position.z + 0.02, c.bounds.end.z - 0.02)
@@ -85,9 +89,34 @@ func wall(points: Array, open_land := true) -> void:
 			for j in rows.size() - 1:
 				var solid := j < PROFILE.size() - 1
 				_quad(last[j], row[j], row[j + 1], last[j + 1], -out, i + j, solid)
-				if dry and not solid:                              # seen from below and behind as well: no sky between two folds
+				if dry and not solid or look == GREEN:             # seen from below and behind as well: no sky between two folds
 					_quad(last[j], row[j], row[j + 1], last[j + 1], -out, i + j, false, true)
+		if look == GREEN and open_land:
+			_close(row, last if absf(out.x) > 0.7 else row, foot.y - 0.3, i == 0 or i == line.size() - 1, side)
+		elif dry:                                               # the rock is a body as well: down to the plain, and shut at both ends
+			_close(row, last if sideways[i] != 0.0 and i > 0 and sideways[i - 1] != 0.0 else row, FAR_GROUND, seam and sideways[i] != 0.0, side)
 		last = row
+
+## The hill is a body and no shell: the far edge goes down to the ground, and so do both ends beside the gates.
+## Only on the sides of the room: at its ends the far land leans over the gate and would come down in the doorway.
+func _close(row: PackedVector3Array, last: PackedVector3Array, low: float, end: bool, side: Vector3) -> void:
+	var down := func(p: Vector3) -> Vector3: return Vector3(p.x, low, p.z)
+	if not last.is_empty() and last != row:
+		var out := (row[-1] - row[0]).slide(Vector3.UP)
+		var back := Vector3.ZERO if look == GREEN else out.normalized() * -0.05      # clear of the border the next room draws on too
+		land.facet(last[-1] + back, row[-1] + back, down.call(row[-1]) + back, out, &"rock_dark", false)
+		land.facet(last[-1] + back, down.call(row[-1]) + back, down.call(last[-1]) + back, out, &"rock_dark", false)
+	if end:
+		var green := look == GREEN
+		if not green:
+			var inward := side.normalized() * signf(side.dot(c.bounds.get_center() - row[0])) * 0.05
+			row = row.duplicate()
+			for j in row.size():
+				row[j] += inward
+		for j in (PROFILE.size() if green else row.size()) - 1:
+			for face: Vector3 in [side, -side]:
+				land.facet(row[j], row[j + 1], down.call(row[j + 1]), face, &"moss_dark" if green else &"rock_dark", green and face == side)
+				land.facet(row[j], down.call(row[j + 1]), down.call(row[j]), face, &"moss_dark" if green else &"rock_dark", green and face == side)
 
 ## Which way the land runs on behind each column: -1 or 1 along x on the sides, 0 at an end wall. A side column that leans toward the next
 ## room would be cut at the border and stand there as a loose blade in the sky, so behind the edge every one of them runs straight out.
@@ -322,10 +351,9 @@ func cactus(p: Vector3, h: float) -> void:
 		k.pipe(Vector3(s * 0.12, y, 0), Vector3(s * 0.55, y + 0.08, 0), 0.12, &"moss", 7)
 		k.pipe(Vector3(s * 0.55, y, 0), Vector3(s * 0.55, y + h * 0.3, 0), 0.12, &"moss", 7)
 
-## Trees on the land behind the edge, far relatives of forest_mesh.pine(): three skirts and a trunk each.
+## Trees on the land behind the edge. They stand 20 to 40 m from the player, so they have boughs (ChunkBase._near_tree).
 func far_trees(points: Array, n: int) -> void:
 	var line := _line(points, 2.3)
-	var e := c._surf(&"pine_dark")
 	for i in n:
 		var p: Array = line[rng.randi() % line.size()]
 		var out := Vector3(p[2], 0, p[3]).normalized()
@@ -341,4 +369,4 @@ func far_trees(points: Array, n: int) -> void:
 		var h := rng.randf_range(8.0, 14.0)
 		var at := Vector3(p[0], p[5] + y - 0.5, p[1]) + out * d
 		at.z = clampf(at.z + rng.randf_range(-1.5, 1.5), c.bounds.position.z + 1.8, c.bounds.end.z - 1.8)
-		ChunkBase._append_far_tree(e, AABB(at - Vector3(h * 0.16, 0, h * 0.16), Vector3(h * 0.32, h, h * 0.32)))
+		c._wood.append(Transform3D(Basis(Vector3.UP, at.x * 3.7 + at.z).scaled(Vector3.ONE * h), at))

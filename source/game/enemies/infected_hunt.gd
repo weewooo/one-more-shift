@@ -15,6 +15,7 @@ var elapsed := 0.0
 var age := 0.0
 var strike := Vector3.ZERO
 var hand := 1.0
+var own := -1.0         ## his place in the coming and going of his pace, from the seed
 var steer_cd := 0.0
 var ways: HordeWays
 var bias := Vector3.ZERO
@@ -207,4 +208,8 @@ func steer(e: Rifleman, desired: Vector3, dt: float) -> Vector3:
 				e._dodge_dir = side * hand
 				e._dodge_t = 0.24
 			hand *= -1.0
-	return (forward + bias).normalized() * desired.length()
+	# Nobody keeps step like a machine: every one comes and goes in his own time, and his feet with him.
+	if own < 0.0:
+		own = fposmod(e.equipment_seed * 0.618, 1.0) * TAU if e.equipment_seed >= 0 else fposmod(e.get_instance_id() * 0.618, 1.0) * TAU
+	var surge := InfectedAnim.TUNE.surge * (0.65 * sin(age * 1.35 + own) + 0.35 * sin(age * 3.1 + own * 2.3))
+	return (forward + bias).normalized() * desired.length() * (1.0 + surge)

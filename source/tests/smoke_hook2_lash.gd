@@ -1,9 +1,13 @@
 extends Node
-## HOOK-2 headless smoke (run by tools/test.ps1): the lash pull keeps its momentum.
-## - standing: the pulled enemy never stalls in front of the player (no hang), reaches the player inside the slow-mo window;
-## - strafing aside: it sails past the player's plane and keeps flying behind him (true speed kept after the slow-mo);
+## HOOK-2 headless smoke (run by tools/test.ps1): the lash pull.
+## - an enemy stays slowed for the whole time and close by, whatever the player does (lash_moves.gd: stand, step aside, run past,
+##   jump over, turn round), and a kick late in that time still counts as the combo;
+## - a loose prop flies on past the player at full speed;
 ## - presentation math: hook never drawn behind the hand, hook grows out of the muzzle, launcher recoil kicks and settles.
 const U = preload("res://tests/combat_util.gd")
+const Moves := preload("res://tests/lash_moves.gd")
+const RIFLEMAN := preload("res://game/enemies/rifleman.tscn")
+const DUMMY := preload("res://game/world/dummy.tscn")
 
 var fails: Array = []
 
@@ -26,9 +30,8 @@ func _ready() -> void:
 	player.position = Vector3(0, 0.1, 10)
 	add_child(player)
 	await U.wait(self, 45)
-	await _pull(player, false)
-	await _pull(player, true)
-	await _pull(player, true, 28.0)
+	await _moves(player)
+	await _prop(player)
 	if fails.is_empty():
 		print("SMOKE HOOK2 LASH PASSED")
 		get_node("/root/AudioDirector").quit_game(0)
@@ -52,63 +55,70 @@ func _pure() -> void:
 	_check(Arms.launcher_recoil(0.0) == 0.0 and peak > 0.9, "launcher recoil missing (peak %.2f)" % peak)
 	_check(absf(Arms.launcher_recoil(0.5)) < 0.05, "launcher recoil must settle")
 
-func _pull(player: Player, strafe: bool, distance := 12.0) -> void:
-	player.global_position = Vector3(0, 0.1, 10)
-	player.velocity = Vector3.ZERO
-	player.reset_physics_interpolation()
-	player.lash.cooldown = 0.0
+## Whatever the player does, the slow motion of an enemy runs its whole time and he stays within reach.
+func _moves(player: Player) -> void:
+	var t := player.lash._t()
+	var full := t.lash_hold_time * 120.0
+	for case: String in Moves.CASES:
+		var leaves: bool = Moves.CASES[case].get("leaves", false)
+		for kick_at: float in ([0.0] if leaves else [0.0, 0.8]):
+			var e := await _enemy(player, float(Moves.CASES[case]["from"]), RIFLEMAN)
+			var r: Dictionary = await Moves.play(self, player, e, case, kick_at)
+			if kick_at > 0.0:
+				print("LASH MOVES %s kick at 80 %% hit=%s from %.1f m tags=%s" % [case, r.kick, r.get("kick_gap", -1.0), r.tags])
+				_check(r.kick and (r.tags as Array).has("lash") and (r.tags as Array).has("kick") and not r.slow_after, "%s: a kick at 80 %% of the slow motion no longer makes a combo" % case)
+			else:
+				print("LASH MOVES %s slow %.3f s of %.3f, starts after %d ticks, %.1f m away at the end, slowest %.2f m/s, then %.1f m further" % [case, r.held / 120.0, t.lash_hold_time, r.start, r.end_gap, r.creep, r.after])
+				_check(absf(r.held - full) <= 2.0, "%s: slow for %d ticks instead of %d" % [case, r.held, full])
+				_check(r.creep > 0.05, "%s: he hangs frozen in the air (%.2f m/s)" % [case, r.creep])
+				_check(leaves or r.end_gap > 1.1, "%s: the player looks out of the enemy's body (%.1f m)" % [case, r.end_gap])
+				_check(r.after < 4.0, "%s: he shoots off after the slow motion (%.1f m)" % [case, r.after])
+				_check(leaves or r.end_gap < t.lash_pull_ahead + 0.8, "%s: %.1f m away when the slow motion ends" % [case, r.end_gap])
+				if case == "stand":
+					_check(r.nearing > 1.0, "a pulled enemy must keep coming closer (%.2f m/s)" % r.nearing)
+			e.queue_free()
+			await U.wait(self, 30)
+	var d := await _enemy(player, 12.0, DUMMY)
+	var r2: Dictionary = await Moves.play(self, player, d, "run")
+	print("LASH MOVES dummy run slow %.3f s, %.1f m away at the end" % [r2.held / 120.0, r2.end_gap])
+	_check(absf(r2.held - full) <= 2.0, "dummy: slow for %d ticks instead of %d" % [r2.held, full])
+	d.queue_free()
+	await U.wait(self, 30)
+
+func _enemy(player: Player, distance: float, scene: PackedScene) -> Node3D:
+	U.place(player, Vector3(0, 0.1, 10))
+	U.aim(player, player.camera_rig.camera.global_position + Vector3(0, 0, -5))
 	await U.wait(self, 20)
-	var e := (load("res://game/enemies/rifleman.tscn") as PackedScene).instantiate() as Rifleman
-	e.ai_enabled = false
+	var e := scene.instantiate() as Node3D
+	if e is Rifleman:
+		(e as Rifleman).ai_enabled = false
 	e.position = Vector3(0, 0, 10 - distance)
 	add_child(e)
 	await U.wait(self, 40)
-	U.aim(player, Launch.point_of(e))
-	var eye0 := player.camera_rig.camera.global_position
-	var fwd := -player.camera_rig.camera.global_basis.z
-	_check(player.lash.try_fire(), "lash did not fire")
-	var held_min := INF
-	var held_ticks := 0
-	var passed_at := -1
-	var prev := Launch.point_of(e)
-	var max_after := 0.0
-	var pre_hold := 0.0     # observed (= true, scale 1) speed on the last tick before the slow-mo
-	var hold_end := -1
-	var after_end := 0.0    # best observed speed in the 0.2 s after the slow-mo ended
-	var was_held := false
-	for i in 360:
+	return e
+
+## A loose prop is no combo partner: once past the player it leaves the slow motion and flies on with the speed of the yank.
+func _prop(player: Player) -> void:
+	U.place(player, Vector3(0, 0.1, 10))
+	var prop := LashableProp.new()
+	prop.prop_kind = &"plastic_crate"
+	prop.position = Vector3(0, 0.6, -2)
+	add_child(prop)
+	await U.wait(self, 40)
+	player.lash.cooldown = 0.0
+	U.aim(player, Launch.point_of(prop))
+	_check(player.lash.try_fire(prop), "no pull on the crate")
+	var held := 0
+	var fastest := 0.0
+	Input.action_press("move_forward")
+	for i in 200:
 		await get_tree().physics_frame
-		if strafe and i == 30:
-			Input.action_press("move_right")
-		var p := Launch.point_of(e)
-		var spd := (p - prev).length() * 120.0
-		prev = p
-		var held_now: bool = e.is_suspended()
-		if not held_now and not was_held and held_ticks == 0:
-			pre_hold = spd
-		if was_held and not held_now and hold_end < 0:
-			hold_end = i
-		if hold_end >= 0 and i < hold_end + 24:
-			after_end = maxf(after_end, spd)
-		was_held = held_now
-		if held_now:
-			held_ticks += 1
-			if held_ticks > 12:   # past the slow-mo ramp
-				held_min = minf(held_min, spd)
-		if passed_at < 0 and (p - eye0).dot(fwd) < 0.0:
-			passed_at = i
-		if passed_at >= 0 and i < passed_at + 30:
-			max_after = maxf(max_after, spd)
-	Input.action_release("move_right")
-	var behind := -(Launch.point_of(e) - eye0).dot(fwd)
-	print("HOOK2 pre_hold_speed=%.1f after_slowmo_speed=%.1f" % [pre_hold, after_end])
-	_check(hold_end >= 0 and absf(after_end - pre_hold) < pre_hold * 0.1, "yank momentum not restored after the slow-mo: %.1f m/s before, %.1f after" % [pre_hold, after_end])
-	print("HOOK2 strafe=%s held_ticks=%d held_min_speed=%.2f passed_at=%d max_speed_after=%.1f behind=%.1f" % [strafe, held_ticks, held_min, passed_at, max_after, behind])
-	_check(held_ticks > 30, "no visible slow-mo hold (%d ticks)" % held_ticks)
-	_check(held_min > 1.0, "pulled enemy frozen in front of the player (%.2f m/s in the slow-mo)" % held_min)
-	if strafe:
-		_check(passed_at >= 0 and passed_at <= hold_end + 12, "enemy did not pass within 100 ms of release (passed_at %d)" % passed_at)
-		_check(max_after > 8.0, "momentum not kept after the slow-mo (%.1f m/s)" % max_after)
-		_check(behind > 3.0, "enemy dropped instead of flying on behind the player (%.1f m)" % behind)
-	e.queue_free()
-	await U.wait(self, 30)
+		if prop.is_suspended():
+			held += 1
+		elif held > 0:
+			fastest = maxf(fastest, prop.linear_velocity.length())
+	Input.action_release("move_forward")
+	print("LASH MOVES crate slow %.3f s, then %.1f m/s" % [held / 120.0, fastest])
+	_check(held > 5 and held < player.lash._t().lash_hold_time * 100.0 and fastest > 12.0, "a crate that passed the player must fly on (%d ticks, %.1f m/s)" % [held, fastest])
+	prop.queue_free()
+	await U.wait(self, 10)

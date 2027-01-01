@@ -68,6 +68,25 @@ func draw(id: StringName) -> void:
 func model(id: StringName, at_ := Vector3.ZERO, yaw := 0.0, dye := Color.WHITE) -> void:
 	Props.add(c, id, xf.translated_local(at_).rotated_local(Vector3.UP, yaw), dye)
 
+## The way through a hall: a pale floor laid from door to door, no lines and no arrows, so that way, cover and exit stand apart in a room
+## of one colour. `line` = [x, z] corners. A second piece that joins or leaves the first one takes the next `layer`.
+static func way(room: ChunkBase, line: Array, width := 3.0, layer := 0, mat: StringName = &"slab_pale") -> void:
+	var pts: Array[Vector2] = []
+	for p: Array in line:
+		pts.append(Vector2(p[0], -float(p[1])))
+	var side: Array[Vector2] = []          # to the right of the way, stretched at the corners
+	for i in pts.size():
+		var a := (pts[i] - pts[maxi(0, i - 1)]).normalized()
+		var b := (pts[mini(pts.size() - 1, i + 1)] - pts[i]).normalized()
+		var ahead := (a + b).normalized()
+		var out := Vector2(ahead.y, -ahead.x)
+		var straight := b if a == Vector2.ZERO else a
+		side.append(out / maxf(0.5, out.dot(Vector2(straight.y, -straight.x))))
+	var paint := load("res://game/world/chunks/room_paint.gd") as GDScript
+	for i in pts.size() - 1:
+		paint.poly(room, Vector3.ZERO, Vector3.RIGHT, Vector3.FORWARD, PackedVector2Array([pts[i] - side[i] * width * 0.5, pts[i] + side[i] * width * 0.5,
+			pts[i + 1] + side[i + 1] * width * 0.5, pts[i + 1] - side[i + 1] * width * 0.5]), mat, 0.005 + 0.005 * layer)
+
 # ---- strokes --------------------------------------------------------------------------------------------------------
 const _Q := [0, 2, 1, 0, 3, 2]
 
@@ -757,14 +776,14 @@ func campfire() -> void:
 # ---- walls ----------------------------------------------------------------------------------------------------------
 ## No collision, flat against the wall, sits at its own height above the floor point.
 const WALLS := {&"board": 1.5, &"hose": 0.9, &"breaker": 0.9, &"clock": 0.6, &"warnings": 1.2, &"coil": 0.8, &"pipework": 1.4, &"vent": 1.1, &"poster": 1.0, &"first_aid": 0.8, &"shelf_wall": 1.7,
-	&"fire_station": 1.3, &"wall_pipes": 3.2, &"wall_cables": 3.6, &"wall_window": 2.6, &"wall_vent": 1.9, &"wall_tools": 2.4,
+	&"fire_station": 1.3, &"wall_pipes": 3.2, &"wall_cables": 3.6, &"wall_vent": 1.9, &"wall_tools": 2.4,
 	&"cleaning_corner": 0.9, &"shelf_glasses": 1.4, &"kite_rack": 1.8, &"lamp_rack": 1.6}
 ## Where a wall piece belongs. Pieces without an entry hang anywhere indoors.
 const WALL_TAGS := {&"kite_rack": "hand", &"lamp_rack": "hand", &"cleaning_corner": "works water office", &"shelf_glasses": "water", &"wall_tools": "works camp quarry", &"wall_pipes": "works water freight", &"wall_cables": "works water freight",
 	&"wall_vent": "works water freight", &"pipework": "works water freight", &"coil": "works water freight", &"breaker": "works water freight",
 	&"shelf_wall": "works freight office", &"warnings": "works water freight"}
 ## On walls of 7 m and more, above everything else: [width, height of its middle above the floor, how far it is lifted].
-const HIGH := {&"wall_duct": [4.4, 5.2, 0.0], &"wall_window": [2.6, 5.2, 2.7], &"wall_vent": [1.9, 5.2, 2.25]}
+const HIGH := {&"wall_duct": [4.4, 5.2, 0.0], &"wall_vent": [1.9, 5.2, 2.25]}
 
 ## What a wall piece hangs on: [lowest, highest point of the piece, [rails]]. A rail is [x, from, to, width, how far it reaches into the
 ## piece]; it leads back into the wall, so nothing floats in front of it where dado or cap rail keep the piece off the bare wall.
@@ -780,7 +799,6 @@ const MOUNT := {&"board": [1.32, 2.12, [[-0.6, 1.32, 2.12], [0.6, 1.32, 2.12]]],
 	&"wall_pipes": [0.6, 3.58, [[-0.945, 0.59, 0.7, 0.8], [-0.945, 2.17, 2.28, 0.8], [-1.5, 1.86, 2.01, 0.14], [1.19, 1.86, 2.01, 0.14], [0.395, 2.56, 2.9],
 		[-1.235, 3.32, 3.55, 0.22], [1.435, 2.61, 2.85, 0.22]]],
 	&"wall_cables": [1.92, 3.48, [[-1.5, 2.98, 3.48], [0.29, 2.98, 3.48], [1.5, 2.98, 3.48], [-1.74, 3.02, 3.27], [1.74, 3.02, 3.48], [-1.2, 1.95, 2.6], [-0.78, 1.95, 2.6], [-0.13, 2.15, 2.47]]],
-	&"wall_window": [1.62, 3.38, [[-1.205, 1.76, 3.38, 0.07, 0.03], [1.205, 1.76, 3.38, 0.07, 0.03], [0.0, 1.63, 1.768, 2.4]]],
 	&"wall_vent": [2.31, 3.49, [[-0.55, 2.325, 3.475], [0.2, 2.325, 3.475], [0.795, 2.61, 2.87, 0.18], [-0.185, 3.655, 3.695, 1.4]]],
 	&"wall_tools": [1.15, 1.86, [[-1.09, 1.74, 1.83, 0.11], [-0.074, 1.74, 1.83, 0.11], [0.937, 1.74, 1.83, 0.11], [1.023, 1.17, 1.52, 0.045]]],
 	&"wall_duct": [4.92, 6.0, [[-1.6, 5.89, 5.99, 0.12], [-0.51, 5.89, 5.99, 0.12], [1.61, 5.89, 5.99, 0.12], [-1.963, 4.97, 5.74, 0.38], [1.875, 5.1, 5.49, 0.4]]],
@@ -998,6 +1016,8 @@ static func garland(room: ChunkBase, a: Vector3, e: Vector3, sag: float, mat: St
 static func inlay(room: ChunkBase, x0: float, x1: float, z0: float, z1: float, y: float, step: float, mats: Array, carpet := false) -> void:
 	var floors: Array[AABB] = []
 	for i in room._cols.size():
+		if absf((room._cols[i][0] as Transform3D).basis.y.y) < 0.999:
+			continue                                                # the slope of a stair is no floor: its top edge once carried a plate across the opening
 		var b := room._col_aabb(i)
 		if absf(b.end.y - y) < 0.03 and b.end.x > x0 and b.position.x < x1 and b.end.z > z0 and b.position.z < z1:
 			floors.append(b)
@@ -1054,7 +1074,8 @@ static func mine_gate(room: ChunkBase, x: float, zface: float, into: float, y: f
 			k.b(s * 1.76, h, 0.065, 0.55, 0.12, 0.53, &"rust", 0.0, true)
 		# Leaf folded back along the way in: five planks, two straps, one brace.
 		for i in 5:
-			k.b(s * 1.97, 0.016 * absf(sin(i * 2.3)), 0.5 + i * 0.28, 0.075, 3.1 - 0.14 * absf(sin(i * 1.7 + s)), 0.265, &"wood_old", 0.0, true)
+			# Every second board lies a little deeper and reaches under its neighbours: no light between them.
+			k.b(s * 1.97, 0.016 * absf(sin(i * 2.3)), 0.5 + i * 0.28, 0.075 if i % 2 == 0 else 0.055, 3.1 - 0.14 * absf(sin(i * 1.7 + s)), 0.265 if i % 2 == 0 else 0.31, &"wood_old", 0.0, true)
 		for h: float in [0.5, 2.45]:
 			k.b(s * 1.925, h, 1.03, 0.03, 0.13, 1.36, &"rust", 0.0, true)
 		k.bar(Vector3(s * 1.92, 0.65, 0.45), Vector3(s * 1.92, 2.42, 1.62), 0.05, &"wood_old", 0.15)
@@ -1063,7 +1084,7 @@ static func mine_gate(room: ChunkBase, x: float, zface: float, into: float, y: f
 	k.b(0.12, 3.98, 0.02, 4.0, 0.2, 0.44, &"wood_old", 0.0, true)
 	for q: float in [-1.76, 1.76]:
 		k.bar(Vector3(q, 2.95, 0.34), Vector3(q * 0.72, 3.62, 0.34), 0.2, &"wood_old")
-	k.bar(Vector3(-0.9, 3.5, 0.36), Vector3(-0.72, 2.95, 0.36), 0.03, &"cable")
+	k.bar(Vector3(-0.9, 3.5, 0.36), Vector3(-0.72, 3.2, 0.36), 0.03, &"cable")
 
 ## Thin bars that are seen but throw no shadow: one extra draw call for all of them.
 static func quiet_bars(room: ChunkBase, bars: Array, mat: StringName) -> void:

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FxProfile" format=3]
+
+[ext_resource type="Script" path="res://game/fx/fx_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+biome = &"push_tram"
+base_biome = &"street"
+rooms = Array[StringName]([&"tram_depot"])
+ambient_tint = Color(1.12, 0.96, 1.06, 1)
+fog_density = 0.0042
+fog_color = Color(0.80, 0.64, 0.52, 1)
+fog_energy = 1.4
+ambient_gain = 2.1
+vol_density = 0.0026
+sky_top = Color(0.42, 0.45, 0.6, 1)
+sky_horizon = Color(0.98, 0.80, 0.58, 1)
+sky_ground = Color(0.44, 0.36, 0.36, 1)

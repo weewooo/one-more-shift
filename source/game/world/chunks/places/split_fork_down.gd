@@ -1,42 +1,40 @@
 extends "res://game/world/chunks/places/split_fork_up.gd"
-## Steam for two lines: the riveted boiler wears a crown of copper bends, before it breathe two filters. A turbine wheel with twelve blades
-## stands over the way in. What belongs to the water lies on white tiles, what belongs to the fire is copper.
+## Boiler house for two lines: the riveted boiler with its feeds, filters in front of it.
 const TEAL := &"tiles_teal"
 const COPPER := &"pipe_brass"
 
 func build() -> void:
-	marks.crown(Vector3(-3.38, 6.1, -21.2), 3)
-	marks.great_wheel(Vector3(-7.65, 7.9, -0.75), PI, 1.9, &"paint_green")
+	marks.crown(Vector3(-1.2, 6.1, -21.2), 1)
 	_clock(Vector3(-9.0, 5.6, -39.3), 1.5)
-	put("cloths", -6.2, 0, -5.0, 2.6, 1.1, 1.2, 8, [TEAL, IVORY])
-	put("valves", -3.2, 0, -8.0, 2.4, 1.2, 1.1, -10, [&"paint_green", COPPER])
-	put("mesh", -12.4, 0, -10.0, 2.4, 1.15, 1.2, 90, [COPPER, TEAL])
-	put("basin", -7.0, 0, -17.0, 2.5, 1.1, 1.2, 90, [IVORY, TEAL])
-	put("valves", -6.4, 0, -26.4, 2.4, 1.2, 1.1, 6, [&"paint_green", COPPER])
-	put("mesh", -3.0, 0, -30.4, 2.4, 1.15, 1.2, 0, [COPPER, IVORY])
-	put("cloths", -11.8, 0, -34.0, 2.6, 1.1, 1.2, 88, [TEAL, COPPER])
-	put("basin", 0.6, 0, -13.6, 2.4, 1.1, 1.1, 90, [IVORY, COPPER])
-	put("mesh", 0.4, 0, -36.0, 2.4, 1.15, 1.2, 0, [COPPER, TEAL])
-	put("basin", 9.0, -5, -29.4, 2.4, 1.1, 1.1, 90, [IVORY, TEAL])
-	put("valves", 6.5, -5, -34.5, 2.4, 1.2, 1.1, 0, [&"paint_green", COPPER])
+	(c as ChunkLvl).prop_cover(Vector3(-12.7, 0, -6.2), &"tank_horizontal", Vector3(2.532, 3.15, 6.64), 0.0, true)      # feed water for the boiler
+	# Groups beside the two ways: the valves with the filters on the left, the troughs at the foot of the tower on the right, the cloths by
+	# the wall of the high door. Below, both pieces keep out of the lane at x 9.
+	put("valves", -6.6, 0, -15.4, 2.4, 1.2, 1.1, 0, [&"paint_green", COPPER])
+	put("basin", -0.4, 0, -17.4, 2.4, 1.1, 1.1, 0, [IVORY, COPPER])
+	put("mesh", -0.6, 0, -25.4, 2.4, 1.15, 1.2, 0, [COPPER, TEAL])
+	put("cloths", -13.3, 0, -34.4, 2.6, 1.1, 1.2, 90, [TEAL, COPPER])
+	put("mesh", 0.6, 0, -38.0, 2.4, 1.15, 1.2, 0, [COPPER, TEAL])
+	put("basin", 12.4, -5, -28.4, 2.4, 1.1, 1.1, 90, [IVORY, TEAL])
+	put("valves", 6.2, -5, -38.4, 2.4, 1.2, 1.1, 0, [&"paint_green", COPPER])
 	_tiled()
 	_floor()
-	c.light(Vector3(-4.6, 5.2, -18.6), 9.5, 3.5, Color("ffac65"))
+	c.light(Vector3(-2.8, 5.2, -17.8), 9.5, 3.5, Color("ffac65"))
+	c.light(Vector3(10.9, 1.4, -10.5), 9.0, 2.6, Color("b8e6ff"))          # down the first flight
 	c.light(Vector3(-7.4, 6.4, -3.6), 9.0, 2.6, Color("ffce87"))
 	c.light(Vector3(-4.6, 4.2, -12.0), 8.0, 2.0, Color("b8e6ff"))
 	c.light(Vector3(4.8, -1.4, -33.0), 9.0, 2.6, Color("ffc380"))
 
 ## Wash-house walls: tile, brass and frosted glass.
 func _tiled() -> void:
-	for z: float in [-5.4, -11.6, -34.8]:
-		hang("panel", -14.4, 0, z, 0.12, 2.6, 5.0, [TEAL, IVORY, COPPER])
-	hang("panes", -14.38, 3.6, -8.6, 0.16, 1.7, 5.0, [&"trim", &"pane_cool"])
+	for z: float in [-5.75, -33.25]:
+		hang("panel", -14.4, 0, z, 0.12, 2.6, 4.8, [TEAL, IVORY, COPPER])
+	hang("panes", -14.38, 3.6, -5.75, 0.16, 1.7, 4.8, [&"trim", &"pane_cool"])
 	for z: float in [-8.0, -16.4, -30.0]:
 		hang("panel", 14.4, -5, z, 0.12, 2.6, 5.2, [TEAL, IVORY, COPPER])
 		hang("pipes", 14.3, -2.0, z, 0.3, 1.0, 5.2, [COPPER, &"steel_light"])
-	hang("panes", 14.38, 3.6, -12.0, 0.16, 1.7, 5.0, [&"trim", &"pane_cool"])
-	hang("panel", -3.6, 0, -39.4, 5.0, 2.8, 0.12, [TEAL, IVORY, COPPER])
-	hang("panel", 8.0, 0, -0.6, 5.0, 2.6, 0.12, [TEAL, IVORY, COPPER])
+	hang("panes", 14.38, 3.6, -11.25, 0.16, 1.7, 4.8, [&"trim", &"pane_cool"])
+	hang("panel", -2.5, 0, -39.4, 4.2, 2.8, 0.12, [TEAL, IVORY, COPPER])
+	hang("panel", 5.8, 0, -0.6, 5.0, 2.6, 0.12, [TEAL, IVORY, COPPER])
 
 # ---- cover ----------------------------------------------------------------------------------------------------------
 ## Filter cloths in three glazed trays, folded edge out.

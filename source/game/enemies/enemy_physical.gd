@@ -16,7 +16,6 @@ const IMPACT_GAP_TICKS := 12
 const CORPSE_LAYER := 1 << 5  ## Weapon rays only. Players and living enemies ignore these bones.
 const Corpse := preload("res://game/enemies/corpse_body.gd")
 const Joints := preload("res://game/enemies/rag_joints.gd")
-const Struggle := preload("res://game/enemies/struggle.gd")
 const Strength := preload("res://game/enemies/last_strength.gd")
 const LIVING_FRICTION := 2.0      ## Nm in the joints of a thrown or stumbling body
 const SUSPEND_GRAVITY := 0.12     ## gravity factor while held by the lash (floats, still arcs)
@@ -26,9 +25,6 @@ var corpse: Corpse                ## set from death to stop()
 var joints := Joints.new()
 var _strength: Strength           ## a living fall that is still being caught, see tumble()
 var _side := ""
-var fight: Struggle                ## a living body with weak muscles after a hit, see sway()
-var steady: Struggle               ## the fight he has just won, read by Rifleman._on_caught()
-var gait_pose := []                ## what the gait alone wrote last, see gait_motion()
 var swayed := false                ## this ragdoll began with sway(): his own feet, not a launch
 var sim: PhysicalBoneSimulator3D
 var bones: Array[PhysicalBone3D] = []
@@ -128,9 +124,6 @@ func gait_motion(anim: EnemyAnim) -> Dictionary:
 		kept.append([skeleton.get_bone_pose_position(b), skeleton.get_bone_pose_rotation(b)])
 	var frame := skeleton.global_transform
 	anim.advance(0.0)
-	gait_pose = []
-	for b in skeleton.get_bone_count():
-		gait_pose.append([skeleton.get_bone_pose_position(b), skeleton.get_bone_pose_rotation(b)])
 	for nm: String in by_name:
 		out[nm] = frame * skeleton.get_bone_global_pose((by_name[nm] as PhysicalBone3D).get_bone_id())
 	anim.advance(STEP)
@@ -156,17 +149,13 @@ func carry_on(motion: Dictionary) -> void:
 func die(info: Dictionary) -> void:
 	allow_settle = false
 	soft = false
-	var standing := fight if fight != null and not fight.done and fight._giving < 0.0 else null
-	if standing == null:
-		_drop_balance()
-	fight = null
 	_strength = null
 	tone = 0.0         # muscles that go on working after death are what made bodies dance
 	balance = 0.0
 	_active.erase(self)
 	end_reel()
 	corpse = Corpse.new()
-	corpse.begin(self, info, standing)
+	corpse.begin(self, info)
 
 ## Free places in the muscle budget. Dead or finished bodies give theirs back.
 static func muscle_slot(who: EnemyPhysical) -> bool:
@@ -428,17 +417,10 @@ func _exit_tree() -> void:
 	joints.free_all()
 	_release_pin()
 
-func _drop_balance() -> void:
-	if fight != null:
-		fight.finish(false)
-		fight = null
-	_strength = null
-
 func stop() -> void:
 	end_reel()
-	_drop_balance()
+	_strength = null
 	swayed = false
-	steady = null
 	soft = false
 	tone = 0.0
 	balance = 0.0
@@ -469,10 +451,10 @@ func set_floor_collision(on: bool) -> void:
 	for pb in bones:
 		pb.collision_mask = EnemyRig.MASK_RAG if on else 0
 
-## Dead but still on his feet. Bullets go on through him, so he shields nobody behind him.
+## Dead but not down yet. Bullets go on through him, so he shields nobody behind him.
 static func staggers(bone: PhysicalBone3D) -> bool:
 	var target := bone.get_meta(&"hazard_target", null) as Rifleman
-	return is_instance_valid(target) and target.physical.corpse != null and target.physical.corpse.balance != null
+	return is_instance_valid(target) and target.physical.corpse != null and target.physical.corpse.age < target.physical.corpse._blank
 
 ## Bullets into a dead body: every pellet pushes, sound and wound come once per trigger pull. Bypasses Damageable and
 ## Events.hit, so there is no score, hit marker or second drop.
@@ -512,54 +494,39 @@ func tumble(side: String, velocity: Vector3) -> void:
 	for nm: String in ["Hips", "Spine", "Spine2", "Neck", "Head"]:
 		(by_name[nm] as PhysicalBone3D).angular_velocity += turn
 
-## A LIVING body that was hit: from now on it is a physical body with weak muscles (struggle.gd) until its strength is back (signal caught)
-## or its footing is used up (`falls`). It keeps its own speed, the bullet only bends it.
-func sway(own: Vector3, dir: Vector3, push: float, bone: String, point: Vector3, react: RefCounted, left: float, chance: int) -> void:
+## A LIVING body that a hit takes off its feet: down at once, the way the shot goes (hit low: over it, running: his own way), one or both
+## hands to the floor. It lies a moment and gets up again. `chance` = the same luck on both PCs.
+func sway(own: Vector3, dir: Vector3, push: float, bone: String, infected: bool, chance: int) -> void:
 	start(own, 0.0)
 	swayed = true
-	down = randf_range(-0.65, -0.45) if react.get("infected") else randf_range(-0.2, 0.2)      # on top of recover_delay: s on the floor
-	fight = Struggle.new()
-	if not fight.begin(self, react, gait_pose, own, true, chance):
-		_give_up()
-		return
-	fight.m.s = 0.45 + 0.55 * left      # what earlier hits have left of him
-	fight.hit(bone, point, dir, push)
-
-## The footing is gone: down over the leg he stood on, hands first.
-func _give_up() -> void:
-	_side = ""
-	var on := fight.fall
-	fight = null
+	var luck := RandomNumberGenerator.new()
+	luck.seed = chance
+	down = luck.randf_range(-0.65, -0.45) if infected else luck.randf_range(-0.45, -0.1)      # on top of recover_delay: s on the floor
+	var flat := dir.slide(Vector3.UP).normalized()
+	var on := flat * (-0.7 if EnemyLook.region_of(bone) in [&"legs", &"hips"] else 1.0) + own.slide(Vector3.UP) * (0.6 if push < 60.0 else 0.2)      # a blast stops him
+	var b := torso_basis()
+	on = (on + b.x.slide(Vector3.UP) * luck.randf_range(-0.7, 0.7)).normalized()
+	twitch(bone, dir, push)
+	_side = ["", "Left", "Right"][luck.randi() % 3]
 	_strength = Strength.new()
 	_strength.start(1.2, on)
-	if not on.is_zero_approx():
-		# He goes over the way he was tipping, and the legs come after.
-		var turn := Vector3.UP.cross(on) * (2.6 if on.dot(torso_basis().z) > 0.4 else 0.8) * lt.scale      # ahead his own way tips him enough
-		var base := hips_pos().y
-		if on.dot(torso_basis().z) < 0.2:      # ahead and to the side both hands go for the floor at once
-			_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.FLOOR}
-		if on.dot(torso_basis().z) > 0.4:
-			# On his back one arm reaches behind him. Both would turn him over in the air.
-			_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.LIMP} if randf() < 0.5 else {"Left": Strength.Do.LIMP, "Right": Strength.Do.FLOOR}
-		for nm: String in ["Hips", "Spine", "Spine2", "Neck", "Head"]:
-			var pb := by_name[nm] as PhysicalBone3D
-			pb.angular_velocity = pb.angular_velocity.slide(Vector3.UP) + Vector3.UP * pb.angular_velocity.y * 0.2 + turn
-			pb.linear_velocity += turn.cross(Vector3.UP * (pb.global_position.y - base))
-		if on.dot(torso_basis().z) > 0.4:      # and swing up
-			for side: String in ["Left", "Right"]:
-				for nm: String in ["UpLeg", "Leg"]:
-					(by_name[side + nm] as PhysicalBone3D).angular_velocity += turn * randf_range(0.75, 1.1)
-
-func _fight_on(delta: float) -> void:
-	fight.tick(delta)
-	if not fight.done:
-		return
-	if fight.caught:
-		steady = fight
-		fight = null
-		caught.emit()
-	else:
-		_give_up()
+	# He goes over the way he was tipping, and the legs come after.
+	var turn := Vector3.UP.cross(on) * (2.6 if on.dot(b.z) > 0.4 else 1.2) * luck.randf_range(0.85, 1.15) * lt.scale
+	var base := hips_pos().y
+	if on.dot(b.z) < 0.2:      # ahead and to the side both hands go for the floor at once
+		_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.FLOOR}
+	if on.dot(b.z) > 0.4:
+		# On his back one arm reaches behind him. Both would turn him over in the air.
+		_strength.plan = {"Left": Strength.Do.FLOOR, "Right": Strength.Do.LIMP} if luck.randf() < 0.5 else {"Left": Strength.Do.LIMP, "Right": Strength.Do.FLOOR}
+	for nm: String in ["Hips", "Spine", "Spine2", "Neck", "Head"]:
+		var pb := by_name[nm] as PhysicalBone3D
+		pb.angular_velocity += turn
+		pb.linear_velocity += turn.cross(Vector3.UP * (pb.global_position.y - base)) + Vector3.DOWN * 0.5 * lt.scale
+	if on.dot(b.z) > 0.4:      # and swing up
+		for side: String in ["Left", "Right"]:
+			for nm: String in ["UpLeg", "Leg"]:
+				if not gone.has(side + nm):
+					(by_name[side + nm] as PhysicalBone3D).angular_velocity += turn * luck.randf_range(0.6, 1.0)
 
 func _tumble_on(delta: float) -> void:
 	_strength.tick(self, delta)
@@ -574,13 +541,10 @@ func _tumble_on(delta: float) -> void:
 		joints.hold(LIVING_FRICTION, LIVING_FRICTION, LIVING_FRICTION)
 
 ## A bullet in a living body that is flying or lying: the struck part jerks, the flight as a whole stays as it was.
-func twitch(bone: String, dir: Vector3, push: float, point: Vector3) -> void:
+func twitch(bone: String, dir: Vector3, push: float) -> void:
 	var struck := by_name.get(bone) as PhysicalBone3D
 	if struck == null or dir.is_zero_approx():
 		return
-	if fight != null:
-		fight.hit(bone, point, dir, push)
-		push *= 0.5
 	var jerk := dir.normalized() * minf(push / struck.mass, 5.0) * lt.scale
 	var mass := 0.0
 	for pb in bones:
@@ -687,11 +651,7 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 		if not simulating:
 			return
 	if alive and allow_settle:  # impact callbacks may already have killed the actor
-		if fight != null:
-			_fight_on(delta)
-			if not simulating or fight != null:
-				return            # he stands, no settling yet
-		elif _strength != null:
+		if _strength != null:
 			_tumble_on(delta)
 		elif not soft:
 			_flail_drive(delta, s, suspended)

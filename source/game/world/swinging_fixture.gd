@@ -11,10 +11,8 @@ var _velocity := Vector3.ZERO
 func _ready() -> void:
 	add_to_group(&"hanging_fixtures")
 	set_physics_process(false)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("2b3033")
-	steel.metallic = 0.7
-	steel.roughness = 0.5
+	_share()
+	var steel := _steel
 	if kind == Kind.CHAIN:
 		var links := int(length / 0.16)
 		var mm := MultiMesh.new()
@@ -34,20 +32,11 @@ func _ready() -> void:
 		_part(Vector3(0, -length - 0.1, 0), Vector3(0.22, 0.2, 0.22), steel)   # load block
 	else:
 		_part(Vector3(0, -length * 0.5, 0), Vector3(0.025, length, 0.025), steel)
-		var shade := CylinderMesh.new()
-		shade.top_radius = 0.08
-		shade.bottom_radius = 0.38
-		shade.height = 0.3
-		shade.material = steel
 		var cone := MeshInstance3D.new()
-		cone.mesh = shade
+		cone.mesh = _shade
 		cone.position.y = -length - 0.12
 		add_child(cone)
-		var bulb := StandardMaterial3D.new()
-		bulb.emission_enabled = true
-		bulb.emission = Color("ffe2b0")
-		bulb.emission_energy_multiplier = 2.5
-		_part(Vector3(0, -length - 0.3, 0), Vector3(0.2, 0.06, 0.2), bulb)
+		_part(Vector3(0, -length - 0.3, 0), Vector3(0.2, 0.06, 0.2), _bulb)
 		var light := OmniLight3D.new()
 		light.light_color = Color("ffd9a0")
 		light.light_energy = 1.4
@@ -57,13 +46,36 @@ func _ready() -> void:
 		add_child(light)
 
 func _part(at: Vector3, size: Vector3, material: Material) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	box.material = material
 	var node := MeshInstance3D.new()
-	node.mesh = box
+	node.mesh = _block
+	node.material_override = material
 	node.position = at
+	node.scale = size
 	add_child(node)
+
+static var _steel: StandardMaterial3D
+static var _bulb: StandardMaterial3D
+static var _shade: CylinderMesh
+static var _block: BoxMesh
+
+## One mesh and one material for all fixtures: what is equal is drawn together, a hall has up to fifteen of these parts in view.
+static func _share() -> void:
+	if _block != null:
+		return
+	_steel = StandardMaterial3D.new()
+	_steel.albedo_color = Color("2b3033")
+	_steel.metallic = 0.7
+	_steel.roughness = 0.5
+	_bulb = StandardMaterial3D.new()
+	_bulb.emission_enabled = true
+	_bulb.emission = Color("ffe2b0")
+	_bulb.emission_energy_multiplier = 2.5
+	_shade = CylinderMesh.new()
+	_shade.top_radius = 0.08
+	_shade.bottom_radius = 0.38
+	_shade.height = 0.3
+	_shade.material = _steel
+	_block = BoxMesh.new()
 
 func blast(origin: Vector3) -> void:
 	var offset := global_position - origin

@@ -128,7 +128,7 @@ func _draw_meter() -> void:
 		comparison = "UNRANKED"
 	elif run.best > 0:
 		comparison = "LEVEL WITH BEST" if delta == 0 else ("BEST +" + group(delta) if delta > 0 else group(-delta) + " TO BEST")
-	var goal := goal_line(sc)
+	var goal := goal_line(sc, run != null and run.get("mode") == &"push")
 	var tag_size := maxi(11, roundi(16 * k))
 	var score_size := maxi(16, roundi(24 * k))
 	var goal_size := maxi(12, roundi(18 * k))
@@ -226,9 +226,9 @@ func _draw_clear(center: float, y: float, k: float, still: bool) -> void:
 	UiStyle.hud_text(_ctl, text, Vector2(r.position.x, r.get_center().y + size * 0.35), size, Color(UiStyle.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER, w, UiStyle.head_font())
 
 ## The hall and what to do: the way on and what pays (a plain body shot never does, docs/SCORING.md), during a chain the multiplier.
-static func goal_line(sc: PushScorer) -> String:
+static func goal_line(sc: PushScorer, runs := false) -> String:
 	if sc.mult <= 1.0:
 		return "HALL %02d    Next: hall %02d    Headshots and wall kicks score" % [sc.halls, sc.halls + 1]
 	if sc.idle >= sc.t.hold_time:
-		return "HALL %02d    x%.1f DROPPING    Kill now" % [sc.halls, sc.mult]
-	return "HALL %02d    Kill to keep x%.1f" % [sc.halls, sc.mult]
+		return "HALL %02d    x%.1f DROPPING    %s now" % [sc.halls, sc.mult, "Run or kill" if runs else "Kill"]
+	return "HALL %02d    %s to keep x%.1f" % [sc.halls, "Run or kill" if runs else "Kill", sc.mult]

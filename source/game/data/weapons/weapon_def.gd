@@ -12,6 +12,9 @@ const RUN_SPEED_REF := 8.0 ## m/s horizontal speed that counts as full run for s
 @export var optic := &"iron"             ## iron | red_dot (red dot part of the model is hidden unless red_dot)
 @export var damage := 55.0
 @export var head_multiplier := 2.5
+## Everything that is not a head hit, limbs included (owner 2026-12-31: an AR needs one or two body shots fewer, head damage stays).
+## Guns of single heavy shots and shotguns stay at 1.0, they would kill with one shot where they needed two (test_body_damage.gd).
+@export var body_multiplier := 1.0
 @export_range(0.0, 1.0) var limb_multiplier := 1.0
 @export var fire_interval := 0.55
 @export var mag_size := 6
@@ -79,7 +82,7 @@ func limb_factor_at(distance: float) -> float:
 	return limb_factor if limb_range <= 0.0 or distance <= limb_range else 1.0
 
 func damage_for_zone(zone: int) -> float:
-	return damage * (head_multiplier if zone == Zone.HEAD else 1.0)
+	return damage * (head_multiplier if zone == Zone.HEAD else body_multiplier)
 
 ## Damage multiplier by distance (1.0 up to falloff_start, linear down to falloff_min_mult at falloff_end).
 func falloff_mult(distance: float) -> float:
@@ -113,7 +116,7 @@ func base_spread(ads: bool) -> float:
 func recoil_for(n: int, ads: bool) -> Vector2:
 	var k := mini(n, recoil_pattern_max_shots)
 	var m := recoil_ads_mult if ads else 1.0
-	return Vector2((recoil_pitch * feel.rhythm_at(n) + recoil_climb * k) * m, (recoil_yaw_drift * k + feel.side_at(n)) * m)
+	return Vector2((recoil_pitch * feel.rhythm_at(n, ads) + recoil_climb * k) * m, (recoil_yaw_drift * k + feel.side_at(n)) * m)
 
 ## Total spread in degrees for the next shot.
 func spread_for(ads: bool, speed: float, bloom_deg: float, burst_index := 0) -> float:

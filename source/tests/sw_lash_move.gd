@@ -179,6 +179,7 @@ func _pad_check() -> void:
 	GameSettings.set_value(&"pad_sensitivity", 1.0, false)
 	GameSettings.set_value(&"pad_ads_sensitivity", 0.8, false)
 	GameSettings.set_value(&"ads_sensitivity", 0.4, false)
+	GameSettings.set_value(&"pad_scope_sensitivity", 0.5, false)
 	GameSettings.set_value(&"aim_assist_pad", false, false)
 	GameSettings.set_value(&"invert_y", false, false)
 	rig.assist.reset()

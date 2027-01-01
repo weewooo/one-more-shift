@@ -1,38 +1,28 @@
 extends "res://game/world/chunks/places/factory_fork.gd"
-## Annealing hall: both lines meet under one great bell that still glows. Coils wait in two rows, the nearer to the bell the hotter. Looking
-## back, copper cooling pipes hang between the two ways in like a harp.
+## Annealing hall: a bell furnace over the end of the lane, coils in two rows, the nearer to it the hotter.
 const HOT := &"lamp_warm"
 
 func build() -> void:
 	marks.bell(Vector3(0, 4.95, -43.8))
-	marks.harp(Vector3(0, 4.9, -0.5), PI)
 	# Two rows of coils close in on the door; grey at the ways in, glowing at the bell.
 	var row := 0
-	for q: Array in [[6.6, -5.0], [5.6, -14.6], [4.6, -30.0], [4.2, -36.2]]:
+	for q: Array in [[3.7, -4.6], [4.9, -21.6], [4.9, -26.2]]:
 		for s: float in [-1.0, 1.0]:
-			put("coil", s * float(q[0]), 0, q[1], 1.7, 1.75, 1.9, 90 if row < 2 else 0, [&"steel_light" if row < 2 else (&"rust" if row == 2 else &"crane_worn"), &"paint_ochre", HOT if row > 1 else &"cable"])
+			put("coil", s * float(q[0]), 0, q[1], 1.7, 1.75, 1.9, 90 if row == 0 else 0, [&"steel_light" if row < 1 else (&"steel" if row == 1 else &"steel_light"), &"paint_ochre", HOT if row > 0 else &"cable"])
 		row += 1
-	put("slab", 0, 0, -9.0, 3.0, 1.1, 1.5, 0, [&"steel_light", &"paint_ochre"])
-	put("tongs", 0, 0, -16.0, 2.8, 1.25, 1.4, 0, [&"crane_worn", &"steel"])
-	put("rollers", 0, 0, -23.4, 4.2, 1.05, 1.4, 0, [&"steel", &"steel_light"])
-	put("tongs", 0, 0, -31.0, 2.6, 1.25, 1.4, 0, [&"crane_worn", &"steel"])
-	put("slab", -10.8, 0, -5.2, 3.0, 1.1, 1.5, 0, [&"steel_light", &"paint_ochre"])
-	put("slab", 10.8, 0, -5.2, 3.0, 1.1, 1.5, 0, [&"steel_light", &"paint_ochre"])
-	put("oil", -11.4, 0, -29.4, 2.5, 1.15, 1.25, 90, [&"steel", &"paint_ochre"])
+	put("coil", 0, 0, -10.6, 1.7, 1.75, 1.9, 0, [&"steel", &"paint_ochre", HOT])
+	put("slab", 0, 0, -7.6, 3.0, 1.1, 1.5, 0, [&"steel_light", &"paint_ochre"])
+	put("slab", 0, 0, -5.0, 3.0, 1.1, 1.5, 0, [&"steel_light", &"paint_ochre"])
 	put("dies", 11.0, 0, -36.8, 2.3, 1.22, 1.2, 90, [&"crane_worn", &"steel_light"])
 	put("rollers", -10.6, 0, -40.2, 3.4, 1.05, 1.4, 90, [&"steel", &"steel_light"])
-	hang("shelf", -15.3, 0, -22.0, 0.6, 3.2, 6.6, [&"steel", &"steel_light", &"crane_worn"])
-	hang("panel", 15.4, 0, -26.0, 0.2, 2.6, 5.4, [&"brick_dark", &"steel_light", &"pipe_brass"])
+	put("tongs", 11.0, 0, -40.2, 2.6, 1.25, 1.4, 90, [&"crane_worn", &"steel"])
+	hang("shelf", -15.3, 0, -28.4, 0.6, 3.2, 5.0, [&"steel", &"steel_light", &"crane_worn"])
+	hang("panel", 15.4, 0, -26.0, 0.2, 2.6, 5.0, [&"steel", &"steel_light", &"pipe_brass"])
 	hang("louvre", 15.4, 0.2, -18.2, 0.24, 2.4, 4.0, [&"steel", &"pipe_brass"])
-	hang("pipes", -15.35, 3.7, -24.0, 0.3, 0.9, 12.0, [&"pipe_brass", &"rust"])
-	hang("pipes", 15.35, 3.4, -36.8, 0.3, 0.9, 11.0, [&"pipe_brass", &"rust"])
 	# Scale and heat on the floor below the bell.
-	HallKit.inlay(c, -4.8, 4.8, -45.0, -40.8, 0.0, 0.6, [&"brick_dark", &"steel"], true)
-	Ground.wear(c, Vector3(0.2, 0.008, -36.4), 5.0, 1.4, 1.5)
 	Ground.oil(c, Vector3(2.0, 0, -19.6), 1.1, 0.3)
 	for s: float in [-1.0, 1.0]:
-		Ground.tracks(c, Vector3(s * 9.0, 0.004, -2.0), Vector3(s * 8.4, 0.004, -20.0), Vector3(s * 1.2, 0.004, -38.6), 1.4, 0.24)
-		c.light(Vector3(s * 4.2, 1.9, -35.0), 6.0, 2.4, Color("ff8a3c"))
+		c.light(Vector3(s * 4.2, 1.9, -35.0), 7.5, 2.8, Color("ffa866"))
 
 ## Coil on its cradle. The third material fills the eye: dark when cold, a lamp when it has just left the bell.
 func _c_coil(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:

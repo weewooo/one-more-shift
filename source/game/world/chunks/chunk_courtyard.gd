@@ -13,6 +13,7 @@ const Vehicle := preload("res://game/world/chunks/sw_vehicle.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const L := 50.0
 const GATE_END := 38.0
+const PLASTER := &"plaster_house"      ## the houses are plastered towards their yard, brick is what the street and the works show
 const WX := 8.0            ## court half width (wing faces at |x| = 8)
 const LANE := 14.0         ## gallery lane outer edge (room wall plane |x| = 14.25)
 const WALK := 10.2         ## walkway inner edge (strip 8..10.2 holds the stairs)
@@ -66,6 +67,16 @@ func _planter(veg: Vegetation, c: Vector3, w: float, d: float, h: float) -> void
 	vbox(c, Vector3(w - 0.44, h - 0.05, d - 0.44), &"cable")
 	var soil := Rect2(c.x - w * 0.5, c.z - d * 0.5, w, d).grow(-0.3)
 	veg.patch(soil, c.y + h - 0.05, w * d * 1.6, Vegetation.GROUND)
+
+## Tenants' geraniums under a gallery window, on two brackets.
+func _flower_box(p: Vector3) -> void:
+	var k := HallKit.new(self)
+	k.at(p)
+	k.b(0, 0, 0, 0.24, 0.22, 1.3, &"wood")
+	k.b(0, 0.17, 0, 0.18, 0.06, 1.22, &"earth_dark")
+	for i in 5:
+		k.bush(0.0, 0.2, -0.5 + i * 0.25, 0.14 + 0.03 * (i % 2))
+		k.b(0.05 * (1 - i % 3), 0.27 + 0.04 * (i % 2), -0.46 + i * 0.23, 0.07, 0.07, 0.09, &"paint_red" if i % 2 else &"paint_coral")
 
 func _bench(p: Vector3, yaw := 0.0) -> void:
 	var b := Basis(Vector3.UP, yaw)
@@ -133,33 +144,21 @@ func _layout() -> void:
 	slot(Vector3(-17, 0, -28.5), &"flank")
 	barrel(Vector3(7.5, 0, -3.0), &"gas")
 	barrel(Vector3(-6.0, BY, -24.0), &"gas")
-	HallKit.garland(self, Vector3(-9.0, 7.2, -10), Vector3(9.0, 7.4, -13), 1.0, &"cable", 1.4)
-	HallKit.garland(self, Vector3(-9.0, 7.4, -20), Vector3(9.0, 7.2, -23), 1.0, &"cable", 1.4)
-	# Tenants' yard on a wedding day: the table is laid, the washing was forgotten on the lines.
+	# Tenants' yard: the washing on one line above. The middle stays free up to the gate.
 	var town := Town.new(self)
-	town.feast(Vector3(4.9, 0, -19.4), PI * 0.5, 7.6)
-	town.flower_arch(Vector3(-4.8, 0, -15.0), 0.4)
-	town.pigeon_loft(Vector3(-5.3, 0, -22.8), 0.7)
-	# Through the gate drove the bridal car: confetti, tin cans, lanterns, and the chairs that did not fit in the yard.
-	town.lanterns(Vector3(-6.4, 4.2, -29.0), Vector3(6.4, 3.7, -31.0), 0.7, 7)
-	town.lanterns(Vector3(-6.4, 3.7, -35.0), Vector3(6.4, 3.7, -37.0), 0.7, 7)
+	var set_ := HallKit.new(self)
+	set_.put(&"seat", Vector3(4.9, 0, -17.4), PI * 0.5)
+	set_.put(&"planter", Vector3(4.9, 0, -20.4), PI * 0.5)
 	if not bare:
 		Ground.repair(self, Vector3(-1.4, 0, -29.6), 5.2, 2.8, 1.45, &"asphalt_patch")
 		Ground.repair(self, Vector3(2.6, 0, -41.0), 6.0, 3.0, 0.2, &"asphalt_patch")
 	Ground.tracks(self, Vector3(1.4, 0, -27.0), Vector3(-1.6, 0, -38.0), Vector3(0.6, 0, -49.0), 1.7, 0.26, &"tar")
 	Ground.crack(self, Vector3(-3.4, 0, -44.0), 0.5, 5.0)
-	for at: Array in [[0.0, -28.4, 3.2], [1.0, -34.4, 2.8], [-1.2, -16.6, 3.0]]:
-		for i in 70:
-			var a := i * 2.4
-			var r: float = at[2] * sqrt(i / 70.0) * (1.0 + 0.12 * sin(i * 5.0))
-			vboxc(Vector3(at[0] + cos(a) * r, 0.016 + 0.0006 * (i % 7), at[1] + sin(a) * r), Vector3(0.1, 0.004, 0.07), [&"paint_red", &"paint_white", &"paint_ochre", &"paint_blue"][i % 4], Basis(Vector3.UP, i * 1.3))
-	for item: Array in [[-8.8, 6.7, -14.6, 8.8, 6.9, -16.0, 1], [-8.8, 10.4, -18.6, 8.8, 10.2, -19.4, 4], [-8.8, 6.9, -21.8, 8.8, 6.6, -24.4, 2], [-8.8, 10.3, -9.2, 8.8, 10.5, -8.0, 3], [-8.8, 6.6, -6.4, 8.8, 6.8, -5.4, 0]]:
+	for item: Array in [[-8.8, 6.7, -20.6, 8.8, 6.9, -21.6, 1]]:
 		town.laundry(Vector3(item[0], item[1], item[2]), Vector3(item[3], item[4], item[5]), 0.7, item[6])
-	for z: float in [-15.6, -18.4, -21.2]:
-		HallKit.garland(self, Vector3(1.0, 3.6, z), Vector3(8.6, 3.7, z - 1.0), 0.4, &"cable", 0.8)
 	light(Vector3(4.6, 3.2, -19.4), 9.0, 2.4, Color("ffcf97"))
 	HallFill.run(self, {"walls": false, "tags": "street office", "islands": 1, "way": 1.6, "levels": [0.0, 4.0, 8.0], "skip": [&"skip", &"sofa", &"shelf_office"],
-		"island_ids": [&"stall", &"sandbags", &"cartons"]})
+		"island_ids": [&"sandbags", &"cartons"]})
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(40, 14, L), &"outdoor")
 
 ## A settled drainage channel slopes up to the bench landing. The two outer edges meet
@@ -213,13 +212,13 @@ func _wing(s: float) -> void:
 	var out := -s            # normal pointing into the court / lane
 	_fx(s, WX, 20, -L, 0, 0, &"concrete_dark", 0.5)
 	# end masses (stair blocks at the street end and the north end) + outer wall + end walls
-	_bx(s, LANE, 20, -3.5, 0, 0, 12, &"brick")
-	_bx(s, LANE, 20, -GATE_END, -33.5, 0, 12, &"brick")
-	wall_x(s * 19.75, -L, 0, 0, 12, [], &"brick")
-	wall_z(-0.25, minf(s * WX, s * 20), maxf(s * WX, s * 20), 0, 12, [], &"brick")
+	_bx(s, LANE, 20, -3.5, 0, 0, 12, PLASTER)
+	_bx(s, LANE, 20, -GATE_END, -33.5, 0, 12, PLASTER)
+	wall_x(s * 19.75, -L, 0, 0, 12, [], PLASTER)
+	wall_z(-0.25, minf(s * WX, s * 20), maxf(s * WX, s * 20), 0, 12, [], PLASTER)
 	# Both arcades now continue beyond the gatehouse, returning to the repair yard.
 	var bypass := -9.55 if s < 0 else 12.35
-	wall_z(-GATE_END + 0.25, minf(s * WX, s * 20), maxf(s * WX, s * 20), 0, 12, [bypass], &"brick", 0.5, false, 2.25, 3.2)
+	wall_z(-GATE_END + 0.25, minf(s * WX, s * 20), maxf(s * WX, s * 20), 0, 12, [bypass], PLASTER, 0.5, false, 2.25, 3.2)
 	ChunkDress.door_surround(self, bypass, -GATE_END + 0.5, 1, 0, 2.25, 3.2)
 	ChunkDress.door_surround(self, bypass, -GATE_END, -1, 0, 2.25, 3.2)
 	vbox(Vector3(bypass, 0, -37.28), Vector3(2.2, 0.012, 0.15), &"paint_white")
@@ -266,8 +265,7 @@ func _wing(s: float) -> void:
 	_rail_segs(s * WALK, 4.0, [[-0.5, -8.0], [-11.0, -26.0], [-29.0, -37.5]])
 	_rail_segs(s * WALK, 8.0, [[-0.5, -10.8], [-13.2, -18.0], [-21.0, -23.6], [-28.4 if s < 0 else -26.0, -35.0]])
 	_rail_segs(s * (WX + 0.05), 4.0, [[-26.0, -29.0]])
-	if s < 0:
-		_rail_segs(s * (WX + 0.05), 8.0, [[-18.0, -21.0]])
+	_rail_segs(s * (WX + 0.05), 8.0, [[-18.0, -21.0]])
 	# arcade columns + fascia trims under each walkway
 	for zc in [-14.5, -23.0, -31.5]:
 		_column(s * 10.5, zc, 3.6)
@@ -284,16 +282,18 @@ func _wing(s: float) -> void:
 			var zb: float = ROOM_Z[r + 1]
 			var zc := (za + zb) * 0.5
 			var face: float = LANE + offsets[(lv + r) % 3]
-			wall_x(s * (face + 0.25), zb, za, y0, y0 + 3.6, [zc + 2.6, zc - 2.6], &"brick")
+			wall_x(s * (face + 0.25), zb, za, y0, y0 + 3.6, [zc + 2.6, zc - 2.6], PLASTER)
 			for dz in [zc + 2.6, zc - 2.6]:
 				_door_frame(s * (face + 0.25), dz, y0, out)
 			ChunkDress.window(self, Vector3(s * face, y0 + 1.9, zc), 1.3, 1.5, Vector3(out, 0, 0), (lv + r) % 2 == 0)
+			if (lv + r) % 3 != 1:
+				_flower_box(Vector3(s * face + out * 0.16, y0 + 0.7, zc))
 			if r > 0:
 				var previous: float = LANE + offsets[(lv + r - 1) % 3]
 				var corner := minf(previous, face)
 				# Side doors connect all three workshops. A runner can flank without returning to the gallery.
 				var cross_x := s * 16.9
-				wall_z(za, minf(s * corner, s * 19.5), maxf(s * corner, s * 19.5), y0, y0 + 3.6, [cross_x], &"brick", 0.3, false, 2.34, 2.86)
+				wall_z(za, minf(s * corner, s * 19.5), maxf(s * corner, s * 19.5), y0, y0 + 3.6, [cross_x], PLASTER, 0.3, false, 2.34, 2.86)
 				for edge in [-1.22, 1.22]:
 					vbox(Vector3(cross_x + edge, y0, za), Vector3(0.1, 2.9, 0.38), &"trim")
 				vbox(Vector3(cross_x, y0 + 2.86, za), Vector3(2.54, 0.14, 0.38), &"trim_light")
@@ -338,17 +338,17 @@ func _room(s: float, y0: float, zc: float, za: float, zb: float, idx: int, face:
 
 func _gatehouse() -> void:
 	# The west ticket office is a walk-through shortcut to the road. The east wall splays out to the court.
-	_bx(-1, 5, WX, -GATE_END, -32.5, 0, 6.2, &"brick")
-	_bx(-1, 7.64, WX, -32.5, -26.36, 0, 6.2, &"brick")
-	wall_z(-26.18, -WX, -5, 0, 6.2, [-6.5], &"brick", 0.36, false, 2.1, 3.2)
-	wall_x(-5.18, -32.5, -26.36, 0, 6.2, [-29.5], &"brick", 0.36, false, 2.1, 3.2)
+	_bx(-1, 5, WX, -GATE_END, -32.5, 0, 6.2, PLASTER)
+	_bx(-1, 7.64, WX, -32.5, -26.36, 0, 6.2, PLASTER)
+	wall_z(-26.18, -WX, -5, 0, 6.2, [-6.5], PLASTER, 0.36, false, 2.1, 3.2)
+	wall_x(-5.18, -32.5, -26.36, 0, 6.2, [-29.5], PLASTER, 0.36, false, 2.1, 3.2)
 	ChunkDress.door_surround(self, -6.5, -26.0, 1.0, 0, 2.1, 3.2, false)
 	ChunkDress.cage_light(self, Vector3(-6.5, 3.55, -25.90))
-	_bx(1, 5, WX, -GATE_END, -29, 0, 6.2, &"brick")
-	_bx(1, 7.72, WX, -29, -26.1, 0, 6.2, &"brick")
+	_bx(1, 5, WX, -GATE_END, -29, 0, 6.2, PLASTER)
+	_bx(1, 7.72, WX, -29, -26.1, 0, 6.2, PLASTER)
 	var a := Vector3(5.1, 6.2, -29.0)
 	var b := Vector3(7.85, 6.2, -26.1)
-	ramp(a, b, 0.32, &"brick", 6.2)
+	ramp(a, b, 0.32, PLASTER, 6.2)
 	var inset := a.direction_to(b).cross(Vector3.UP) * 0.18
 	for height in [0.9, 3.45, 5.85]:
 		var sill := Vector3.DOWN * (6.2 - float(height)) + inset
@@ -380,7 +380,7 @@ func _gatehouse() -> void:
 	vbox(Vector3(0, 6.3, -25.93), Vector3(3.2, 0.7, 0.2), &"paint_blue")
 	vbox(Vector3(0, 6.45, -25.81), Vector3(2.4, 0.3, 0.04), &"paint_white")
 	hazard_scene(&"live_wire", Vector3(4.7, 0, -31.0), -PI * 0.5)
-	_pc(P_BARRIER, Vector3(-2.2, 0, -34.5), Vector3(1.57, 1.11, 0.44), PI)
+	_pc(P_BARRIER, Vector3(-4.0, 0, -34.5), Vector3(1.57, 1.11, 0.44), PI)
 	prop(P_SEC, Vector3(-5.0, 4.2, -29.0), PI * 0.5)
 	prop(P_SEC, Vector3(5.0, 4.2, -35.0), -PI * 0.5)
 	light(Vector3(0, 5.0, -31.0), 12.0, 1.6, Color(1.0, 0.8, 0.55))
@@ -389,12 +389,12 @@ func _gatehouse() -> void:
 
 ## The gate opens into a repair yard. The road and the cross-aisle to the tool store stay clear.
 func _service_yard() -> void:
-	wall_z(-L + 0.25, -20, 20, 0, 10.4, [0.0], &"brick", 0.5, true, 10.0, 6.0)
+	wall_z(-L + 0.25, -20, 20, 0, 10.4, [0.0], PLASTER, 0.5, true, 10.0, 6.0)
 	ChunkDress.door_surround(self, 0, -L + 0.5, 1, 0, 10, 6)
 	# Chamfer the west retaining wall around a recessed, planted service island.
 	var a := Vector3(-11, 9.5, -GATE_END)
 	var b := Vector3(-19.5, 9.5, -46.5)
-	ramp(a, b, 0.48, &"brick_dark", 9.5)
+	ramp(a, b, 0.48, PLASTER, 9.5)
 	var normal := a.direction_to(b).cross(Vector3.UP)
 	for i in 3:
 		var window := a.lerp(b, (i + 0.5) / 3.0) + normal * 0.245 + Vector3.DOWN * 3.1
@@ -521,11 +521,7 @@ func _footbridges() -> void:
 		var span: float = deck[1]
 		floor_(-span, span, deck[2], deck[3], y, &"steel" if y == 4.0 else &"steel_light", 0.3)
 		for z in [deck[2], deck[3]]:
-			if y == 8.0 and z == -13.2:
-				railing(Vector3(-span, y, z), Vector3(-6.15, y, z))
-				railing(Vector3(-1.45, y, z), Vector3(span, y, z))
-			else:
-				railing(Vector3(-span, y, z), Vector3(span, y, z))
+			railing(Vector3(-span, y, z), Vector3(span, y, z))
 			vbar(Vector3(-span, y - 0.4, z), Vector3(span, y - 0.4, z), 0.14, &"steel", 0.24)
 			# Keep deep bracing inside the court, clear of the stair below the upper deck.
 			vbar(Vector3(-WX, y - 0.94, z), Vector3(WX, y - 0.94, z), 0.1, &"steel")
@@ -535,16 +531,6 @@ func _footbridges() -> void:
 				var x := -WX + k * 2.0
 				vbar(Vector3(x, y - 0.42, z), Vector3(x + 1, y - 0.94, z), 0.06, &"steel")
 				vbar(Vector3(x + 1, y - 0.94, z), Vector3(x + 2, y - 0.42, z), 0.06, &"steel")
-	# A diagonal spur connects the upper bridge to the east landing. Both original crossings stay open.
-	var a := Vector3(-3.8, 8.006, -13.2)
-	var b := Vector3(8.05, 8.006, -19.5)
-	var dir := a.direction_to(b)
-	ramp(a - dir * 2.08, b + dir * 0.60, 2.2, &"steel", 0.30)
-	for side in [-1.0, 1.0]:
-		var start := a + Vector3.RIGHT * (2.35 * float(side))
-		var end := b + Vector3.BACK * (1.25 * float(side))
-		railing(start, end)
-		vbar(start + Vector3.DOWN * 0.42, end + Vector3.DOWN * 0.42, 0.12, &"steel_light", 0.24)
 	for x in [-5.5, 5.5]:
 		ChunkDress.cage_light(self, Vector3(x, 3.6, -9.5))
 		light(Vector3(x, 3.35, -9.5), 7.0, 1.0, Color(1.0, 0.8, 0.55))

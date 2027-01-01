@@ -141,6 +141,10 @@ func _put(kind: StringName, p: Vector3, scale_mul := 1.0, basis_override = null,
 		return false
 	if check and (_in_keep(p) or not _grounded(p)):
 		return false
+	# Not out of a machine or a crate that stands there: the leaves reach a hand further than the root.
+	if check and c._cols_near(AABB(p + Vector3(-0.45, 0.1, -0.45), Vector3(0.9, 0.4, 0.9))).any(func(i: int) -> bool:
+			return c._prop_cols.has(i) and c._col_aabb(i).intersects(AABB(p + Vector3(-0.45, 0.1, -0.45), Vector3(0.9, 0.4, 0.9)))):
+		return false
 	var def: Dictionary = KINDS[kind]
 	var ms: Array = _asset_meshes(def["id"])
 	if ms.is_empty():

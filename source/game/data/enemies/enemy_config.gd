@@ -71,6 +71,7 @@ extends Resource
 @export var shield := false                ## carries a shield, see docs/ENEMY_HOOK_TARGETS.md
 @export var heavyweight := false           ## a plain kick only staggers it
 @export var helmet := false                ## a headshot knocks the helmet off first
+@export var head_kills := false            ## a head shot always kills, whatever the gun has left at that distance (Zombie, round 1)
 @export var helmet_hit_factor := 0.3       ## share of the damage the helmeted head still takes
 @export var armor := 0.0                   ## share of body damage the plates absorb
 

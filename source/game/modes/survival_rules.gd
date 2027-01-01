@@ -163,6 +163,7 @@ static func config(wave: int, what: int, step := Pace.WALK, at := 0.5) -> EnemyC
 	# its health is gone, so the threshold carries on from there.
 	cfg.trauma_threshold *= maxf(1.0, cfg.max_health / (WOUNDS.health_reference * WOUNDS.toughness_max))
 	cfg.gait_rate *= lerpf(0.9, 1.1, at)
+	cfg.head_kills = wave <= TUNE.head_kills_until and what != Kind.TYRANT
 	cfg.walk_speed = cfg.run_speed * 0.8
 	if what != Kind.TYRANT:
 		cfg.melee_damage = minf(TUNE.claw_damage_limit, TUNE.claw_damage + TUNE.claw_damage_step * (wave - 1)) * (0.8 if what == Kind.RUNNER else TUNE.crawler_claw if what == Kind.CRAWLER else 1.0)

@@ -27,6 +27,13 @@ extends Resource
 @export_group("Rhythm")
 @export var rhythm: PackedFloat32Array = []    ## share of recoil_pitch of the n-th shot of a string, the last value stays (empty = even)
 @export var side_path: PackedFloat32Array = [] ## deg sideways of the n-th shot, starts over at the end
+@export_group("Hip fire")
+## At the hip the view climbs with every shot and the gun rides along with it. A view that is back before the next shot only nods on the spot,
+## then the gun seems to shake in the hand.
+@export var hip_rhythm: PackedFloat32Array = [] ## `rhythm` at the hip (empty = the same)
+@export var hip_recovery := 0.0      ## 1/s the view sinks while the shots go on, after the last one WeaponDef.recoil_recovery (0 = always that)
+@export var hip_turn := 1.0          ## share of the turn of the gun in the hand (snap_pitch, yaw, roll) at the hip, the rest is up to the view
+@export var hip_snap := 1.0          ## share of the camera punch below at the hip: it returns with every shot and does not climb
 @export_group("Hit")
 @export var hit_stop := 0.0          ## s the struck figure alone freezes (its LocalTime), full strength up close
 @export_group("Handling")
@@ -43,8 +50,9 @@ extends Resource
 @export var action_beat := 0.0       ## second beat: how hard pump or bolt move gun and view (0 = only the part itself)
 @export var seed := 1
 
-func rhythm_at(n: int) -> float:
-	return 1.0 if rhythm.is_empty() else rhythm[mini(n, rhythm.size() - 1)]
+func rhythm_at(n: int, ads := true) -> float:
+	var row := rhythm if ads or hip_rhythm.is_empty() else hip_rhythm
+	return 1.0 if row.is_empty() else row[mini(n, row.size() - 1)]
 
 func side_at(n: int) -> float:
 	return 0.0 if side_path.is_empty() else side_path[n % side_path.size()]

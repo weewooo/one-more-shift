@@ -64,6 +64,8 @@ static func is_low(bone: String) -> bool:
 static func kind_of(info: Dictionary) -> StringName:
 	var gun := info.get("weapon") as WeaponDef
 	if gun != null:
+		if info.get("kiln_secondary", false) and gun.id == &"kiln_scatter":
+			return &"burn"
 		if gun.pellets > 1:
 			return &"tear"
 		if gun.id == &"kiln_arc":

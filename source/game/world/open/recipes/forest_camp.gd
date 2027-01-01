@@ -19,6 +19,9 @@ static func build(c: SectorCanvas, lot: Dictionary) -> void:
 	c.vcyl(mid + Vector3(0, 0.25, 0), 0.6, 0.06, &"cable", 9)
 	c.vbox(mid + Vector3(0, 0.3, 0), Vector3(0.5, 0.12, 0.5), &"lamp_dim", 0.6)
 	c.colbox(mid, Vector3(1.6, 0.3, 1.6))
+	# A 30 cm lip can quantize to one traversable 25 cm voxel. The
+	# capsule cannot climb it. Keep paths outside the fire ring.
+	c._nav_box(Transform3D(Basis.IDENTITY, mid + Vector3.UP * 0.5), Vector3(1.6, 1.0, 1.6))
 	# log benches around it
 	for k in 3:
 		var a := TAU * k / 3.0 + rng.randf() * 0.5

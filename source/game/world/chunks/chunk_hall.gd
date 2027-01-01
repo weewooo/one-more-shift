@@ -3,7 +3,7 @@ extends ChunkBase
 ## variant: pass (door in, door out) | fork (door in, two doors out at x = +-9) | merge (two doors in, one out) | start (sealed back).
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
-const Auction := preload("res://game/world/chunks/kit_auction.gd")
+const Way := preload("res://game/world/chunks/hall_way.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Machine := preload("res://game/world/chunks/sw_foundry.gd")
@@ -11,6 +11,13 @@ const W := 15.0
 const L := 42.0
 const BEAMS := [-7.0, -14.0, -21.0, -28.0, -35.0]
 const H := 9.0
+## One construction all round: sheet metal on a concrete foot. Side walls, foot, lamps near the door and near the exit, fill light.
+const LOOK := {
+	"start": [&"corrugated", &"slab_pale", Color("ffe0b4"), Color("ffe0b4"), Color("bcd4ee")],
+	"pass": [&"corrugated", &"slab_pale", Color("f0eee4"), Color("fff0d8"), Color("bcd4ee")],
+	"merge": [&"panel_sand", &"concrete_dark", Color("f2ead8"), Color("ffe2b8"), Color("c4d6ea")],
+	"fork": [&"panel_green", &"concrete_dark", Color("f2ead8"), Color("ffe2b8"), Color("c4d6ea")],
+}
 
 func meta() -> Dictionary:
 	var tags := PackedStringArray(["combat_room"])
@@ -36,23 +43,25 @@ func _layout() -> void:
 		_loading_floor()
 	else:
 		floor_(-W, W, -L, 0, 0, &"concrete")
+		_way()
 	# Roof lights between the beams: the first one lights the floor right in front of the start.
 	HallKit.open_roof(self, -W, W, -L, 0, H + 0.5, &"corrugated_rust", 0.5,
 		[Rect2(-7.0, -6.3, 8.0, 4.8), Rect2(-10.0, -20.2, 8.5, 5.4), Rect2(0.5, -27.2, 8.5, 5.2), Rect2(-10.0, -41.0, 8.5, 5.2)])
-	wall_z(-0.25, -W, W, 0, H, ins, &"corrugated")
-	wall_z(-L + 0.25, -W, W, 0, H, outs, &"corrugated")
-	wall_x(-W + 0.25, -L, 0, 0, H, [], &"corrugated")
-	wall_x(W - 0.25, -L, 0, 0, H, [], &"corrugated")
+	var look: Array = LOOK[variant]
+	wall_z(-0.25, -W, W, 0, H, ins, look[0])
+	wall_z(-L + 0.25, -W, W, 0, H, outs, look[0])
+	wall_x(-W + 0.25, -L, 0, 0, H, [], look[0])
+	wall_x(W - 0.25, -L, 0, 0, H, [], look[0])
 	for x in ins:
 		ChunkDress.door_surround(self, x, -0.5, -1.0, 0, DOOR_W, DOOR_H, false)
 	for x in outs:
 		ChunkDress.door_surround(self, x, -L + 0.5, 1.0, 0, DOOR_W, DOOR_H)
 		DressB.wall_lamp(self, Vector3(x, 4.45, -L + 0.5), Vector3.BACK)
-	DressB.wall_pipe_x(self, -L + 0.5, 1, 6.75, -14.5, 14.5, 0.24, &"rust", 0.08)
+	DressB.wall_pipe_x(self, -L + 0.5, 1, 6.75, -14.5, 14.5, 0.24, &"rust", 0.2)
 	# Dado and bay posts continue around both end walls, clear of the door panels.
 	var gaps := outs.map(func(x: float) -> Vector2: return Vector2(x, 3.7))
-	DressB.wall(self, true, -L + 0.5, 1.0, -7.0 if variant != "fork" else -6.0, 14.4, 0, H, &"panel_green", 1.7, 5.4, gaps, &"trim", false)
-	DressB.wall(self, true, -0.5, -1.0, -14.4, 14.4, 0, H, &"panel_green", 1.7, 5.8, ins.map(func(x: float) -> Vector2: return Vector2(x, 3.7)), &"trim", false)
+	DressB.wall(self, true, -L + 0.5, 1.0, -7.0 if variant != "fork" else -6.0, 14.4, 0, H, look[1], 1.7, 5.4, gaps, &"trim", false)
+	DressB.wall(self, true, -0.5, -1.0, -14.4, 14.4, 0, H, look[1], 1.7, 5.8, ins.map(func(x: float) -> Vector2: return Vector2(x, 3.7)), &"trim", false)
 	_dispatch_wing()
 	# roof beams with grapple anchors
 	for z in BEAMS:
@@ -68,7 +77,7 @@ func _layout() -> void:
 				continue
 			# Keep the diagonal from each fork or merge entrance open above waist-high stock.
 			var base := Vector3(x, 0, bays[i])
-			if bare and ((variant == "fork" and i >= 2) or (variant == "merge" and i >= 1)):
+			if bare and ((variant == "fork" and i >= 2) or (variant == "merge")):
 				continue
 			if (variant == "fork" and i >= 2) or (variant == "merge" and i >= 1):
 				cover_col(base, Vector3(1.23, 1.05, 2.43))
@@ -83,22 +92,20 @@ func _layout() -> void:
 			for edge in [-1, 1]:
 				ChunkDress.lane(self, x + edge * 1.05, -15.1, -11.9 if side < 0 else -8.8, 0.1)
 				ChunkDress.lane(self, x + edge * 1.05, -21.65, -18.35, 0.1)
-		DressB.wall(self, false, side * 14.5, -side, -L + 0.5, -0.5, 0, H, &"panel_green", 1.7, 6.8, [], &"trim", false)
+		DressB.wall(self, false, side * 14.5, -side, -L + 0.5, -0.5, 0, H, look[1], 1.7, 50.0, [], &"trim", false)      # no posts of its own: those of the beams stand between the windows
 		DressB.extinguisher(self, false, side * 14.5, -side, -6.0)
 		for bay in 6:
 			for k in 2:
-				var center := Vector3(side * 14.49, 6.6, -3.5 - bay * 7.0 + (k - 0.5) * 3.1)
-				ChunkDress.bay_window(self, center, 2.8, 1.8, Vector3.LEFT * side, bay * 2 + k + side + 1)
+				var center := Vector3(side * 14.49, 6.6, -3.5 - bay * 7.0 + (k - 0.5) * 2.75)
+				if side < 0 and minf(absf(center.z + 7.75), absf(center.z + 19.9)) < 1.8:
+					continue                   # here the walls of the dispatch wing meet the outer wall
+				ChunkDress.bay_window(self, center, 2.4, 1.8, Vector3.LEFT * side, bay * 2 + k + side + 1)
 		for z in BEAMS:
 			vbox(Vector3(side * 14.28, 0, z), Vector3(0.4, 8.3, 0.45), &"steel")
 			for i in 5:
 				vbar(Vector3(side * i * 2.8, 8.2, z), Vector3(side * (i + 0.5) * 2.8, 7.3, z), 0.12, &"steel")
 				vbar(Vector3(side * (i + 0.5) * 2.8, 7.3, z), Vector3(side * (i + 1) * 2.8, 8.2, z), 0.12, &"steel")
 			vbox(Vector3(side * 7, 7.2, z), Vector3(14, 0.15, 0.22), &"steel")
-		for i in (0 if variant == "start" else 8):
-			if side < 0 and i == 2:
-				continue
-			vbox(Vector3(side * 3.8, 0.008, -2 - 3 * i), Vector3(0.12, 0.004, 1.7), &"paint_white")
 		var a := Vector3(side * 10, 6.75, -0.5)
 		var b := Vector3(side * 10, 6.75, -L + 0.5)
 		if side < 0:
@@ -162,7 +169,7 @@ func _layout() -> void:
 	for x in [-5.5, 5.65 if variant == "start" else 2.8]:
 		pillar(Vector3(x, 0, -21.6), 3.7, 0.3)
 		vbox(Vector3(x, 0, -21.6), Vector3(0.45, 0.18, 0.45), &"trim")
-		vbox(Vector3(x, 0.5, -21.6), Vector3(0.316, 0.47, 0.316), &"hazard")
+		vbox(Vector3(x, 0.5, -21.6), Vector3(0.316, 0.47, 0.316), &"paint_ochre")
 		for side in [-1, 1]:
 			vbar(Vector3(x, 2.73, -21.6), Vector3(x + side * 0.94, 3.54, -21.6), 0.11, &"steel")
 	alt("mezzanine")
@@ -186,20 +193,31 @@ func _layout() -> void:
 	light(Vector3(10, 3.17, -10.2), 6.4, 1.18, Color("b4d7f0"))
 	for z in [-14, -23, -32, -39]:
 		ChunkDress.kit(self, &"lamp_hanging_industrial", Vector3(0, 9.01, z), Vector3(0.9, 1.8, 0.9))
-		light(Vector3(0, 6.95, z), 8, 1.07, Color(1.0, 0.8, 0.52))
+		light(Vector3(0, 6.95, z), 8, 1.07 if variant == "start" else 1.5, look[2] if z > -30 else look[3])
 	# The sun does the work now, two cool fills keep the far corners readable.
-	light(Vector3(-12, 5.0, -35), 10.0, 1.1, Color("a9cfff"))
-	light(Vector3(12, 5.0, -14), 10.0, 1.1, Color("a9cfff"))
+	light(Vector3(-12, 5.0, -35), 10.0, 1.1, look[4])
+	light(Vector3(12, 5.0, -14), 10.0, 1.1, look[4])
 	_outbound()
-	if not bare:
-		HallKit.garland(self, Vector3(-14.4, 5.6, -27.5), Vector3(8, 5.8, -30.5), 1.0)
-		HallKit.banner(self, Vector3(-10.6, 7.9, -41.3), 2.2, 3.0, &"paint_ochre")
 	if variant == "pass":
-		HallFill.run(self, {"tags": "office", "islands": 0, "levels": [0.0, 4.0], "gap": Vector2(1.0, 4.0), "only": [&"crates", &"lockers", &"desk", &"shelf_office", &"sofa", &"cartons"]})
+		HallFill.run(self, {"tags": "freight", "islands": 0, "levels": [0.0, 4.0], "gap": Vector2(1.0, 4.0), "only": [&"crates", &"cartons", &"rack", &"sacks", &"timber"]})
 	else:
 		HallFill.run(self, {"tags": "freight works", "islands": 3, "levels": [0.0, 4.0], "keep": [Rect2(-4, -8, 8, 8)],
 			"island_ids": [&"crates", &"cartons", &"reel"], "skip": [&"lathe"]})
 	reverb(Vector3(0, 5, -L * 0.5), Vector3(2 * W, 10, L), &"hall")
+
+## Wheel wear of the fork lifts on the concrete: from the doors along the middle to the way out.
+func _way() -> void:
+	match variant:
+		"pass":
+			Way.wheels(self, [[0, -1.0], [0, -41.0]], 1.5, 0.4, &"track_soft", 0, 1)
+		"merge":
+			for s: float in [-1.0, 1.0]:
+				Way.wheels(self, [[s * 9, -1.0], [s * 9, -2.6], [s * 0.6, -20.2]], 1.5, 0.4, &"track_soft", 0 if s < 0.0 else 1, 2)
+			Way.wheels(self, [[0, -20.0], [0, -41.0]], 1.5, 0.4, &"track_soft", 2, 3)
+		"fork":
+			Way.wheels(self, [[0, -1.0], [0, -21.0]], 1.7, 0.5, &"track_soft", 2, 1)
+			Way.wheels(self, [[-0.1, -20.6], [-2.2, -25.2], [-8.4, -36.6], [-9, -38.6], [-9, -41.0]], 1.7, 0.5, &"track_soft", 0, 2)
+			Way.wheels(self, [[0.1, -20.6], [2.2, -25.2], [8.4, -36.6], [9, -38.6], [9, -41.0]], 1.7, 0.5, &"track_soft", 1, 3)
 
 # A drain crosses the wheel tracks. Its insert is flush so sprinting and sliding do not catch a lip.
 func _loading_floor() -> void:
@@ -320,10 +338,10 @@ func _service_deck() -> void:
 func _dispatch_wing() -> void:
 	_dispatch_door(Vector3(-14.55, 0, -7.75), Vector3(-8.4, 0, -11.65))
 	_dispatch_door(Vector3(-8.4, 0, -16), Vector3(-14.55, 0, -19.9))
-	wall_x(-8.4, -16.1, -11.55, 0, H, [-13.82], &"brick_dark", 0.4, true, 2.7, 3.4)
+	wall_x(-8.4, -16.1, -11.55, 0, H, [-13.82], &"concrete", 0.4, true, 2.7, 3.4)
 	for z in [-12.37, -15.27]:
 		vbox(Vector3(-8.4, 0, z), Vector3(0.51, 3.4, 0.18), &"trim")
-		vbox(Vector3(-8.4, 0.68, z), Vector3(0.53, 0.55, 0.2), &"hazard")
+		vbox(Vector3(-8.4, 0.68, z), Vector3(0.53, 0.55, 0.2), &"paint_ochre")
 	DressB.strip(self, Vector3(-8.4, 3.31, -13.82), 2.4, false, &"lamp_warm")
 	DressB.pendant(self, Vector3(-12, 5.3, -14), H, &"lamp_cool")
 	for x in [-12.9, -10.1]:
@@ -332,12 +350,13 @@ func _dispatch_wing() -> void:
 		_transfer_station()
 		return
 	# Pallet transfer line and its overhead travelling hoist share a transverse roof beam.
-	cover_col(Vector3(-6.6, 0, -7), Vector3(6, 0.94, 1.11))
-	Machine.roller(self, Vector3(-8.1, 0, -7), true)
-	Machine.roller(self, Vector3(-5.1, 0, -7), true)
-	Machine.feed(self, Vector3(-7.2, 0.93, -7.63), PI)
-	for z in [-7.75, -6.25]:
-		ChunkDress.lane_x(self, z, -9.7, -3.5, 0.1)
+	if variant == "fork":                     # elsewhere it bars the way
+		cover_col(Vector3(-6.6, 0, -7), Vector3(6, 0.94, 1.11))
+		Machine.roller(self, Vector3(-8.1, 0, -7), true)
+		Machine.roller(self, Vector3(-5.1, 0, -7), true)
+		Machine.feed(self, Vector3(-7.2, 0.93, -7.63), PI)
+		for z in [-7.75, -6.25]:
+			ChunkDress.lane_x(self, z, -9.7, -3.5, 0.1)
 	_hoist(-7, -5.1)
 	ChunkDress.stain(self, -6.6, -7, 7, 2.5)
 
@@ -382,28 +401,10 @@ func _sheet_line() -> void:
 	cover_col(stack, Vector3(2.4, 2.2, 2.4))
 	ChunkDress.cargo_block(self, stack, 2, 2, 2, 2)
 
-## Auction house for seized goods. The sale was to start at ten: chairs are out, the lots are tagged, the aeroplane hangs.
-func _auction() -> void:
-	var lots := Auction.new(self)
-	lots.rostrum(Vector3(-10.4, 0, -35.6), 0.0)
-	lots.plane(Vector3(-0.6, 5.7, -31.0), 0.34, 9.0, &"paint_red")
-	lots.statue(Vector3(-3.4, 0, -30.6), 0.5)
-	lots.covered_car(Vector3(2.1, 0, -12.4), 0.26, Color("93a08a"))
-	lots.covered_car(Vector3(-2.6, 0, -16.2), -0.2, Color.WHITE)
-	lots.covered_car(Vector3(-1.9, 0, -25.6), 1.2, Color("c9b08a"))
-	lots.piano(Vector3(2.6, 0, -18.6), 0.5)
-	lots.frames(Vector3(13.7, 0, -13.4), -PI * 0.5)
-	lots.frames(Vector3(-13.6, 0, -29.4), PI * 0.5)
-	lots.piano(Vector3(-11.4, 0, -9.0), 3.0)
-	light(Vector3(-10.2, 4.6, -32.6), 10.0, 2.8, Color("ffc98c"))
-	light(Vector3(-0.6, 3.6, -30.0), 8.0, 1.6, Color("ffd6a6"))
-
 func _outbound() -> void:
 	stairs(Vector3(12.1, 0, -32.5), Vector3(12.1, 4, -26), 2.5, &"steel_light")
 	alt("outbound_stairs")
-	if variant == "pass":
-		_auction()
-	else:
+	if variant != "pass":
 		_sheet_line()
 	if bare:                                                       # the place brings its own goods; no lorry in every hall
 		slot(Vector3(-12, 0, -36.8), &"flank")
@@ -434,7 +435,7 @@ func _outbound() -> void:
 	ChunkDress.stain(self, truck.x, -31, 4, 8)
 	DressB.pendant(self, Vector3(-12, 5.3, -35), 5.72, &"lamp_cool")
 	DressB.pendant(self, Vector3(12, 5.3, -35), 7.2, &"lamp_cool")
-	slot(Vector3(-12, 0, -39.4 if variant == "pass" else -36.8), &"flank")
+	slot(Vector3(-9.2, 0, -39.8) if variant == "pass" else Vector3(-12, 0, -36.8), &"flank")
 	slot(Vector3(7.7, 0, -32), &"ground")
 	slot(Vector3(-3.9, 0, -37.5), &"ground")
 	barrel(Vector3(-5.85 if variant == "fork" else -7.3, 0, -30.4))
@@ -503,11 +504,11 @@ func _dispatch_door(a: Vector3, b: Vector3) -> void:
 	var jamb := (width - 4.2) * 0.5
 	for side in [-1, 1]:
 		var pier: Vector3 = center + axis * side * (2.1 + jamb * 0.5)
-		boxx(Transform3D(frame, pier + Vector3.UP * 2.1), Vector3(jamb, 4.2, 0.4), &"brick_dark", true)
+		boxx(Transform3D(frame, pier + Vector3.UP * 2.1), Vector3(jamb, 4.2, 0.4), &"concrete", true)
 		var post: Vector3 = center + axis * side * 2.195
 		vboxc(post + Vector3.UP * 2.1, Vector3(0.24, 4.2, 0.6), &"steel", frame)
-		vboxc(post + Vector3.UP * 0.9, Vector3(0.26, 0.8, 0.63), &"hazard", frame)
-	boxx(Transform3D(frame, center + Vector3.UP * ((H + 4.2) * 0.5)), Vector3(width, H - 4.2, 0.4), &"panel_green")
+		vboxc(post + Vector3.UP * 0.9, Vector3(0.26, 0.8, 0.63), &"paint_ochre", frame)
+	boxx(Transform3D(frame, center + Vector3.UP * ((H + 4.2) * 0.5)), Vector3(width, H - 4.2, 0.4), LOOK[variant][0])
 	boxx(Transform3D(frame, center + Vector3.UP * 4.47), Vector3(4.85, 0.56, 0.86), &"trim")
 	for i in 4:
 		vboxc(center + Vector3.UP * (4.27 + i * 0.13) + frame.z * 0.44, Vector3(4.5, 0.045, 0.055), &"trim_light", frame)

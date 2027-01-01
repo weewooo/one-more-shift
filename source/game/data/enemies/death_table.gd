@@ -48,6 +48,8 @@ const TRIP := 0.95
 
 static func class_of(info: Dictionary) -> StringName:
 	var gun := info.get("weapon") as WeaponDef
+	if gun != null and info.get("kiln_secondary", false) and gun.id == &"kiln_scatter":
+		return &"pistol"          # burned to death: he just goes down, nothing pushes him
 	if gun != null:
 		return GUNS.get(gun.id, &"shotgun" if gun.pellets > 1 else &"rifle")
 	match WoundModel.kind_of(info):

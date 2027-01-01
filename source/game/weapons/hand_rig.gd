@@ -8,8 +8,10 @@ const POSE_SIZE := 21
 const DIGITS: Array[StringName] = [&"index", &"middle", &"ring", &"little", &"thumb"]
 const MESHES := {1: [preload("res://assets/models/oms_hands/glove_r.res"), preload("res://assets/models/oms_hands/sleeve_r.res")],
 	-1: [preload("res://assets/models/oms_hands/glove_l.res"), preload("res://assets/models/oms_hands/sleeve_l.res")]}
-## Furthest the forearm may leave the line of the hand (rad): down, up, towards the back, towards the palm.
-const WRIST := [deg_to_rad(48.0), deg_to_rad(30.0), deg_to_rad(60.0), deg_to_rad(35.0)]
+## Furthest the forearm may leave the line of the hand (rad), whatever way. A fist round a grip bends no further, beyond this it looks broken.
+const WRIST := deg_to_rad(28.0)
+const WRIST_WORK := deg_to_rad(42.0)   ## a hand at the bolt or over the action: only as far as it takes to bring the elbow down again
+const WRIST_STRAIGHT := deg_to_rad(6.0)  ## one hand alone holds the gun: hand and forearm are one line
 const BALL := 17              ## helper joint in the ball of the thumb: turns half as far as the root of the thumb, no angles of its own
 const FOREARM := 1
 
@@ -18,7 +20,8 @@ var skeleton := Skeleton3D.new()
 var glove := MeshInstance3D.new()
 var sleeve := MeshInstance3D.new()
 var angles := PackedFloat32Array()    ## of the last pose, only fingers() changes them
-var wrist_bend := Vector2.ZERO        ## how far the elbow asked for more than the wrist allows (rad), for tests
+var straight := false                 ## see WRIST_STRAIGHT
+var wrist_bend := 0.0                 ## angle between hand and forearm in this picture (rad), for tests
 var _rest: Array[Transform3D] = []
 
 ## `mats` = surface name -> material (back, grip, trim, cloth, hem).
@@ -70,19 +73,23 @@ func fingers(pose: PackedFloat32Array) -> void:
 			if d == 4 and k == 0 and _rest.size() > BALL:
 				skeleton.set_bone_pose_rotation(BALL, _rest[BALL].basis.get_rotation_quaternion() * Quaternion.IDENTITY.slerp(turn, 0.5))
 
-## Turns the forearm towards the elbow (parent space), but never further than a wrist bends.
-func forearm(elbow: Vector3) -> void:
+## Turns the forearm towards the elbow (parent space). Where the wrist ends the elbow gives way, never the wrist: it lies out of the
+## picture, a broken wrist does not. The shortest turn, so the sleeve never twists.
+## `down` = towards the floor of the picture (parent space). `hang` = how steeply (sine) a working arm should drop, 0 = the hand holds.
+func forearm(elbow: Vector3, down := Vector3.DOWN, hang := 0.0) -> void:
 	var to := (transform.affine_inverse() * elbow - _rest[FOREARM].origin).normalized()
-	var up := atan2(to.y, to.z)
-	var out := atan2(to.x * side, to.z)
-	var up_ok := clampf(up, -WRIST[0], WRIST[1])
-	var out_ok := clampf(out, -WRIST[3], WRIST[2])
-	wrist_bend = Vector2(up_ok, out_ok)
-	var z := Vector3(tan(out_ok) * side, tan(up_ok), 1.0).normalized()
-	var x := Vector3.UP.cross(z).normalized()
-	var turn := Basis(x, z.cross(x), z)
-	skeleton.set_bone_pose_rotation(FOREARM, turn.get_rotation_quaternion())
-	sleeve.transform = Transform3D(turn, _rest[FOREARM].origin)
+	var angle := Vector3.BACK.angle_to(to)
+	wrist_bend = minf(angle, WRIST_STRAIGHT if straight else WRIST)
+	var turn := Quaternion.IDENTITY
+	var axis := Vector3.BACK.cross(to)
+	if axis.length_squared() > 1e-8:
+		axis = axis.normalized()
+		if hang > 0.0 and not straight:
+			var drop := (transform.basis * (Quaternion(axis, wrist_bend) * Vector3.BACK)).dot(down)
+			wrist_bend = minf(angle, lerpf(WRIST, WRIST_WORK, clampf((hang - drop) / 0.3, 0.0, 1.0)))
+		turn = Quaternion(axis, wrist_bend)
+	skeleton.set_bone_pose_rotation(FOREARM, turn)
+	sleeve.transform = Transform3D(Basis(turn), _rest[FOREARM].origin)
 
 ## Middle of the pad of a finger (0 index .. 4 thumb) in the space of the hand.
 func pad(digit: int) -> Vector3:

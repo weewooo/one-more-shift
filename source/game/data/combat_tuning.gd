@@ -15,15 +15,23 @@ extends Resource
 @export var lash_hold_time := 1.6           ## s (real) of per-target slow motion after the yank (was 1.2)
 @export var lash_hold_scale := 0.2          ## target LocalTime while suspended (props/dummies; enemies use EnemyConfig.lash_hold_scale)
 ## Momentum: the yank is never cancelled. On arrival the target keeps flying along its pull direction at up to
-## lash_carry_speed true m/s (+ lash_carry_lift up), seen at the slow-mo scale. Step aside and it flies past you.
-@export var lash_carry_speed := 7.5         ## slowed approach only (seen x0.2); HOOK-2: the full yank speed returns when the slow-mo ends
+## lash_carry_speed true m/s (+ lash_carry_lift up), seen at the slow-mo scale.
+@export var lash_carry_speed := 7.5         ## slowed approach only (seen x0.2). Props get their full yank speed back when the slow-mo ends
 @export var lash_carry_lift := 2.6
+## The slow motion of an enemy runs its whole time, wherever the player goes (owner 2026-12-31, replaces the early end of
+## 2026-12-17). Closer than lash_pass_margin to the camera plane counts as passed: from then on an enemy only creeps, so he stays
+## within reach, while a loose prop leaves the slow motion and flies on at full speed.
+@export var lash_pass_margin := 0.6
+@export var lash_passed_speed := 1.5        ## true m/s, level, of an enemy the player has passed (seen x0.2)
+@export var lash_passed_brake := 10.0       ## 1/s, how fast he gets there
+@export var lash_elbow_room := 1.3          ## m, level: a slowed enemy is eased out to this distance from the eye, his head stays in view
+@export var lash_elbow_push := 14.0         ## 1/s of the missing distance
+@export var lash_elbow_pace := 3.0          ## m/s: whoever runs faster runs through him
+@export var lash_drop_speed := 4.0          ## true m/s, level, at most when his slow motion ends: he lands about 2 m further on
+@export var lash_catch_share := 0.6         ## it begins early when a player running toward him is this near (share of the catch distance)
 ## Anti-abuse (owner 2026-12-17: "pull + kill is too easy"):
-## - the slow motion ends early once the target is closer than lash_pass_margin to the camera plane (passing the player);
-##   it then flies on at full speed and lands from its real velocity,
 ## - lash_cooldown 1.0 s and lash_max_per_flight (no endless juggling of one enemy),
 ## - pulled targets take no bonus damage: "lash" is only a tag for skillshots, damage is never multiplied by it.
-@export var lash_pass_margin := 0.6
 @export_group("Kick")
 @export var kick_range := 2.2
 @export var kick_cone_deg := 38.0

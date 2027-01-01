@@ -12,26 +12,24 @@ func build() -> void:
 	put("chiller", -2.02, 0, -3.2, 0.86, 1.12, 1.3, 0, [SEA, ORANGE])
 	put("chiller", -2.02, 0, -8.8, 0.86, 1.12, 1.3, 0, [&"paint_blue", CHALK])
 	_wet_bench(Vector3(-2.06, 0.76, -6.83), PI * 0.5)
-	_dado(-2.44, [[-1.6, 1.7], [-10.4, 1.7]])
-	_dado(2.44, [[-1.7, 1.9], [-3.6, 1.6], [-8.6, 1.7], [-10.4, 1.7]])
+	_dado(-2.44, [[-1.8, 1.6], [-10.2, 1.6]])
+	_dado(2.44, [[-2.5, 2.9], [-9.5, 2.9]])
 	# Ribs of the ceiling and two fat feeds over the glass, one wrapped in cloth.
 	for z: float in [-1.4, -4.4, -7.6, -10.6]:
 		c.vbox(Vector3(0, 3.62, z), Vector3(4.9, 0.16, 0.12), SEA)
-	hang("sign", 2.42, 1.7, -2.0, 0.08, 0.8, 0.8, [SEA, CHALK])
-	hang("clock", 2.42, 1.9, -10.3, 0.12, 0.8, 0.8, [&"trim", CHALK])
+
 	_plants(Vector3(2.2, 0.74, -6.0))
-	HallKit.inlay(c, -1.0, 0.6, -10.6, -1.2, 0.0, 0.4, [CHALK, SEA], true)
+
 	c.light(Vector3(-0.9, 3.0, -2.6), 4.4, 2.4, Color("ffe6c0"))
 	c.light(Vector3(-2.0, 2.0, -6.4), 3.4, 2.4, Color("ffcf98"))
 	c.light(Vector3(-0.6, 3.0, -9.6), 4.4, 2.0, Color("fff0d4"))
 
-## Enamel to hip height in panels of different width, chalk rail and a thin orange line where the pipes begin.
+## Enamel to hip height in panels of different width, chalk rail.
 func _dado(x: float, bays: Array) -> void:
 	var side := signf(x)
 	for b: Array in bays:
 		c.vbox(Vector3(x - side * 0.02, 0.04, b[0]), Vector3(0.08, 1.24, b[1]), SEA)
 		c.vbox(Vector3(x - side * 0.04, 1.28, b[0]), Vector3(0.12, 0.08, b[1] + 0.06), CHALK)
-		c.vbox(Vector3(x - side * 0.02, 1.62, b[0]), Vector3(0.05, 0.05, b[1] - 0.1), ORANGE)
 		for q: float in [-0.4, 0.4]:
 			c.vbox(Vector3(x - side * 0.07, 0.62, b[0] + q * b[1]), Vector3(0.04, 0.14, 0.04), &"steel_light")
 

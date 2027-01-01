@@ -26,8 +26,8 @@ func _ready() -> void:
 		_probe(id, Vector3(0, 0, -0.1))
 		_probe(id, Vector3(0, 0, end + 0.1))
 		if id == "loading_dock":
-			for p in [Vector3(9.4, 4.35, -7.1), Vector3(3, 0.42, -6.25), Vector3(3, 0.21, -1.55),
-					Vector3(3, 0.21, -10.95), Vector3(0, 0, -26.7), Vector3(0, 0.11, -29.7),
+			for p in [Vector3(9.4, 4.35, -7.1), Vector3(3, 0.42, -6.25), Vector3(3, 0.21, -2.7),
+					Vector3(3, 0.21, -10.0), Vector3(0, 0, -26.7), Vector3(0, 0.11, -29.7),
 					Vector3(0, 0.22, -35), Vector3(0, 0.11, -40.3), Vector3(7.08, 0.18, -25.45)]:
 				_probe(id, p)
 			await _cross(id + " sorting aisle", Vector3(3, 0.42, -2.35), Vector3(3, 0.42, -10.15))
@@ -40,14 +40,14 @@ func _ready() -> void:
 			var doors: Array = [-8.0, -34.0] if id == "street_segment" else [-9.5]
 			for z: float in doors:
 				_probe(id, Vector3(-4.55, 0.075, z))
-				_probe(id, Vector3(-8.9, 0.35, z))
-				_probe(id, Vector3(-9.96, 0.55, z))
+				_probe(id, Vector3(-8.9, 0.046 if id == "street_segment" else 0.15, z))
+				_probe(id, Vector3(-9.96, 0 if id == "street_segment" else 0.15, z))
 				if id == "street_segment":
-					_probe(id, Vector3(-11, 0.55, z))
-					_probe(id, Vector3(-13.45, 0.275, z))
-					await _cross(id + " shop", Vector3(-6.1, 0.15, z), Vector3(-13.1, 0.376, z))
+					_probe(id, Vector3(-11, 0, z))
+					_probe(id, Vector3(-13.45, 0, z))
+					await _cross(id + " shop", Vector3(-6.1, 0.15, z), Vector3(-13.1, 0, z))
 				else:
-					await _walk(id, runs, {"a": Vector3(-6.1, 0.15, z), "b": Vector3(-9.85, 0.55, z), "width": 2.0}, false, true)
+					await _walk(id, runs, {"a": Vector3(-6.1, 0.15, z), "b": Vector3(-9.85, 0.15, z), "width": 2.0}, false, true)
 		_release()
 		room.free()
 	player.queue_free()

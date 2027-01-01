@@ -79,7 +79,9 @@ func warm() -> void:
 	WoundAnatomy.request(sk, frame, _fit())
 	stump_mesh()
 	Chunks.shape_mesh(Chunks.FLESH)
+	var t := GenProf.t()
 	Chunks.of(host)
+	GenProf.mark("enemy.chunks", t)
 
 ## One mesh per frame, so neither a spawn nor the first hit carries the whole kit.
 func _process(dt: float) -> void:

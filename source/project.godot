@@ -38,6 +38,7 @@ common/physics_interpolation=true
 renderer/rendering_method="forward_plus"
 rendering_device/driver.windows="vulkan"
 reflections/reflection_atlas/reflection_count=2
+occlusion_culling/use_occlusion_culling=false
 
 [autoload]
 

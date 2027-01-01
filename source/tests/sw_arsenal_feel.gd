@@ -36,11 +36,11 @@ func _test_weapon(h: WeaponHolder) -> void:
 			var texture := mat.get_shader_parameter(&"finish_map") as Texture2D
 			if texture:
 				finishes[texture.resource_path] = true
-		_check(finishes.size() == 2, "%s missing metal or polymer grain" % id)
+		_check(finishes.has("res://assets/textures/painted/painted_steel.png"), "%s missing painted steel grain" % id)
 	await _frames(42)
 	var hands := v.arms
 	var trigger := v.model.find_child("Trigger", true, false) as MeshInstance3D
-	if trigger == null or hands.right.skeleton.get_bone_count() != 17 or hands.left.skeleton.get_bone_count() != 17:
+	if trigger == null or hands.right.skeleton.get_bone_count() != 18 or hands.left.skeleton.get_bone_count() != 18:
 		failures.append("%s incomplete glove or trigger rig" % id)
 		return
 	var pad := hands.right.to_global(hands.right.pad(0))
@@ -71,7 +71,7 @@ func _test_weapon(h: WeaponHolder) -> void:
 	var action_peak := 0.0
 	var peak_frame := 0
 	var recovery := 0
-	for tick in 90:
+	for tick in ceili(60.0 * maxf(1.5, h.current_def().fire_interval + 0.5)):
 		await _frames(1)
 		var offset := h.rig.recoil_residual_deg()
 		peak = maxf(offset, peak)

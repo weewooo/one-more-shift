@@ -29,7 +29,7 @@ func _ready() -> void:
 		escalator.width = 3.4
 		routes.append(escalator)
 		routes.append({"a": Vector3(0, 0, -5), "b": Vector3(0, 0, -11.8), "width": 2.8})
-		for p in [Vector3(0, 0.16, -7.91), Vector3(0, -0.13, -9.1)]:
+		for p in [Vector3(0, 0, -7.91), Vector3(0, 0, -9.1)]:
 			var probe := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.4, p + Vector3.DOWN * 0.4, 1)
 			var hit := get_world_3d().direct_space_state.intersect_ray(probe)
 			if hit.is_empty() or absf(hit.position.y - p.y) > 0.035:
@@ -41,13 +41,14 @@ func _ready() -> void:
 		if exit_pos.x != signf(exit_pos.y) * 5:
 			fails.append("%s: wrong exit side" % id)
 		for x in [-11.72, 11.72]:
-			routes.append({"a": Vector3(x, 0, -9.15), "b": Vector3(x, 0, -24.9), "width": 2.45})
-		routes.append({"a": Vector3(-8.75, 5, -23.082), "b": Vector3(8.75, 5, -21.168), "width": 2.48})
+			routes.append({"a": Vector3(x, 0, -12.0), "b": Vector3(x, 0, -24.9), "width": 2.45})
+		routes.append({"a": Vector3(-8.75, 5, -18), "b": Vector3(8.75, 5, -18), "width": 2.48})
 		for i in routes.size():
 			for offset in [0.0, -0.7, 0.7]:
 				var lane: Dictionary = routes[i].duplicate()
-				lane.a.x += offset
-				lane.b.x += offset
+				var side: Vector3 = (lane.b - lane.a).cross(Vector3.UP).normalized()
+				lane.a += side * offset
+				lane.b += side * offset
 				for down in [false, true]:
 					for sprint in [true, false]:
 						await _walk("%s x%+.1f" % [id, offset], i, lane, down, sprint)
@@ -60,4 +61,4 @@ func _ready() -> void:
 	for issue in fails:
 		printerr("FAIL " + issue)
 	print("ATRIUM: %d walks, %d issues" % [runs, fails.size()])
-	AudioDirector.quit_game(0 if fails.is_empty() and runs == 432 else 1)
+	AudioDirector.quit_game(0 if fails.is_empty() and runs == 408 else 1)

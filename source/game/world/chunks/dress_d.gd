@@ -10,7 +10,7 @@ static func guard(c: ChunkBase, a: Vector3, b: Vector3) -> void:
 	var n := ceili(run.length() / 1.55)
 	for i in n + 1:
 		var p := a.lerp(b, float(i) / n)
-		c.vbox(p, Vector3(0.06, 1.0, 0.06), &"steel")
+		c.box(p, Vector3(0.06, 1.0, 0.06), &"steel")
 		c.vbox(p + Vector3.UP * 0.82, Vector3(0.065, 0.09, 0.065), &"paint_yellow")
 	for y in [0.47, 1.0]:
 		c.vpipe(a + Vector3.UP * y, b + Vector3.UP * y, 0.035, &"steel_light")
@@ -35,7 +35,7 @@ static func grille(c: ChunkBase, p: Vector3, inward: float, w: float, h: float) 
 ## Dressing for a square column (collision/body drawn by the caller in &"paint_blue"): corner angles, plinth, hazard band, collars.
 static func column(c: ChunkBase, p: Vector3, s: float, h: float) -> void:
 	c.vbox(p, Vector3(s + 0.22, 0.14, s + 0.22), &"concrete_dark")
-	c.vbox(p + Vector3(0, 0.14, 0), Vector3(s + 0.04, 0.9, s + 0.04), &"hazard")
+	c.vbox(p + Vector3(0, 0.14, 0), Vector3(s + 0.04, 0.9, s + 0.04), &"paint_ochre")
 	c.vbox(p + Vector3(0, 1.04, 0), Vector3(s + 0.08, 0.06, s + 0.08), &"trim_light")
 	c.vbox(p + Vector3(0, 1.1, 0), Vector3(s + 0.04, 0.12, s + 0.04), &"paint_white")
 	for sx in [-1.0, 1.0]:

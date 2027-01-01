@@ -190,7 +190,7 @@ func lies(hips: Vector3) -> void:
 		return
 	var here: Vector3 = body.physical.hips_pos()
 	# He hangs on the hook or flies: drawn there like a living one. guide() only knows the way over the floor.
-	var high: bool = body.physical.corpse.balance == null and body.physical._ray(hips, Vector3.DOWN, AIR.x if _air > 0.0 else AIR.y).is_empty()
+	var high: bool = body.physical.corpse.age >= body.physical.corpse._blank and body.physical._ray(hips, Vector3.DOWN, AIR.x if _air > 0.0 else AIR.y).is_empty()
 	if high:
 		_air_pace = ((hips - _air_told) / LIES).limit_length(20.0) if _air > 0.0 else (body.physical.by_name["Hips"] as PhysicalBone3D).linear_velocity
 		_air_told = hips

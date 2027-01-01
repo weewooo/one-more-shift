@@ -1,7 +1,7 @@
 extends ChunkBase
 ## Vertical stairwell 10 x 24 m: two west flights up or down 8 m, mid landing bridge to an east balcony, wallrun walls.
-## variant: up | down. Two places on one plan (design Astra, MAP-1): up is the time clock of the works, five to six for ever, red walls that
-## climb with the flight. Down is the drying room: two yellow air ducts over the lower door, blue louvres, pale lime where the air went.
+## variant: up | down. Two stairwells of the works on one plan: up past the counter of the time keeper, down under
+## the extractor fan of the finishing shop.
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const L := 24.0
@@ -87,7 +87,7 @@ func _balcony(y: float) -> void:
 	for span: Vector2 in [Vector2(-20, -12), Vector2(-10, -8)]:
 		var length_ := span.y - span.x
 		var mid := Vector3(1.6, y, (span.x + span.y) * 0.5)
-		box(mid, Vector3(0.16, 0.72, length_), &"paint_red" if variant != "down" else &"wall_teal")
+		box(mid, Vector3(0.16, 0.72, length_), &"paint_blue" if variant != "down" else &"wall_teal")
 		vbox(mid + Vector3.UP * 0.72, Vector3(0.19, 0.04, length_), &"trim")
 		vbox(mid + Vector3.UP * 0.98, Vector3(0.07, 0.06, length_), &"paint_yellow")
 		var n := int(length_ / 2.0)
@@ -115,7 +115,7 @@ func _stair_dress(dy: float, yb: float, yl: float, y_hi: float) -> void:
 	var lo := minf(0.0, dy) - 0.5
 	# long walls: brick dado + painted upper wall, pilasters, baseboard, grime
 	var up := variant != "down"
-	var low: StringName = &"paint_red" if up else &"wall_teal"
+	var low: StringName = &"paint_blue" if up else &"wall_teal"
 	for x: float in [-4.5, 4.5]:
 		ChunkDress.side_wall(self, x, -signf(x), -L + 0.6, -0.6, lo, y_hi, low, 0.5, 4.0, &"trim", false)
 		# The dado climbs with the flight, one step per bay. Beside the balcony it follows the balcony.
@@ -181,43 +181,31 @@ func _drawers(k: HallKit, size: Vector3, rows: int, cols: int, face: StringName,
 			k.b(-size.x * 0.5 - 0.01, y, z, 0.05, h - 0.05, w - 0.05, face, 0.0, true)
 			k.b(-size.x * 0.5 - 0.045, y + h * 0.55, z, 0.04, 0.04, w * 0.4, pull, 0.0, true)
 
-## Up: the works clock stopped at five to six. It fills the gap below the turn of the stair.
+## Up: a plain works clock below the turn of the stair, the counter of the time keeper beside the way.
 func _clock_house(dy: float, yb: float) -> void:
 	var k := HallKit.new(self)
-	var c := Vector3(0, 2.8, -23.5)
+	var c := Vector3(0, 4.4, -23.45)
 	k.at(c)
-	k.b(0, -2.8, 0.03, 8.8, 7.3, 0.06, &"brick_dark")
-	for i in 9:
-		k.b(-4.0 + i, -2.8, 0.07, 0.14, 7.2, 0.08, &"paint_red")
-	k.drum(Vector3(0, 0, 0.3), 2.1, 0.42, &"paint_red", 1, 24)
-	k.drum(Vector3(0, 0, 0.36), 1.94, 0.42, &"paint_ochre", 1, 24)
-	k.drum(Vector3(0, 0, 0.39), 1.82, 0.42, &"paint_white", 1, 24)
+	k.drum(Vector3(0, 0, 0.08), 0.62, 0.16, &"trim", 1, 24)
+	k.drum(Vector3(0, 0, 0.1), 0.54, 0.16, &"paint_white", 1, 24)
 	for i in 12:
 		var a := i * TAU / 12.0
 		var out := Vector3(sin(a), cos(a), 0)
-		k.bar(out * 1.4 + Vector3(0, 0, 0.62), out * (1.7 if i % 3 else 1.74) + Vector3(0, 0, 0.62), 0.03, &"trim", 0.1 if i % 3 else 0.16)
-	for hand: Array in [[-PI / 6.0 * 1.0, 1.5, 0.12], [PI * 0.986, 1.05, 0.18]]:          # minute hand on eleven, hour hand just before six
+		k.bar(out * 0.4 + Vector3(0, 0, 0.19), out * 0.49 + Vector3(0, 0, 0.19), 0.02, &"trim", 0.04)
+	for hand: Array in [[-PI / 6.0, 0.42, 0.04], [PI * 0.986, 0.3, 0.06]]:
 		var out := Vector3(sin(hand[0]), cos(hand[0]), 0)
-		k.bar(out * -0.3 + Vector3(0, 0, 0.66), out * hand[1] + Vector3(0, 0, 0.66), 0.04, &"trim", hand[2])
-	k.drum(Vector3(0, 0, 0.68), 0.16, 0.1, &"paint_ochre", 1, 12)
-	_col_only(Transform3D(Basis.IDENTITY, c + Vector3(0, 0, 0.3)), Vector3(4.0, 3.9, 0.6))
+		k.bar(out * -0.08 + Vector3(0, 0, 0.2), out * hand[1] + Vector3(0, 0, 0.2), 0.02, &"trim", hand[2])
 	for x: float in [2.6, 2.9]:
 		vpipe(Vector3(x, 0, -23.3), Vector3(x, 6.6, -23.3), 0.06, &"pipe_brass")
 	_spot(Vector3(-2.7, 5.4, -22.9), 6.8, 3.0, Color("ffe2a7"))
-	# Faded half sun over the way in: long rays, readable from the upper door.
-	for i in 13:
-		var a := lerpf(-PI * 0.5, PI * 0.5, i / 12.0)
-		var out := Vector3(sin(a), cos(a), 0)
-		var at := Vector3(0, 4.6, -0.53)
-		vbar(at + out * 1.5, at + out * (4.0 if i % 2 else 3.2), 0.03, &"paint_ochre" if i % 2 else &"paint_white", 0.34 if i % 2 else 0.2)
 	# Time cards beside the door, the counter of the time keeper, archive chest, relay cabinets.
 	k.at(Vector3(3.15, 0, -0.56), PI)
 	k.b(0, 0.85, 0.08, 2.1, 1.7, 0.16, &"wood_old", 0.0, true)
 	for r in 6:
 		for i in 9:
-			k.b(-0.92 + i * 0.23, 0.95 + r * 0.26, 0.17, 0.18, 0.19, 0.03, [&"paint_white", &"paint_white", &"paint_ochre", &"paint_red"][(r * 5 + i * 3) % 4], 0.0, true)
+			k.b(-0.92 + i * 0.23, 0.95 + r * 0.26, 0.17, 0.18, 0.19, 0.03, [&"paint_white", &"slab_pale", &"paint_white", &"paint_ochre"][(r * 5 + i * 3) % 4], 0.0, true)
 	var counter := Vector3(3.35, 0, -6.2)
-	_cover_box(k, counter, Vector3(2.0, 1.16, 1.5), &"paint_red", &"wood")
+	_cover_box(k, counter, Vector3(2.0, 1.16, 1.5), &"wood_old", &"wood")
 	_drawers(k, Vector3(2.0, 1.16, 1.5), 2, 3, &"steel_light", &"pipe_brass")
 	for i in 3:
 		k.b(0.95, 1.25, -0.5 + i * 0.5, 0.14, 0.8, 0.4, &"wood_old", 0.0, true)
@@ -227,45 +215,42 @@ func _clock_house(dy: float, yb: float) -> void:
 	var chest := Vector3(-3.3, 0, -11.4)
 	_cover_box(k, chest, Vector3(2.2, 1.2, 1.3), &"panel_sand", &"steel")
 	for i in 3:
-		k.b(-0.7 + i * 0.7, 0.2, 0.66, 0.62, 0.8, 0.05, &"paint_red", 0.0, true)
+		k.b(-0.7 + i * 0.7, 0.2, 0.66, 0.62, 0.8, 0.05, &"paint_ochre", 0.0, true)
 	var relay := Vector3(3.5, 0, -17.6)
-	_cover_box(k, relay, Vector3(1.7, 1.28, 1.6), &"steel_light", &"paint_red")
-	_drawers(k, Vector3(1.7, 1.28, 1.6), 3, 2, &"paint_red", &"pipe_brass")
-	_cover_box(k, Vector3(3.55, dy, -22.5), Vector3(1.8, 1.1, 1.5), &"wood_old", &"paint_red")
-	# Enamel number of the bay and ticks of a time scale along the upper walls.
-	vboxc(Vector3(4.44, 7.2, -3.0), Vector3(0.06, 3.4, 2.6), &"paint_red")
-	_digit(Vector3(4.4, 7.2, -3.6), &"abcdef")
-	_digit(Vector3(4.4, 7.2, -2.4), &"abcdefg")
-	for i in 40:
-		var z := -1.6 - i * 0.54
-		if i % 9 != 0:
-			vboxc(Vector3(-4.47, 11.6, z), Vector3(0.04, 0.8 if i % 5 == 0 else 0.4, 0.07), &"paint_ochre")
-	# Floors: worn red below, terrazzo on the balcony, warm landing.
-	_cast(&"floor_red", Vector3(0.6, 0, -18.6), Vector2(3.6, 3.2))
-	_cast(&"floor_worn", Vector3(1.2, 0, -5.6), Vector2(3.0, 2.4))
-	_cast(&"floor_red", Vector3(-0.8, dy, -22.0), Vector2(3.2, 1.7))
-	_cast(&"floor_sand", Vector3(3.0, yb, -14.0), Vector2(1.3, 5.4))
+	_cover_box(k, relay, Vector3(1.7, 1.28, 1.6), &"steel_light", &"wood")
+	_drawers(k, Vector3(1.7, 1.28, 1.6), 3, 2, &"paint_ochre", &"pipe_brass")
+	_cover_box(k, Vector3(3.55, dy, -22.5), Vector3(1.8, 1.1, 1.5), &"wood_old", &"wood")
 
-## Down: two ducts drew the damp air out of the finishing shop. Their yellow mouths hang over the way out.
+
+
+## Down: an extractor fan and its duct draw the damp air out of the finishing shop.
 func _drying_room(dy: float, yb: float) -> void:
 	var k := HallKit.new(self)
 	k.at(Vector3(0, 0, -23.5))
 	k.b(0, -4.1, 0.02, 8.9, 9.0, 0.04, &"panel_blue")
+	# The fan sits in a steel frame bolted to the wall, on two brackets.
+	k.at(Vector3(0, 1.5, -23.5))
+	k.b(0, -2.5, 0.1, 5.0, 5.0, 0.2, &"steel", 0.0, true)
+	for x: float in [-2.3, 2.3]:
+		k.b(x, -2.5, 0.24, 0.24, 5.0, 0.16, &"trim", 0.0, true)
+	for y: float in [-2.5, 2.26]:
+		k.b(0, y, 0.24, 5.0, 0.24, 0.16, &"trim", 0.0, true)
+	for x: float in [-1.5, 1.5]:
+		k.bar(Vector3(x, -2.4, 0.2), Vector3(x, -1.6, 1.15), 0.2, &"trim", 0.2)
 	var fan := preload("res://game/world/chunks/kit_marks.gd").new(self)
-	fan.great_wheel(Vector3(0, 1.5, -23.2), 0.0, 1.75, &"paint_ochre")
+	fan.great_wheel(Vector3(0, 1.5, -23.2), 0.0, 1.75, &"steel_light")
 	k.at(Vector3(0, 0, -23.2))
-	for i in 14:                                                 # housing: a round throat that opens toward the stair
-		var a := TAU * i / 14.0
-		k.bar(Vector3(cos(a) * 1.95, 1.5 + sin(a) * 1.95, 0.0), Vector3(cos(a) * 2.2, 1.5 + sin(a) * 2.2, 0.9), 0.08, &"paint_ochre" if i % 2 else &"crane_worn", 1.0)
+	fan.ring(Vector3(0, 0, 0.45), 2.1, 0.14, 0.9, &"steel_light", 28)      # housing: one round throat
+	fan.ring(Vector3(0, 0, 0.92), 2.18, 0.26, 0.12, &"steel_light", 28)
 	for x: float in [-1.7, 1.7]:
 		k.b(x, -1.7, 0.3, 0.4, 1.6, 0.9, &"steel")
 	_col_only(Transform3D(Basis.IDENTITY, Vector3(0, 1.4, -22.8)), Vector3(4.4, 5.0, 1.2))
 	var high := 4.05
-	ChunkDress.pipe_collars(self, Vector3(2.6, high, -22.6), Vector3(2.6, high, -4.9), 0.55, &"paint_ochre", 2.4)
-	vpipe(Vector3(1.6, 3.1, -22.7), Vector3(2.6, high, -22.6), 0.55, &"paint_ochre", 14)
+	ChunkDress.pipe_collars(self, Vector3(2.6, high, -22.6), Vector3(2.6, high, -4.9), 0.55, &"steel_light", 2.4)
+	vpipe(Vector3(1.6, 3.1, -22.7), Vector3(2.6, high, -22.6), 0.55, &"steel_light", 14)
 	var shaft := Vector3(3.55, dy, -4.4)
-	vpipe(Vector3(2.6, high, -4.9), Vector3(3.55, high - 0.5, -4.4), 0.55, &"paint_ochre", 14)
-	ChunkDress.pipe_collars(self, Vector3(3.55, high - 0.4, -4.4), shaft + Vector3.UP * 1.1, 0.55, &"paint_ochre", 2.0)
+	vpipe(Vector3(2.6, high, -4.9), Vector3(3.55, high - 0.5, -4.4), 0.55, &"steel_light", 14)
+	ChunkDress.pipe_collars(self, Vector3(3.55, high - 0.4, -4.4), shaft + Vector3.UP * 1.1, 0.55, &"steel_light", 2.0)
 	vcyl(shaft, 0.95, 1.1, &"steel", 14, Basis.IDENTITY, 0.6)
 	for i in 10:
 		var a := TAU * i / 10.0
@@ -274,8 +259,7 @@ func _drying_room(dy: float, yb: float) -> void:
 	colbox(shaft, Vector3(1.5, 1.2, 1.5))
 	_prop_cols[_cols.size()] = true
 	colbox(shaft + Vector3.UP * 1.2, Vector3(1.0, high - dy - 1.4, 1.0))
-	_digit(Vector3(-0.75, -2.35, -23.3), &"abcdef")
-	_digit(Vector3(0.75, -2.35, -23.3), &"abged")
+
 	_spot(Vector3(-2.6, 3.6, -21.6), 8.0, 3.2, Color("ffd68d"))
 	for y: float in [0.0, 0.3]:
 		vpipe(Vector3(3.6 + y, dy, -23.2), Vector3(3.6 + y, 3.4, -23.2), 0.07, &"pipe_brass")
@@ -290,17 +274,13 @@ func _drying_room(dy: float, yb: float) -> void:
 	k.pipe(Vector3(0.35, 2.0, 0), Vector3(1.0, 2.0, 0), 0.2, &"pipe_brass", 10)
 	_cover_box(k, Vector3(3.5, 0, -1.5), Vector3(1.8, 1.05, 1.5), &"paint_ochre", &"steel")
 	k.drum(Vector3(-0.92, 0.55, 0), 0.34, 0.08, &"glass_dark", 0, 14)
-	# Grilles over the way down.
-	for z: float in [-3.2, -7.4]:
+	# Grille over the way down. In the first bay run the two riser pipes.
+	for z: float in [-7.4]:
 		vboxc(Vector3(4.42, 2.0, z), Vector3(0.12, 1.6, 2.2), &"trim")
 		for i in 6:
 			vboxc(Vector3(4.33, 1.38 + i * 0.25, z), Vector3(0.1, 0.1, 2.0), &"steel_light")
 	_spot(Vector3(4.2, dy + 2.7, -12.0), 5.6, 2.2, Color("bcf4ff"))
-	_cast(&"floor_blue", Vector3(0.4, dy, -5.4), Vector2(3.8, 3.6))
-	_cast(&"slab_pale", Vector3(1.4, dy, -16.8), Vector2(2.8, 2.3))
-	_cast(&"floor_blue", Vector3(0, dy, -21.6), Vector2(4.0, 1.8))
-	_cast(&"floor_blue", Vector3(0.4, 0, -2.1), Vector2(3.6, 1.6))
-	_cast(&"floor_blue", Vector3(3.0, yb, -14.0), Vector2(1.3, 5.4))
+
 
 ## Shaded lamp with its light.
 func _spot(p: Vector3, range_: float, energy: float, color: Color) -> void:

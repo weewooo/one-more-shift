@@ -119,9 +119,11 @@ func _bridge() -> void:
 	slot(Vector3(0.6, 0, -6.0), &"flank")
 	reverb(Vector3(0, 2, -6), Vector3(6, 4.4, L), &"small")
 
-## Open roofs below and beside the bridge, with the city all around. Every window can be broken and jumped through; both
-## roofs connect under the deck, and two outside stairs lead back up, one to each end.
+## Roof court below and beside the bridge. Every window can be broken and jumped through; both halves connect under the deck, and two
+## outside stairs lead back up, one to each end. The fronts of the two houses close it from the roof up to the top of the bridge: before,
+## one looked under the floor of the neighbouring halls, which seemed to float there.
 const YARD := -4.0
+const COURT_WALL := 2.7       ## side walls: nobody looks over them from the court, from the bridge one sees the city
 
 func _roofs() -> void:
 	floor_(-12, 12, -L, 0, YARD, &"concrete", 0.6)
@@ -130,19 +132,19 @@ func _roofs() -> void:
 		# Lift core under each door. Beside it only a parapet, so the view stays open.
 		box(Vector3(0, YARD, z), Vector3(6, -YARD - 0.4, 0.5), &"concrete_dark")
 		for s: float in [-1, 1]:
-			box(Vector3(7.5 * s, YARD, z), Vector3(9, 0.9, 0.4), &"concrete")
-			vbox(Vector3(7.5 * s, YARD + 0.9, z), Vector3(9, 0.09, 0.52), &"trim_light")
+			_front(s, z)
 	for s: float in [-1, 1]:
-		box(Vector3(11.75 * s, YARD, -L * 0.5), Vector3(0.5, 0.9, L), &"concrete")
-		vbox(Vector3(11.75 * s, YARD + 0.9, -L * 0.5), Vector3(0.62, 0.09, L), &"trim_light")
-		Street.parapet_x(self, 11.5 * s, -s, -L + 0.5, -0.5, YARD)
+		box(Vector3(11.75 * s, YARD, -L * 0.5), Vector3(0.5, COURT_WALL, L - 1.0), &"concrete", true)
+		vbox(Vector3(11.72 * s, YARD + COURT_WALL, -L * 0.5), Vector3(0.62, 0.12, L - 1.0), &"trim_light")
+		for z: float in [-4.6, -6.0, -7.4]:
+			vbox(Vector3(11.46 * s, YARD, z), Vector3(0.16, COURT_WALL, 0.34), &"concrete_dark")
 		# Landing beside the open bay, stair down to the roof.
 		var near := -2.75 if s < 0 else -L + 2.75
 		var end := 0.0 if s < 0 else -L
 		floor_(minf(2.9 * s, 6.1 * s), maxf(2.9 * s, 6.1 * s), minf(near, end), maxf(near, end), 0, &"steel_light", 0.3)
 		var low := near + (-7.4 if s < 0 else 7.4)
 		stairs(Vector3(4.6 * s, YARD, low), Vector3(4.6 * s, 0, near), 1.9, &"steel_light")
-		var rim := end + signf(near - end) * 0.08
+		var rim := end + signf(near - end) * 0.56
 		railing(Vector3(6.05 * s, 0, near), Vector3(6.05 * s, 0, rim))
 		railing(Vector3(2.95 * s, 0, rim), Vector3(6.05 * s, 0, rim))
 		railing(Vector3(2.95 * s, 0, near), Vector3(3.6 * s, 0, near))
@@ -167,12 +169,30 @@ func _roofs() -> void:
 	colbox(Vector3(-9.4, YARD, -8.6), Vector3(2.2, 0.3, 1.5))
 	ChunkDress.vent_stack(self, Vector3(-7.4, YARD, -11.0), 1.5, 0.2)
 	ChunkDress.vent_stack(self, Vector3(-6.8, YARD, -11.1), 1.1, 0.17)
-	ChunkDress.antenna(self, Vector3(11.0, YARD, -11.2), 5.0)
+	ChunkDress.antenna(self, Vector3(-3.6, YARD, -11.0), 3.4)
 	Street.dish(self, Vector3(-10.8, YARD, -6.0), 0.7, 0.45)
 	Street.deck_wear(self, -11.2, -3.2, -11.2, -0.8, YARD, 3.0, 0.7)
 	Street.deck_wear(self, 3.2, 11.2, -11.2, -0.8, YARD, 7.0, 0.7)
 	slot(Vector3(-6.6, YARD, -8.4), &"flank")
 	slot(Vector3(6.9, YARD, -5.4), &"flank")
+	slot(Vector3(0.0, YARD, -10.3), &"flank")
+	slot(Vector3(-1.6, YARD, -2.4), &"flank")
 	anchor(Vector3(0, -0.6, -6.0))
 	alt("roofs below")
 	alt("windows")
+
+## House front beside the bridge, from the roof court to the top of the bridge, with a return at the outer corner so that nobody looks past it.
+func _front(s: float, z: float) -> void:
+	const TOP := 4.7
+	var into := -1.0 if z > -L * 0.5 else 1.0
+	var face := z + into * 0.25
+	box(Vector3(7.5 * s, YARD, z), Vector3(9, TOP - YARD, 0.5), &"brick_dark", true)
+	vbox(Vector3(7.5 * s, YARD, face), Vector3(9, 0.8, 0.16), &"concrete_dark")
+	vbox(Vector3(7.5 * s, -0.3, face), Vector3(9, 0.26, 0.2), &"concrete")
+	vbox(Vector3(7.5 * s, TOP - 0.3, face), Vector3(9, 0.3, 0.3), &"concrete")
+	box(Vector3(11.5 * s, YARD, face + into * 1.75), Vector3(1.0, TOP - YARD, 3.5), &"brick_dark", true)
+	vbox(Vector3(11.5 * s, TOP - 0.3, face + into * 1.75), Vector3(1.2, 0.3, 3.7), &"concrete")
+	vbox(Vector3(11.5 * s, -0.3, face + into * 1.75), Vector3(1.14, 0.26, 3.64), &"concrete")
+	vbox(Vector3(11.5 * s, YARD, face + into * 1.75), Vector3(1.12, 0.8, 3.62), &"concrete_dark")
+	ChunkDress.windows(self, Vector3(4.6 * s, -2.0, face), Vector3.RIGHT * s, 3, 2.35, [0.0, 3.6], Vector3(0, 0, into), 1.2, 1.7)
+	vpipe(Vector3(3.3 * s, YARD, face + into * 0.12), Vector3(3.3 * s, TOP - 0.3, face + into * 0.12), 0.07, &"trim", 8)

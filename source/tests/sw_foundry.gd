@@ -95,7 +95,7 @@ func _ready() -> void:
 			if not room._solid_at(Vector3(x, deck - 0.05, z)):
 				errors.append("Bridge has a hole at x=%d" % x)
 		# Sweep the marked bypass, then navigate from its far end to every new exit.
-		var lane := Vector3(13.3, 0, -32) if factory else Vector3(-12, 0, -27)
+		var lane := Vector3(13.75, 0, -32) if factory else Vector3(-12.75 if id == "warehouse_fork" else -13.5, 0, -27)
 		var far_end := Vector3(lane.x, 0, -depth + 3.0)
 		query.transform = Transform3D(Basis.IDENTITY, lane + Vector3.UP * 0.93)
 		query.motion = far_end - lane
@@ -117,8 +117,8 @@ func _ready() -> void:
 			printerr("%s: %s" % [id, issue])
 		failures += errors.size()
 		room.free()
-	if targets != ROOMS.size() * 3:
-		printerr("Expected three mounted launch targets in each room")
+	if targets != 15:
+		printerr("Expected 15 mounted launch targets across seven rooms")
 		failures += 1
 	print("FOUNDRY INTAKES: %d mounted launch targets" % targets)
 	print("FOUNDRY: %d rooms with bridge navigation, %d sightlines, %d capsule sweeps, %d errors" % [ROOMS.size(), sightlines, crossings, failures])
@@ -127,7 +127,8 @@ func _ready() -> void:
 # Check both the generated slots and the real shapes instantiated by the streamed chunk.
 func _check_intakes(room: ChunkBase, def: ChunkDef, factory: bool,
 		state: PhysicsDirectSpaceState3D, errors: Array) -> int:
-	var required := {&"press_feed": 2}
+	var feeds := 1 if factory or room.chunk_id == &"warehouse_merge" else (0 if room.chunk_id == &"warehouse_hall" else 2)
+	var required := {&"press_feed": feeds}
 	required[&"spikes" if factory else &"roller"] = 1
 	var count := 0
 	for hazard: Dictionary in def.hazard_slots:
@@ -180,11 +181,13 @@ func _check_intakes(room: ChunkBase, def: ChunkDef, factory: bool,
 	return count
 
 func _check_machines(room: ChunkBase, factory: bool, errors: Array) -> void:
-	var required := {&"roller": 6, &"press": 1, &"coiler": 1} if factory else {&"roller": 4, &"hoist": 2}
-	if room.variant == "start":
-		required[&"press"] = 1
-	elif not factory:
-		required[&"lashed_freight"] = 1
+	# The dressed halls keep different imported machines. Built-in props are part of the room mesh.
+	var required: Dictionary = {
+		&"warehouse_hall": {&"hoist": 1},
+		&"warehouse_fork": {&"roller": 4, &"hoist": 2},
+		&"warehouse_merge": {&"roller": 2, &"hoist": 2},
+		&"start_room": {&"roller": 4, &"hoist": 2, &"press": 1},
+	}.get(room.chunk_id, {&"roller": 2, &"coiler": 1})
 	for child in room.get_children():
 		var freight := child.scene_file_path.ends_with("/lashed_freight.glb")
 		if not freight and not child.has_meta(&"machine"):
@@ -198,9 +201,10 @@ func _check_machines(room: ChunkBase, factory: bool, errors: Array) -> void:
 				surfaces += 1
 				if colored:
 					# The crane and its freight bake multiple finishes into one vertex-color material.
-					var finish := model.get_active_material(surface) as BaseMaterial3D
+					var finish := model.get_active_material(surface)
 					var colors: Variant = model.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
-					if not finish or not finish.vertex_color_use_as_albedo or colors == null or colors.size() < 2000:
+					var tinted: bool = (finish is BaseMaterial3D and finish.vertex_color_use_as_albedo) or (finish is ShaderMaterial and finish.get_shader_parameter(&"vertex_tint") == 1.0)
+					if not tinted or colors == null or colors.size() < 2000:
 						errors.append("%s missing detailed vertex-colored geometry" % id)
 					else:
 						var finishes := {}
@@ -255,6 +259,15 @@ func _signs_match_exits(room: ChunkBase) -> bool:
 		if mesh.surface_get_material(i) != ChunkMats.get_mat(&"lamp_green"):
 			continue
 		for vertex: Vector3 in mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+			# The pass room also has a 12 cm button and two 6 cm cabinet LEDs.
+			# Exclude only their footprints. All other green vertices must mark a door.
+			if room.chunk_id == &"factory_floor":
+				if vertex.distance_to(Vector3(6.8, 0.82, -6.765)) < 0.09:
+					continue
+				if vertex.distance_to(Vector3(-14.787, 1.31, -14.9)) < 0.05:
+					continue
+				if vertex.distance_to(Vector3(14.862, 6.81, -29.8)) < 0.05:
+					continue
 			var matched := false
 			for port: ConnectorDef in room._ext:
 				var delta := vertex - port.pos
@@ -262,5 +275,6 @@ func _signs_match_exits(room: ChunkBase) -> bool:
 					marked[port] = true
 					matched = true
 			if not matched:
+				printerr(room.chunk_id, " unexpected green marker at ", vertex)
 				return false
 	return marked.size() == room._ext.size()

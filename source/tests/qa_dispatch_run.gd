@@ -48,6 +48,9 @@ func _run() -> void:
 	await _go(-9.5, 59)
 	await _go(-9.5, 5)
 	# Approach the intact glass, walk sideways to the gallery, then cross.
+	await _go(0, 5)
+	await _go(0, 2)
+	await _go(13, 2)
 	await _go(13, 5)
 	await _go(13, 29.5)
 	if pane.broken:
@@ -59,6 +62,8 @@ func _run() -> void:
 	# The opposite staircase gives enough run-up for a sprint through glass.
 	await _go(13, 59)
 	await _go(13, 5, true)
+	await _go(13, 2)
+	await _go(0, 2)
 	if not pane.broken or not pane.last_tags.has("sprint"):
 		_fail("Sprint did not break the pane")
 	await _go(0, 5)

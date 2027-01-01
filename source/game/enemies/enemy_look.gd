@@ -138,7 +138,7 @@ func clear_vest(axis: Vector3, aimed: float) -> Vector3:
 
 ## Fit a different length of pull and fore-end for each model, in skeleton space.
 ## The torso and aim layers dictate the direction. At low ready the stock drops.
-func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, masked: bool, hull := PackedVector3Array()) -> Basis:
+func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, masked: bool, hull := PackedVector3Array(), previous := Basis.IDENTITY, max_turn := 0.0) -> Basis:
 	var frame := skeleton.global_basis.orthonormalized().transposed() * frame_world
 	var shoulder := skeleton.get_bone_global_pose(_trigger_arm.x).origin
 	var height := lerpf(-0.115, -0.021, aimed) - (0.023 if masked else 0.0)
@@ -149,6 +149,16 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 		frame = clear[0]
 		grip = clear[1]
 		frame_world = skeleton.global_basis.orthonormalized() * frame
+		if max_turn > 0.0:
+			var last := previous.get_rotation_quaternion()
+			var goal := frame_world.get_rotation_quaternion()
+			var angle := last.angle_to(goal)
+			if angle > max_turn:
+				frame_world = Basis(last.slerp(goal, max_turn / angle))
+				frame = skeleton.global_basis.orthonormalized().transposed() * frame_world
+				grip = shoulder + frame * Vector3(0.008, height, -stock)
+				# With the turn spent, translate the grip to keep the stock outside the vest.
+				grip = clear_trunk(frame, grip, skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin, _chest_axes(), hull, 0.0)[1]
 	_reach(_trigger_arm, grip - frame * _trigger_offset, frame * _trigger_wrist)
 	if dangling:
 		_hang_arm()

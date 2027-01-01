@@ -72,15 +72,11 @@ func tick(body: EnemyPhysical, delta: float) -> void:
 		var b := Vector3.ZERO
 		match act:
 			Do.WIDE:
-				# He rows: each arm goes round in its own time, bent at the elbow, never both stretched out like a scarecrow.
-				var turn := age * (8.5 if side == "Left" else 7.1) + (0.0 if side == "Left" else 2.4)
-				var wave := sin(turn) * 0.7 - 0.3
-				# The arm on the side he tips to goes down and out, the other one swings up. Straight ahead or back one leads, one trails.
+				# Out for balance, bent at the elbow, and held there: arms that go round and round look like a fit. The arm on the side he tips
+				# to goes down and out, the other one up. Straight ahead or back one leads, one trails.
 				var over := clampf(tilt.dot(out) * 7.0, -1.0, 1.0) if absf(tilt.dot(out)) > 0.03 else (0.55 if side == lower else -0.25)
-				var rise := -over * (0.75 if over > 0.0 else 0.6) + wave
-				a = out * lerpf(0.75, 0.5, absf(over)) + Vector3.UP * rise + going * (0.45 if over > 0.0 else -0.35)
-				a += going * cos(turn) * 0.6
-				b = a * 0.75 + Vector3.UP * (0.45 * sin(turn - 0.9) + (0.05 if over > 0.0 else 0.4)) + going * (0.55 * cos(turn - 0.9) + (0.3 if over > 0.0 else -0.1))
+				a = out * lerpf(0.75, 0.5, absf(over)) + Vector3.UP * (-over * (0.75 if over > 0.0 else 0.6) - 0.3) + going * (0.45 if over > 0.0 else -0.35)
+				b = a * 0.75 + Vector3.UP * (0.05 if over > 0.0 else 0.4) + going * (0.3 if over > 0.0 else -0.1)
 			Do.THROWN:
 				a = out * 0.75 + Vector3.UP * 0.8 - going * 0.3
 				b = out * 0.3 + Vector3.UP

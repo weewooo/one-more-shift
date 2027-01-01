@@ -16,15 +16,41 @@ const HUNTERS: Array[StringName] = [&"rusher", &"flanker", &"shotgunner"]
 static func hunt_delay(hall: int) -> float:
 	return maxf(HUNT_MIN, HUNT_FIRST - HUNT_STEP * (maxi(hall, 1) - 1))
 
+# --- running through --------------------------------------------------------------------------------------------------
+const RUN_SPEED := 8.5        ## m/s from which somebody counts as running
+const LET_GO_AFTER := 1.0     ## s after the last player left a hall in which nobody there gives up yet
+const LET_GO_FROM := 9.0      ## m, whoever is nearer goes on fighting from where he stands
+
+const STOPS := 4.0            ## so much faster everybody wakes when nobody runs: who stays has the whole hall against him
+const LOOK_AFTER := 8.0       ## s in a hall after which whoever has not seen the player goes looking for him
+
+const RUN_HOLD := 1.5         ## s he still counts as running after a bend, a jump or a door
+
+## s between the last shot of one gun and the first tell of the next one, while somebody runs.
+static func quiet(hall: int) -> float:
+	return maxf(0.3, 1.1 - 0.15 * PushRoute.sector_of(hall))
+
+## So many of a hall fight at once when somebody comes in, then one more every wakes_every() seconds. Who runs through meets the
+## first ones, who stays meets them all.
+static func first_awake(hall: int) -> int:
+	return mini(2 + (PushRoute.sector_of(hall) + 1) / 2, 5)
+
+static func wakes_every(hall: int) -> float:
+	return maxf(1.5, 2.7 - 0.2 * PushRoute.sector_of(hall))
+
+## Guns that may fire at the players at the same time. Fewer at somebody who runs, more from sector to sector.
+static func shooters(hall: int, runs: bool) -> int:
+	return 1 if runs and PushRoute.sector_of(hall) <= 3 else 2
+
 # --- fights ---------------------------------------------------------------------------------------------------------
-const MAX_WANT := 9
+const MAX_WANT := 8
 const BOUNTY := 400           ## elite target, times the sector (at most 5)
 
 ## Enemies in a hall: more with every sector and towards its end. `density` is the difficulty setting.
 static func count(hall: int, density := 1.0) -> int:
 	var sector := PushRoute.sector_of(hall)
 	var step := (maxi(hall, 1) - 1) % PushRoute.PER_SECTOR
-	var n := 3 + mini(sector, 4) + (step + 1) / 2
+	var n := 3 + mini(sector, 4) + step / 2
 	if PushRoute.is_elite(hall):
 		n += 1
 	return clampi(roundi(mini(n, MAX_WANT) * density), 2, MAX_WANT)

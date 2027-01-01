@@ -95,7 +95,40 @@ func run_rig(parent: Node) -> Array:
 	if meshes.size() != 3:
 		failures.append("creature roles must have distinct meshes")
 	target.free()
+	failures.append_array(_first_round_heads(parent))
 	return failures
+
+## Owner, 2026-12-30: in round 1 a head shot kills, whatever the gun and however far it carries. From round 2 on the numbers of the gun
+## decide again, and round 1 has no Tyrant to make an exception for.
+func _first_round_heads(parent: Node) -> Array:
+	const Rules := preload("res://game/modes/survival_rules.gd")
+	var out := []
+	var guns := {&"pistol": true}
+	for list: Dictionary in [Rules.GUN_COST, Rules.BOX_POOL]:
+		for id: StringName in list:
+			guns[id] = true
+	for id: StringName in guns:
+		var gun := load("res://game/data/weapons/%s.tres" % id) as WeaponDef
+		if gun == null:
+			out.append("no gun %s" % id)
+			continue
+		for wave in [1, 2]:
+			for pace in [Rules.Pace.SHAMBLE, Rules.Pace.SPRINT]:
+				var e = load("res://game/enemies/rifleman.tscn").instantiate()
+				e.config = Rules.config(wave, Rules.Kind.RUNNER if pace == Rules.Pace.SPRINT else Rules.Kind.WALKER, pace)
+				e.variant = e.config.role
+				e.ai_enabled = false
+				parent.add_child(e)
+				# One bullet or one pellet at the end of its reach: the least a head shot can do.
+				var least := gun.damage_at(WeaponDef.Zone.HEAD, gun.range_m)
+				e.damageable.take_damage(least, {"source": "player", "player_shot": true, "weapon": gun, "zone": WeaponDef.Zone.HEAD, "hit_bone": "mixamorig_Head",
+						"distance": gun.range_m, "point": e.global_position + Vector3.UP * 1.6, "dir": Vector3.BACK})
+				if wave == 1 and e.damageable.alive:
+					out.append("round 1: a head shot with %s leaves %.0f health" % [id, e.damageable.health])
+				if wave == 2 and least < e.config.max_health * 0.5 and not e.damageable.alive:
+					out.append("round 2: %s kills with one weak head shot, the rule is for round 1 only" % id)
+				e.free()
+	return out
 
 ## Body and parts ship with the wound system's rest position and zone, equal to what WoundSkin would work out at run time.
 func _wound_data(actor: Node3D) -> Array:

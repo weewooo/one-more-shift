@@ -70,7 +70,7 @@ func run() -> Array:
 			widest = maxf(widest, absf(d.recoil_yaw_drift) * d.recoil_pattern_max_shots + absf(q))
 		for n in 40:
 			var r := d.recoil_for(n, false)
-			var want := d.recoil_pitch * feel.rhythm_at(n) + d.recoil_climb * mini(n, d.recoil_pattern_max_shots)
+			var want := d.recoil_pitch * feel.rhythm_at(n, false) + d.recoil_climb * mini(n, d.recoil_pattern_max_shots)
 			if r.x <= 0.0 or r.x > 3.0 or absf(r.x - want) > 0.0001 or absf(r.y) > widest + 0.0001:
 				f.append("%s recoil out of its pattern at %d: %s" % [d.id, n, r])
 		if d.recoil_for(5, true).x >= d.recoil_for(5, false).x:

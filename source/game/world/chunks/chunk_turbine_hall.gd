@@ -1,6 +1,6 @@
 extends ChunkLvl
 ## Power station on its last live circuit (design Astra, MAP-1): the lid of 01 was off when the mains failed, 02 is shut down, 03 alone
-## carries the emergency supply; its big switch and the diagram over the exit say so. The crane aisle stays clear through three offset bays.
+## carries the emergency supply; its big switch says so. The crane aisle stays clear through three offset bays.
 ## A 4 m service walk overlooks the line. Every plinth has stairs at both ends.
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
@@ -55,10 +55,10 @@ func _shell() -> void:
 			ChunkDress.bay_window_cool(self, Vector3(face, 9.4, z), 5.2, 2.9, Vector3(-s, 0, 0), bay)
 		var end := -0.5 if s < 0 else -L + 0.5
 		wall_z(end - s * 0.25, -14, 14, 0, H, [0.0], &"brick_dark")
-		DressB.wall(self, true, end, s, -13.5, 13.5, 0, H, &"paint_green", 3.1, 4.5, [Vector2(0, 3.2)])
+		DressB.wall(self, true, end, s, -13.5, 13.5, 0, H, &"paint_green", 3.1, 9.0, [Vector2(0, 3.2)])
 		ChunkDress.door_surround(self, 0.0, end, s, 0, DOOR_W, DOOR_H, s > 0)
 		for x in [-7.0, 7.0]:
-			ChunkDress.bay_window_cool(self, Vector3(x, 8.6, end), 7.0, 3.2, Vector3(0, 0, s), int(x + 8))
+			ChunkDress.bay_window_cool(self, Vector3(x * 1.27, 8.6, end), 7.0, 3.2, Vector3(0, 0, s), int(x + 8))
 			DressB.wall_lamp(self, Vector3(x, 3.2, end), Vector3(0, 0, s))
 		DressB.beam_z(self, s * 8.4, -55.5, -0.5, H, 0.6)
 	for i in range(1, 8):
@@ -194,7 +194,7 @@ func _open_set(p: Vector3) -> void:
 			k.cyl(x, -1.6, z, 0.08, 3.75, &"steel_light", 10)
 			for y: float in [-1.55, -0.11, 1.86]:
 				k.cyl(x, y, z, 0.17, 0.2, &"pipe_brass", 10)
-	light(o + Vector3(-2.3, 1.9, 4.4), 7.0, 3.2, Color("ffcb7a"))
+	light(o + Vector3(-2.3, 1.9, 4.4), 8.0, 4.4, Color("ffcb7a"))
 
 ## 02: shut down and wrapped in white, shutters closed, two oil coolers behind.
 func _cold_set(p: Vector3) -> void:
@@ -250,26 +250,8 @@ func _live_set(p: Vector3) -> void:
 	w.bar(Vector3(-1.0, 1.9, 1.32), Vector3(0.2, 1.9, 1.32), 0.07, &"paint_red", 0.07)
 	light(Vector3(p.x - 0.4, 4.5, p.z - 6.2), 7.0, 2.3, Color("ffd9a8"))
 
-## What the switch means, drawn on the wall over the exit: three mains, two of them cut, the third runs lit down to the door.
 func _circuit() -> void:
 	var k := HallKit.new(self)
-	k.at(Vector3(0, 0, -55.46))
-	k.b(0, 5.1, 0.06, 5.9, 5.4, 0.12, &"paint_green", 0.0, true)
-	for y: float in [5.02, 10.5]:
-		k.b(0, y, 0.08, 6.1, 0.12, 0.2, &"slab_pale", 0.0, true)
-	for i in 3:
-		var x := -1.9 + i * 1.9
-		var live := i == 2
-		var mat := &"lamp_warm" if live else &"slab_pale"
-		k.b(x, 8.2, 0.14, 0.16, 1.9, 0.06, mat, 0.0, true)
-		k.b(x, 5.7, 0.14, 0.16, 1.5, 0.06, mat, 0.0, true)
-		for y: float in [7.2, 8.2]:
-			k.drum(Vector3(x, y, 0.16), 0.17, 0.08, mat, 1, 14)
-		k.bar(Vector3(x, 7.2, 0.18), Vector3(x + (0.0 if live else 0.66), 8.2 if live else 8.0, 0.18), 0.06, mat, 0.12)
-		k.drum(Vector3(x, 10.1, 0.14), 0.32, 0.08, &"pipe_brass", 1, 18)
-		k.drum(Vector3(x, 10.1, 0.17), 0.22, 0.08, mat, 1, 18)
-	k.b(0.95, 5.62, 0.14, 2.06, 0.16, 0.06, &"lamp_warm", 0.0, true)
-	k.b(0, 4.3, 0.14, 0.16, 1.48, 0.06, &"lamp_warm", 0.0, true)
 	# Over the way in, for the look back: the glazed relay loft with its copper combs.
 	k.at(Vector3(0, 0, -0.5), PI)
 	k.b(0, 5.1, 0.4, 5.9, 5.4, 0.8, &"paint_blue", 0.0, true)
@@ -329,19 +311,10 @@ func _feed(x: float, z: float, y: float, radius: float, mat: StringName) -> void
 # ---- floor and furniture ----------------------------------------------------------------------------------------------
 ## Laid fields instead of guide lines: blue at both doors, sand between the plinths, steel lids where the cables cross.
 func _floors() -> void:
-	Ground.coat(self, &"floor_worn", -13.2, -8.7, -9.8, -0.6, 0.003)
-	for w: Array in [[0.2, -3.2, 4.6, 1.2, 1.5], [-3.4, -10.4, 3.4, 1.0, 0.7], [0.4, -21.4, 5.0, 1.1, 1.5], [0.2, -35.4, 5.0, 1.1, 1.5], [-0.6, -47.2, 4.4, 1.2, 1.7], [0.3, -53.0, 4.0, 1.3, 1.5], [9.8, -20.0, 5.0, 0.9, 1.5]]:
-		Ground.wear(self, Vector3(w[0], 0.008, w[1]), w[2], w[3], w[4])
 	for q: Array in [[4.6, -11.6, 1.2], [6.4, -22.2, 0.9], [-4.4, -33.8, 1.1], [8.9, -47.4, 1.3]]:
 		Ground.oil(self, Vector3(q[0], 0, q[1]), q[2], q[0])
-	var lids := HallKit.new(self)
-	for q: Array in [[&"floor_hatch", -4.6, -3.6, 0.2], [&"floor_drain", 4.4, -4.0, 0.0], [&"floor_hatch", 5.2, -52.4, -0.3], [&"floor_drain", -5.6, -51.6, 0.0]]:
-		lids.at(Vector3(q[1], 0, q[2]), q[3])
-		lids.draw(q[0])
 	for z: float in [-10.2, -31.2, -45.4]:
 		HallKit.inlay(self, 8.5, 11.7, z - 2.0, z + 2.0, 0.0, 0.8, [&"slab_pale", &"floor_worn"], true)
-	for z: float in [-15.0, -24.0, -33.0, -42.0]:
-		Ground.coat(self, &"floor_worn", -12.9, -8.7, z - 2.6, z + 2.6, 0.003)
 	for d: Array in [[-7.6, -9.0, 11.8], [-20.4, -8.6, 6.4], [-22.0, 1.4, 11.8], [-34.6, -8.6, 11.8], [-37.6, -8.6, 2.6], [-49.4, -5.4, 11.8]]:
 		var w: float = d[2] - d[1]
 		vbox(Vector3((d[1] + d[2]) * 0.5, 0.004, d[0]), Vector3(w, 0.012, 0.8), &"steel_light")
@@ -392,10 +365,9 @@ func _doors(k: HallKit, size: Vector3, n: int, mat: StringName) -> void:
 func _service() -> void:
 	var size := Vector3(1.8, 1.12, 1.3)
 	var k: HallKit
-	_cable_drum(Vector3(-2.9, 0, -7.2), 0.5, [Vector3(-1.6, 0, -8.4), Vector3(0.6, 0, -9.4), Vector3(1.7, 0, -11.6), Vector3(2.0, 1.1, -13.0)])
 	# Operator's desk: three meters on a slanted hood, two needles down, the third stands.
 	size = Vector3(3.0, 0.98, 1.45)
-	k = _desk(Vector3(-2.9, 0, -14), size, &"paint_blue", &"steel")
+	k = _desk(Vector3(-3.6, 0, -12.6), size, &"paint_blue", &"steel")
 	_doors(k, size, 3, &"paint_green")
 	k.taper(0, 0.98, -0.28, 2.9, 0.8, 2.9, 0.24, 0.5, &"paint_blue", 0.0, false, Vector3(0, 0, -0.24))
 	for i in 3:
@@ -407,18 +379,17 @@ func _service() -> void:
 		k.bar(o + turn * Vector3(0, 0, 0.12), o + hand + turn * Vector3(0, 0, 0.12), 0.03, &"paint_red", 0.04)
 	for i in 6:
 		k.cyl(-1.2 + i * 0.48, 0.98, 0.5, 0.05, 0.1, &"pipe_brass" if i % 2 else &"paint_red", 8)
-	light(Vector3(-3.2, 2.6, -13.4), 4.8, 2.2, Color("ffaf53"))
+	light(Vector3(-3.8, 2.6, -12.0), 4.8, 2.2, Color("ffaf53"))
 	# Main breaker, both bars down; the section switch of 03 stands up.
 	size = Vector3(3.0, 1.2, 1.4)
 	for up in 2:
-		k = _desk(Vector3(-2.85, 0, -42) if up else Vector3(2.95, 0, -28), size, &"paint_green" if up else &"paint_blue", &"steel")
+		k = _desk(Vector3(-3.6, 0, -42) if up else Vector3(3.6, 0, -28), size, &"paint_green" if up else &"paint_blue", &"steel")
 		_doors(k, size, 3, &"paint_blue" if up else &"paint_green")
 		_fuses(k, 1.2, 5, 0.52, up == 1)
 		for x: float in [-1.3, 1.3]:
 			k.bar(Vector3(x, 1.2, 0.35), Vector3(x, 1.95 if up else 1.3, 0.35 if up else 1.0), 0.07, &"paint_ochre" if up else &"pipe_brass")
 		k.bar(Vector3(-1.36, 1.95 if up else 1.3, 0.35 if up else 1.0), Vector3(1.36, 1.95 if up else 1.3, 0.35 if up else 1.0), 0.1, &"paint_ochre" if up else &"paint_red")
-	_transformer(Vector3(-3.0, 0, -48.6), 0.0, false)
-	_transformer(Vector3(-4.7, 0, -54.2), 0.0, false)
+	_transformer(Vector3(-3.6, 0, -45.6), 0.0, false)
 	_transformer(Vector3(4.7, 0, -54.2), 0.0, true)
 	# Beside the plinths, east: bolts of the open lid, oil pump, exciter, takeoff of 03.
 	size = Vector3(2.2, 1.17, 2.2)
@@ -435,7 +406,6 @@ func _service() -> void:
 	for x: float in [-0.7, 0.7]:
 		k.pipe(Vector3(x, 0.7, 0.9), Vector3(x, 1.3, 0.9), 0.09, &"pipe_brass")
 		k.pipe(Vector3(x, 1.3, 0.9), Vector3(x, 1.3, 0.3), 0.09, &"pipe_brass")
-	_transformer(Vector3(7.1, 0, -35.9), PI * 0.5, true)
 	for q: Array in [[-48.2, &"paint_green", true]]:
 		k = _desk(Vector3(7.1, 0, q[0]), size, q[1], &"steel")
 		_doors(k, size, 2, &"paint_blue")
@@ -443,20 +413,11 @@ func _service() -> void:
 			k.b(-0.6 + i * 0.6, 1.17, 0, 0.36, 0.1 + 0.08 * i, 1.7, &"paint_ochre" if q[2] and i == 2 else &"pipe_brass")
 	# West, below the gallery's edge: spare blades, split bearing, feed box, relay block.
 	size = Vector3(1.0, 1.0, 2.6)
-	k = _desk(Vector3(-6.6, 0, -7), size, &"paint_blue", &"wood")
-	for i in 3:
-		for j in 6:
-			k.bar(Vector3(-0.1, 1.04 + 0.03 * j, -0.85 + i * 0.85), Vector3(0.28 - 0.12 * j, 1.1 + 0.03 * j, -0.5 + i * 0.85 - 0.04 * j), 0.05, &"pipe_brass" if i != 1 else &"steel_light", 0.12)
 	k = _desk(Vector3(-6.6, 0, -19.6), size, &"paint_green", &"wood")
 	for z: float in [-0.6, 0.6]:
 		for i in 7:
 			var a := PI * i / 6.0
 			k.b(cos(a) * 0.32, 1.0, z + sin(a) * 0.32, 0.2, 0.22, 0.2, &"pipe_brass", -a)
-	_transformer(Vector3(-6.7, 0, -36), PI * 0.5, false)
-	_cable_drum(Vector3(-6.6, 0, -48.8), 1.4, [Vector3(-5.2, 0, -47.6), Vector3(-3.6, 0, -45.2), Vector3(-1.0, 0, -44.0), Vector3(1.6, 0, -43.6), Vector3(1.9, 1.1, -43.2)])
-	# What the two switches feed: thick cable from their feet to the plinths.
-	for run: Array in [[Vector3(2.95, 0, -28.7), Vector3(1.6, 0, -30.2), Vector3(-0.4, 0, -30.6), Vector3(-1.8, 0, -30.4)], [Vector3(-2.85, 0, -42.7), Vector3(-1.2, 0, -40.4), Vector3(0.6, 0, -40.2), Vector3(1.8, 0, -40.6)]]:
-		_cable(run)
 	# Radiators of the cooling circuit along the east wall, one bay left for the switch cabinet.
 	for i in 7:
 		var z := -10.5 - i * 7.0
@@ -478,38 +439,16 @@ func _service() -> void:
 	DressB.extinguisher(self, false, 13.5, -1.0, -27.0)
 	DressB.junction_box(self, false, 13.5, -1.0, -22.4, 1.4)
 	var goods := HallKit.new(self)
-	for g: Array in [[&"lockers", -10.5], [&"bench", -17.5], [&"rack", -24.5], [&"bottles", -31.5], [&"bench", -38.5], [&"lockers", -45.5]]:
+	for g: Array in [[&"bench", -17.5], [&"rack", -24.5], [&"lockers", -38.5]]:
 		goods.put(g[0], Vector3(-13.0, 0, g[1]), PI * 0.5)
 	barrel(Vector3(-7.4, 0, -17.2))
 	barrel(Vector3(10.4, 0, -33.8))
 	for x: float in [-5.3, 5.3]:
 		slot(Vector3(x, 0, -12.35 if x < 0.0 else -26.35), &"flank")
 	slot(Vector3(10.3, 0, -29))
-	slot(Vector3(-5.4, 0, -44.4))
+	slot(Vector3(-5.4, 0, -47.8))
 	slot(Vector3(6.6, 0, -50.7))
 
-func _cable(points: Array) -> void:
-	for off: float in [0.0, 0.17]:
-		for i in points.size() - 1:
-			var d := Vector3(off, 0.07, off * 0.6)
-			vpipe((points[i] as Vector3) + d, (points[i + 1] as Vector3) + d, 0.07, &"cable", 8)
-			vcyl((points[i + 1] as Vector3) + d - Vector3.UP * 0.07, 0.075, 0.14, &"cable", 8)
-
-## Drum of thick cable, its end laid out to the machine it was meant for.
-func _cable_drum(p: Vector3, yaw: float, points: Array) -> void:
-	var k := HallKit.new(self)
-	k.at(p, yaw)
-	_prop_cols[_cols.size()] = true
-	_col_xf(k.xf.translated_local(Vector3(0, 0.8, 0)), Vector3(1.6, 1.6, 1.1), false)
-	for s: float in [-1.0, 1.0]:
-		_covers.append(k.xf * Vector3(0, 0, s * 1.35))
-		k.drum(Vector3(0, 0.82, s * 0.48), 0.82, 0.08, &"paint_ochre", 1, 20)
-		k.drum(Vector3(0, 0.82, s * 0.53), 0.7, 0.04, &"wood_old", 1, 20)
-		k.drum(Vector3(0, 0.82, s * 0.55), 0.2, 0.08, &"steel_light", 1, 12)
-		k.b(s * 0.7, 0, 0, 0.3, 0.2, 1.2, &"trim")
-	for i in 6:
-		k.drum(Vector3(0, 0.82, -0.36 + i * 0.145), 0.6, 0.12, &"cable", 1, 18)
-	_cable([k.xf * Vector3(0.55, 0.05, 0.2)] + points)
 
 ## Transformer: ribbed body, three porcelain horns. live: a lit eye in its panel.
 func _transformer(p: Vector3, yaw: float, live: bool) -> void:
@@ -534,12 +473,13 @@ func _transformer(p: Vector3, yaw: float, live: bool) -> void:
 		k.b(s * 1.0, 0.3, 0, 0.12, 0.7, 0.6, &"steel")
 		k.drum(Vector3(s * 1.08, 0.8, 0), 0.1, 0.06, &"lamp_warm" if live else &"cable", 0, 12)
 
-## Three copper bars under the roof from the switch of 03 to every set and to the wall over the door: the vein of the whole house.
+## Three copper bars under the roof from the switch of 03 to every set and out through the wall over the door: the vein of the whole house.
 func _busbars() -> void:
 	for i in 3:
 		var x := 1.3 + i * 0.62
 		var y := 8.1 + 0.24 * i
-		vbar(Vector3(x, y, -55.2), Vector3(x, y, -1.4), 0.14, &"pipe_brass" if i < 2 else &"paint_ochre", 0.3)
+		vbar(Vector3(x, y, -55.5), Vector3(x, y, -1.4), 0.14, &"pipe_brass" if i < 2 else &"paint_ochre", 0.3)
+		vboxc(Vector3(x, y, -55.44), Vector3(0.44, 0.6, 0.12), &"slab_pale")       # bushing: here the bar leaves the house
 		for n in 7:
 			var z := -7.0 - n * 7.0
 			for j in 3:

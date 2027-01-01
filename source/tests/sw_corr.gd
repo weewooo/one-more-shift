@@ -24,9 +24,9 @@ func _ready() -> void:
 		await _check_view(room, def)
 		var paths := room.stair_runs.duplicate()
 		if id == &"service_tunnel":
-			for z in [[-1.0, -3.5], [-11.5, -8.0]]:
-				paths.append({"a": Vector3(1.1, 0, z[0]), "b": Vector3(1.1, 1.6, z[1]), "width": 1.6})
-			paths.append({"a": Vector3(1.1, 1.6, -4.7), "b": Vector3(1.1, 1.6, -6.8), "width": 1.6})
+			# One level way since 2026-12-31, no ramp over the mains any more: both edges of the marked lane have to be free.
+			for x: float in [-1.1, 0.5, 1.1]:
+				paths.append({"a": Vector3(x, 0, -1.4), "b": Vector3(x, 0, -10.6), "width": 0.6})
 		if def.has_tag("lane"):
 			paths.append({"a": Vector3(0, 0, -1.4), "b": Vector3(0, 0, -10.6), "width": 1.0})
 		for i in paths.size():
@@ -59,10 +59,10 @@ func _check_view(room: ChunkBase, def: ChunkDef) -> void:
 	if def.id == &"lab_corridor":
 		var panes := 0
 		for node in get_tree().get_nodes_in_group(&"glass"):
-			if node is BreakableGlass and room.is_ancestor_of(node) and absf(node.normal().z) > 0.3:
+			if node is BreakableGlass and room.is_ancestor_of(node) and absf(node.normal().x) > 0.9:
 				panes += 1
 		if panes != 2:
-			fails.append("Lab needs two angled, breakable panes")
+			fails.append("Lab needs two breakable panes along the aisle")
 	probe.free()
 
 func _clear(id: StringName, a: Vector3, b: Vector3) -> void:

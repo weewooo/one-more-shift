@@ -3,6 +3,8 @@ extends RefCounted
 ## each of them again in every shadow cascade. The shadow does not know colours: all opaque surfaces go into a single one that
 ## only casts, and the visible mesh stops casting. Same shadow, a fraction of the draw calls. Safe on worker threads.
 
+const Occluder := preload("res://game/fx/room_occluder.gd")
+
 static var _plain: StandardMaterial3D
 static var _lock := Mutex.new()
 
@@ -32,6 +34,9 @@ static func build(visible_mesh: GeometryInstance3D, parts: Array) -> MeshInstanc
 		ii.resize(at + index.size())
 		for k in index.size():
 			ii[at + k] = index[k] + first
+	var hides := Occluder.build(parts, func(m: Material) -> bool: return known.get(m, false))
+	if hides != null:
+		visible_mesh.add_child(hides)
 	if ii.is_empty():
 		return null
 	_lock.lock()

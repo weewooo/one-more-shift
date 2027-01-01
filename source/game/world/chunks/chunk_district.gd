@@ -4,12 +4,12 @@ extends ChunkLvl
 const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const Fixtures := preload("res://game/world/chunks/dress_b.gd")
 const Street := preload("res://game/world/chunks/dress_c.gd")
-## The two yards behind the bends differ in width (enterable shop rows on the town side), so the lanes need 6 m more between
-## them. Each bend starts with a short gateway of this length. The yards' exits move by the same amount towards the middle, so
-## both still land on the ordinary merge sockets.
-const GATEWAY := {&"shop_street": 4.0, &"pine_trail": 3.0}
-const EXIT_TOWN := 16.0
-const EXIT_WOODS := -15.0
+const Head := preload("res://game/world/chunks/tunnel_head.gd")
+## The yard centres must be at least 28 + 23.5 m apart. The bends supply 42 m
+## plus the gateways. Offset the return doors equally to keep the merge sockets.
+const GATEWAY := {&"shop_street": 6.0, &"pine_trail": 4.0}
+const EXIT_TOWN := 12.0 + GATEWAY[&"shop_street"]
+const EXIT_WOODS := -12.0 - GATEWAY[&"pine_trail"]
 var _cover_n := 0
 var _is_woods := false
 
@@ -132,21 +132,16 @@ func _station() -> void:
 		if i % 2 == 0:
 			land.boulder(root + Vector3.LEFT*0.88, Vector3(1,1.3,1.1))
 	# Broken asphalt gives way to a worn footpath between the two verges.
-	for i in 8:
-		var x := 4.15 + i*0.63
-		var z := -11.9 + sin(i*1.35)*0.32
-		_soft(land,Vector3(x,0.011+i*0.0014,z),1.0,1.1+i*0.36,&"soil_soft")
-		for s: float in [-1,1]:
-			if absf(x - 5.8) > 2.1 or z + s * (1.15 + i * 0.18) > -13.2:      # the receiving door stays free
-				_verge(land,Vector3(x,0,z+s*(1.15+i*0.18)),i,0.54)
+	for i in 9:
+		_soft(land, Vector3(4.9 + i * 0.6, 0.011 + i * 0.0014, -11.9 + 0.2 * sin(i * 1.35)), 1.5, 1.5 + minf(i, 5) * 0.2, &"soil_soft")
+	for i in 3:
+		_verge(land, Vector3(6.6 + i * 0.9, 0, -9.0 + 0.15 * i), i, 0.6)
 	land.finish()
 	# The edge of the crossing lines up with the west carriageway.
 	for i in 8:
 		vbox(Vector3(-7.12,0.006,-9.41-i*0.71),Vector3(1.95,0.009,0.34),&"paint_white")
 	for s: float in [-1,1]:
 		ChunkDress.lane_x(self,-12+s*2.88,-8.99,-3.42,0.12)
-		for j in 4:
-			vbox(Vector3(0,0.01,-8-j*1.33)+Vector3.RIGHT*s*1.65,Vector3(0.10,0.01,0.66),&"paint_yellow")
 	for i in 7:
 		var z := -1.14-i*1.05
 		vbox(Vector3(-6.19,0,z),Vector3(0.24,0.084,1.01),&"concrete")
@@ -205,16 +200,16 @@ func _warehouse() -> void:
 	anchor(Vector3(0,7.12,-20.35))
 
 func _build_extra_dynamic() -> void:
-	if chunk_id != &"railway_fork" or bare:          # the place draws its own big letter there
+	if chunk_id != &"railway_fork":
 		return
-	for x: float in [-5.8, 0, 5.8]:
+	for s: float in [-1.0, 1.0]:                      # beside the arrows on the board over the middle gate
 		var panel := Label3D.new()
-		panel.text = "< TOWN" if x < 0 else ("WOODS >" if x > 0 else "WAREHOUSE")
-		panel.font_size = 82
-		panel.pixel_size = 0.009 if x else 0.008
-		panel.outline_size = 18
-		panel.position = Vector3(x, 4.55 if x else 5.4, -14.72)
-		panel.modulate = Color("99daff") if x < 0 else (Color("ffd593") if x > 0 else Color("f7f1df"))
+		panel.text = "TOWN" if s < 0 else "WOODS"
+		panel.font_size = 96
+		panel.pixel_size = 0.0046
+		panel.outline_size = 0
+		panel.position = Vector3(s * 0.95, 6.0, -14.54)
+		panel.modulate = Color("e6ebe0") if s < 0 else Color("e0ac4c")
 		_dyn.add_child(panel)
 
 func _bend(woods: bool) -> void:
@@ -253,7 +248,6 @@ func _bend(woods: bool) -> void:
 		floor_(-8, 8, -30, -24, 4.45, &"panel_blue")
 		for x: float in [-7, -2, 2, 7]:
 			pillar(Vector3(x, 0, -29), 4, 0.32, &"trim")
-			ChunkDress.lane(self, x, -21, -16, 0.1, 0, &"paint_white")
 		Fixtures.strip(self, Vector3(0, 3.86, -26), 5, true, &"lamp_dim")
 		anchor(Vector3(-2, 3.87, -25))
 		hazard_scene(&"electric", Vector3(-3.6, 0, -32.95))
@@ -293,10 +287,11 @@ func _gateway(run: float, woods: bool) -> void:
 func _grounds(woods: bool) -> void:
 	_is_woods = woods
 	var x := EXIT_WOODS if woods else EXIT_TOWN
-	set_bounds(-21 if woods else -28, 21 if woods else 28, -0.5, 16, -42, 0)
+	set_bounds(-23.5 if woods else -28, 21 if woods else 28, -0.5, 16, -42, 0)
 	exit_(Vector3(x, 0, -42))
 	_perimeter(21, 42, woods, 0, x)
-	_portal(Vector3(x,0,-42), Vector3.FORWARD, &"lamp_green")
+	if not woods:
+		_portal(Vector3(x,0,-42), Vector3.FORWARD, &"lamp_green")
 	if woods:
 		_plant(21, 42)
 		hazard_scene(&"roller", Vector3(9, 0, -39.6))
@@ -314,7 +309,7 @@ func _grounds(woods: bool) -> void:
 			Vector3(0,0,-20),Vector3(-3.4,0,-34),Vector3(4,4,-21)]:
 		slot(p, &"elevated" if p.y > 0 else &"ground")
 	barrel(Vector3(-9, 0, -31))
-	barrel(Vector3(14, 0, -16))
+	barrel(Vector3(17.6 if not woods else 14.0, 0, -16))
 	alt("loft")
 	alt("side_window")
 
@@ -379,17 +374,12 @@ func _rock_rim(w: float, depth: float, side: float, goal_x: float) -> void:
 		colbox(Vector3(0, 0, rear), Vector3(2 * w, BANK, 0.5))
 		land.cliff(Vector3(-w, 0, -depth), Vector3(w, 0, -depth), Vector3.BACK, 8, 0.55, 0.085)
 	else:
-		# A cast portal carries the rock over the way out.
-		var l := goal_x - 2.7
-		var r := goal_x + 2.7
+		# The way out leads into the same tunnel head as every other gate in the woods.
+		var l := goal_x - 3.4
+		var r := goal_x + 3.4
 		colbox(Vector3((l - w) * 0.5, 0, rear), Vector3(w + l, TOP, 0.5), true)
 		colbox(Vector3((r + w) * 0.5, 0, rear), Vector3(w - r, BANK, 0.5))
-		wall_z(rear, l, r, 0, 6.3, [goal_x], &"concrete_dark")
-		ChunkDress.door_surround(self, goal_x, rear + 0.25, 1.0, 0, DOOR_W, DOOR_H)
-		floor_(l, r, -depth, -depth + 1.9, 5.3, &"concrete", 0.4)
-		for x: float in [l + 0.2, r - 0.2]:
-			box(Vector3(x, 0, -depth + 1.5), Vector3(0.4, 4.9, 0.5), &"concrete")
-		land.cliff(Vector3(l - 0.2, 5.3, -depth), Vector3(r + 0.2, 5.3, -depth), Vector3.BACK, 3, 0.62, 0.22, 3)
+		Head.build(self, land, goal_x, -depth, 1.0, 0.0, Vector3(6.8, 8.4, 6.4), Head.GREY)
 		land.cliff(Vector3(-w, 0, -depth), Vector3(l, 0, -depth), Vector3.BACK, 3, 0.5, 0.45, 2)
 		land.cliff(Vector3(r, 0, -depth), Vector3(w, 0, -depth), Vector3.BACK, 11, 0.5, 0.085, 1)
 	land.finish()
@@ -406,6 +396,9 @@ func _broken_rim(land: Forest, a: Vector3, b: Vector3, inward: Vector3, phase: i
 		var mid := (from + to) * 0.5 + inward * 0.25
 		colbox(mid, inward.abs() * 0.5 + along.abs() * from.distance_to(to) + Vector3.UP * (5.6 if tall else 1.15), tall)
 		land.cliff(from, to, inward, 3, 1.0 if tall else 0.85, 0.40 if tall else 0.085, 3 if tall else 0)
+		if tall:                                       # a block at each end: seen from the side the rock was a thin upright slab
+			for end: Vector3 in [from + along * 1.3, to - along * 1.3]:
+				land.boulder(end + inward * 0.3, Vector3(2.0, 6.1 + 0.3 * (i % 3), 1.9))
 
 ## Windows, piers and cornices on the bare end walls, with a stepped roofline above them.
 func _town_walls(w: float, depth: float, h: float, side: float, goal_x: float) -> void:
@@ -497,15 +490,15 @@ func _plant(w: float, depth: float) -> void:
 		land.pine(Vector3(x, 0, -depth+2.1), 10.4+i%4, 2.1)
 	# Offset understory, gravel and scattered young firs break up the bare plane.
 	for s: float in [-1,1]:
-		for i in 22:
-			var z := -1.52 - i*(depth-3.1)/22
+		for i in 11:
+			var z := -1.52 - i*(depth-3.1)/11
 			if w < 15 and s < 0 and absf(z+12) < 4.25:
 				continue
 			var x := s*(w-2.85 - 1.74*sin(i*1.9+s))
 			_verge(land,Vector3(x,0,z),i,0.78)
-		for j in 9:
-			var z := -1.2 - j*1.59
-			var x := (2.78+1.09*sin(j*0.88))*s
+		for j in 3:
+			var z := -1.6 - j*3.6
+			var x := (3.3+0.5*sin(j*0.88))*s
 			_verge(land,Vector3(x,0,z),j,0.42)
 	if w < 15:
 		_paths(land, [Vector3(0, 0, -0.4), Vector3(-0.6, 0, -6.5), Vector3(-4.5, 0, -11), Vector3(-11.8, 0, -12)], 1.5)
@@ -524,10 +517,14 @@ func _storefront(w: float, depth: float) -> void:
 			var z := -3.6-6*i
 			if w < 15 and s > 0 and absf(z+12) < 4:
 				continue
-			_awning(face,z,-s)
+			# The last pavement on the right feeds the return door. Keep its
+			# approach level and the overhead clearance free for a jump.
+			var approach := w > 15 and s > 0 and z < -depth + 4
+			if not approach:
+				_awning(face,z,-s)
 			vbox(Vector3(face-s*1.48,0,z),Vector3(2.84,0.054,5.92),&"concrete_dark")
 			for edge: float in [-1,1]:
-				vbox(Vector3(face-s*2.92,0,z+1.47*edge),Vector3(0.27,0.096,2.91),&"concrete")
+				vbox(Vector3(face-s*2.92,0,z+1.47*edge),Vector3(0.27,0.054 if approach else 0.096,2.91),&"concrete")
 			if i % 3 == 0:
 				_street_light(face-s*0.58,z+2.17,-s)
 			for j in (0 if w > 15 else 4):
@@ -538,7 +535,8 @@ func _storefront(w: float, depth: float) -> void:
 				ChunkDress.bay_window_cool(self, Vector3(face-s*(0.385 if y > 10 else -0.005), y, z), 4.4, 1.86, Vector3.LEFT*s, i)
 			vbox(Vector3(face-s*0.72, 3.8, z), Vector3(1.55, 0.28, 4.96), &"panel_green" if i%2 else &"paint_red")
 			vbox(Vector3(face-s*0.36, 0, z+2.55), Vector3(0.65, 6.35, 0.22), &"trim")
-		ChunkDress.lane(self, s*1.4, -12, -2, 0.085, 0, &"paint_white")
+		if w < 15:
+			ChunkDress.lane(self, s*1.4, -12, -2, 0.085, 0, &"paint_white")
 	_road_wear(w, depth)
 
 ## The ground floors behind the awnings are real rooms: a door and a breakable window per bay, connected inside, so each row
@@ -591,16 +589,16 @@ func _road_wear(w: float, depth: float) -> void:
 			if w < 15 and s > 0 and absf(z + 12) < 4.6:
 				continue
 			ChunkDress.trench_drain(self, Vector3(s * (w - 3.75), 0.03, z), 1.5, 0.3, PI * 0.5)
-			ChunkDress.puddle(self, s * (w - 4.7), z + 2.2, 1.3, 2.6, 0.0, 0.2 * s)
 			ChunkDress.stain(self, s * (w * 0.32 + (i % 2)), z - 2.4, 2.6, 3.4, 0.0, i % 2 == 0)
-		for i in 5:
-			var bay := -depth + 6.2 + i * 2.7
-			vbox(Vector3(s * (w - 5.2), 0.004, bay), Vector3(3.2, 0.008, 0.1), &"paint_white")
 	for i in 3:
 		var p := Vector3(1.6 - i * 1.9 if w < 15 else 8.6 + i * 0.7, 0, -5.5 - i * (depth - 12.0) / 3.0)
 		vcyl(p, 0.43, 0.012, &"steel", 18)
 		vcyl(p, 0.36, 0.018, &"trim", 18)
 		ChunkDress.stain(self, p.x, p.z, 2.0, 2.0)
+	if w > 15:
+		for i in 4:                                    # bays for the parked vans
+			vbox(Vector3(16.3, 0.004, -7.4 - i * 5.6), Vector3(2.4, 0.008, 0.1), &"paint_white")
+		_centre_line([Vector3(1.6, 0, -1.6), Vector3(4.0, 0, -7.4), Vector3(10.6, 0, -13.6), Vector3(12.9, 0, -20.0), Vector3(13.6, 0, -30.0), Vector3(16.0, 0, -37.0)])
 	# Zebra at the junction. It points at the way out.
 	if w < 15:
 		for i in 6:
@@ -608,6 +606,15 @@ func _road_wear(w: float, depth: float) -> void:
 	else:
 		for i in 6:
 			vbox(Vector3(EXIT_TOWN - 1.3 + i * 0.52, 0.005, -depth + 3.6), Vector3(0.27, 0.01, 2.4), &"paint_white")
+
+## Dashes down the middle of the carriageway, bending with it: the street itself shows where it goes.
+func _centre_line(points: Array) -> void:
+	for i in points.size() - 1:
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[i + 1]
+		var n := maxi(1, roundi(a.distance_to(b) / 2.4))
+		for j in n:
+			vbar(a.lerp(b, (j + 0.2) / n) + Vector3.UP * 0.006, a.lerp(b, (j + 0.75) / n) + Vector3.UP * 0.006, 0.13, &"paint_white", 0.008)
 
 func _house(woods: bool) -> void:
 	var panel := &"wood" if woods else &"brick"

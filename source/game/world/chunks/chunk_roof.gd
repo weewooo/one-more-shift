@@ -1,6 +1,7 @@
 extends ChunkBase
 const Roofs := preload("res://game/world/chunks/kit_roof.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Wall := preload("res://game/world/chunks/town_wall.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const Vegetation := preload("res://game/world/dress/vegetation.gd")
 const HVAC := preload("res://game/world/chunks/sw_hvac.gd")
@@ -107,8 +108,8 @@ func _access() -> void:
 	ChunkDress.antenna(self, Vector3(-3.4, 10, -23.3), 5.5)
 	skyline(bounds.position.y - 38.0, 22.0)
 	skyline_roofs(10.0)
-	cover_col(Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
-	DC.crate(self, Vector3(-1.5, 10, -19.5), Vector3(1.2, 1.0, 1.2))
+	cover_col(Vector3(-2.2, 10, -19.3), Vector3(1.2, 1.0, 1.2))
+	DC.crate(self, Vector3(-2.2, 10, -19.3), Vector3(1.2, 1.0, 1.2))
 	for sx in [-1.0, 1.0]:
 		ChunkDress.parapet_cap(self, 3.5 if sx > 0.0 else -4.0, 4.0 if sx > 0.0 else -3.5, -24, -18, 10)
 		DC.parapet_x(self, sx * 3.5, -sx, -24, -18, 10)
@@ -150,17 +151,22 @@ func _descent() -> void:
 	box(Vector3(0, -10.5, -23.75), Vector3(8, 0.5, 0.5), &"concrete_dark")
 	stairs(Vector3(0, 0, -6.5), Vector3(0, -10, -22.0), 3.0, &"steel_light")
 	wall_z(-23.75, -4, 4, -10.0, 2.5, [0.0], &"concrete")
-	cover_col(Vector3(-2.05, 0, -3), Vector3(1.6, 1.2, 1.6))
-	HVAC.unit(self, Vector3(-2.05, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
-	cover_col(Vector3(2.15, 0, -1.5), Vector3(1.4, 1.0, 1.4))
-	DC.crate(self, Vector3(2.15, 0, -1.5), Vector3(1.4, 1.0, 1.4), true)
+	cover_col(Vector3(-2.6, 0, -3), Vector3(1.6, 1.2, 1.6))
+	HVAC.unit(self, Vector3(-2.6, 0, -3), Vector3(1.6, 1.2, 1.6), &"paint_green", PI * 0.5)
+	cover_col(Vector3(2.6, 0, -1.5), Vector3(1.4, 1.0, 1.4))
+	DC.crate(self, Vector3(2.6, 0, -1.5), Vector3(1.4, 1.0, 1.4), true)
 	DC.deck_wear(self, -3.5, 3.5, -6.5, 0, 0, 2.0)
 	DC.dish(self, Vector3(-3.0, 0, -5.4), 0.4, 0.42)
-	DC.deck_cable(self, Vector3(-1.0, 0.02, -3.0), Vector3(-1.0, 0.02, -5.8))
 	DC.hatch(self, Vector3(2.6, 0, -4.4), 0.3)
 	ChunkDress.vent_stack(self, Vector3(3.2, 0, -5.4), 1.3, 0.18)
-	anchor(Vector3(0, 0.5, -10))
-	boxc(Vector3(0, 0.8, -10), Vector3(7, 0.4, 0.5), &"steel")
+	# Hoist frame over the stairs, high enough that one looks down the whole flight under it.
+	anchor(Vector3(0, 3.0, -10))
+	boxc(Vector3(0, 3.3, -10), Vector3(7.5, 0.36, 0.4), &"steel")
+	vbox(Vector3(0, 3.02, -10), Vector3(0.5, 0.12, 0.3), &"paint_yellow")
+	for s: float in [-1.0, 1.0]:
+		box(Vector3(s * 3.75, 1.0, -10), Vector3(0.3, 2.2, 0.3), &"steel")
+		vbar(Vector3(s * 3.72, 1.7, -10), Vector3(s * 2.5, 3.16, -10), 0.14, &"trim")
+		vbar(Vector3(s * 3.72, 3.3, -10.1), Vector3(s * 3.72, 3.3, -14.0), 0.2, &"steel")
 	slot(Vector3(1.5, 0, -4), &"elevated")
 	slot(Vector3(-1.5, 0, -2), &"elevated")
 	slot(Vector3(0, -10, -20), &"ground")
@@ -221,11 +227,7 @@ func _service_edges(gap_z: float, length: float, lower: float) -> void:
 	colbox(Vector3(0, bounds.position.y, -length * 0.5), Vector3(20, BACKING, length))
 	for side: float in [-1, 1]:
 		var x := 9.8 * side
-		box(Vector3(x, lower, gap_z * 0.5), Vector3(0.4, 1.0 - lower, -gap_z), &"brick_dark")
-		vbox(Vector3(x, 1, gap_z * 0.5), Vector3(0.46, 0.09, -gap_z), &"steel_light")
-		for j in 3:
-			var z := gap_z * (j + 0.5) / 3.0
-			vbox(Vector3(9.55 * side, lower, z), Vector3(0.12, 1.0 - lower, 0.22), &"steel")
+		Wall.house(self, Vector3(9.5 * side, lower, 0), Vector3(9.5 * side, lower, gap_z), Vector3.LEFT * side, 1.0 - lower, {"floors": [2.9], "deep": 0.0, "bay": 3.6, "window": Vector2(1.5, 1.8)})
 		# Service cabinets and louvres form a solid end face to either side of each connector.
 		for is_exit: bool in [false, true]:
 			var z := -length + 0.22 if is_exit else -0.22
@@ -263,9 +265,9 @@ func _run(b: bool) -> void:
 	ChunkDress.pipe_run(self, Vector3(-9.3, 0.35, -L + 0.6), Vector3(-9.3, 0.35, z_gap1 - 0.6), 0.06, &"rust")
 	_parapet(-10, -9.6, -L, z_gap1, 0)
 	_parapet(9.6, 10, -L, z_gap1, 0)
-	boxc(Vector3(0, -0.15, (-5 + z_gap1) * 0.5), Vector3(1.6, 0.3, -5 - z_gap1), &"steel_light")   # plank bridge (main route)
+	boxc(Vector3(0, -0.15, (-5 + z_gap1) * 0.5), Vector3(3.0, 0.3, -5 - z_gap1), &"steel_light")   # bridge, 3 m wide (main route)
 	for z in [-5.0, z_gap1]:
-		boxc(Vector3(0.0, -0.3, z), Vector3(2.4, 0.2, 0.6), &"steel")
+		boxc(Vector3(0.0, -0.3, z), Vector3(3.6, 0.2, 0.6), &"steel")
 	if b:
 		pillar(Vector3(0, -8, (-5 + z_gap1) * 0.5), 7.8, 0.5)
 	# lower roof (drop) + ramp back to the main deck
@@ -282,6 +284,12 @@ func _run(b: bool) -> void:
 		for sx in [-7.0, 7.0]:
 			box(Vector3(sx, -8, -2.5), Vector3(6, 3.2, 5), &"corrugated_rust")
 		ramp(Vector3(-7, -4.8, -5.5), Vector3(-7, 0, z_gap1), 2.0, &"steel")
+	var rise := Vector3(-7.0 if b else 8.0, -4.8 if b else -5.0, -5.5 if b else -4.2)
+	for t: float in [0.55, 0.9]:
+		var under := rise.lerp(Vector3(rise.x, 0, z_gap1), t)
+		for x: float in [-0.85, 0.85]:
+			vbox(Vector3(rise.x + x, rise.y, under.z), Vector3(0.14, under.y - rise.y - 0.25, 0.14), &"trim")
+		vbar(Vector3(rise.x - 0.85, rise.y + 0.2, under.z), Vector3(rise.x + 0.85, under.y - 0.4, under.z), 0.08, &"trim")
 	_service_edges(z_gap1, L, -4.8 if b else -5.0)
 	_return_marking(b, z_gap1)
 	# deck furniture
@@ -297,11 +305,11 @@ func _run(b: bool) -> void:
 	DC.deck_wear(self, -3.5, 3.5, -5.0, 0.0, 0, 7.0, 0.8)
 	DC.deck_wear(self, -9.5, 9.5, z_gap1 + 0.2, -4.7, (-4.8 if b else -5.0) - 0.02, 11.0, 0.7)
 	_gap_edges(z_gap1, -7.0 if b else 8.0)
-	DC.bridge(self, z_gap1, -7.0 if b else 8.0, -4.8 if b else -5.0)
+	DC.bridge(self, z_gap1, -7.0 if b else 8.0, -4.8 if b else -5.0, 1.43)
 	# Paired edge reflectors two metres apart give a distance cue from either
 	# deck. The cold set echoes the signal board, the warm set the plant room.
 	for i in int(gap / 2.0):
-		for x: float in [-0.73, 0.73]:
+		for x: float in [-1.43, 1.43]:
 			vboxc(Vector3(x, 0.022, -6.0 - i * 2.0), Vector3(0.108, 0.012, 0.28),
 					&"lamp_cool_dim" if b else &"lamp_dim")
 	DC.window_life(self, Vector3(0, 0, 1), z_gap1, -7.5, 3.0, 6, [-2.4], [0.0])
@@ -311,9 +319,10 @@ func _run(b: bool) -> void:
 	var condenser := Vector3(-2.8 if b else 2.8, 0, zc)
 	cover_col(condenser, Vector3(1.6, 1.0, 1.6))
 	HVAC.unit(self, condenser, Vector3(1.6, 1.0, 1.6), &"paint_green", PI * (0.5 if b else -0.5))
-	box(Vector3(-8.5, 0, zc - 3), Vector3(1.4, 4.5, 3.0), &"brick", true)   # chimney, wallrun
-	_chimney(Vector3(-8.5, 0, zc - 3), Vector3(1.4, 4.5, 3.0))
-	ChunkDress.ladder(self, Vector3(-7.73, 0, zc - 3), 4.5, PI * 0.5)
+	var stack := zc - 3 if not b else wing_start - 9.2      # b: behind the letters, not in front of them
+	box(Vector3(-8.5, 0, stack), Vector3(1.4, 4.5, 3.0), &"brick", true)   # chimney, wallrun
+	_chimney(Vector3(-8.5, 0, stack), Vector3(1.4, 4.5, 3.0))
+	ChunkDress.ladder(self, Vector3(-7.73, 0, stack), 4.5, PI * 0.5)
 	ChunkDress.vent_stack(self, Vector3(9.0, 0, zc + 3.0), 1.5, 0.2)
 	ChunkDress.antenna(self, Vector3(6.6, 0, wing_start + 3.0), 6.0)
 	if b:
@@ -331,7 +340,7 @@ func _run(b: bool) -> void:
 		anchor(Vector3(sx * 8.8, 7.6, z_gap1 - 1))
 		_mast(Vector3(sx * 8.8, 0, z_gap1 - 1), 8.0)
 	pillar(Vector3(-2.6, 0, -2.5), 8.0, 0.3)
-	DC.pole_base(self, Vector3(-2.6, 0, -2.5), 8.0, [-PI * 0.5, PI * 0.5])
+	DC.pole_base(self, Vector3(-2.6, 0, -2.5), 8.0, [])          # no guy wires, they ended in the floor of the way in
 	anchor(Vector3(-2.6, 7.6, -2.5))
 	_mast(Vector3(-2.6, 0, -2.5), 8.0)
 	slot(Vector3(-5, 0, zc - 4), &"ground")
@@ -347,15 +356,15 @@ func _run(b: bool) -> void:
 	# a: the house grows its own food up here. b: the cinema below, letters on the roof, its poorest seats too.
 	var life := Roofs.new(self)
 	if b:
-		life.letters(Vector3(0.4, 0, wing_start + 2.0), 0.0, "KINO")
+		# On the left half of the roof, its struts stand clear of the way in the middle.
+		life.letters(Vector3(-5.6, 0, wing_start + 1.0), 0.0, "KINO")
 		life.open_air(Vector3(-6.0, 0, wing_start - 4.6), 0.0)
 	else:
-		for i in 3:
-			life.bed(Vector3(-1.4 + 0.2 * i, 0, z_gap1 - 3.6 - i * 2.6), 0.12 * (i - 1), i)
+		for i in 2:
+			life.bed(Vector3(-4.4, 0, z_gap1 - 6.4 - i * 2.2), 0.0, i)
 		life.bed(Vector3(7.6, 0, z_gap1 - 3.4), PI * 0.5, 2)
 		life.glasshouse(Vector3(6.6, 0, wing_start - 1.0), 0.0)
 		life.hives(Vector3(-7.9, 0, z_gap1 - 5.0), 0.5)
-	HallKit.garland(self, Vector3(-8.8, 4.6, z_gap1 - 1.0), Vector3(6.6, 4.4, zc), 0.8, &"cable", 1.3)
 	HallFill.run(self, {"tags": "roof", "pieces": false, "walls": false, "islands": 2, "way": 1.5, "floor": 0.8,
 		"island_ids": [&"tarp", &"crates", &"sandbags", &"bricks", &"reel"]})
 
@@ -506,7 +515,7 @@ func _vegetate_run(b: bool, zc: float, z_gap1: float, L: float, condenser: Vecto
 	v.ring(Vector3(-5, 0, zc + 3), 2.2, 6, Vegetation.ROOF)
 	v.ring(Vector3(5.5, 0, zc - 2), 1.8, 6, Vegetation.ROOF)
 	v.ring(condenser, 1.55, 3, Vegetation.ROOF)
-	v.ring(Vector3(-8.5, 0, zc - 3), 1.9, 6, Vegetation.ROOF)
+	v.ring(Vector3(-8.5, 0, zc - 3 if not b else z_gap1 - 22.2), 1.9, 6, Vegetation.ROOF)
 	v.ring(Vector3(9.0, 0, zc + 3.0), 0.7, 3, Vegetation.ROOF)
 	if not b:
 		v.planter(Vector3(-7.4, 0, zc + 5.0), Vector3(1.0, 0.6, 2.2))

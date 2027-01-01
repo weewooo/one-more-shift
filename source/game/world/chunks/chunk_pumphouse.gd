@@ -1,8 +1,7 @@
 extends ChunkBase
-## Pump hall after the flood, "High Water": the last of three pumps seized, the dive crew set their bell down short of the
-## bridge and fled up the gallery stair. The rescue boat lay down on the concrete as the water ran off. A pale mineral lip at
-## 1.1 m on every wall, pier and tank shows how high it stood.
-## Three ways: the floor between bell, air banks and strainers, the pump pit in the west, the gallery and its bridge at 4 m.
+## Pump hall of the water works: three pumps in their pit feed one rising main, spare motors and valves stand beside the way. A pale mineral
+## line at 1.1 m on every wall, pier and tank shows how high the water once stood.
+## Three ways: the straight floor from door to door, the pump pit in the west, the gallery and its bridge at 4 m.
 
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
@@ -36,12 +35,12 @@ func _layout() -> void:
 	_dyn_specs.append({"kind": &"steam_jet", "pos": Vector3(13.45, DECK + 1.1, -16), "yaw": -PI * 0.5})
 	_footbridge()
 	_crane()
-	_dive()
+	_store()
 	_under_gallery()
 	_walls()
 	alt("gallery")
 	alt("pump_trench")
-	for p: Vector3 in [Vector3(-1.7, 0, -8.7), Vector3(3.45, 0, -15.25), Vector3(-0.9, 0, -21.8), Vector3(2.6, 0, -26), Vector3(-1.8, 0, -31.2), Vector3(2.95, 0, -39.4), Vector3(-0.85, 0, -44.2), Vector3(4.45, 0, -44.1)]:
+	for p: Vector3 in [Vector3(-1.7, 0, -8.7), Vector3(3.6, 0, -16.9), Vector3(3.8, 0, -22.7), Vector3(9.4, 0, -26), Vector3(-2.4, 0, -30.0), Vector3(3.9, 0, -39.4), Vector3(-2.4, 0, -44.0), Vector3(4.45, 0, -44.1)]:
 		slot(p, &"ground")
 	for z: float in [-20, -26, -32]:
 		slot(Vector3(-5.42, PIT, z), &"flank")
@@ -64,12 +63,13 @@ func _shell() -> void:
 	floor_(-14, 14, -L, -42, 0, &"concrete_dark", 1.2)
 	floor_(-14, -11.8, -42, -10, 0, &"concrete_dark", 1.2)
 	floor_(-3.6, 14, -42, -10, 0, &"concrete_dark", 1.2)
-	# Sun through three roof lights: it crosses the pit, the road and the bell as hard bars.
+	# Sun through three roof lights: it crosses the pit, the road and the floor as hard bars.
 	HallKit.open_roof(self, -14, 14, -L, 0, H + 0.5, &"corrugated", 0.5,
 		[Rect2(-11.5, -12.5, 9.0, 6.0), Rect2(-9.5, -25.5, 9.0, 6.5), Rect2(-11.5, -39.0, 9.0, 6.5)])
 	for inward: float in [-1.0, 1.0]:
 		var z := -0.25 if inward < 0 else -L + 0.25
-		wall_z(z, -8, 8, 0, H, [0.0], &"concrete_dark")
+		var end := &"concrete_dark"
+		wall_z(z, -8, 8, 0, H, [0.0], end)
 		ChunkDress.door_surround(self, 0, z + inward * 0.25, inward, 0, DOOR_W, DOOR_H, inward > 0)
 		DressB.wall_lamp(self, Vector3(0, 4.65, z + inward * 0.25), Vector3(0, 0, inward))
 		for x: float in [-7.8, -4.9, -2.3, 2.3, 4.9, 7.8]:
@@ -83,7 +83,7 @@ func _shell() -> void:
 			var b := Vector3(s * 13.75, 0, z + inward * 5.75)
 			var turn := Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z))
 			var mid := (a + b) * 0.5
-			boxx(Transform3D(turn, mid + Vector3.UP * H * 0.5), Vector3(0.5, H, a.distance_to(b)), &"concrete_dark", true)
+			boxx(Transform3D(turn, mid + Vector3.UP * H * 0.5), Vector3(0.5, H, a.distance_to(b)), end, true)
 			var face := mid + Vector3(-s, 0, inward).normalized() * 0.25
 			_tide_band(face, turn, a.distance_to(b))
 			for y: float in [5.2, 10.2]:
@@ -98,6 +98,9 @@ func _shell() -> void:
 			ChunkDress.bay_window_cool(self, Vector3(s * 13.5, 9.2, z), 7.6, 3.0, Vector3.LEFT * s, int(-z))
 	for z: float in [-7, -16, -26, -36, -45]:
 		ChunkDress.truss_span(self, -13.5, 13.5, z, H, 1.45)
+		# One big lamp under every truss, in turn over the pit and over the floor: the hall was black between its three roof lights.
+		var over_pit := z in [-16.0, -36.0]
+		_lamp(Vector3(-8.4 if over_pit else 1.6, 8.2, z), 11.5, &"lamp_warm" if not over_pit else &"lamp_cool", Color("fff0d8") if not over_pit else Color("e2f0ff"), 17.0, 6.0)
 		for x: float in [-4.6, 4.6]:
 			anchor(Vector3(x, 11.55, z))
 
@@ -118,15 +121,7 @@ func _ring(p: Vector3, size: float, foot := 0.0) -> void:
 	vbox(Vector3(p.x, TIDE - 0.03, p.z), Vector3(size + 0.12, 0.07, size + 0.12), &"slab_pale")
 
 func _tide() -> void:
-	# Lime fans under the roof drains and wide wet brush planes: no bay of the high walls stays blank.
 	for s: float in [-1.0, 1.0]:
-		var o := Vector3(s * 13.5, 0, 0)
-		var u := Vector3.FORWARD if s < 0.0 else Vector3.BACK
-		for i in 4:
-			var at := (11.0 + i * 10.0) * (1.0 if s < 0.0 else -1.0)
-			Paint.poly(self, o, u, Vector3.UP, PackedVector2Array([Vector2(at - 3.9, 1.2), Vector2(at - 1.6, 1.2), Vector2(at - 0.4, 3.1), Vector2(at + 0.3, 6.9), Vector2(at - 1.1, 7.4), Vector2(at - 2.4, 5.2), Vector2(at - 3.2, 4.7)]), &"wall_drowned", 0.008)
-			Paint.poly(self, o, u, Vector3.UP, PackedVector2Array([Vector2(at + 1.6, 1.2), Vector2(at + 3.6, 1.2), Vector2(at + 3.3, 2.6), Vector2(at + 3.7, 4.4), Vector2(at + 2.9, 7.5), Vector2(at + 2.3, 7.5), Vector2(at + 2.2, 3.9)]), &"concrete", 0.008)
-			Paint.poly(self, o, u, Vector3.UP, PackedVector2Array([Vector2(at + 2.2, 2.1), Vector2(at + 2.45, 1.3), Vector2(at + 2.95, 1.3), Vector2(at + 3.1, 2.3), Vector2(at + 2.75, 4.6), Vector2(at + 2.6, 6.8)]), &"slab_pale", 0.012)
 		for z: float in [-6.6, -16.6, -25.4, -36.6, -45.4]:
 			ChunkDress.pipe_collars(self, Vector3(s * 13.2, 0.4, z), Vector3(s * 13.2, 12.6, z), 0.13, &"trim_light", 3.0)
 			vcyl(Vector3(s * 13.2, 0, z), 0.2, 0.42, &"trim", 10)
@@ -139,21 +134,9 @@ func _water() -> void:
 		for i in 6:
 			var x := -11.6 + i * 1.36
 			vboxc(Vector3(x + 0.55, PIT + 0.045, z + end * 0.03 * (i % 2)), Vector3([1.2, 0.8, 1.3][i % 3], 0.012, 0.09), &"slab_pale")
-	for i in 14:
+	for i in range(0, 14, 3):
 		var at := Vector3(-10.9 + 6.3 * fmod(i * 0.618, 1.0), PIT + 0.04, -17.8 - i * 1.22)
 		Paint.poly(self, at, Paint.FLOOR_U, Paint.FLOOR_V, Paint.blob(1.7 - 0.05 * i, 0.16, 500 + i, 0.25 * ((i % 3) - 1), 0.3), &"glaze_pale" if i % 3 else &"glaze_mid", 0.006)
-	# What ran off: sheets on the hall floor, all of them drain towards the pit.
-	for p: Array in [[1.6, -4.4, 9.5, 5.6], [-7.6, -4.2, 6.0, 4.2], [-0.2, -12.8, 6.2, 5.6], [0.9, -22.4, 7.6, 6.4], [-1.2, -29.0, 4.4, 6.6], [2.3, -35.6, 5.6, 5.4], [-0.3, -43.6, 5.8, 5.0], [9.6, -17.2, 6.6, 8.6], [9.4, -30.4, 6.8, 9.6],
-			[9.8, -45.2, 6.0, 5.4], [-8.4, -46.6, 7.8, 5.2], [10.4, -4.6, 4.6, 4.4], [-12.65, -26, 1.5, 22.0]]:
-		var n := int(absf(p[0] * 13.0 + p[1] * 7.0))
-		Paint.patch(self, p[0], p[1], p[2], p[3], 0, &"concrete_wet", n, 0.0, 0.004, 0.14)
-		Paint.patch(self, p[0] - 0.2, p[1] - 0.2, p[2] * 0.62, p[3] * 0.55, 0, &"flood", n + 1, 0.3, 0.008, 0.18)
-		for k in 3:
-			Paint.patch(self, p[0] + (k - 1) * p[2] * 0.13, p[1] + (k - 1) * p[3] * 0.12, p[2] * 0.22, 0.09, 0, &"glaze_pale", n + 2 + k, 0.2, 0.0145, 0.3)
-	# The boat slid to its place: one forked tongue of runoff, two skid marks.
-	Paint.ribbon(self, Vector3.ZERO, Paint.FLOOR_U, Paint.FLOOR_V, PackedVector2Array([Vector2(2.2, 6.6), Vector2(-0.4, 7.7), Vector2(-2.8, 9.2), Vector2(-4.4, 9.8)]), PackedFloat32Array([0.9, 0.7, 0.55, 0.15]), &"flood", 0.01)
-	for x: float in [2.4, 3.7]:
-		Paint.ribbon(self, Vector3.ZERO, Paint.FLOOR_U, Paint.FLOOR_V, PackedVector2Array([Vector2(x - 1.4, 9.6), Vector2(x - 0.5, 8.1), Vector2(x, 6.8)]), PackedFloat32Array([0.02, 0.09, 0.13]), &"slab_pale", 0.014)
 
 func _pump_line() -> void:
 	floor_(-11.8, -3.6, -35, -17, PIT, &"concrete_wet")
@@ -163,7 +146,7 @@ func _pump_line() -> void:
 	for pair in [[-17, -10], [-35, -42]]:
 		ramp(Vector3(-7.7, PIT, pair[0]), Vector3(-7.7, 0, pair[1]), 8.2, &"concrete_wet", 0.65)
 	# A common rising main runs along the west wall and into the header tank.
-	var tank := Vector3(-9.0, 0, -7.8)
+	var tank := Vector3(-11.4, 0, -7.8)          # beside the head of the ramp, not on it
 	ChunkDress.wall_pipe(self, -13.5, 1, 5.35, -39.5, tank.z, 0.33, &"steel_light", 0.37)
 	cover_col(tank, Vector3(3.0, 4.45, 3.0))
 	ChunkDress.tank_caged(self, tank, 3.0, 4.45, &"panel_green")
@@ -176,7 +159,7 @@ func _pump_line() -> void:
 	vpipe(Vector3(-12.8, 5.35, -39.5), Vector3(-13.5, 5.35, -39.5), 0.33, &"steel_light")
 	for z: float in [-20.5, -26.0, -31.5]:
 		_pump(z)
-		DressB.wall_lamp(self, Vector3(-13.5, 2.6, z), Vector3.RIGHT)
+		DressB.wall_lamp(self, Vector3(-13.5, 2.6, z - 1.3), Vector3.RIGHT)
 	_lamp(Vector3(-7, 3.25, -24), 11.4, &"lamp_cool", COOL, 8.0, 2.4)
 
 ## Motor, drive coupling and cast pump casing share one skid. Three risers feed the same header.
@@ -296,7 +279,7 @@ func _footbridge() -> void:
 		vbar(Vector3(-3.3, 2.3, Z), Vector3(-3.3 + s * 1.3, DECK - 0.5, Z), 0.12, &"trim")
 	slot(Vector3(0.8, DECK, Z), &"elevated")
 
-## The travelling crane that let the bell down. Its hook hangs free: a swing point over the middle of the hall.
+## The travelling crane for the pumps. Its hook hangs free: a swing point over the middle of the hall.
 func _crane() -> void:
 	const Z := -30.5
 	for s: float in [-1.0, 1.0]:
@@ -328,68 +311,45 @@ func _put(id: String, p: Vector3, size: Vector3, yaw := 0.0) -> void:
 func _model(id: String, p: Vector3, yaw := 0.0) -> void:
 	Paint.model(self, id, p, yaw)
 
-func _dive() -> void:
-	# The bell: round for bodies and bullets, its port looks at whoever comes in.
-	var bell := Vector3(-0.15, 0, -13.1)
-	cover_col(bell, Vector3(2.4, 3.9, 3.2))
-	_prop_cols[_cols.size()] = true
-	_col_only(Transform3D(Basis.IDENTITY, bell + Vector3.UP * 1.95), Vector3(3.3, 3.9, 2.0))
-	_prop_cols[_cols.size()] = true
-	_col_only(Transform3D(Basis(Vector3.UP, PI * 0.25), bell + Vector3.UP * 1.95), Vector3(2.75, 3.9, 2.75))
-	_model("diving_bell", bell)
-	for i in 2:
-		var x := 1.2 + i * 0.2
-		var way := [bell + Vector3(x, 3.5, 0.1 - i * 0.25), Vector3(1.9 + i * 0.2, 3.25, -13.2), Vector3(2.3 + i * 0.2, 3.9, -13.4), Vector3(2.42 + i * 0.2, 5.4, -13.9), Vector3(2.45 + i * 0.2, 11.5, -15.9)]
-		for k in way.size() - 1:
-			vpipe(way[k], way[k + 1], 0.075, &"rubber", 8)
-			vcyl(way[k + 1] - Vector3.UP * 0.08, 0.11, 0.16, &"pipe_brass", 8)
+## Beside the way: the pressure vessel of the main, strainers, spare pump sets on their skids.
+func _store() -> void:
+	var tank := Vector3(3.6, 0, -13.9)
+	cover_col(tank, Vector3(2.6, 3.9, 2.6))
+	ChunkDress.tank_caged(self, tank, 2.6, 3.9, &"panel_green")
+	_ring(tank, 2.6)
 	_lamp(Vector3(-2.4, 5.75, -9.9), 11.5, &"lamp_warm", WARM, 8.5, 3.2)
-	_put("rescue_dinghy", Vector3(3.12, 0, -5.86), Vector3(3.0, 1.0, 1.5))
-	_put("air_bank", Vector3(2.44, 0, -20.78), Vector3(2.5, 1.26, 1.4))
-	_put("return_strainer", Vector3(-2.1, 0, -27.6), Vector3(2.7, 1.16, 1.65))
-	_put("vest_press", Vector3(1.05, 0, -34.5), Vector3(2.5, 2.65, 1.0), PI)
-	_put("air_bank", Vector3(-1.8, 0, -41.45), Vector3(2.5, 1.26, 1.4), PI)
-	_put("return_strainer", Vector3(3.22, 0, -47.6), Vector3(2.7, 1.16, 1.65), PI)
-	_put("vest_press", Vector3(12.9, DECK, -19), Vector3(2.5, 2.65, 1.0), -PI * 0.5)
-	_put("air_bank", Vector3(10.6, DECK, -34.2), Vector3(2.5, 1.26, 1.4))
-	# Where the divers dressed, left of the door: bench, three suits, a brass helmet each.
-	var corner := Transform3D(Basis(Vector3.UP, PI * 0.75), Vector3(-9.9, 0, -2.6))
-	kit.xf = corner
-	kit.b(0, 0.42, 0, 3.4, 0.08, 0.5, &"wood")
-	for x: float in [-1.4, 1.4]:
-		kit.b(x, 0, 0, 0.12, 0.42, 0.44, &"trim")
-	kit.b(0, 2.25, -0.42, 3.8, 0.12, 0.1, &"trim")
-	for i in 3:
-		var x := -1.2 + i * 1.2
-		kit.taper(x, 0.95, -0.3, 0.52, 0.2, 0.42, 0.16, 1.05, &"canvas" if i != 1 else &"crane_yellow", 0.0, true)
-		for side: float in [-1, 1]:
-			kit.bar(Vector3(x + side * 0.26, 1.95, -0.28), Vector3(x + side * 0.36, 1.2, -0.24), 0.13, &"canvas" if i != 1 else &"crane_yellow")
-			kit.bar(Vector3(x + side * 0.13, 0.98, -0.3), Vector3(x + side * 0.14, 0.55, -0.26), 0.17, &"rubber")
-		if i != 1:
-			_helmet(corner * Vector3(x, 0.5, 0.02), corner.basis)
-	_col_xf(corner * Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 0)), Vector3(3.4, 0.5, 0.5), false)
-	light(corner * Vector3(0, 2.7, 0.8), 6.0, 1.8, WARM)
-	vboxc(corner * Vector3(0, 2.85, -0.3), Vector3(1.1, 0.12, 0.3), &"trim", corner.basis)
-	vboxc(corner * Vector3(0, 2.77, -0.28), Vector3(0.9, 0.05, 0.2), &"lamp_warm", corner.basis)
+	_put("return_strainer", Vector3(-2.45, 0, -27.6), Vector3(2.7, 1.16, 1.65), PI * 0.5)
+	_put("return_strainer", Vector3(3.9, 0, -47.4), Vector3(2.7, 1.16, 1.65), PI)
+	_spare(Vector3(4.1, 0, -5.4), 0.0)
+	_spare(Vector3(3.9, 0, -20.6), 0.0)
+	_spare(Vector3(3.9, 0, -34.5), 0.0)
+	_spare(Vector3(-2.5, 0, -41.7), PI * 0.5)
+	_spare(Vector3(12.6, DECK, -19), PI * 0.5)
+	_spare(Vector3(10.6, DECK, -34.2), 0.0)
 
-func _helmet(p: Vector3, turn: Basis) -> void:
-	vcyl(p, 0.23, 0.07, &"pipe_brass", 12)
-	vcyl(p + Vector3.UP * 0.07, 0.17, 0.12, &"pipe_brass", 12, Basis.IDENTITY, 0.2)
-	vcyl(p + Vector3.UP * 0.19, 0.2, 0.13, &"pipe_brass", 12, Basis.IDENTITY, 0.12)
-	vcyl(p + Vector3.UP * 0.2 + turn.z * 0.13, 0.095, 0.1, &"trim", 10, turn * Basis(Vector3.RIGHT, PI * 0.5))
-	vcyl(p + Vector3.UP * 0.2 + turn.z * 0.15, 0.07, 0.1, &"glass_dark", 10, turn * Basis(Vector3.RIGHT, PI * 0.5))
+## Pump and motor on one skid, 2.5 x 1.2 x 1.25 m, long side along x at yaw 0.
+func _spare(p: Vector3, yaw: float) -> void:
+	kit.at(p, yaw)
+	cover_col(p, Vector3(2.5, 1.25, 1.2) if yaw == 0.0 else Vector3(1.2, 1.25, 2.5))
+	kit.b(0, 0, 0, 2.5, 0.22, 1.2, &"trim")
+	for x: float in [-0.85, -0.2, 0.7]:
+		kit.b(x, 0.22, 0, 0.26, 0.3, 0.9, &"steel")
+	kit.drum(Vector3(-0.55, 0.76, 0), 0.44, 1.2, &"paint_green", 0, 16)
+	for i in 5:
+		kit.drum(Vector3(-0.95 + i * 0.2, 0.76, 0), 0.47, 0.05, &"trim_light", 0, 16)
+	kit.drum(Vector3(0.2, 0.76, 0), 0.12, 0.5, &"steel_light", 0, 10)
+	kit.drum(Vector3(0.75, 0.74, 0), 0.5, 0.5, &"paint_blue", 0, 16)
+	kit.cyl(0.75, 1.1, 0, 0.2, 0.15, &"steel_light", 12)
+	kit.contact(2.6, 1.3)
 
 func _under_gallery() -> void:
-	# Workshop in the shade under the gallery: what was still dry was carried up, the machines stayed.
-	kit.put(&"compressor", Vector3(10.7, 0, -14.6), PI)
+	# Workshop in the shade under the gallery, one group: what was still dry was carried up, the machines stayed.
 	kit.put(&"generator", Vector3(10.4, 0, -21.3), PI * 0.5)
-	kit.put(&"reel", Vector3(9.8, 0, -36.3), PI)
-	kit.put(&"pipes", Vector3(9.4, 0, -30.6), 0.0)
-	for piece: Array in [[&"rack", -17.9], [&"bench", -24.9], [&"cabinets", -28.6], [&"bottles", -32.6], [&"lockers", -38.4]]:
+	kit.put(&"pipes", Vector3(9.4, 0, -31.2), 0.0)
+	for piece: Array in [[&"rack", -17.9], [&"bench", -21.0], [&"lockers", -23.9]]:
 		kit.put(piece[0], Vector3(13.4 - HallKit.PIECES[piece[0]][1] * 0.5 - 0.12, 0, piece[1]), -PI * 0.5, false)
 	kit.put(&"filter", Vector3(12.4, 0, -42.4), -PI * 0.5, false)
 	kit.put(&"filter", Vector3(12.4, 0, -44.6), -PI * 0.5, false)
-	kit.put(&"compressor", Vector3(-8.8, 0, -45.4), PI)
 	kit.put(&"drums", Vector3(-11.6, 0, -44.2), PI * 0.5)
 	for z: float in [-12.5, -22.0, -30.0, -39.5]:
 		_ring(Vector3(5.68, 0, z), 0.62)
@@ -398,13 +358,13 @@ func _under_gallery() -> void:
 
 func _walls() -> void:
 	# Few things on the walls, all of them above the lip: gauges, alarm, hoses.
-	for item: Array in [[&"breaker", -13.4, -19.0, 1], [&"clock", -13.4, -13.6, 1], [&"vent", -13.4, -41.0, 1], [&"vent", 13.4, -42.0, -1], [&"first_aid", 13.4, -21.6, -1], [&"breaker", 13.4, -11.0, -1], [&"clock", 13.4, -8.4, -1]]:
+	for item: Array in [[&"breaker", -13.4, -19.0, 1], [&"clock", -13.4, -13.6, 1], [&"vent", -13.4, -41.0, 1], [&"first_aid", 13.4, -27.6, -1]]:
 		kit.at(Vector3(item[1], 0, item[2]), PI * 0.5 * item[3])
 		kit.draw(item[0])
-	for item: Array in [[&"wall_pipes", -13.5, -38.0, 1], [&"wall_cables", 13.5, -34.0, -1], [&"wall_tools", 13.5, -14.6, -1], [&"fire_station", 13.5, -40.6, -1]]:
+	for item: Array in [[&"wall_pipes", -13.5, -38.95, 1], [&"wall_tools", 13.5, -14.6, -1], [&"fire_station", 13.5, -38.0, -1]]:
 		kit.hang(item[0], Vector3(item[1], 0, item[2]), PI * 0.5 * item[3])
 	kit.put(&"control_desk", Vector3(9.8, DECK, -24.2), PI)
-	for item: Array in [[&"floor_drain", 5.0, -9.4, 0.3], [&"floor_hatch", 4.6, -31.0, 0.0], [&"floor_hose", 5.0, -21.6, 1.2], [&"floor_hose", -1.6, -36.4, 0.4], [&"floor_drain", -5.2, -45.0, 0.0]]:
+	for item: Array in [[&"floor_drain", -5.2, -45.0, 0.0]]:
 		kit.at(Vector3(item[1], 0.02, item[2]), item[3])
 		kit.draw(item[0])
 	# Level board beside the pumps: a tall ruler, its float stopped at the lip.
@@ -413,4 +373,3 @@ func _walls() -> void:
 		for i in 20:
 			vbox(Vector3(-13.32, 0.4 + i * 0.2, z + (0.06 if i % 5 else 0.0)), Vector3(0.03, 0.05, 0.2 if i % 5 else 0.38), &"trim")
 		vbox(Vector3(-13.27, TIDE - 0.09, z), Vector3(0.12, 0.18, 0.6), &"paint_red")
-	HallKit.garland(self, Vector3(-13.2, 8.0, -14), Vector3(5.6, 7.5, -22.2), 1.0, &"cable", 0.0)

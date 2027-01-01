@@ -16,6 +16,15 @@ extends Resource
 @export var follow := 22.0           ## how fast the gait follows the real speed (1/s)
 @export var warp_deg := 52.0         ## the hips turn towards the travel direction by at most this
 @export var fade := 0.2
+@export var arm_swing: Array[float] = [0.3, 0.42, 0.5, 0.6]   ## rad to each side an arm swings at least, per class
+@export var elbow_swing := 0.32      ## rad the forearm swings after it
+@export var chest_swing := 0.13      ## rad to each side the shoulders turn against the hips at least
+@export var head_roll := 0.05        ## rad
+@export var step_jolt: Array[float] = [1.0, 1.7, 2.0, 2.2]    ## rad/s the head drops with when a foot lands
+@export var loose_rate: Array[float] = [11.0, 9.5, 10.0]      ## 1/s: arms, elbows, head
+@export var knee_from: Array[float] = [1.05, 0.95, 1.15, 0.0] ## rad a knee bends freely per class (0 = as recorded) ...
+@export var knee_share := 0.4        ## ... and the share that is left of everything beyond it
+@export var surge := 0.13            ## share by which his own pace comes and goes
 @export var idle_slowest := 0.8
 @export var idle_fastest := 1.2
 @export var drop_time := 0.42        ## a leg is gone: from standing to the crawl

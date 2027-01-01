@@ -17,9 +17,9 @@ func run() -> Array:
 		failures.append("Wall rifle left the refit damage of docs/MODES.md")
 	var arc := Kiln.stock(&"kiln_arc")
 	var pump := Kiln.stock(&"kiln_scatter")
-	if arc.auto or arc.burst_size != 1 or arc.pellets != 1 or arc.reload_kind != &"mag" or arc.damage != 86:
-		failures.append("Rivet Arc must be a high-damage semi-automatic")
-	if pump.mag_size != 8 or pump.pellets != 8 or pump.reload_kind != &"rounds" or pump.damage != 19:
+	if arc.auto or arc.burst_size != 1 or arc.pellets != 1 or arc.reload_kind != &"mag" or arc.damage != 46:
+		failures.append("Rivet Arc must be a semi-automatic that hits below the Sable")
+	if pump.mag_size != 8 or pump.pellets != 8 or pump.reload_kind != &"rounds" or pump.damage != 10:
 		failures.append("Furnace 8 tube or volley changed")
 	if Kiln.effect(arc.id) != &"chain_spark" or Kiln.effect(pump.id) != &"hot_pellets":
 		failures.append("Wrong primary effect identities")

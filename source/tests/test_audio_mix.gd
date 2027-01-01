@@ -32,6 +32,15 @@ func run() -> Array:
 	mix.suppress()
 	if absf(mix.target_cutoff() - t.suppress_cutoff_hz) > 5.0:
 		f.append("suppression must clamp the cutoff")
+	mix.own_shot()
+	if mix.target_cutoff() < 9000.0:
+		f.append("near misses must not muffle the own shot (cutoff %f)" % mix.target_cutoff())
+	for i in 50:
+		mix._process(0.01)
+	if mix.target_cutoff() > t.suppress_cutoff_hz * 1.01:
+		f.append("after the own shot the suppression must be back")
+	if t.hit_gap_db < -4.0 or t.hit_gap_hold > 0.08:
+		f.append("a shot that hits must keep its body (gap %.1f dB, %.2f s)" % [t.hit_gap_db, t.hit_gap_hold])
 	mix.duck(1.0)
 	for i in 10:
 		mix._process(0.01)

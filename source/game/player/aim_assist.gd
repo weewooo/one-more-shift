@@ -118,7 +118,7 @@ func _physics_process(dt: float) -> void:
 			continue
 		var q := PhysicsRayQueryParameters3D.create(origin, hb.global_position, 0b11)
 		q.collide_with_areas = true
-		var hit := space.intersect_ray(q)
+		var hit := BulletRay.cast(space, q)
 		if hit.is_empty() or hit["collider"] != hb:
 			continue
 		best_err = err

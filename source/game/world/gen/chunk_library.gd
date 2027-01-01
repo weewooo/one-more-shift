@@ -79,12 +79,17 @@ static func _read_book() -> bool:
 	_list = rooms.values()
 	return true
 
-## Builds a room ahead for the next streamer. Once per room, the streamer builds further copies itself.
-static func prepare(id: StringName, scene: PackedScene) -> void:
-	if not _spare.has(id):
-		var room := build_node(scene)
-		if room != null:
-			_spare[id] = room
+## A room built ahead for the next streamer. One per room, the streamer builds further copies itself.
+static func has_spare(id: StringName) -> bool:
+	return _spare.has(id)
+
+static func keep_spare(id: StringName, room: ChunkBase) -> void:
+	if room == null:
+		return
+	if _spare.has(id):
+		room.free()
+	else:
+		_spare[id] = room
 
 ## Nobody came for the rooms built ahead.
 static func drop_spare() -> void:
@@ -100,7 +105,19 @@ static func scene_path(id: StringName) -> String:
 	return DIR + String(id) + ".tscn"
 
 ## A PackedScene with a broken script can still instantiate a plain Node3D.
+## On other threads one room at a time, the shared tables do not stand two builders. The main thread never waits here: the engine may
+## need it to finish what the other thread is doing.
+static var _builder := Mutex.new()
+
 static func build_node(scene: PackedScene) -> ChunkBase:
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return _build(scene)
+	_builder.lock()
+	var room := _build(scene)
+	_builder.unlock()
+	return room
+
+static func _build(scene: PackedScene) -> ChunkBase:
 	if scene == null or not scene.can_instantiate():
 		return null
 	var root := scene.instantiate()

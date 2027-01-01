@@ -272,7 +272,7 @@ func _clock() -> void:
 		light(Vector3(4.3 * side, 5.3, 1.4 * side), 8.5, 2.4, Color("dfeaff"))
 
 func _goods() -> void:
-	for c: Array in [[0.0, 0.0, 9.15, 0], [-7.55, 0.0, 11.13, 1], [-12.45, 0.0, 13.25, 0], [7.1, 0.0, 15.95, 0], [-12.95, 0.0, 5.25, 1], [12.95, 0.0, 5.25, 1], [6.75, DECK, 0.0, 1]]:
+	for c: Array in [[0.0, 0.0, 9.15, 0], [-7.55, 0.0, 11.13, 1], [-12.45, 0.0, 13.25, 0], [7.1, 0.0, 15.95, 0], [-12.95, 0.0, 5.25, 1], [12.95, 0.0, 5.25, 1]]:
 		var at := _p(c[0], c[1], c[2])
 		cover_col(at, CASE if c[3] == 0 else Vector3(CASE.z, CASE.y, CASE.x))
 		_put("seconds_case", at, PI * 0.5 if c[3] else PI)

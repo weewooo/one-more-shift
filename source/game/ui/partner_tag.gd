@@ -27,7 +27,7 @@ var _left := -1.0
 var _total := 0.0
 var _progress := 0.0
 var _key := ""
-var _panel := Control.new()
+var _panel: Control
 var _alpha := 0.0
 var _solid := 1.0              ## 1 = plate, 0 = name only (behind a wall)
 var _clear := true
@@ -76,6 +76,7 @@ func down_left() -> int:
 func _ready() -> void:
 	add_to_group(&"partner_tag")   # online_partner.gd reads it
 	layer = 0   # below the HUD
+	_panel = Control.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.draw.connect(_draw_tag)

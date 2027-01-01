@@ -147,14 +147,14 @@ func _hour(world: WorldEnvironment) -> void:
 
 ## The distant blocks are unshaded and carry their own daylight haze. Own copies, the other modes keep theirs.
 func _tint_skyline() -> void:
-	var blocks: MeshInstance3D = _map._sky_mi
-	for i in blocks.mesh.get_surface_count():
-		var mat := blocks.mesh.surface_get_material(i).duplicate() as ShaderMaterial
-		mat.set_shader_parameter(&"wall_color", Color("6f79ab"))
-		mat.set_shader_parameter(&"haze_color", Color("c3a0ae"))
-		mat.set_shader_parameter(&"haze_density", 0.0085)
-		mat.set_shader_parameter(&"fog_color", Color("a58fb6"))
-		blocks.set_surface_override_material(i, mat)
+	for blocks: MeshInstance3D in [_map._sky_mi, _map._sky_towers]:
+		for i in blocks.mesh.get_surface_count():
+			var mat := blocks.mesh.surface_get_material(i).duplicate() as ShaderMaterial
+			mat.set_shader_parameter(&"wall_color", Color("6f79ab"))
+			mat.set_shader_parameter(&"haze_color", Color("c3a0ae"))
+			mat.set_shader_parameter(&"haze_density", 0.0085)
+			mat.set_shader_parameter(&"fog_color", Color("a58fb6"))
+			blocks.set_surface_override_material(i, mat)
 
 static var _panes: Texture2D
 

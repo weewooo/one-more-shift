@@ -18,14 +18,15 @@ func _ready() -> void:
 		fails.append("incorrect terminal connections")
 	elif def.entries[0].pos.distance_to(def.exits[0].pos) != 56.0:
 		fails.append("terminal span changed")
-	if def.spawn_slots.size() != 10 or def.cover_points.size() < 12 or def.anchors.size() != 6 or room.stair_runs.size() != 6:
+	if def.spawn_slots.size() != 12 or def.cover_points.size() < 12 or def.anchors.size() != 6 or room.stair_runs.size() != 6:
 		fails.append("missing encounter slots, cover, anchors or ramps")
 	add_child(room)
 	room.build_dynamic()
+	var lights := room.find_children("*", "OmniLight3D", true, false).size()
 	room.clear_dynamic()
 	room.build_dynamic()
-	if room.find_children("*", "SpotLight3D", true, false).size() != 2:
-		fails.append("spotlights lost or duplicated after pooling")
+	if lights != 13 or room.find_children("*", "OmniLight3D", true, false).size() != lights:
+		fails.append("terminal lights lost or duplicated after pooling")
 	await _wait(3)
 	var state := get_world_3d().direct_space_state
 	var sight := PhysicsRayQueryParameters3D.create(Vector3(0, 1.7, -1), Vector3(0, 3.25, -55.4), 1)

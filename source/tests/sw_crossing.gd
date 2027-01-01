@@ -21,7 +21,7 @@ func _ready() -> void:
 		fails.append("Unplaced props: %s" % [room.skipped_kits])
 	if data.entries.size() != 1 or data.exits.size() != 1 or data.entries[0].type != ConnectorDef.DOOR or data.exits[0].type != ConnectorDef.DOOR:
 		fails.append("Expected one standard door at each end")
-	elif data.entries[0].pos != Vector3.ZERO or data.exits[0].pos != Vector3(0, 0, -64):
+	elif data.entries[0].pos != Vector3.ZERO or data.exits[0].pos != Vector3(20.75, -3, -64):
 		fails.append("Shifted door sockets")
 	if not data.has_tag("hub") or not data.has_tag("vroute") or room.stair_runs.size() < 6:
 		fails.append("Missing upper routes or city stairs")
@@ -50,9 +50,11 @@ func _lane(a: Vector3, b: Vector3, width := 2.4) -> void:
 	paths.append({"a": a, "b": b, "width": width})
 
 func _lanes() -> void:
-	_lane(Vector3(0, 0, -1.6), Vector3(0, 0, -62.4), 3.0)
+	_lane(Vector3(-1.6, 0, -1.6), Vector3(-1.6, 0, -51), 3.0)
+	_lane(Vector3(20.75, -3, -54), Vector3(20.75, -3, -62.4))
 	for z: float in [-10, -32, -54]:
-		_lane(Vector3(-8.5, 0, z), Vector3(8.5, 0, z), 5.0)
+		var cross := -55.6 if z == -54 else z  # behind the wagon on the turntable
+		_lane(Vector3(-8.5, 0, cross), Vector3(8.5, 0, cross), 5.0)
 		for s: float in [-1, 1]:
 			_lane(Vector3(17 * s, -3, z), Vector3(10 * s, 0, z), 5.0)
 	_lane(Vector3(-8.1, 4, -24), Vector3(8.1, 4, -24))

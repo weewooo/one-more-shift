@@ -159,7 +159,7 @@ func character_hit(target: Node, info: Dictionary, gore: float) -> void:
 		bullet(target, info.point, info.get("normal", Vector3.UP), false, info.get("weapon"))
 		return
 	# The helmet break already produces a flash and sparks at the actual helmet.
-	if info.get("helmet", false) or (gore <= 0.01 and not info.get("armor", false)):
+	if info.get("kiln_secondary", false) or info.get("helmet", false) or (gore <= 0.01 and not info.get("armor", false)):
 		return
 	var gun := info.get("weapon") as WeaponDef
 	if gun and gun.pellets > 1 and target:

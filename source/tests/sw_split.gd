@@ -30,7 +30,8 @@ func _ready() -> void:
 		for i in room.stair_runs.size():
 			var flight: Dictionary = room.stair_runs[i]
 			var side: Vector3 = (flight.b - flight.a).cross(Vector3.UP).normalized()
-			for offset in [0.0, -0.75, 0.75]:
+			var side_room := minf(0.75, float(flight.width) * 0.5 - 0.4)
+			for offset in [0.0, -side_room, side_room]:
 				var lane := flight.duplicate()
 				lane.a += side * offset
 				lane.b += side * offset
@@ -62,7 +63,7 @@ func _ready() -> void:
 		printerr("FAIL " + failure)
 	print("Split: %d failures in %d walks and %d routes" % [fails.size(), runs, routes])
 	player.free()
-	get_node("/root/AudioDirector").quit_game(0 if fails.is_empty() and runs == 208 and routes == 28 else 1)
+	get_node("/root/AudioDirector").quit_game(0 if fails.is_empty() and runs == 232 and routes == 28 else 1)
 
 func _check_service(id: StringName, room: ChunkBase) -> void:
 	var lower := String(id).ends_with("down")
@@ -75,15 +76,26 @@ func _check_service(id: StringName, room: ChunkBase) -> void:
 		fails.append("%s: service channel is missing or covered by flat collision" % id)
 	if not lower:
 		return
-	var points := 0
-	for p in room._covers:
-		var depth: float = LENGTH + p.z if merge else -p.z
-		if absf(p.x - 5.5) < 0.4 and absf(p.y) < 0.1 and depth > 32.0:
-			points += 1
-			if depth + 0.4 > 36.0:
-				fails.append("%s: deck cabinet cover intersects railing at %s" % [id, p])
-	if points != 2:
-		fails.append("%s: expected both cabinet cover points, found %d" % [id, points])
+	# The dressed room replaces the deck cabinet with a feed-water tank.
+	# Require usable cover on both ends, with clearance for a standing player.
+	for u_end in [2.08, 10.32]:
+		var expected := Vector3(-12.7, 0.05, u_end - LENGTH if merge else -u_end)
+		var present := false
+		for p: Vector3 in room._covers:
+			if p.distance_to(expected) < 0.04:
+				present = true
+		if not present:
+			fails.append("%s: missing tank cover at %s" % [id, expected])
+		var shape := PhysicsShapeQueryParameters3D.new()
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.4
+		capsule.height = 1.8
+		shape.shape = capsule
+		shape.collision_mask = 1
+		shape.exclude = [player.get_rid()]
+		shape.transform = Transform3D(Basis.IDENTITY, expected + Vector3.UP * 0.9)
+		if not get_world_3d().direct_space_state.intersect_shape(shape).is_empty():
+			fails.append("%s: tank cover blocked at %s" % [id, expected])
 
 ## Follow each branch without teleporting between flights. Positive z is distance from the single door.
 func _route(id: StringName, branch: String, path: Array[Vector3], sprint: bool) -> void:

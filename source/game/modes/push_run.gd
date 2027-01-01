@@ -125,6 +125,22 @@ func _reach(hall: int) -> void:
 	_ev.push_hall_reached.emit(scorer.halls, scorer.score)
 	_ev.push_multiplier_changed.emit(scorer.mult, scorer.decay01())
 
+const STEP_ON := 6.0       ## m nearer to the way out than ever before in this room
+var _piece := -1
+var _to_exit := INF
+
+## Running on is an action like a kill: it holds the multiplier and pays nothing. Who stands still or turns round loses it as before.
+func _gets_on(streamer: ChunkStreamer) -> bool:
+	if streamer == null or streamer.gen == null or streamer.player == null or streamer.own < _piece:
+		return false
+	var way := (streamer.gen.placed[streamer.own] as ChunkGenerator.Placed).exit_world(0)
+	var left := streamer.player.global_position.distance_to((way.pos as Vector3) - streamer.offset)
+	if streamer.own == _piece and left > _to_exit - STEP_ON:
+		return false
+	_piece = streamer.own
+	_to_exit = left
+	return true
+
 ## RunStats (set by its own Events.skillshot handler, connected earlier) gets the multiplied score and the push hall.
 func _sync_stats() -> void:
 	var st := _stats()
@@ -144,6 +160,8 @@ func _physics_process(dt: float) -> void:
 		var enc := get_parent().get_node_or_null("Encounters")
 		if enc != null and enc.has_method("hall_index"):
 			_reach(int(enc.call("hall_index")))
+		if mode == &"push" and enc is PushEncounters and _gets_on(enc.streamer):
+			scorer.action()
 	_emit_left -= dt
 	if scorer.mult > 1.0 and (_emit_left <= 0.0 or changed):
 		_emit_left = 1.0 / EMIT_HZ

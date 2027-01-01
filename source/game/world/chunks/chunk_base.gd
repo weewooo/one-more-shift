@@ -10,6 +10,7 @@ extends Node3D
 
 const ShadowMesh := preload("res://game/fx/shadow_mesh.gd")
 const LOOSE := "res://game/world/props/loose_fill.gd"      ## things to kick, last of all, on the finished room
+const Picture := preload("res://game/world/room_picture.gd")
 const DOOR_W := 3.0
 const DOOR_H := 3.5
 
@@ -40,6 +41,7 @@ var _kits: Array = []                 ## [{model, id}] dressed prop models, vali
 var _prop_cols := {}                  ## _cols index -> true for cover boxes (props, not structure)
 var _openings: Array = []             ## [middle of the threshold, along x, width] of every door in a wall: loose_fill.gd keeps them free
 var _backfill: Array = []             ## AABBs of collision-only slabs under bottom-level floors (no tunnelling through thin ground)
+var _picture := Picture.new()          ## what is drawn here, for bullets
 ## Checks only (tests/qa_clean.gd): remember which line of code drew what. Off in the game.
 static var tracing := false
 var door_marks: Array = []              ## [middle of the threshold, along x, width, height] of every wall opening. Wall trim keeps out of them
@@ -137,6 +139,7 @@ func boxx(xf: Transform3D, size: Vector3, mat: StringName, wallrun := false, col
 	_add_mesh(xf, size, mat)
 	if collide:
 		_col_xf(xf, size, wallrun)
+		(_wall if wallrun else _solid).get_child(-1).set_meta(BulletRay.EXACT, true)
 
 func _col_xf(xf: Transform3D, size: Vector3, wallrun: bool) -> void:
 	_nav_box(xf, size)
@@ -146,6 +149,8 @@ func _col_xf(xf: Transform3D, size: Vector3, wallrun: bool) -> void:
 	sh.size = size
 	cs.shape = sh
 	cs.transform = xf
+	if tracing:
+		cs.set_meta(&"from", _drawn_by())
 	if wallrun:
 		_wall.add_child(cs)
 		_wallrun_n += 1
@@ -240,6 +245,8 @@ func _col_only(xf: Transform3D, size: Vector3) -> void:
 	sh.size = size
 	cs.shape = sh
 	cs.transform = xf
+	if tracing:
+		cs.set_meta(&"from", _drawn_by())
 	_solid.add_child(cs)
 
 ## Window in a wall of plane x (z-span z0..z1): glass of width w centered at zc between sill and top (heights above y0).
@@ -255,6 +262,7 @@ func pillar(base: Vector3, h: float, s := 0.7, mat: StringName = &"steel") -> vo
 
 ## Floor slab whose top is at y.
 func floor_(x0: float, x1: float, z0: float, z1: float, y: float, mat: StringName, thick := 0.5, wallrun := false) -> void:
+	mat = {&"steel": &"deck", &"steel_light": &"deck_light"}.get(mat, mat)
 	boxc(Vector3((x0 + x1) * 0.5, y - thick * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, thick, z1 - z0), mat, wallrun)
 	# bottom-level ground (nothing below it in this chunk): hidden collision backfill so fast falls / seams can't tunnel through
 	if not wallrun and thick < BACKING and bounds.has_volume() and (y - thick) - bounds.position.y < 0.8:
@@ -370,8 +378,16 @@ func build_static() -> void:
 	_flush_mesh()
 	_build_skyline()
 	_markers()
+	_picture.seal(self, [_solid, _wall])
 	for item: Array in (load(LOOSE) as GDScript).things(self):
 		_dyn_specs.append({"kind": &"loose", "item": item})
+	for spec: Dictionary in _dyn_specs:
+		if spec.kind == &"glass":
+			BreakableGlass.warm(spec["size"])
+		elif spec.kind == &"hazard_scene" and spec.type == &"live_wire":
+			HvFence.warm()
+		elif spec.kind == &"exit_sign":
+			spec["plan"] = (load("res://game/world/chunks/exit_sign.gd") as GDScript).plan_for(self, spec["way"])
 	set_meta(&"fx_biome", fx_biome())
 	if _tape != null:
 		_tape.finish(key)
@@ -584,7 +600,7 @@ func _valid_near(p0: Vector3, max_r := 6.0) -> Variant:
 	return null
 
 const OPAQUE_SHELL := [
-	&"concrete", &"concrete_dark", &"concrete_wet", &"brick", &"brick_dark", &"steel",
+	&"concrete", &"concrete_dark", &"concrete_wet", &"brick", &"brick_dark", &"steel", &"deck", &"deck_light",
 	&"steel_light", &"trim", &"trim_light", &"panel_blue", &"panel_green", &"corrugated",
 	&"corrugated_rust", &"rust", &"asphalt", &"paint_white", &"paint_yellow",
 	&"panel_sand", &"wood", &"paint_red", &"paint_blue", &"paint_green", &"hazard", &"earth", &"rock"]
@@ -925,8 +941,14 @@ func _flush_mesh() -> void:
 	var am := ArrayMesh.new()
 	var keys := _meshes.keys()
 	var solid: Array = []
+	var joined: Array = []
 	for k in keys:
 		var e: Dictionary = _meshes[k]
+		var row := -1 if tracing or e.has("uv") else PaintedSet.row_of(ChunkMats.get_mat(k))
+		if row >= 0:
+			joined.append([row, e])
+			solid.append([ChunkMats.get_mat(k), e["v"], e["i"]])
+			continue
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = e["v"]
@@ -939,6 +961,9 @@ func _flush_mesh() -> void:
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(k))
 		solid.append([ChunkMats.get_mat(k), e["v"], e["i"]])
+	if not joined.is_empty():
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, PaintedSet.join(joined))
+		am.surface_set_material(am.get_surface_count() - 1, PaintedSet.material)
 	var mi := MeshInstance3D.new()
 	mi.name = "Mesh"
 	mi.mesh = am
@@ -948,6 +973,7 @@ func _flush_mesh() -> void:
 	var caster := ShadowMesh.build(mi, solid)
 	if caster != null:
 		mi.add_child(caster)
+	_picture.add(_meshes)
 	_meshes.clear()
 	_layers = _no_layers()
 
@@ -1037,7 +1063,7 @@ func _build_spec(s: Dictionary) -> void:
 		&"exit_sign":
 			var way := s.way as ConnectorDef
 			if not get_children().any(func(n: Node) -> bool: return n.get("port_at") is Vector3 and (n.get("port_at") as Vector3).distance_to(way.pos) < 1.0):
-				_dyn.add_child(load("res://game/world/chunks/exit_sign.gd").mount(self, way))
+				_dyn.add_child(load("res://game/world/chunks/exit_sign.gd").mount(self, way, s.get("plan", {})))
 		&"glass":
 			var g := BreakableGlass.new()
 			g.size = s["size"]
@@ -1222,6 +1248,8 @@ func _build_skyline() -> void:
 				if k % 2:
 					block.append([Vector3(k * 23.0 + 2.0, top + 2.0, z), Vector3(9.0, 4.0, 12.0)])
 				_sky_groups.append(block)
+	if not wild and not _sky.has("roofs"):
+		_street_ways(rng, style)
 	for v: Vector3 in _vistas:
 		# The street runs on past the fence between two rows of houses. A neighbouring room hides it like any other block.
 		var face := bounds.end.z if v.z > 0.0 else bounds.position.z
@@ -1257,6 +1285,35 @@ func _build_skyline() -> void:
 	_sky_floor = _backdrop_floor([])
 	_emit_skyline()
 
+## Behind every open end of a street the street goes on: road, then house by house on both sides, each its own group. A room that is attached
+## there hides what it stands on, the houses beside it stay and close the gap between two rooms of different width.
+func _street_ways(rng: RandomNumberGenerator, style: StringName) -> void:
+	for port: ConnectorDef in _ent + _ext:
+		if port.type != ConnectorDef.STREET and port.type != ConnectorDef.ROOFTOP:
+			continue
+		var out := port.facing
+		var across := Vector3(absf(out.z), 0, absf(out.x))
+		var along := out.abs()
+		var wide := 16.0 if port.type == ConnectorDef.STREET else 8.0
+		var face := Vector3(port.pos.x, port.pos.y, port.pos.z)
+		var lane := AABB(face + out * 1.0 - across * (wide * 0.5 + 20.0), Vector3.ZERO).expand(face + out * 60.0 + across * (wide * 0.5 + 20.0) + Vector3.UP * 80.0)
+		# Towers of the backdrop that would stand in the street.
+		_sky_groups = _sky_groups.filter(func(group: Array) -> bool:
+			return not group.any(func(box: Array) -> bool: return AABB(box[0] - box[1] * 0.5, box[1]).intersects(lane)))
+		var trees := style == &"split" and out.x > 0.5
+		for i in 5:
+			_sky_groups.append([[face + out * (6.1 + i * 12.0) + Vector3.DOWN * 0.56, across * (wide + 40.0) + along * 12.0 + Vector3.UP, &"meadow" if trees else &"road"]])
+			for s: float in [-1.0, 1.0]:
+				var side: Vector3 = across * s * (wide * 0.5 + 1.2)
+				if trees:
+					for k in 5:
+						var h := rng.randf_range(8.0, 14.0)
+						var at: Vector3 = face + side + across * s * rng.randf_range(1.5, 16.0) + out * (1.5 + i * 12.0 + rng.randf_range(0.0, 11.0))
+						_sky_groups.append([[at + Vector3.UP * (h * 0.5 - 0.1), Vector3(h * 0.31, h, h * 0.31), &"tree"]])
+				else:
+					var tall := rng.randf_range(10.0, 21.0)
+					_sky_groups.append([[face + side + across * s * 7.0 + out * (6.2 + i * 12.0) + Vector3.UP * (tall * 0.5 - 1.0), across * 14.0 + along * 11.6 + Vector3.UP * (tall + 2.0)]])
+
 ## Woodland that simply carries on past the edge of the room: tiles of ground with trees, each its own group, so a
 ## neighbouring room replaces exactly the tiles it stands on.
 func _grove_groups(rng: RandomNumberGenerator) -> void:
@@ -1287,6 +1344,92 @@ static func _append_far_tree(e: Dictionary, tower: AABB) -> void:
 		var turn := Basis(Vector3.UP, c.x * 1.3 + c.z + i * 0.7)
 		append_cyl(e, Transform3D(turn, Vector3(c.x, y + h * 0.04, c.z)), r * (1.0 - i * 0.26), 0.02, h * 0.38, 6, false)
 	append_cyl(e, Transform3D(Basis.IDENTITY, Vector3(c.x, tower.position.y + h * 0.11, c.z)), h * 0.016, h * 0.014, h * 0.22, 5, false)
+
+const NEAR_WOOD := 42.0        ## up to here a tree of the backdrop has boughs, behind it the three skirts of _append_far_tree() are enough
+
+## A spruce to be seen from ten metres: whorls of hanging boughs, lit above and dark below, 1 m tall. Half the triangles of
+## forest_mesh.pine(), one mesh for all of them (MultiMesh), so that drawing the backdrop anew stays cheap.
+static var _spruce: ArrayMesh
+static var _spruce_lock := Mutex.new()
+
+static func _near_tree() -> ArrayMesh:
+	_spruce_lock.lock()
+	if _spruce == null:
+		var parts := []
+		for i in 3:
+			parts.append({"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()})
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4711
+		append_cyl(parts[2], Transform3D(Basis.IDENTITY, Vector3.UP * 0.49), 0.017, 0.003, 0.98, 6, false)
+		for i in 11:
+			var t := i / 10.0
+			var turn := rng.randf() * TAU
+			for k in 5:
+				var y := lerpf(0.17, 0.94, t) + rng.randf_range(-0.022, 0.022)
+				var reach := lerpf(0.19, 0.022, pow(t, 0.85))
+				var a := turn + TAU * k / 5.0 + rng.randf_range(-0.3, 0.3)
+				var out := Vector3(cos(a), 0, sin(a)) * reach * rng.randf_range(0.7, 1.15)
+				var side := Vector3(-out.z, 0, out.x) * 0.27
+				var root := Vector3.UP * (y + 0.02)
+				var tip := out + Vector3.UP * (y - reach * rng.randf_range(0.0, 0.3))
+				var ridge := out * 0.5 + Vector3.UP * (y + 0.014)
+				for s: float in [-1.0, 1.0]:
+					var wing := out * rng.randf_range(0.5, 0.75) + side * s + Vector3.UP * (y - reach * 0.17)
+					_leaf(parts[0], parts[1], root, wing, ridge)
+					_leaf(parts[0], parts[1], ridge, wing, tip)
+		var mesh := ArrayMesh.new()
+		for i in 3:
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = parts[i]["v"]
+			arr[Mesh.ARRAY_NORMAL] = parts[i]["n"]
+			arr[Mesh.ARRAY_INDEX] = parts[i]["i"]
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			mesh.surface_set_material(i, ChunkMats.get_mat([&"pine", &"pine_dark", &"earth_dark"][i]))
+		_spruce = mesh
+	_spruce_lock.unlock()
+	return _spruce
+
+static func _wood_of(poses: Array[Transform3D]) -> MultiMesh:
+	if poses.is_empty():
+		return null
+	var wood := MultiMesh.new()
+	wood.transform_format = MultiMesh.TRANSFORM_3D
+	wood.mesh = _near_tree()
+	wood.instance_count = poses.size()
+	for i in poses.size():
+		wood.set_instance_transform(i, poses[i])
+	return wood
+
+func _plant_wood(wood: MultiMesh) -> void:
+	if _sky_wood == null:
+		if wood == null:
+			return
+		_sky_wood = MultiMeshInstance3D.new()
+		_sky_wood.name = "SkylineWood"
+		_sky_wood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_sky_wood)
+	_sky_wood.multimesh = wood
+
+static func _leaf(green: Dictionary, dark: Dictionary, a: Vector3, b: Vector3, d: Vector3) -> void:
+	var n := (d - a).cross(b - a).normalized()
+	if n.y < 0.0:
+		n = -n
+		var swap := b
+		b = d
+		d = swap
+	for e: Array in [[green, [a, b, d], n], [dark, [a, d, b], -n]]:
+		var v: PackedVector3Array = e[0]["v"]
+		var nn: PackedVector3Array = e[0]["n"]
+		var ii: PackedInt32Array = e[0]["i"]
+		var base := v.size()
+		for p: Vector3 in e[1]:
+			v.append(p)
+			nn.append(e[2])
+		ii.append_array(PackedInt32Array([base, base + 1, base + 2]))
+		e[0]["v"] = v
+		e[0]["n"] = nn
+		e[0]["i"] = ii
 
 ## Two overlapping rows of ridges along one side.
 func _ridge_groups(rng: RandomNumberGenerator, side: float) -> void:
@@ -1386,6 +1529,10 @@ var _vistas: Array[Vector3] = []      ## (x centre, width, +1 near end / -1 far 
 var _sky_groups: Array = []           ## [[ [center, size], ... ]] one entry per skyline building (+ rooftop box), chunk space
 var _sky_hidden := {}                 ## group index -> true: building removed because another chunk occupies its space
 var _sky_mi: MeshInstance3D
+var _sky_towers: MeshInstance3D         ## the town of the backdrop on its own: not to be seen from the open country
+var _towers_shown := true
+var _wood: Array[Transform3D] = []       ## trees the room itself sets on its hills
+var _sky_wood: MultiMeshInstance3D       ## its trees close to the room
 var _sky_floor := 0.0
 
 ## The distant ground spans 780 m, crossing other rooms even when their buildings
@@ -1407,19 +1554,30 @@ func _tower_box(box: Array) -> AABB:
 
 ## Hides skyline buildings that intersect any of `others` (AABBs in this chunk's space: the bounds of the other placed chunks, so a
 ## turning route never runs through the distant-city backdrop of an earlier chunk). Recomputed on every attach (pooled chunks move). Returns how many buildings are hidden.
-func skyline_avoid(others: Array, later := false) -> int:
+func skyline_avoid(others: Array) -> int:
+	skyline_think(others)
+	skyline_show()
+	return _sky_hidden.size()
+
+## The slow half of it, for a worker thread: decides and builds the meshes, shows nothing. Until skyline_show() nobody else may ask
+## this room about its backdrop. True when something new is waiting to be shown.
+func skyline_think(others: Array) -> bool:
 	if _sky_groups.is_empty():
-		return 0
+		return false
 	var previous := _sky_floor
 	_sky_floor = _backdrop_floor(others)
 	var hidden := {}
 	for gi in _sky_groups.size():
 		if _sky_hits(gi, others):
 			hidden[gi] = true
-	if previous != _sky_floor or hidden.size() != _sky_hidden.size() or hidden.keys() != _sky_hidden.keys():
+	var before := _brows.duplicate()
+	_brows.clear()
+	for other: AABB in others:
+		_raise_brow(other)
+	if before != _brows or previous != _sky_floor or hidden.size() != _sky_hidden.size() or hidden.keys() != _sky_hidden.keys():
 		_sky_hidden = hidden
-		_redraw_skyline(later)
-	return hidden.size()
+		_draw_skyline()
+	return not _sky_new.is_empty()
 
 func _sky_hits(gi: int, others: Array) -> bool:
 	for box in _sky_groups[gi]:
@@ -1429,43 +1587,106 @@ func _sky_hits(gi: int, others: Array) -> bool:
 				return true
 	return false
 
-## A room was built after this one: whatever of the backdrop stands in it goes. Cheap as long as nothing is in the way.
-func skyline_yield(other: AABB, later := false) -> void:
-	if _sky_groups.is_empty():
+## The rock at the end of an open valley is as high as the hills beside it. A hall behind it is higher, and its bare outer walls looked over
+## the rock like a box somebody forgot there. So the rock over a gate goes on up until it hides whatever room stands behind it.
+var _brows := {}                      ## port -> [height, x from, x to] of the room behind it, chunk space
+const BROW_FOOT := 6.0
+
+func _raise_brow(other: AABB) -> void:
+	if not open_country():
 		return
-	var before := _sky_hidden.size()
-	var level := _sky_floor
-	_sky_floor = minf(_sky_floor, _backdrop_floor([other]))
-	for gi in _sky_groups.size():
-		if not _sky_hidden.has(gi) and _sky_hits(gi, [other]):
-			_sky_hidden[gi] = true
-	if _sky_hidden.size() != before or level != _sky_floor:
-		_redraw_skyline(later)
+	for port: ConnectorDef in _ent + _ext:
+		if port.type == ConnectorDef.STREET or port.type == ConnectorDef.ROOFTOP or absf(port.facing.z) < 0.5:
+			continue
+		var face := other.end.z if port.facing.z < 0.0 else other.position.z
+		if absf(face - port.pos.z) > 0.6 or other.position.x > port.pos.x or other.end.x < port.pos.x:
+			continue
+		_brows[port] = [clampf(other.end.y + 1.2, port.pos.y + 12.0, port.pos.y + 34.0), other.position.x, other.end.x]
 
-## True while the backdrop on the screen is not yet the one that was decided. Building the mesh takes 2 to 5 ms and every room in
-## sight may need it when a new one arrives, so the streamer has them done one per frame.
-var skyline_stale := false
+func _append_brows(rock: Dictionary, green: Dictionary, pale: Dictionary, near: Array[Transform3D]) -> void:
+	for port: ConnectorDef in _brows:
+		var into := -signf(port.facing.z)
+		var high: float = _brows[port][0]
+		var from: float = maxf(float(_brows[port][1]) - 5.0, bounds.position.x)
+		var to: float = minf(float(_brows[port][2]) + 5.0, bounds.end.x)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([chunk_id, port.pos.round()])
+		var n := maxi(6, roundi((to - from) / 2.6))
+		var last := PackedVector3Array()
+		var foot := port.pos.y + BROW_FOOT
+		for i in n + 1:
+			var x := lerpf(from, to, float(i) / n)
+			var side := minf(i, n - i)
+			var top := lerpf(foot + 5.0, high, clampf(side / 2.0, 0.0, 1.0)) + rng.randf_range(-0.2, 1.6)
+			var row := PackedVector3Array()
+			var push := rng.randf_range(-0.15, 0.35)
+			for r: Array in [[0.0, 1.0], [0.3, 0.86], [0.36, 0.72], [0.64, 0.56], [0.7, 0.36], [0.95, 0.16], [1.0, 0.0]]:
+				var out: float = maxf(0.03, float(r[1]) + (push if r[1] > 0.0 else 0.0) + rng.randf_range(-0.1, 0.1))
+				row.append(Vector3(x + (rng.randf_range(-0.6, 0.6) if i > 0 and i < n else 0.0), lerpf(foot, top, r[0]), port.pos.z + into * (0.05 if r[1] == 0.0 else out)))
+			for j in row.size() - 1:
+				if i == 0:
+					break
+				for t: Array in ([[last[j], row[j], row[j + 1]], [last[j], row[j + 1], last[j + 1]]] if (i + j) % 2 else [[last[j], row[j], last[j + 1]], [row[j], row[j + 1], last[j + 1]]]):
+					var flat := j in [1, 3] and (i + j) % 3 != 0 or j == row.size() - 2
+					_two_sided(green if flat else (pale if (i * 3 + j) % 7 == 0 else rock), t[0], t[1], t[2], Vector3(0, 0.4, into))
+			last = row
+			if side > 0 and i % 2 == 0 and _sky.get("style") == &"hills":
+				var h := rng.randf_range(6.0, 10.0)
+				near.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * h), Vector3(x, top - 0.7, port.pos.z + into * 0.5)))
 
-func _redraw_skyline(later: bool) -> void:
-	skyline_stale = later
-	if not later:
-		_emit_skyline()
-
-func skyline_catch_up() -> void:
-	if skyline_stale:
-		_redraw_skyline(false)
+static func _two_sided(e: Dictionary, a: Vector3, b: Vector3, d: Vector3, out: Vector3) -> void:
+	var n := (d - a).cross(b - a).normalized()
+	if n.dot(out) < 0.0:
+		n = -n
+		var swap := b
+		b = d
+		d = swap
+	var v: PackedVector3Array = e["v"]
+	var nn: PackedVector3Array = e["n"]
+	var ii: PackedInt32Array = e["i"]
+	for face: Array in [[a, b, d, n], [a, d, b, -n]]:
+		var base := v.size()
+		for k in 3:
+			v.append(face[k])
+			nn.append(face[3])
+		ii.append_array(PackedInt32Array([base, base + 1, base + 2]))
+	e["v"] = v
+	e["n"] = nn
+	e["i"] = ii
 
 ## For tests: backdrop houses still standing in any of `others`.
 func skyline_left_in(others: Array) -> int:
 	return range(_sky_groups.size()).filter(func(gi: int) -> bool: return not _sky_hidden.has(gi) and _sky_hits(gi, others)).size()
 
+## Wood, desert and canyon have no town behind them.
+func open_country() -> bool:
+	return _sky.get("style", &"city") in [&"hills", &"mesa"]
+
+## The streamer asks for this as soon as the player stands in another room: a tower is as high as the hill in front of it is not.
+func show_towers(on: bool) -> void:
+	_towers_shown = on
+	if _sky_towers != null:
+		_sky_towers.visible = on
+
+var _sky_new := {}                     ## drawn, not shown yet: {land, town, wood}
+
 func _emit_skyline() -> void:
+	_draw_skyline()
+	skyline_show()
+
+func _draw_skyline() -> void:
 	var gy: float = _sky["ground_y"]
 	var zc := bounds.position.z + bounds.size.z * 0.5
 	var e := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	var bays := PackedVector2Array()
 	var meadow := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	var trees := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+	var near: Array[Transform3D] = _wood.duplicate()
+	var brow := []
+	for i in 3:
+		brow.append({"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()})
+	_append_brows(brow[0], brow[1], brow[2], near)
+	var dry: bool = _sky.get("style") == &"mesa"
 	var roads := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	var ridges := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	var mesas := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
@@ -1481,7 +1702,12 @@ func _emit_skyline() -> void:
 				append_box(meadow, Transform3D(Basis.IDENTITY, tower.get_center()), tower.size, true)
 				continue
 			if box.size() > 2 and box[2] == &"tree":
-				_append_far_tree(trees, tower)
+				var gap := maxf(maxf(bounds.position.x - tower.end.x, tower.position.x - bounds.end.x), maxf(bounds.position.z - tower.end.z, tower.position.z - bounds.end.z))
+				if gap < NEAR_WOOD:
+					var foot := Vector3(tower.get_center().x, tower.position.y, tower.get_center().z)
+					near.append(Transform3D(Basis(Vector3.UP, foot.x * 3.7 + foot.z).scaled(Vector3(0.9 + 0.3 * absf(sin(foot.z)), 1.0, 0.9 + 0.3 * absf(sin(foot.z))) * tower.size.y), foot))
+				else:
+					_append_far_tree(trees, tower)
 				continue
 			if box.size() > 2 and box[2] == &"mesa":
 				_append_mesa(mesas, tower, gy)
@@ -1503,7 +1729,7 @@ func _emit_skyline() -> void:
 				for i in face_uv.size():
 					face_uv[i].x += 1000.0
 			bays.append_array(face_uv)
-	var am := ArrayMesh.new()
+	var town := ArrayMesh.new()
 	if not (e["v"] as PackedVector3Array).is_empty():
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
@@ -1511,9 +1737,11 @@ func _emit_skyline() -> void:
 		arr[Mesh.ARRAY_NORMAL] = e["n"]
 		arr[Mesh.ARRAY_INDEX] = e["i"]
 		arr[Mesh.ARRAY_TEX_UV] = bays
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(&"skyline"))
-	for pair in [[meadow, &"skyline_meadow"], [trees, &"skyline_tree"], [mesas, &"skyline_mesa"]]:
+		town.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		town.surface_set_material(0, ChunkMats.get_mat(&"skyline"))
+	var am := ArrayMesh.new()
+	for pair in [[meadow, &"skyline_meadow"], [trees, &"skyline_tree"], [mesas, &"skyline_mesa"],
+			[brow[0], &"sandstone_dark" if dry else &"rock_dark"], [brow[1], &"sandstone_light" if dry else &"moss_dark"], [brow[2], &"sandstone" if dry else &"rock"]]:
 		if (pair[0]["v"] as PackedVector3Array).is_empty():
 			continue
 		var part := []
@@ -1559,13 +1787,33 @@ func _emit_skyline() -> void:
 	arr3[Mesh.ARRAY_INDEX] = fog["i"]
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr3)
 	am.surface_set_material(am.get_surface_count() - 1, ChunkMats.get_mat(&"skyline_fog"))
+	_sky_new = {"land": am, "town": town, "wood": _wood_of(near)}
+
+func skyline_show() -> void:
+	if _sky_new.is_empty():
+		return
+	var town: ArrayMesh = _sky_new.town
+	var gy: float = _sky["ground_y"]
+	var zc := bounds.position.z + bounds.size.z * 0.5
 	if _sky_mi == null:
 		_sky_mi = MeshInstance3D.new()
 		_sky_mi.name = "Skyline"
 		_sky_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_sky_mi)
 	_sky_mi.custom_aabb = AABB(Vector3(-400, _sky_floor - 5, zc - 400), Vector3(800, 300 + gy - _sky_floor, 800))
-	_sky_mi.mesh = am
+	_sky_mi.mesh = _sky_new.land
+	if _sky_towers == null and town.get_surface_count() > 0:
+		_sky_towers = MeshInstance3D.new()
+		_sky_towers.name = "SkylineTowers"
+		_sky_towers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_sky_towers.visible = _towers_shown
+		add_child(_sky_towers)
+	if _sky_towers != null:
+		_sky_towers.custom_aabb = _sky_mi.custom_aabb
+		_sky_towers.mesh = town
+	_plant_wood(_sky_new.wood)
+	_sky_new = {}
+
 func append_collar(pos: Vector3, basis: Basis, r: float) -> void:
 	append_cyl(_surf(&"steel"), Transform3D(basis, pos), r, r, 0.07, 10)
 
@@ -1679,7 +1927,7 @@ func validate_geometry() -> Array:
 	var out: Array = []
 	var lim := bounds.grow(0.4)
 	for ch in get_children():
-		if ch is Node3D and ch.name != &"Mesh" and ch.name != &"Skyline" and ch.name != &"Markers" and ch.name != &"Solid" and ch.name != &"WallrunSolid":
+		if ch is Node3D and ch.name != &"Mesh" and not ch.name.begins_with("Skyline") and ch.name != &"Markers" and ch.name != &"Solid" and ch.name != &"WallrunSolid":
 			var bb := model_aabb(ch as Node3D)
 			if bb.size == Vector3.ZERO:
 				continue

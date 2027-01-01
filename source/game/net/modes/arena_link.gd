@@ -4,6 +4,8 @@ extends Node
 
 const NET_CALLS: Array[StringName] = [&"offer", &"picked", &"go"]
 
+const Text := preload("res://game/ui/online_text.gd")
+
 var net: Node
 var run: ArenaRun
 var wave := 1
@@ -68,12 +70,14 @@ func _on_own_pick(id: StringName) -> void:
 		return
 	_choice = id
 	_chose = true
-	run._classic_notice("WAITING FOR YOUR FRIEND")
+	if net.seat != 0 or (not _friend_chose and _friend_here()):
+		run._picker.wait_for(Text.name_of(Text.friend(net)))
 	if net.seat != 0:
 		NetShare.ask(self, &"picked", [])
 
 func picked(_who: Node) -> void:
 	_friend_chose = true
+	run._picker.partner_ready(Text.name_of(Text.friend(net)))      # only the host hears of it
 
 ## Both go on together, each with his own card. Somebody who has not picked gets none.
 func go(number: int) -> void:

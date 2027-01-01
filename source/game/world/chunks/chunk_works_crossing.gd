@@ -1,9 +1,7 @@
 extends ChunkLvl
 ## A transfer hall on a raised causeway. The two lower districts each meet the
 ## causeway at three ramps. The open crane bays above them double as jump points.
-## The last cloth shipment (design Astra, MAP-1): the shutter buckled, the mill welded it, porters split the load and carried it into the
-## wood. The red cloth starts on the winder at the entry and comes back as the awning over the last ramp on the right.
-## The freight gate at the far end is shut. The way out is a tunnel in the wood below the last ramp on the right: lanterns
+## Cloth from the mill leaves here in bales, by rail wagon. The freight gate at the far end is shut. The way out is a tunnel in the wood below the last ramp on the right: lanterns
 ## along the trail lead to it, and its lit mouth shows from the foot of that ramp.
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
@@ -87,8 +85,8 @@ func _shut_gate(face: float, into: float) -> void:
 			kit.b(x, y - 0.04, 0.34, 0.3, 0.28, 0.14, &"steel", 0.0, true)
 			kit.b(x, y - 0.5, 0.2, 0.1, 0.5, 0.05, &"corrugated_rust", 0.0, true)
 	kit.b(0, 4.25, 0.12, 0.5, 0.14, 0.2, &"lamp_red", 0.0, true)
-	_heap(Vector3(-2.0, 0, face + into * 1.6), 0.0, [&"slab_pale", &"paint_red", &"slab_pale"])
-	_heap(Vector3(2.0, 0, face + into * 1.6), 0.0, [&"paint_red", &"slab_pale", &"paint_ochre"])
+	_heap(Vector3(-2.0, 0, face + into * 1.6), 0.0, [&"slab_pale", &"sack", &"slab_pale"])
+	_heap(Vector3(2.0, 0, face + into * 1.6), 0.0, [&"sack", &"slab_pale", &"canvas"])
 
 ## Clipped corners let the lower road wrap around the slanted masonry returns.
 func _partition(a: Vector3, b: Vector3, h: float, finish: StringName) -> void:
@@ -188,7 +186,7 @@ func _galleries() -> void:
 		# The edge is open for three metres on each launch apron.
 		for lip in [[4.0, -24.0], [8.0, -40.0]]:
 			var pos := Vector3(s * 9.79, lip[0], lip[1])
-			vboxc(pos + Vector3.UP * 0.008, Vector3(0.11, 0.016, 3.1), &"hazard")
+			vboxc(pos + Vector3.UP * 0.008, Vector3(0.11, 0.016, 3.1), &"paint_ochre")
 			vboxc(pos + Vector3.DOWN * 0.18, Vector3(0.165, 0.27, 3.1), &"paint_yellow")
 			for dz: float in [-1.64, 1.64]:
 				vcyl(pos + Vector3.BACK * dz, 0.075, 0.63, &"trim", 8)
@@ -245,6 +243,13 @@ func _roof() -> void:
 		# Each tie stops at the next pier to leave headroom on the opposite jump lane.
 		Fixtures.beam_z(self, s * 8.52, -27.25, -20.91, 2.60, 0.2)
 		Fixtures.beam_z(self, s * 8.52, -43.09, -36.75, 6.60, 0.2)
+	# Lantern on the ridge: a low roof on posts over the crane bay. Smoke and hook ropes go out at its open sides.
+	for s: float in [-1.0, 1.0]:
+		ramp(Vector3(s * 2.75, 14.98, -32), Vector3(0, 15.5, -32), 27.8, &"corrugated", 0.16)
+		vboxc(Vector3(s * 2.74, 14.9, -32), Vector3(0.14, 0.24, 27.9), &"trim")
+		for i in 8:
+			vbox(Vector3(s * 2.14, 14.1, -18.6 - i * 3.83), Vector3(0.16, 0.92, 0.16), &"trim")
+	vboxc(Vector3(0, 15.52, -32), Vector3(0.5, 0.1, 27.9), &"steel_light")
 	for z: float in [-20.91, -27.25, -36.75, -43.09]:
 		ChunkDress.truss_span(self, -8.55, 8.55, z, 12.0, 0.97)
 		for s: float in [-1, 1]:
@@ -290,14 +295,11 @@ func _floors() -> void:
 			HallKit.inlay(self, f[1], f[2], f[3], f[4], 0.0, 0.8, [&"slab_pale", &"floor_worn"], true)
 		else:
 			Ground.coat(self, f[0], f[1], f[2], f[3], f[4], 0.003)
-	# Track with its sunk sleepers, then the plate of the turntable and the short piece that leads to the ramp.
+	# Track let into the floor, then the plate of the turntable and the short piece that leads to the ramp.
 	for r: Array in [[Vector3(0, 0, -5.6), Vector3(0, 0, -51.2)], [Vector3(0.6, 0, -56.0), Vector3(0, 0, -59.0)], [Vector3(3.9, 0, -53.9), Vector3(9.7, 0, -54.0)]]:
 		var a: Vector3 = r[0]
 		var b: Vector3 = r[1]
-		var n := int(a.distance_to(b) / 0.9)
 		var turn := atan2(b.x - a.x, b.z - a.z)
-		for i in n:
-			vbox(a.lerp(b, (i + 0.5) / n), Vector3(2.1, 0.012, 0.24), &"wood_old", turn)
 		var side := Vector3(cos(turn), 0, -sin(turn)) * 0.72
 		var on := (b - a).normalized() * 0.006
 		for s: float in [-1.0, 1.0]:
@@ -334,10 +336,10 @@ func _wagon(p: Vector3, yaw: float, load_: StringName) -> void:
 	match load_:
 		&"bales":
 			for i in 3:
-				_bale(k, Vector3(0, 0.63, -1.16 + i * 1.16), Vector3(1.6, 0.62 + 0.16 * (i % 2), 1.06), &"paint_red" if i != 1 else &"slab_pale")
+				_bale(k, Vector3(0, 0.63, -1.16 + i * 1.16), Vector3(1.6, 0.62 + 0.16 * (i % 2), 1.06), &"sack" if i != 1 else &"slab_pale")
 		&"rolls":
 			for x: float in [-0.5, 0.0, 0.5]:
-				k.drum(Vector3(x, 0.88, 0.1 * x), 0.25, 3.3, &"paint_red" if x != 0.0 else &"paint_ochre", 1, 14)
+				k.drum(Vector3(x, 0.88, 0.1 * x), 0.25, 3.3, &"sack" if x != 0.0 else &"paint_ochre", 1, 14)
 				k.drum(Vector3(x, 0.88, 0.1 * x), 0.08, 3.5, &"pipe_brass", 1, 8)
 			for x: float in [-0.26, 0.26]:
 				k.drum(Vector3(x, 1.3, 0.0), 0.24, 3.1, &"slab_pale", 1, 14)
@@ -374,7 +376,7 @@ func _heap(p: Vector3, yaw: float, mats: Array) -> void:
 	_bale(k, Vector3(0.66, 0, 0.04), Vector3(1.26, 0.64, 1.12), mats[1])
 	_bale(k, Vector3(0.1, 0.64, -0.02), Vector3(1.3, 0.6, 1.06), mats[2])
 
-## Near end: weighbridge in the floor, winder with its red web, the first wagon between them.
+## Near end: weighbridge in the floor, winder with its web, the first wagon between them.
 func _cloth_in() -> void:
 	vbox(Vector3(4.2, 0, -7.4), Vector3(2.6, 0.02, 3.4), &"steel")
 	for x: float in [3.0, 5.4]:
@@ -391,9 +393,8 @@ func _cloth_in() -> void:
 		var a := lerpf(-2.3, 2.3, i / 9.0)
 		dial.bar(Vector3(sin(a) * 0.42, 2.4 + cos(a) * 0.42, 0.09), Vector3(sin(a) * 0.52, 2.4 + cos(a) * 0.52, 0.09), 0.02, &"trim", 0.05)
 	dial.bar(Vector3(0, 2.4, 0.1), Vector3(0.24, 2.76, 0.1), 0.03, &"paint_red", 0.07)
-	_heap(Vector3(-6.9, 0, -5.2), PI * 0.5, [&"paint_red", &"slab_pale", &"paint_ochre"])
-	_heap(Vector3(7.9, 0, -4.4), PI * 0.5, [&"slab_pale", &"paint_red", &"paint_red"])
-	_wagon(Vector3(0, 0, -9.6), 0.0, &"bales")
+	_heap(Vector3(-6.9, 0, -5.2), PI * 0.5, [&"sack", &"slab_pale", &"canvas"])
+	_heap(Vector3(7.9, 0, -4.4), PI * 0.5, [&"slab_pale", &"sack", &"sack"])
 	var w := HallKit.new(self)
 	w.at(Vector3(3.9, 0, -15.6))
 	_prop_cols[_cols.size()] = true
@@ -403,10 +404,10 @@ func _cloth_in() -> void:
 		w.b(x, 0, 0, 0.36, 0.2, 1.8, &"trim")
 		w.drum(Vector3(x * 1.1, 3.4, 0), 0.26, 0.16, &"pipe_brass", 0, 16)
 		w.bar(Vector3(x * 1.12, 0.3, -0.6), Vector3(x * 1.12, 3.0, 0.3), 0.06, &"steel_light", 0.12)
-	w.drum(Vector3(0, 3.4, 0), 0.52, 2.04, &"paint_red", 0, 20)
+	w.drum(Vector3(0, 3.4, 0), 0.52, 2.04, &"sack", 0, 20)
 	for x: float in [-0.9, 0.9]:
 		w.drum(Vector3(x, 3.4, 0), 0.54, 0.1, &"paint_white", 0, 20)
-	w.b(0, 1.55, 0.53, 1.92, 1.9, 0.04, &"paint_red", 0.0, true)
+	w.b(0, 1.55, 0.53, 1.92, 1.9, 0.04, &"sack", 0.0, true)
 	for x: float in [-0.92, 0.92]:
 		w.b(x, 1.55, 0.54, 0.09, 1.9, 0.05, &"paint_white", 0.0, true)
 	for y: float in [1.28, 1.52]:
@@ -422,10 +423,10 @@ func _cloth_in() -> void:
 	# Hall: wagons in turn on the track, heaps under both galleries where the hoists set them down.
 	_wagon(Vector3(0, 0, -25.4), 0.0, &"rolls")
 	_wagon(Vector3(0, 0, -39.2), 0.0, &"stakes")
-	_heap(Vector3(-7.4, 0, -25.0), 0.0, [&"paint_ochre", &"paint_red", &"slab_pale"])
-	_heap(Vector3(7.3, 0, -30.4), PI * 0.5, [&"paint_red", &"slab_pale", &"paint_red"])
-	_heap(Vector3(-7.4, 0, -38.6), PI * 0.5, [&"slab_pale", &"paint_ochre", &"paint_red"])
-	_heap(Vector3(-4.6, 0, -44.0), 0.0, [&"paint_red", &"paint_red", &"slab_pale"])
+	_heap(Vector3(-7.4, 0, -25.0), 0.0, [&"canvas", &"sack", &"slab_pale"])
+	_heap(Vector3(7.3, 0, -30.4), PI * 0.5, [&"sack", &"slab_pale", &"sack"])
+	_heap(Vector3(-7.4, 0, -38.6), PI * 0.5, [&"slab_pale", &"canvas", &"sack"])
+	_heap(Vector3(-4.6, 0, -44.0), 0.0, [&"sack", &"sack", &"slab_pale"])
 	for q: Array in [[-7.4, -25.0], [7.3, -30.4]]:
 		vpipe(Vector3(q[0], 1.5, q[1]), Vector3(q[0], 3.6, q[1]), 0.03, &"cable", 6)
 		vboxc(Vector3(q[0], 1.5, q[1]), Vector3(0.24, 0.3, 0.16), &"paint_ochre")
@@ -451,17 +452,17 @@ func _cloth_out() -> void:
 	b.b(0, 1.5, 0, 0.4, 0.34, 0.3, &"lamp_red")
 	light(Vector3(0, 1.9, -58.4), 5.0, 1.6, Color("ff5a4a"))
 	_wagon(TURN + Vector3(0.5, 0.02, 0), PI * 0.5, &"bales")
-	_heap(Vector3(-6.6, 0, -49.6), 0.2, [&"paint_red", &"slab_pale", &"paint_red"])
-	_heap(Vector3(-5.6, 0, -57.8), -0.1, [&"slab_pale", &"paint_ochre", &"paint_red"])
-	_heap(Vector3(4.2, 0, -57.6), 0.0, [&"paint_red", &"paint_ochre", &"slab_pale"])
+	_heap(Vector3(-6.6, 0, -49.6), 0.2, [&"sack", &"slab_pale", &"sack"])
+	_heap(Vector3(-5.6, 0, -57.8), -0.1, [&"slab_pale", &"canvas", &"sack"])
+	_heap(Vector3(4.2, 0, -57.6), 0.0, [&"sack", &"canvas", &"slab_pale"])
 	var hi := Vector3(2.2, 5.7, -57.2)
 	var lo := Vector3(9.7, 3.9, -57.2)
 	var tilt := Basis(Vector3.BACK, atan2(lo.y - hi.y, lo.x - hi.x))
 	var span := hi.distance_to(lo)
 	for i in 8:
 		var c := hi.lerp(lo, (i + 0.5) / 8.0)
-		vboxc(c, Vector3(span / 8.0 - 0.02, 0.07, 2.3), &"paint_red" if i % 2 == 0 else &"slab_pale", tilt)
-		vboxc(c + tilt * Vector3(0, -0.2, 1.12), Vector3(span / 8.0 - 0.02, 0.36, 0.05), &"paint_red" if i % 2 == 0 else &"slab_pale", tilt)
+		vboxc(c, Vector3(span / 8.0 - 0.02, 0.07, 2.3), &"panel_blue", tilt)
+		vboxc(c + tilt * Vector3(0, -0.2, 1.12), Vector3(span / 8.0 - 0.02, 0.36, 0.05), &"panel_blue", tilt)
 	for i in 9:
 		vboxc(hi.lerp(lo, i / 8.0) + tilt * Vector3(0, -0.07, 0), Vector3(0.09, 0.12, 2.3), &"steel", tilt)
 	for z: float in [-1.1, 1.1]:
@@ -469,10 +470,7 @@ func _cloth_out() -> void:
 	for z: float in [-58.2, -56.2]:
 		vbar(Vector3(2.4, 0.0, z), Vector3(2.4, 5.55, z), 0.14, &"steel")
 		vbar(Vector3(9.5, 0.0, z), Vector3(9.5, 3.85, z), 0.14, &"steel")
-	# Lamps from the hall over the turntable to the lanterns of the trail: the brightest line at this end leads down into the wood.
-	HallKit.garland(self, Vector3(2.4, 5.2, -45.8), Vector3(9.5, 4.0, -51.4), 0.5, &"cable", 0.9)
-	HallKit.garland(self, Vector3(9.5, 3.9, -51.4), Vector3(17.0, 0.4, -52.0), 0.4, &"cable", 0.9)
-	HallKit.garland(self, Vector3(9.5, 3.8, -56.2), Vector3(17.0, 0.4, -56.0), 0.4, &"cable", 0.9)
+	# The light at this end leads down into the wood.
 	vbar(Vector3(9.5, 0.0, -51.4), Vector3(9.5, 4.0, -51.4), 0.14, &"steel")
 	for q: Array in [[17.0, -52.0], [17.0, -56.0]]:
 		vbar(Vector3(q[0], -4.4, q[1]), Vector3(q[0], 0.5, q[1]), 0.16, &"wood_old")

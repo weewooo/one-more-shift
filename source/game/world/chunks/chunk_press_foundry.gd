@@ -1,7 +1,6 @@
 extends ChunkLvl
-## Bell foundry: the founders had just stripped their greatest casting when rifle fire drove them out. Its clapper still lies on
-## the weighing bed, a full ladle hangs over the next mould. Two furnace presses glow, the rest of the hall is violet shade.
-## Three ways: the bent floor lane around bell and gauge racks, the shade under both galleries, the galleries with their bridge.
+## Press foundry: two furnace presses glow, a full ladle hangs over the hall, castings cool in their mould boxes beside the lane.
+## Three ways: the floor lane straight from door to door, the casting pit on the left and presses beside it, the shade under both galleries, the galleries with their bridge.
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const Paint := preload("res://game/world/chunks/room_paint.gd")
@@ -9,7 +8,7 @@ const M := preload("res://game/world/chunks/sw_foundry.gd")
 const DB := preload("res://game/world/chunks/dress_b.gd")
 const ROOMS := "res://assets/models/oms_rooms/"
 const DECK := 4.8
-const BELL := Vector3(0.25, 0, -12.9)
+const PIT := Vector3(-3.85, 0, -7.6)         ## beside the lane: from the way in one sees the green door at the far end
 var kit: HallKit
 
 func meta() -> Dictionary:
@@ -31,14 +30,14 @@ func _layout() -> void:
 		_gallery(s)
 		_line(s)
 	_crossing()
-	_bell()
+	_pit()
 	_ladle()
 	_work()
 	_walls()
 	_floor_paint()
 	alt("press aisle")
 	alt("transfer bridge")
-	for p: Vector3 in [Vector3(-2.2, 0, -8.6), Vector3(3.6, 0, -17.6), Vector3(-2.9, 0, -33.4), Vector3(2.1, 0, -42), Vector3(-7.8, 0, -9), Vector3(9.4, 0, -18.6), Vector3(-9, 0, -32.7), Vector3(8.4, 0, -38.2), Vector3(-1.2, 0, -24.4)]:
+	for p: Vector3 in [Vector3(-3.0, 0, -11.9), Vector3(3.6, 0, -17.6), Vector3(-2.9, 0, -33.4), Vector3(2.1, 0, -42), Vector3(-9.4, 0, -11.4), Vector3(9.4, 0, -18.6), Vector3(-9, 0, -32.7), Vector3(8.4, 0, -38.2), Vector3(-1.2, 0, -24.4)]:
 		slot(p, &"ground")
 	slot(Vector3(0, DECK, -26), &"elevated")
 	for z: float in [-6, -15, -26, -37, -46]:
@@ -96,21 +95,24 @@ func _gallery(s: float) -> void:
 	slot(Vector3(x, DECK, -26 + s * 4), &"elevated")
 	slot(Vector3(x, 0, -26), &"flank")
 	for z: float in [-19.4, -32.8]:
-		prop_cover(Vector3(13.35 * s, DECK, z), &"tool_chest", Vector3(0.7, 1.03, 1.34), 0.0, true)
+		prop_cover(Vector3(13.35 * s, DECK, z), &"crate_wood_long", Vector3(0.8, 0.95, 1.8), 0.0, true)
 
 func _crossing() -> void:
-	# Bury the angled bridge end cuts inside the galleries to avoid triangular gaps.
-	var a := Vector3(-10, DECK + 0.008, -22.2)
-	var b := Vector3(10, DECK + 0.008, -29.8)
-	ramp(a, b, 3.55, &"steel_light", 0.36)
+	# The slanted ends run on inside the galleries, a hair below their floor: what one sees is the straight edge of the gallery. They used to
+	# lie 8 mm on top of it, a second plate with a bright rim.
+	var a := Vector3(-10, DECK - 0.004, -22.2)
+	var b := Vector3(10, DECK - 0.004, -29.8)
+	ramp(a, b, 3.55, &"steel", 0.36)
 	var dir := a.direction_to(b)
 	for s: float in [-1, 1]:
 		var lip := dir.cross(Vector3.UP) * s * 1.72
-		var edge := Vector3.UP * 0.196
+		var edge := Vector3.UP * 0.19
 		vbar(a + lip - edge, b + lip - edge, 0.16, &"paint_yellow", 0.364)
 		railing(a + lip + dir * 1.8, a + lip + dir * 8.6)
 		railing(b + lip - dir * 1.8, b + lip - dir * 8.6)
-		vbar(a + lip * 0.9 + Vector3.UP * 0.006, b + lip * 0.9 + Vector3.UP * 0.006, 0.12, &"paint_white", 0.008)
+		# Painted line, from gallery edge to gallery edge.
+		var line := a + lip * 0.9 + Vector3.UP * 0.008
+		vbar(line + dir * ((-8.95 - line.x) / dir.x), line + dir * ((8.95 - line.x) / dir.x), 0.12, &"paint_white", 0.008)
 		# Cold segmented edge visible below both press hoods. Its reflection
 		# in the painted aisle marks the crossing even from the first stair.
 		for i in 8:
@@ -119,7 +121,7 @@ func _crossing() -> void:
 		for i in 4:
 			var tick := Vector3(0,0.017,-26) + lip + dir*(i-1.5)*0.81
 			vbar(tick - dir*0.21,tick + dir*0.21,0.17,&"paint_white",0.006)
-		var foot := Vector3(s*10.8,DECK+0.026,-26-s*4.1)
+		var foot := Vector3(s*10.8,DECK+0.003,-26-s*4.1)
 		for wing: float in [-1,1]:
 			vbar(foot,foot + dir*s*0.63 + lip*wing*0.31,0.17,&"paint_yellow",0.009)
 	DB.strip(self, Vector3(0, 4.32, -26), 3, true, &"lamp_cool")
@@ -172,22 +174,31 @@ func _octagon(base: Vector3, r: float, h: float) -> void:
 	_prop_cols[_cols.size()] = true
 	_col_only(Transform3D(Basis(Vector3.UP, PI * 0.25), base + Vector3.UP * h * 0.5), Vector3(r * 1.62, h, r * 1.62))
 
-func _bell() -> void:
-	# Brick bed in three courses, rammed sand on top, the great bell in the middle: the first thing everybody runs around.
+func _pit() -> void:
+	# Brick bed in three courses, closed on top, the mould in the middle.
 	for i in 3:
-		vcyl(BELL + Vector3.UP * i * 0.19, 2.5 - i * 0.05, 0.185, &"brick" if i != 1 else &"brick_dark", 24)
-	vcyl(BELL + Vector3.UP * 0.55, 2.3, 0.03, &"sand", 24)
+		vcyl(PIT + Vector3.UP * i * 0.19, 2.5 - i * 0.05, 0.185, &"brick" if i != 1 else &"brick_dark", 24)
+	vcyl(PIT + Vector3.UP * 0.55, 2.3, 0.03, &"concrete_dark", 24)
 	for i in 20:
 		var a := TAU * i / 20.0
-		vboxc(BELL + Vector3(cos(a), 0, sin(a)) * 2.44 + Vector3.UP * 0.48, Vector3(0.18, 0.17, 0.5), [&"brick", &"brick_dark", &"wall_rose"][i % 3], Basis(Vector3.UP, -a))
-	_octagon(BELL, 2.5, 0.56)
-	_octagon(BELL + Vector3.UP * 0.56, 2.05, 1.0)
-	_octagon(BELL + Vector3.UP * 1.56, 1.35, 2.0)
-	_model("vesper_bell", BELL + Vector3.UP * 0.56)
-	light(BELL + Vector3(-3.0, 4.6, 5.0), 8.0, 2.0, Color("ffe2b8"))
-	vbar(BELL + Vector3(-3.0, 5.2, 5.0), Vector3(-2.75, 11.2, -6.2), 0.05, &"trim")
-	vcyl(BELL + Vector3(-3.0, 4.95, 5.0), 0.42, 0.26, &"trim", 14, Basis.IDENTITY, 0.14)
-	vcyl(BELL + Vector3(-3.0, 4.9, 5.0), 0.3, 0.06, &"lamp_warm", 12)
+		vboxc(PIT + Vector3(cos(a), 0, sin(a)) * 2.44 + Vector3.UP * 0.48, Vector3(0.18, 0.17, 0.5), [&"brick", &"brick_dark", &"wall_rose"][i % 3], Basis(Vector3.UP, -a))
+	_octagon(PIT, 2.5, 0.56)
+	_octagon(PIT + Vector3.UP * 0.56, 2.05, 1.0)
+	_octagon(PIT + Vector3.UP * 1.56, 1.35, 2.0)
+	# The mould: two steel halves bolted together, feeder and riser on top still hot.
+	var foot := PIT + Vector3.UP * 0.56
+	for part: Array in [[0.0, 1.72, 0.9, &"steel"], [0.96, 1.72, 0.6, &"steel_light"], [1.56, 1.2, 0.9, &"steel"], [2.46, 0.9, 0.5, &"steel_light"]]:
+		vcyl(foot + Vector3.UP * float(part[0]), part[1], part[2], part[3], 16)
+	for y: float in [0.86, 1.52]:
+		vcyl(foot + Vector3.UP * y, 1.86, 0.12, &"trim", 16)
+	for i in 8:
+		var a := TAU * i / 8.0
+		vbox(foot + Vector3(cos(a) * 1.76, 0.7, sin(a) * 1.76), Vector3(0.16, 0.42, 0.16), &"steel_light")
+	vcyl(foot + Vector3.UP * 2.96, 0.42, 0.04, &"melt", 14)
+	light(PIT + Vector3(2.2, 4.6, 1.2), 8.0, 2.0, Color("ffe2b8"))
+	vbar(PIT + Vector3(2.2, 5.2, 1.2), Vector3(-2.5, 11.2, -6.4), 0.05, &"trim")
+	vcyl(PIT + Vector3(2.2, 4.95, 1.2), 0.42, 0.26, &"trim", 14, Basis.IDENTITY, 0.14)
+	vcyl(PIT + Vector3(2.2, 4.9, 1.2), 0.3, 0.06, &"lamp_warm", 12)
 
 func _ladle() -> void:
 	for z: float in [-15.4, -14.6]:
@@ -209,65 +220,50 @@ func _ladle() -> void:
 	light(Vector3(5, 5.9, -13.6), 6.0, 1.8, Color("ff8a4a"))
 
 func _work() -> void:
-	_put("sand_flask", Vector3(-3.95, 0, -5.75), Vector3(2.8, 1.1, 1.6), 0.157)
-	_put("clapper_bed", Vector3(5.2, 0, -7.2), Vector3(3.2, 1.22, 1.55), -0.47)
+	_put("sand_flask", Vector3(5.2, 0, -7.2), Vector3(2.8, 1.1, 1.6), 0.0)
 	_put("sand_flask", Vector3(7.15, 0, -12.7), Vector3(2.8, 1.1, 1.6), PI * 0.5)
-	_put("sweep_rack", Vector3(2.62, 0, -25.4), Vector3(2.4, 2.78, 1.3))
-	_put("clapper_bed", Vector3(-5.73, 0, -26.2), Vector3(3.2, 1.22, 1.55), -0.12)
+	# The lane in the middle stays free, 4 m from door to door.
+	_put("sand_flask", Vector3(-5.73, 0, -26.2), Vector3(2.8, 1.1, 1.6), 0.0)
 	_put("sand_flask", Vector3(7.9, 0, -26.4), Vector3(2.8, 1.1, 1.6), PI * 0.5)
-	_put("sweep_rack", Vector3(-2.42, 0, -38.85), Vector3(2.4, 2.78, 1.3), PI)
 	_put("sand_flask", Vector3(-7.0, 0, -39.4), Vector3(2.8, 1.1, 1.6), PI * 0.5)
-	_put("clapper_bed", Vector3(4.6, 0, -45.7), Vector3(3.2, 1.22, 1.55), 0.157)
-	# Tubs of loam and scrap bronze, the small sisters of the great bell waiting on their sleepers.
+	_put("sand_flask", Vector3(4.6, 0, -45.7), Vector3(2.8, 1.1, 1.6), 0.0)
+	# Tubs of scrap.
 	kit.put(&"skip", Vector3(5.9, 0, -20.6), -0.1)
 	kit.put(&"skip", Vector3(-5.5, 0, -32.6), 0.12)
 	for tub: Vector3 in [Vector3(5.9, 1.02, -20.6), Vector3(-5.5, 1.02, -32.6)]:
 		for i in 7:
-			vboxc(tub + Vector3(-0.95 + 0.32 * i, 0.12 + 0.05 * (i % 3), 0.22 * ((i % 3) - 1)), Vector3(0.44, 0.3, 0.36), [&"bronze", &"sand", &"bronze_dark"][i % 3], Basis(Vector3(0.3, 1, 0.2).normalized(), i * 1.1))
-	_bell_row(Vector3(-8.3, 0, -45.3), 0.35, [0.62, 0.52, 0.42])
-	_bell_row(Vector3(8.0, 0, -31.4), PI * 0.5, [0.55, 0.46])
-	_bell_row(Vector3(-8.4, 0, -20.6), PI * 0.5, [0.46, 0.55, 0.46])
-	_bell_row(Vector3(8.8, 0, -7.4), -0.5, [0.5, 0.62])
+			vboxc(tub + Vector3(-0.95 + 0.32 * i, 0.12 + 0.05 * (i % 3), 0.22 * ((i % 3) - 1)), Vector3(0.44, 0.3, 0.36), [&"steel", &"rust", &"trim_light"][i % 3], Basis(Vector3(0.3, 1, 0.2).normalized(), i * 1.1))
+	_castings(Vector3(-8.3, 0, -45.3), 0.35, 3.3)
+	_castings(Vector3(8.0, 0, -31.4), PI * 0.5, 2.3)
 	kit.put(&"bench", Vector3(-5.2, 0, -45.9), 0.0)
 	kit.put(&"compressor", Vector3(8.9, 0, -34.6), PI * 0.5)
 
-## Finished small bells on two oak sleepers: chest-high cover.
-func _bell_row(p: Vector3, yaw: float, radii: Array) -> void:
-	var turn := Basis(Vector3.UP, yaw)
-	var length := 0.0
-	for r: float in radii:
-		length += r * 2.0 + 0.12
-	for side: float in [-1, 1]:
-		vboxc(p + turn * Vector3(0, 0.09, side * 0.3), Vector3(length + 0.2, 0.18, 0.2), &"wood_old", turn)
-	var at := -length * 0.5
-	for r: float in radii:
-		_small_bell(p + turn * Vector3(at + r + 0.06, 0.18, 0), r)
-		at += r * 2.0 + 0.12
+## Finished castings, flanged pipe pieces on two sleepers: chest-high cover, `length` m along x.
+func _castings(p: Vector3, yaw: float, length: float) -> void:
+	kit.at(p, yaw)
+	for side: float in [-0.3, 0.3]:
+		kit.b(0, 0, side, length + 0.2, 0.18, 0.2, &"wood_old")
+	var n := roundi(length / 1.1)
+	for i in n:
+		var x := (i + 0.5) * length / n - length * 0.5
+		kit.cyl(x, 0.18, 0, 0.46, 0.12, &"steel", 16)
+		kit.cyl(x, 0.3, 0, 0.32, 0.66, &"crane_worn", 16)
+		kit.cyl(x, 0.96, 0, 0.46, 0.12, &"steel", 16)
+		kit.cyl(x, 1.08, 0, 0.22, 0.02, &"cable", 12)
 	_prop_cols[_cols.size()] = true
-	_col_xf(Transform3D(turn, p + Vector3.UP * 0.55), Vector3(length, 1.1, 1.0), false)
-	_covers.append(p + turn * Vector3(0, 0, 1.3))
-	_covers.append(p + turn * Vector3(0, 0, -1.3))
-
-func _small_bell(p: Vector3, r: float) -> void:
-	vcyl(p, r, r * 0.16, &"bronze_dark", 16, Basis.IDENTITY, r * 0.97)
-	vcyl(p + Vector3.UP * r * 0.16, r * 0.95, r * 0.42, &"bronze", 16, Basis.IDENTITY, r * 0.7)
-	vcyl(p + Vector3.UP * r * 0.58, r * 0.7, r * 0.72, &"bronze", 16, Basis.IDENTITY, r * 0.57)
-	vcyl(p + Vector3.UP * r * 1.24, r * 0.6, r * 0.07, &"bronze_dark", 16)
-	vcyl(p + Vector3.UP * r * 1.3, r * 0.56, r * 0.18, &"bronze", 16, Basis.IDENTITY, r * 0.3)
-	for k in 2:
-		vboxc(p + Vector3.UP * r * 1.6, Vector3(r * 0.44, r * 0.3, r * 0.1), &"bronze_dark", Basis(Vector3.UP, k * PI * 0.5))
+	_col_xf(Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 0.55), Vector3(length, 1.1, 1.0), false)
+	_covers.append(kit.xf * Vector3(0, 0, 1.3))
+	_covers.append(kit.xf * Vector3(0, 0, -1.3))
 
 func _walls() -> void:
 	for s: float in [-1.0, 1.0]:
-		# Shade under the galleries: spares, lathe, trimmings. Old plum-coloured whitewash up to chest height.
+		# Shade under the galleries: spares, lathe, trimmings. Smooth plaster up to chest height.
 		for piece: Array in [[&"rack", -19.4], [&"lathe", -25.4], [&"rack", -30.8], [&"bottles", -34.4]]:
 			kit.put(piece[0], Vector3(s * (15.5 - HallKit.PIECES[piece[0]][1] * 0.5 - 0.3), 0, piece[1]), -PI * 0.5 * s, false)
-		vbox(Vector3(s * 15.44, 0, -26), Vector3(0.1, 1.5, 31), &"wall_plum")
+		vbox(Vector3(s * 15.44, 0, -26), Vector3(0.1, 1.5, 31), &"concrete_dark")
 		vbox(Vector3(s * 15.42, 1.5, -26), Vector3(0.14, 0.09, 31), &"trim_light")
-		for i in 3:
-			_gauge(Vector3(s * 15.46, 6.0, -19.0 - i * 6.6), -s, 1.0 - 0.12 * i)
-		kit.put(&"lockers", Vector3(5.2 * s, 0, -0.85), PI, false)
-		kit.put(&"cabinets", Vector3(5.2 * s, 0, -51.15), 0.0, false)
+		kit.put(&"lockers", Vector3(4.4 * s, 0, -0.85), PI, false)
+		kit.put(&"cabinets", Vector3(4.3 * s, 0, -51.15), 0.0, false)
 	for item: Array in [[&"breaker", -15.38, -14.2, 1], [&"clock", -15.38, -37.6, 1], [&"first_aid", 15.38, -37.8, -1]]:
 		kit.at(Vector3(item[1], 0, item[2]), PI * 0.5 * item[3])
 		kit.draw(item[0])
@@ -277,39 +273,22 @@ func _walls() -> void:
 		kit.at(Vector3(item[1], 0.02, item[2]), item[3])
 		kit.draw(item[0])
 
-## Brass half-profile of a bell, the template the loam is swept with, hung up on the brick above the rail.
-func _gauge(p: Vector3, inward: float, k: float) -> void:
-	var u := Vector3.BACK if inward < 0.0 else Vector3.FORWARD
-	Paint.poly(self, p, u, Vector3.UP, _scaled([-1.1, 0, 1.05, 0, 1.0, 0.16, 0.62, 0.62, 0.48, 1.2, 0.42, 1.55, 0.1, 1.78, -1.1, 1.78], k), &"wood_old", 0.03)
-	Paint.poly(self, p, u, Vector3.UP, _scaled([0.86, 0.08, 1.05, 0.02, 1.0, 0.16, 0.62, 0.62, 0.48, 1.2, 0.42, 1.55, 0.1, 1.76, 0.02, 1.66, 0.3, 1.48, 0.36, 1.18, 0.5, 0.56], k), &"bronze", 0.045)
-	for x: float in [-0.8, -0.2]:
-		vboxc(p + u * x * k + Vector3(inward * 0.06, 1.62 * k, 0), Vector3(0.12, 0.12, 0.12), &"trim")
-
-func _scaled(raw: Array, k: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in range(0, raw.size(), 2):
-		pts.append(Vector2(raw[i], raw[i + 1]) * k)
-	return pts
-
 func _floor_paint() -> void:
-	# Loam and sand spread from the casting beds, scale and soot around the presses, one bent track where the trolleys ran.
-	Paint.patch(self, BELL.x, BELL.z, 8.6, 7.6, 0, &"concrete_dark", 901, 0.0, 0.004, 0.16)
-	Paint.patch(self, BELL.x + 0.2, BELL.z + 0.3, 6.8, 6.2, 0, &"sand", 902, 0.3, 0.008, 0.2)
-	for p: Array in [[-3.95, -5.75, 4.6, 3.2, 0.15], [7.15, -12.7, 3.2, 4.4, 0.0], [7.9, -26.4, 3.0, 4.4, 0.0], [-7.0, -39.4, 3.2, 4.4, 0.0]]:
+	# Worn floor round the casting beds, scale and soot around the presses, one bent track where the trolleys ran.
+	Paint.patch(self, PIT.x, PIT.z, 8.6, 7.6, 0, &"concrete_dark", 901, 0.0, 0.004, 0.16)
+	for p: Array in [[7.15, -12.7, 3.2, 4.4, 0.0], [7.9, -26.4, 3.0, 4.4, 0.0], [-7.0, -39.4, 3.2, 4.4, 0.0]]:
 		var n := int(absf(p[0] * 9.0 + p[1])) + 910
 		Paint.patch(self, p[0], p[1], p[2] * 1.3, p[3] * 1.3, 0, &"concrete_dark", n, p[4], 0.005)
-		Paint.patch(self, p[0], p[1], p[2], p[3], 0, &"sand", n + 1, p[4], 0.009, 0.26)
 	for s: float in [-1, 1]:
 		var p := Vector3(5.3 * s, 0, -26 - s * 8.8)
 		Paint.patch(self, p.x, p.z, 5.0, 12.0, 0, &"floor_red", 930 + int(s), 0.0, 0.006, 0.12)
 		for face: float in [-1, 1]:
 			Paint.patch(self, p.x, p.z + face * 6.2, 3.4, 2.2, 0, &"wall_dark", 935 + int(s + face), 0.0, 0.011, 0.25)
 	var i := 0
-	for p: Array in [[1.2, -21.6, 5.4, 4.2], [-1.6, -29.4, 5.0, 5.4], [0.8, -34.6, 4.6, 4.6], [1.0, -42.4, 6.4, 4.4], [-3.0, -48.4, 7.0, 3.6], [11.4, -20.4, 4.4, 6.0], [-11.6, -23.6, 4.4, 6.4], [-11.4, -31.6, 4.0, 5.0], [11.6, -30.6, 4.2, 6.4], [-10.6, -8.4, 5.0, 4.6], [11.2, -7.6, 5.2, 3.6], [9.8, -44.6, 4.4, 4.6], [-9.6, -45.2, 5.4, 4.4]]:
+	for p: Array in [[11.4, -20.4, 4.4, 6.0], [-11.6, -23.6, 4.4, 6.4], [-11.4, -31.6, 4.0, 5.0], [11.6, -30.6, 4.2, 6.4], [-10.6, -8.4, 5.0, 4.6], [11.2, -7.6, 5.2, 3.6], [9.8, -44.6, 4.4, 4.6], [-9.6, -45.2, 5.4, 4.4]]:
 		var n := int(absf(p[0] * 7.0 + p[1] * 3.0)) + 950
 		i += 1
 		Paint.patch(self, p[0], p[1], p[2], p[3], 0, &"concrete_dark", n, 0.0, 0.0035 + 0.0007 * (i % 2), 0.22)
-		Paint.patch(self, p[0] + 0.4, p[1] - 0.3, p[2] * 0.5, p[3] * 0.36, 0, &"floor_worn", n + 1, 0.5, 0.0125, 0.3)
 	for off: float in [-0.55, 0.55]:
-		Paint.ribbon(self, Vector3(off, 0, 0), Paint.FLOOR_U, Paint.FLOOR_V, PackedVector2Array([Vector2(0.0, 2.4), Vector2(1.3, 6.2), Vector2(4.2, 9.8), Vector2(4.5, 14.4), Vector2(2.6, 18.6), Vector2(-0.8, 23.0), Vector2(-1.2, 29.5), Vector2(0.6, 36.0), Vector2(1.5, 40.2), Vector2(0.1, 46.0), Vector2(0.0, 50.4)]),
+		Paint.ribbon(self, Vector3(off, 0, 0), Paint.FLOOR_U, Paint.FLOOR_V, PackedVector2Array([Vector2(0.0, 2.4), Vector2(0.1, 6.2), Vector2(0.25, 9.8), Vector2(0.2, 14.4), Vector2(0.1, 18.6), Vector2(-0.1, 23.0), Vector2(-0.2, 29.5), Vector2(0.0, 36.0), Vector2(0.1, 40.2), Vector2(0.1, 46.0), Vector2(0.0, 50.4)]),
 			PackedFloat32Array([0.02, 0.08, 0.1, 0.08, 0.1, 0.09, 0.1, 0.08, 0.1, 0.08, 0.03]), &"floor_worn", 0.015)

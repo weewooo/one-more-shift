@@ -60,29 +60,7 @@ static func banner(m: ZombieMap, at: Vector3, w: float, h: float, mat: StringNam
 		m.vboxc(at + Vector3.UP * e * h, Vector3(w + 0.1, 0.08, 0.1) if along_x else Vector3(0.1, 0.08, w + 0.1), &"trim")
 		m.drop(at + Vector3.UP * h * 0.5 + (Vector3.RIGHT if along_x else Vector3.BACK) * e * w * 0.8, 4.5)
 
-## Mess table on its side, the top towards `out`.
-static func flipped_table(m: ZombieMap, at: Vector3, out: Vector3) -> void:
-	var along := absf(out.z) > 0.5
-	m.cover_col(at, Vector3(2.1, 1.0, 0.7) if along else Vector3(0.7, 1.0, 2.1))
-	var b := Basis(Vector3.UP, atan2(out.x, out.z))
-	var lean := b * Basis(Vector3.RIGHT, -0.12)
-	for k in 4:
-		m.vboxc(at + b * Vector3(0, 0.108 + k * 0.235, 0.22 - k * 0.028), Vector3(2.0, 0.21, 0.06), &"wood", lean)
-	for x: float in [-0.72, 0.72]:
-		m.vboxc(at + b * Vector3(x, 0.48, 0.05), Vector3(0.08, 0.8, 0.3), &"trim", lean)
-		m.vbar(at + b * Vector3(x, 0.7, 0.1), at + b * Vector3(x, 0.03, -0.34), 0.07, &"trim")
-	m.vboxc(at + b * Vector3(0, 0.12, -0.34), Vector3(1.9, 0.07, 0.24), &"paint_blue", b)
 
-## Sandbag wall, three courses.
-static func bags(m: ZombieMap, at: Vector3, w: float, along_x := true) -> void:
-	m.cover_col(at, Vector3(w, 0.78, 0.55) if along_x else Vector3(0.55, 0.78, w))
-	var b := Basis.IDENTITY if along_x else Basis(Vector3.UP, PI * 0.5)
-	var rng := _rng(at)
-	for row in 3:
-		var n := int(w / 0.56) - (row % 2)
-		for k in n:
-			var x := (k - (n - 1) * 0.5) * 0.56
-			ChunkDress.bevel_box(m, at + b * Vector3(x, 0.13 + row * 0.24, rng.randf_range(-0.03, 0.03)), Vector3(0.55, 0.25, 0.48), &"sack", 0.09, b * Basis(Vector3.UP, rng.randf_range(-0.07, 0.07)))
 
 ## Folding camp bed with a blanket. Low enough to jump over.
 static func cot(m: ZombieMap, at: Vector3, along_x: bool, blanket: StringName) -> void:
@@ -193,18 +171,18 @@ static func words(m: ZombieMap, zone: StringName, side: String, s: float, y: flo
 	m.sign_text(text, Plan.on_wall(zone, side, s, y, 0.13), Plan.wall_yaw(side), height, Color("d8412f"))
 
 ## Heap of a fallen roof: sheets, a bent truss, rubble. Nobody can climb it.
-static func fallen_roof(m: ZombieMap, at: Vector3, size: Vector2, k_ := 1.0) -> void:
+static func fallen_roof(m: ZombieMap, at: Vector3, size: Vector2, rim: Vector3) -> void:
 	m.cover_col(at, Vector3(size.x, 1.2, size.y))
 	m.no_perch(at + Vector3.UP * 1.2, size.x, size.y)
 	var rng := _rng(at)
 	for k in 26:
 		var p := Vector3(rng.randf_range(-0.48, 0.48) * size.x, 0, rng.randf_range(-0.48, 0.48) * size.y)
-		var h := rng.randf_range(0.2, 0.5) + 0.5 * (1.0 - absf(p.x) / size.x * 2.0)
-		m.vboxc(at + p + Vector3.UP * h * 0.4, Vector3(rng.randf_range(0.4, 0.9), h, rng.randf_range(0.4, 0.8)), &"concrete" if k % 3 else &"concrete_dark", Basis(Vector3(rng.randf_range(-0.3, 0.3), 1, rng.randf_range(-0.3, 0.3)).normalized(), rng.randf() * TAU))
+		var heap := (1.0 - absf(p.x) / size.x * 2.0) * (1.0 - absf(p.z) / size.y * 1.6)
+		m.vboxc(at + p + Vector3.UP * (0.08 + 0.75 * heap * rng.randf_range(0.4, 1.0)), Vector3(rng.randf_range(0.6, 1.2), 0.16, rng.randf_range(0.4, 0.8)), &"concrete" if k % 3 else &"concrete_dark", Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, rng.randf_range(-0.45, 0.45) * heap))
 	for q: Array in [[-0.22, 0.75, -0.1, 0.42, 0.3], [0.2, 1.0, 0.16, -0.5, -0.4], [0.05, 1.3, -0.2, 0.25, 1.2]]:
-		m.vboxc(at + Vector3(q[0] * size.x, q[1], q[2] * size.y), Vector3(2.7 * k_, 0.06, 1.7 * k_), &"roof_dark" if q[1] < 1.2 else &"corrugated_rust", Basis(Vector3.UP, q[4]) * Basis(Vector3.BACK, q[3]))
+		m.vboxc(at + Vector3(q[0] * size.x, q[1], q[2] * size.y), Vector3(2.1, 0.06, 1.35), &"roof_dark" if q[1] < 1.2 else &"corrugated_rust", Basis(Vector3.UP, q[4]) * Basis(Vector3.BACK, q[3]))
 	var a := at + Vector3(-size.x * 0.46, 0.3, size.y * 0.3)
-	var b := at + Vector3(size.x * 0.4, 3.1 * k_, -size.y * 0.28)
+	var b := rim - Vector3.UP * 0.7
 	for lift: float in [0.0, 0.7]:
 		m.vbar(a + Vector3.UP * lift, b + Vector3.UP * lift, 0.14, &"trim")
 	for k in 6:
@@ -213,36 +191,20 @@ static func fallen_roof(m: ZombieMap, at: Vector3, size: Vector2, k_ := 1.0) -> 
 
 # ---- zones ----------------------------------------------------------------------------------------------------------
 static func _court(m: ZombieMap) -> void:
-	luggage(m, Vector3(3.4, 0, 39.6), 5)
-	luggage(m, Vector3(9.6, 0, 44.4), 3)
+	luggage(m, Vector3(5.8, 0, 54.3), 3)
 	words(m, &"court", "W", 46.6, 2.5, "NIGHT SHIFT NEVER LEFT", 0.42)
 	m.beacon("S", 11.0, 4.4)
-	# The last stand behind the gate: bags across the drive, a cot by the van, stretchers against the wall
-	bags(m, Vector3(-1.6, 0, 53.0), 2.4)
-	bags(m, Vector3(4.6, 0, 53.4), 1.8)
-	m.model(RESCUE % "trauma_stretcher", Vector3(-9.2, 0, 47.2), PI * 0.5, Vector3(0.7, 0.9, 2.1))
 	m.freight(&"pallet_boxes", Vector3(10.6, 0, 33.6), Vector3(1.2, 1.05, 0.85))
 	for z: float in [35.0, 47.0]:
 		cable(m, Vector3(-10.0, 6.4, z), Vector3(12.0, 6.1, z + 3.0), 1.2)
-	# Pennants of the firm across the yard
-	for k in 13:
-		var u := (k + 0.5) / 13.0
-		var p := Vector3(-10.0, 6.4, 35.0).lerp(Vector3(12.0, 6.1, 38.0), u) + Vector3.DOWN * 1.2 * sin(PI * u)
-		m.vboxc(p + Vector3.DOWN * 0.24, Vector3(0.42, 0.42, 0.02), [&"paint_red", &"paint_white", &"paint_ochre"][k % 3], Basis(Vector3.BACK, 0.785))
 	bucket(m, Vector3(7.4, 0, 34.4))
-	bucket(m, Vector3(-7.0, 0, 33.0), &"paint_blue")
 
 static func _canteen(m: ZombieMap) -> void:
 	words(m, &"canteen", "S", -20.4, 3.3, "WE WAITED HERE", 0.42)
 	m.beacon("N", -17.6, 3.7, 6.0, 2.0)
-	luggage(m, Vector3(-29.0, 0, 37.0), 4)
-	# The ceiling came down on the second row of tables. In the middle of the room they built a wall of what was left.
-	fallen_roof(m, Vector3(-20.6, 0, 43.7), Vector2(3.6, 2.2), 0.8)
-	flipped_table(m, Vector3(-23.4, 0, 39.2), Vector3.FORWARD)
-	flipped_table(m, Vector3(-21.3, 0, 39.3), Vector3.FORWARD)
-	Fill.put(m, &"sacks", Vector3(-23.2, 0, 40.1), 0)
-	Fill.put(m, &"boxes", Vector3(-21.9, 0, 40.15), 0)
-	Fill.put(m, &"sacks", Vector3(-20.7, 0, 40.2), 0)
+	luggage(m, Vector3(-29.3, 0, 31.6), 3)
+	# The ceiling came down on the second row of tables.
+	fallen_roof(m, Vector3(-20.6, 0, 43.7), Vector2(3.6, 2.2), Vector3(-18.9, 4.5, 42.75))
 	# Queue rail in front of the counter, a stack of trays at its head
 	for x: float in [-25.6, -23.5, -21.4, -19.3]:
 		m.vbar(Vector3(x, 0, 46.9), Vector3(x, 0.95, 46.9), 0.055, &"steel_light")
@@ -271,28 +233,19 @@ static func _canteen(m: ZombieMap) -> void:
 		var p := Vector3(-24.7 + i * 0.54, 2.55, 49.3)
 		m.vbar(p, p + Vector3.DOWN * (0.25 + 0.05 * (i % 3)), 0.02, &"trim")
 		m.vcyl(p + Vector3.DOWN * (0.26 + 0.05 * (i % 3)), 0.09 + 0.035 * (i % 3), 0.05, [&"steel", &"trim", &"paint_ochre"][i % 3], 12)
-	# People slept here: cots along the west wall, tables thrown against the windows
+	# Somebody slept here
 	cot(m, Vector3(-30.5, 0, 32.1), false, &"paint_red")
-	flipped_table(m, Vector3(-26.4, 0, 51.6), Vector3.FORWARD)
-	flipped_table(m, Vector3(-17.2, 0, 51.8), Vector3.FORWARD)
 	Fill.put(m, &"shelf_unit", Vector3(-30.6, 0, 47.6), 1)
 	m.model(BREAK % "locker_closed", Vector3(-25.2, 0, 31.34), 0.0, Vector3(1.5, 1.93, 0.56))
-	flipped_table(m, Vector3(-16.6, 0, 33.4), Vector3.RIGHT)
 	for t: Vector3 in [Vector3(-27.6, 0.79, 43.6), Vector3(-25.2, 0.79, 43.5), Vector3(-25.8, 0.79, 35.3), Vector3(-23.4, 0.79, 35.2)]:
 		m.vboxc(t + Vector3(0.3, 0.02, 0.1), Vector3(0.46, 0.02, 0.32), &"paint_ochre", Basis(Vector3.UP, 0.3))
 		m.vcyl(t + Vector3(0.36, 0.03, 0.1), 0.1, 0.03, &"paint_white", 14)
 		m.vcyl(t + Vector3(-0.3, 0.0, -0.2), 0.045, 0.1, &"paint_red", 10)
 		m.vcyl(t + Vector3(-0.52, 0.0, 0.22), 0.045, 0.1, &"paint_white", 10)
-	# Big menu wall and house rules
-	for b: Array in [["W", 45.8, 1.9, &"paint_red"], ["N", -23.0, 1.1, &"paint_ochre"], ["E", 43.0, 0.9, &"paint_ochre"]]:
-		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 2.3, 0.035), m._span(b[0], b[2], 1.1, 0.07), b[3])
-		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 2.42, 0.075), m._span(b[0], b[2] * 0.7, 0.5, 0.012), &"paint_white")
-		m.vboxc(Plan.on_wall(&"canteen", b[0], b[1], 1.95, 0.075), m._span(b[0], b[2] * 0.74, 0.1, 0.012), &"trim")
 	cable(m, Vector3(-30.8, 4.1, 41.0), Vector3(-14.2, 4.2, 42.0), 0.5)
 
 static func _street(m: ZombieMap) -> void:
-	luggage(m, Vector3(-40.2, 0, 38.2), 5)
-	luggage(m, Vector3(-52.4, 0, 30.6), 3)
+	luggage(m, Vector3(-54.2, 0, 30.2), 3)
 	words(m, &"street", "N", -40.6, 2.4, "NO WAY OUT", 0.6)
 	m.beacon("N", -48.6, 3.6)
 	# Pub tables, market crates, a bus stop: small groups on the pavements, never on the road
@@ -312,7 +265,7 @@ static func _street(m: ZombieMap) -> void:
 				m.vbox(c, Vector3(0.64, 0.34, 0.62), &"wood")
 				m.vbox(c + Vector3.UP * 0.3, Vector3(0.54, 0.1, 0.52), [&"paint_red", &"paint_ochre", &"moss", &"paint_red"][(row * 2 + int(s > 0) + int(g[1])) % 4])
 	# A-boards
-	for a: Array in [[-37.6, 13.0, &"paint_red"], [-52.6, 36.6, &"paint_blue"], [-37.8, 44.2, &"paint_ochre"]]:
+	for a: Array in [[-52.6, 36.6, &"paint_blue"], [-37.8, 44.2, &"paint_ochre"]]:
 		for s: float in [-1.0, 1.0]:
 			m.vboxc(Vector3(a[0] + s * 0.14, 0.48, a[1]), Vector3(0.04, 0.96, 0.62), a[2], Basis(Vector3.BACK, s * 0.27))
 			m.vboxc(Vector3(a[0] + s * 0.17, 0.52, a[1]), Vector3(0.03, 0.5, 0.44), &"paint_white", Basis(Vector3.BACK, s * 0.27))
@@ -325,31 +278,16 @@ static func _street(m: ZombieMap) -> void:
 			var turn := Basis(Vector3.BACK, -0.42 if w[0] == "W" else 0.42)
 			m.vboxc(Plan.on_wall(&"street", w[0], s, 3.0, 0.62), Vector3(1.24, 0.05, w[2] / n), w[3] if k % 2 == 0 else &"paint_white", turn)
 			m.vboxc(Plan.on_wall(&"street", w[0], s, 2.62, 1.18), Vector3(0.03, 0.24, w[2] / n), w[3] if k % 2 == 0 else &"paint_white")
-	# Washing and tram wires overhead
+	# Wires overhead
 	for z: float in [44.6, 25.4, -2.4]:
 		cable(m, Vector3(-55.0, 7.0, z), Vector3(-35.0, 6.8, z + 1.4), 1.0)
-		var rng := _rng(z)
-		for k in 9:
-			var u := 0.14 + k * 0.09
-			var p := Vector3(-55.0, 7.0, z).lerp(Vector3(-35.0, 6.8, z + 1.4), u) + Vector3.DOWN * sin(PI * u)
-			var h := rng.randf_range(0.5, 1.0)
-			if rng.randf() < 0.8:
-				m.vboxc(p + Vector3.DOWN * h * 0.5, Vector3(rng.randf_range(0.5, 0.9), h, 0.03), [&"paint_white", &"paint_red", &"panel_sand", &"paint_blue", &"paint_ochre"][rng.randi() % 5])
 	for x: float in [-47.6, -42.4]:
 		m.vbar(Vector3(x, 6.7, -11.0), Vector3(x, 6.7, 55.0), 0.03, &"cable")
-	bags(m, Vector3(-48.6, 0, -4.4), 2.4)
-	bags(m, Vector3(-39.8, 0, 50.6), 2.4)
-	Fill.put(m, &"sacks", Vector3(-54.2, 0, 23.0), 1)
-	m.freight(&"pallet_boxes", Vector3(-35.9, 0, 22.6), Vector3(0.85, 1.05, 1.2))
-	bucket(m, Vector3(-36.2, 0, 14.0), &"paint_blue")
 
 static func _dock(m: ZombieMap) -> void:
-	luggage(m, Vector3(26.6, 0, 40.2), 4)
 	words(m, &"dock", "W", 34.6, 2.6, "DO NOT OPEN BAY 3", 0.42)
 	m.beacon("E", 40.6, 5.0)
-	bags(m, Vector3(20.2, 0, 43.1), 1.8)
 	bottle_rack(m, Vector3(16.5, 0, 34.9), false)
-	Fill.put(m, &"sacks", Vector3(17.0, 0, 39.0), 1)
 	# Tarps over two stacks, a load on the chassis tied down
 	ChunkDress.bevel_box(m, Vector3(30.85, 1.1, 26.8), Vector3(1.5, 0.12, 1.0), &"paint_blue", 0.05, Basis(Vector3.BACK, 0.05))
 	for k in 3:
@@ -360,8 +298,6 @@ static func _dock(m: ZombieMap) -> void:
 		m.vcyl(Vector3(x, 7.07, 46.5), 0.28, 0.04, &"lamp_warm", 14)
 
 static func _hall(m: ZombieMap) -> void:
-	fallen_roof(m, Vector3(6.4, 0, 19.0), Vector2(4.4, 3.8))
-	luggage(m, Vector3(-22.6, 0, 5.4), 4)
 	words(m, &"hall", "W", 12.6, 3.4, "HOLD THE GALLERY", 0.5)
 	m.beacon("E", 15.4, 4.0)
 	m.beacon("N", -25.6, 6.6)
@@ -369,11 +305,7 @@ static func _hall(m: ZombieMap) -> void:
 	high_belt(m, -13.15, 6.8, -5.6, 5.6, 9.4)
 	high_belt(m, -1.55, 6.8, -5.6, 6.2, 9.4)
 	high_belt(m, -20.0, 25.6, 9.0, 6.0, 9.4)
-	for b: Array in [[-25.4, 6.6, 6.6, &"paint_red"], [6.4, 6.4, 9.8, &"paint_ochre"]]:
-		banner(m, Vector3(b[0], b[1], b[2]), 2.4, 2.6, b[3], false)
-	# Mail sacks at the foot of the chutes, letter racks on the south wall
-	for p: Array in [[-20.6, 6.6, 1], [-20.6, 9.2, 1], [1.2, 6.8, 1]]:
-		Fill.put(m, &"sacks", Vector3(p[0] + 0.3, 0, p[1]), p[2])
+	# Letter racks on the south wall
 	for s: float in [-23.6, 1.0]:
 		m.tall(Plan.on_wall(&"hall", "S", s, 0, 0.25), Vector3(2.2, 2.2, 0.5))
 		m.vboxc(Plan.on_wall(&"hall", "S", s, 1.1, 0.22), Vector3(2.2, 2.2, 0.44), &"wood")
@@ -385,14 +317,12 @@ static func _hall(m: ZombieMap) -> void:
 					m.vboxc(Plan.on_wall(&"hall", "S", s - 0.9 + col * 0.36, 0.25 + row * 0.33, 0.47), Vector3(0.24, rng.randf_range(0.08, 0.2), 0.04), [&"paint_white", &"panel_sand", &"packing_board"][rng.randi() % 3])
 	shelf(m, &"hall", "W", 13.0, 2.0, 2.6)
 	shelf(m, &"hall", "W", 21.6, 2.3, 2.6)
-	flipped_table(m, Vector3(-24.6, 0, 9.4), Vector3.RIGHT)
 	for x: float in [-24.0, -9.6, 4.8]:
 		cable(m, Vector3(x, 9.2, 11.5), Vector3(x + 7.0, 9.2, 21.0), 1.4)
 
 static func _cold(m: ZombieMap) -> void:
 	words(m, &"cold", "W", 2.4, 3.4, "KEEP THEM COLD", 0.5)
 	m.beacon("E", -7.4, 4.2)
-	luggage(m, Vector3(40.6, 0, 12.0), 3)
 	# The meat rail carries what was never delivered. It parts the aisle without closing it.
 	for i in 9:
 		var z := -8.6 + i * 2.55
@@ -414,12 +344,10 @@ static func _cold(m: ZombieMap) -> void:
 	banner(m, Vector3(26.0, 4.9, 5.2), 2.6, 0.9, &"paint_blue")
 	m.sign_text("KEEP FROZEN", Vector3(26.0, 4.9, 5.24), 0.0, 0.42)
 	m.sign_text("KEEP FROZEN", Vector3(26.0, 4.9, 5.16), PI, 0.42)
-	bags(m, Vector3(42.0, 0, 13.9), 1.8)
 
 static func _shed(m: ZombieMap) -> void:
 	words(m, &"shed", "W", -28.6, 3.6, "TRAIN 7 WILL NOT COME", 0.42)
 	m.beacon("N", -33.6, 4.4)
-	luggage(m, Vector3(-28.0, 0, -28.0), 4)
 	tool_wall(m, &"shed", "N", -41.6, 4.2)
 	tool_wall(m, &"shed", "E", -32.4, 2.4)
 	shelf(m, &"shed", "N", -36.4, 2.3, 2.6, [&"paint_red", &"paint_ochre", &"trim_light", &"paint_blue"])
@@ -433,24 +361,11 @@ static func _shed(m: ZombieMap) -> void:
 			m.vbox(p + Vector3(0, 0, e), Vector3(0.05, 1.95, 0.05), &"trim")
 		for e: float in [-0.47, 0.47]:
 			m.vboxc(p + Vector3(0, 1.08, e), Vector3(0.03, 1.5, 0.86), &"car_b")
-	# Chains, a wheel set on the hook
-	for x: float in [-46.0, -43.4, -31.0]:
-		m.vbar(Vector3(x, 8.02, -20.4), Vector3(x, 4.2, -20.4), 0.05, &"steel_light")
-		m.vboxc(Vector3(x, 4.1, -20.4), Vector3(0.16, 0.3, 0.1), &"trim")
-	var roll := Basis(Vector3.RIGHT, PI * 0.5)
-	m.vcyl(Vector3(-44.7, 3.5, -20.7), 0.62, 0.14, &"steel", 22, roll)
-	m.vcyl(Vector3(-44.7, 3.5, -20.74), 0.42, 0.2, &"trim", 18, roll)
-	m.vbar(Vector3(-46.0, 4.0, -20.4), Vector3(-44.7, 3.6, -20.4), 0.05, &"steel_light")
-	m.vbar(Vector3(-43.4, 4.0, -20.4), Vector3(-44.7, 3.6, -20.4), 0.05, &"steel_light")
-	banner(m, Vector3(-52.0, 5.6, -24.6), 2.2, 2.4, &"paint_red", false)
 	for x: float in [-52.0, -45.0, -36.0, -28.0]:
 		cable(m, Vector3(x, 7.4, -36.8), Vector3(x + 2.0, 7.4, -15.2), 0.9)
-	bags(m, Vector3(-26.2, 0, -22.6), 1.8, false)
-	bucket(m, Vector3(-38.0, 0, -35.6), &"paint_blue")
 
 static func _rail(m: ZombieMap) -> void:
-	luggage(m, Vector3(0.6, 0.95, -33.0), 5)
-	luggage(m, Vector3(-9.0, 0, -45.6), 4)
+	luggage(m, Vector3(4.5, 0.95, -33.2), 3)
 	words(m, &"rail", "E", -26.0, 2.4, "WALK. DO NOT RUN", 0.5)
 	m.beacon("W", -43.6, 4.2)
 	m.beacon("N", 14.6, 4.6)
@@ -466,27 +381,14 @@ static func _rail(m: ZombieMap) -> void:
 		ChunkDress.bevel_box(m, c + Vector3.UP * 0.12, Vector3(0.7, 0.24, 0.5), &"trim", 0.04)
 		m.vbar(c + Vector3.UP * 0.2, c + Vector3(0.36, 1.15, 0), 0.06, &"steel_light")
 		m.vboxc(c + Vector3(0.38, 1.18, 0), Vector3(0.12, 0.2, 0.1), &"paint_red")
-	bags(m, Vector3(-7.6, 0, -18.4), 2.4)
-	bags(m, Vector3(20.6, 0, -34.6), 2.4)
 	bottle_rack(m, Vector3(25.5, 0, -39.6), false)
 	Fill.put(m, &"boxes", Vector3(-18.2, 0, -41.0), 1)
-	Fill.put(m, &"tyres", Vector3(-18.4, 0, -34.2), 0)
 	Fill.put(m, &"drums", Vector3(-8.4, 0, -54.2), 0)
-	flipped_table(m, Vector3(-0.6, 0.95, -32.1), Vector3.BACK)
-	m.model(RESCUE % "trauma_stretcher", Vector3(8.0, 0.95, -34.6), 0.0, Vector3(2.1, 0.9, 0.7))
-	for i in 12:
-		var x := -4.6 + i * 1.4
-		m.vboxc(Vector3(x, 4.29, -31.2), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
-		m.vboxc(Vector3(x, 4.29, -35.3), Vector3(0.7, 0.3, 0.04), &"paint_red" if i % 2 else &"paint_white")
 
 static func _power(m: ZombieMap) -> void:
 	words(m, &"power", "W", -39.4, 3.4, "KEEP IT RUNNING", 0.5)
 	m.beacon("E", -36.0, 4.6)
 	m.beacon("S", 41.0, 4.4)
-	luggage(m, Vector3(36.0, 0, -45.6), 3)
-	# Hanging signs
-	banner(m, Vector3(37.0, 5.6, -22.0), 2.6, 2.4, &"paint_red", false)
-	banner(m, Vector3(48.6, 5.6, -40.0), 2.6, 2.4, &"paint_ochre", false)
 	for z: float in [-45.0, -36.0, -27.0, -18.0]:
 		cable(m, Vector3(30.0, 7.4, z), Vector3(37.0, 6.6, z + 1.0), 0.8)
 		cable(m, Vector3(37.0, 6.6, z + 1.0), Vector3(55.0, 7.3, z), 1.3)
@@ -497,8 +399,6 @@ static func _power(m: ZombieMap) -> void:
 		m.vcyl(c + Vector3.LEFT * 0.03, 0.22, 0.04, &"paint_white", 18, Basis(Vector3.BACK, PI * 0.5))
 		m.vbar(c + Vector3(-0.08, 0, 0), c + Vector3(-0.08, 0.15, 0.1 - 0.05 * i), 0.025, &"paint_red")
 	shelf(m, &"power", "S", 48.4, 2.2, 1.6)
-	bags(m, Vector3(36.6, 1.25, -50.2), 1.8)
-	bags(m, Vector3(47.6, 1.25, -50.2), 1.8)
 	bottle_rack(m, Vector3(30.5, 0, -34.4), false)
 
 static func _boiler(m: ZombieMap) -> void:
@@ -516,7 +416,6 @@ static func _boiler(m: ZombieMap) -> void:
 	m.vboxc(u + Vector3(1.0, 1.0, 0), Vector3(0.14, 0.6, 0.7), &"trim")
 	m.vboxc(u + Vector3(1.09, 1.0, 0), Vector3(0.05, 0.36, 0.46), &"lamp_red")
 	m.lamp(u + Vector3(2.0, 1.0, 0), 4.5, 1.6, Color("ff8a4a"))
-	luggage(m, Vector3(-30.4, 0, -43.2), 3)
 	# Coal spilled from the bunker, a barrow, pipes in bundles, ember light at both fire doors
 	var rng := _rng(&"coal")
 	for h: Array in [[-54.1, -45.2]]:
@@ -537,9 +436,4 @@ static func _boiler(m: ZombieMap) -> void:
 	for x: float in [-50.0, -30.0]:
 		m.vpipe(Vector3(x, 0.0, -54.75), Vector3(x, 5.8, -54.75), 0.16, &"steel_light", 12)
 		ChunkDress.valve(m, Vector3(x, 1.4, -54.6), Vector3.BACK, 0.3)
-	for x: float in [-47.0, -40.0, -30.4, -26.4]:
-		m.vbar(Vector3(x, 6.52, -44.6), Vector3(x, 3.6, -44.6), 0.045, &"steel_light")
-		m.vboxc(Vector3(x, 3.5, -44.6), Vector3(0.14, 0.26, 0.09), &"trim")
-	bags(m, Vector3(-47.4, 0, -51.4), 1.8, false)
-	bucket(m, Vector3(-37.4, 0, -51.0))
 	tool_wall(m, &"boiler", "S", -27.4, 2.2)

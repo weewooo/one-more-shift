@@ -1,14 +1,16 @@
 extends ChunkLvl
-## Freight transfer shed. The level aisle stays open beside a roll-on flatcar and four numbered docks.
+## Goods station. A flat wagon with a container stands on the loading track, four numbered platforms take the goods. One building: concrete to 2.6 m,
+## sheet metal above, concrete floor with the rails let into it. The way out is a clear aisle beside the wagon.
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Way := preload("res://game/world/chunks/hall_way.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
-const Circus := preload("res://game/world/chunks/kit_circus.gd")
-const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const Dress := preload("res://game/world/chunks/dress_b.gd")
 const LENGTH := 56.0
 const TRACK := 3.0
 const DECK := 1.4
 const WALL := 11.5
+const CONTAINER := Vector3(2.4, 2.6, 6.0)
+const FOOT := 2.6         ## m of cast concrete below the sheet metal
 
 func meta() -> Dictionary:
 	return {"biome": &"factory", "weight": 0.9, "tags": PackedStringArray(["combat_room", "vroute"])}
@@ -21,6 +23,7 @@ func _layout() -> void:
 	entry(Vector3.ZERO)
 	exit_(Vector3(0, 0, -LENGTH))
 	_shell()
+	Way.wheels(self, [[0, -1.4], [-0.6, -6.0], [-0.6, -51.0], [0, -54.6]], 1.3, 0.34, &"track_soft", 0, 4)       # fork lifts
 	_track()
 	_flatcar()
 	_bay(1, -1, -10.5, 6.7, -1)
@@ -31,28 +34,31 @@ func _layout() -> void:
 	box(Vector3(6.15, 0, -24.5), Vector3(2.7, DECK, 3.0), &"panel_blue")
 	for z in [-25.94, -23.06]:
 		ChunkDress.lane_x(self, z, 4.8, 7.5, 0.1, DECK)
-		vboxc(Vector3(6.15, 1.2, z), Vector3(2.7, 0.25, 0.15), &"hazard")
+		vboxc(Vector3(6.15, 1.2, z), Vector3(2.7, 0.25, 0.15), &"paint_ochre")
 	_goods()
-	_circus()
+	_loads()
 	alt("flatcar")
 	alt("loading_bays")
-	HallFill.run(self, {"tags": "freight", "islands": 3, "way": 1.5, "gap": Vector2(0.3, 1.6),
+	HallFill.run(self, {"tags": "freight", "islands": 3, "way": 1.5, "gap": Vector2(0.3, 1.6), "keep": [Rect2(1.9, -56, 4.2, 3.4)],
 		"island_ids": [&"crates", &"sandbags", &"sacks"], "levels": [0.0, DECK]})
 	reverb(Vector3(0, 5, -28), Vector3(24, 10, LENGTH), &"hall")
 
 func _shell() -> void:
 	HallKit.open_roof(self, -12, 12, -LENGTH, 0, 10.5, &"corrugated", 0.5,
 		[Rect2(-10.5, -13.2, 8.0, 5.4), Rect2(-6.0, -27.2, 8.0, 5.4), Rect2(-10.5, -41.2, 8.0, 5.4), Rect2(-6.0, -54.4, 8.0, 4.6)])
-	wall_z(-0.25, -12, 12, 0, 10, [0.0], &"brick_dark")
-	wall_z(-55.75, -12, 12, 0, 10, [0.0], &"brick_dark")
+	wall_z(-0.25, -12, 12, 0, 10, [0.0], &"corrugated")
+	wall_z(-55.75, -12, 12, 0, 10, [0.0], &"corrugated")
+	for face: Array in [[-0.5, -1.0], [-55.5, 1.0]]:
+		Dress.wall(self, true, face[0], face[1], -WALL, WALL, 0, 10, &"slab_pale", FOOT, 5.6, [Vector2(0, 2.1)], &"trim", false)
+	_track_gate()
 	ChunkDress.door_surround(self, 0, -0.5, -1, 0, DOOR_W, DOOR_H, false)
 	ChunkDress.door_surround(self, 0, -55.5, 1, 0, DOOR_W, DOOR_H)
 	Dress.wall_lamp(self, Vector3(0, 4.4, -55.5), Vector3.BACK, &"lamp_white")
 	light(Vector3(0, 4, -54.7), 7.0, 2.4, Color("c9ddf9"))
 	for side in [-1, 1]:
 		var x: float = side * WALL
-		wall_x(side * 11.75, -LENGTH, 0, 0, 10, [], &"brick_dark")
-		ChunkDress.side_wall(self, x, -side, -LENGTH, 0, 0, 10, &"concrete_dark", 1.25, 7.0)
+		wall_x(side * 11.75, -LENGTH, 0, 0, 10, [], &"corrugated")
+		ChunkDress.side_wall(self, x, -side, -LENGTH, 0, 0, 10, &"slab_pale", FOOT, 7.0, &"trim", false)
 		ChunkDress.wall_pipe(self, x, -side, 6.4, -55.5, -0.5, 0.1, &"rust")
 		for i in 8:
 			ChunkDress.bay_window_cool(self, Vector3(x, 7.7, -3.5 - i * 7), 5.2, 1.8, Vector3.LEFT * side, i)
@@ -74,15 +80,11 @@ func _track() -> void:
 	colbox(Vector3(0, -1.2, -28), Vector3(24, 1.2, LENGTH))
 	vbox(Vector3(-5.25, -0.5, -28), Vector3(13.5, 0.5, LENGTH), &"concrete")
 	vbox(Vector3(8.25, -0.5, -28), Vector3(7.5, 0.5, LENGTH), &"concrete")
-	vbox(Vector3(TRACK, -0.5, -28), Vector3(3, 0.45, LENGTH), &"asphalt")
-	for i in 66:
-		vbox(Vector3(TRACK, -0.09, -2 - i * 0.8), Vector3(2.62, 0.078, 0.23), &"wood")
-	for offset in [-0.76, 0.76]:
-		vbox(Vector3(TRACK + offset, -0.05, -28), Vector3(0.19, 0.046, 52.6), &"trim")
-		vbox(Vector3(TRACK + offset, -0.025, -28), Vector3(0.085, 0.029, 52.6), &"trim_light")
-	for z in [-1.6, -54.4]:
+	vbox(Vector3(TRACK, -0.5, -28), Vector3(3, 0.5, LENGTH), &"concrete_dark")
+	Way.rails(self, [[TRACK, -1.6], [TRACK, -55.45]], 1.52, 1)
+	for z: float in [-1.6]:                                      # the line ends at the near wall and comes in through the gate in the far one
 		box(Vector3(TRACK, 0, z), Vector3(2.2, 0.86, 0.54), &"steel")
-		vboxc(Vector3(TRACK, 0.7, z), Vector3(2.24, 0.27, 0.58), &"hazard")
+		vboxc(Vector3(TRACK, 0.7, z), Vector3(2.24, 0.27, 0.58), &"paint_ochre")
 		for x in [2.24, 3.76]:
 			vboxc(Vector3(x, 0.67, z), Vector3(0.36, 0.36, 0.75), &"rubber")
 	ChunkDress.lane(self, 0.88, -51, -5)
@@ -92,18 +94,29 @@ func _track() -> void:
 	ChunkDress.stain(self, 6.2, -34.5, 2.6, 3.6, 0, true)
 	ChunkDress.puddle(self, -5.7, -44, 2.4, 1.8)
 
+## Closed rolling gate the track comes in by, right beside the way out.
+func _track_gate() -> void:
+	var mid := 3.98
+	var wide := 3.7
+	vboxc(Vector3(mid, 2.45, -55.38), Vector3(wide, 4.9, 0.14), &"panel_green")
+	for y: float in [0.12, 1.65, 3.2, 4.75]:
+		vboxc(Vector3(mid, y, -55.29), Vector3(wide, 0.2, 0.08), &"steel")
+	for x: float in [-0.5, 0.0, 0.5]:
+		vboxc(Vector3(mid + x * (wide - 0.12), 2.45, -55.27), Vector3(0.16, 4.9, 0.1), &"steel")
+	vboxc(Vector3(mid + 0.6, 5.08, -55.32), Vector3(wide + 1.4, 0.24, 0.3), &"trim")
+
 func _flatcar() -> void:
 	floor_(1.2, 4.8, -40, -16, DECK, &"wood", 0.24)
 	box(Vector3(TRACK, 0.36, -28), Vector3(1.24, 0.8, 23.8), &"steel")
 	for x in [1.32, 4.68]:
-		vbox(Vector3(x, 0.87, -28), Vector3(0.24, 0.51, 24), &"paint_red")
+		vbox(Vector3(x, 0.87, -28), Vector3(0.24, 0.51, 24), &"floor_red")
 		ChunkDress.lane(self, x, -40, -16, 0.11, DECK)
 		for n in 12:
 			vbox(Vector3(x, 0.86, -17 - 2 * n), Vector3(0.29, 0.53, 0.09), &"trim")
 	for z in [-18.5, -20.5, -35.5, -37.5]:
 		vpipe(Vector3(1.88, 0.45, z), Vector3(4.12, 0.45, z), 0.115, &"steel")
 		for x in [2.24, 3.76]:
-			Dress.wheel(self, Vector3(x, 0.45, z), 0.45, 0.19)
+			_rail_wheel(Vector3(x, 0.45, z), signf(x - TRACK))
 	for z in [-19.5, -36.5]:
 		for x in [2.0, 4.0]:
 			box(Vector3(x, 0.42, z), Vector3(0.26, 0.65, 3.2), &"steel_light")
@@ -113,6 +126,12 @@ func _flatcar() -> void:
 		_loading_ramp(low, high, 3.6)
 		for x in [1.54, 4.46]:
 			vbox(Vector3(x, 0, -28 + end * 12.6), Vector3(0.15, 1.05, 0.18), &"steel")
+
+## Steel wheel of a wagon, the flange on the inner side of the rail.
+func _rail_wheel(p: Vector3, out: float) -> void:
+	vpipe(p + Vector3(-0.07 * out, 0, 0), p + Vector3(0.07 * out, 0, 0), 0.42, &"steel")
+	vpipe(p + Vector3(-0.1 * out, 0, 0), p + Vector3(-0.07 * out, 0, 0), 0.47, &"steel_light")
+	vpipe(p + Vector3(0.07 * out, 0, 0), p + Vector3(0.12 * out, 0, 0), 0.15, &"trim")
 
 func _loading_ramp(low: Vector3, high: Vector3, width: float) -> void:
 	stair_runs.append({"a": low, "b": high, "width": width})
@@ -154,28 +173,32 @@ func _bay_number(number: int, side: float, front: float, z: float) -> void:
 			var p := plate + Vector3(-side * 0.068, o.y * 0.27, o.x * side * 0.29)
 			vboxc(p, Vector3(0.02, 0.1, 0.60) if o.x == 0 else Vector3(0.02, 0.5, 0.1), &"paint_white")
 
-## The night train brought the circus. It was never unloaded.
-func _circus() -> void:
-	var show := Circus.new(self)
-	show.cage(Vector3(TRACK, DECK, -28.6), 5.4)
-	show.caravan(Vector3(-8.8, 0, -25.2), 0.04)
-	show.cannon(Vector3(-4.9, 0, -41.4), -0.5)
-	for item: Array in [[-5.9, -29.6, 0.7, 0.5, &"paint_blue"], [-6.9, -28.6, 0.5, 0.8, &"paint_red"], [9.4, -31.4, 0.7, 0.55, &"paint_ochre"]]:
-		show.podium(Vector3(item[0], 0, item[1]), item[2], item[3], item[4])
-	for item: Array in [[-6.4, -17.6, 0.3], [-5.0, -18.6, -0.7], [6.9, -35.0, 1.4], [-6.6, -44.6, 0.2], [2.2, -18.2, 1.5]]:
-		show.trunk(Vector3(item[0], DECK if item[0] == 2.2 else 0.0, item[1]), item[2], int(-item[1]))
-	show.canopy(-22.4, 3, 8.95, 1.0, 8.6)
-	show.canopy(-29.2, 3, 8.95, 1.0, 8.6)
-	for z: float in [-15.4, -36.4]:
-		HallKit.garland(self, Vector3(-11.2, 6.4, z), Vector3(11.2, 6.4, z - 1.0), 1.0, &"cable", 1.2)
-	if not bare:
-		HallKit.banner(self, Vector3(-3.4, 8.6, -7.6), 1.6, 3.0, &"paint_red")
-		HallKit.banner(self, Vector3(5.6, 8.6, -7.6), 1.6, 3.0, &"paint_ochre")
-		Ground.papers(self, Vector3(-2.0, 0, -9.0), 3.0, 14, [&"paint_red", &"paint_white", &"paint_ochre"])
-	light(Vector3(TRACK, 5.2, -28.6), 9.0, 2.6, Color("ffb877"))
-	# Sawdust where the animals were led.
-	Ground.field(self, &"sand", Vector3(-3.4, 0, -20.4), Vector2(2.4, 5.2), 0.1, 0.004, 1)
-	Ground.field(self, &"sand", Vector3(-4.6, 0, -40.6), Vector2(2.8, 3.4), 0.3, 0.004, 2)
+## What the wagon brought and what waits for it: an open container one can run through, two closed ones on the floor between the platforms.
+func _loads() -> void:
+	_open_container(Vector3(TRACK, DECK, -28.6), 5.4)
+	for at: Array in [[Vector3(-8.8, 0, -25.4), &"panel_green"], [Vector3(9.4, 0, -32.2), &"corrugated_rust"]]:
+		_prop_cols[_cols.size()] = true
+		cover_col(at[0], CONTAINER)
+		vbox(at[0], CONTAINER, at[1])
+		ChunkDress.container_detail(self, at[0], CONTAINER)
+	light(Vector3(TRACK, 5.2, -28.6), 9.0, 2.6, Color("ffdcb0"))
+
+## Freight container along z, both doors folded back along its sides.
+func _open_container(p: Vector3, l: float) -> void:
+	for s: float in [-1.0, 1.0]:
+		var x := p.x + s * 1.5
+		_prop_cols[_cols.size()] = true
+		colbox(Vector3(x, p.y, p.z), Vector3(0.16, 2.6, l))
+		vbox(Vector3(x, p.y, p.z), Vector3(0.12, 2.6, l), &"panel_blue")
+		for y: float in [0.0, 2.46]:
+			vbox(Vector3(x, p.y + y, p.z), Vector3(0.2, 0.16, l + 0.04), &"steel")
+		for e: float in [-1.0, 1.0]:
+			vbox(Vector3(x, p.y, p.z + e * l * 0.5), Vector3(0.24, 2.62, 0.2), &"steel")
+			vbox(Vector3(x + s * 0.17, p.y + 0.1, p.z + e * (l * 0.5 - 0.72)), Vector3(0.07, 2.36, 1.34), &"paint_blue")
+			for q: float in [-0.3, 0.3]:
+				vbox(Vector3(x + s * 0.23, p.y + 0.14, p.z + e * (l * 0.5 - 0.72) + q), Vector3(0.05, 2.28, 0.05), &"steel_light")
+	vbox(p + Vector3.UP * 2.58, Vector3(3.2, 0.1, l), &"panel_blue")
+	vbox(p + Vector3.UP * 0.004, Vector3(2.8, 0.03, l), &"wood_old")
 
 func _goods() -> void:
 	if not bare:

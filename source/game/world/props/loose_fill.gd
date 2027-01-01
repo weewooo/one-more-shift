@@ -4,7 +4,7 @@ extends "res://game/world/chunks/hall_fill.gd"
 ## and only the outer part of open floor is used, never a narrow way. The places are worked out once and stored in loose_plans.gd:
 ##   gd.ps1 -TimeoutSec 600 res://tests/bake_loose.tscn
 const Stored := preload("res://game/world/props/loose_plans.gd")
-const WANT := Vector2i(7, 12)              ## things per hall
+const WANT := Vector2i(3, 6)               ## things per hall: two or three groups, more is litter
 const LANE := 1.25                         ## m that stay free beside a group on at least one side
 const DOOR_FREE := 4.2                     ## m in front of and behind every inner door
 static var renew := false
@@ -42,20 +42,18 @@ const GROUPS := {
 		[2, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0], [&"plastic_crate", 0.02, 0.0, 0.1, 1]],
 		[2, 0.6, [&"crate_wood_long", 0.0, 0.0, 0.1, 0], [&"crate_wood_long", 0.04, 0.02, -0.2, 1]],
 		[1, 0.4, [&"football", 0.0, 0.0, 0.0, 0]],
-		[1, 0.45, [&"office_chair", 0.0, 0.0, 0.7, 0]],
 	],
 	&"wild": [
 		[3, 0.7, [&"barrel_steel", 0.0, 0.0, 0.0, 0], [&"barrel_steel", 0.68, 0.14, 0.7, 0]],
 		[3, 0.75, [&"crate_wood_large", -0.32, 0.0, 0.1, 0], [&"crate_wood_long", 0.42, 0.1, 1.2, 0], [&"crate_wood_long", -0.3, 0.02, 0.4, 1]],
-		[2, 0.6, [&"tyre", 0.0, 0.0, 0.2, 0], [&"tyre", 0.03, 0.02, 0.9, 1]],
 		[1, 0.4, [&"gas_bottle", 0.0, 0.0, 0.0, 0]],
 	],
 }
 ## Room -> places, where the theme alone says too little.
-const PLACES := {"dispatch_sorter": "goods office", "dispatch_control": "office goods", "atrium_hall": "office street", "atrium_rise": "office", "atrium_sink": "office works",
-	"atrium_garden": "works office", "warehouse_hall": "goods office", "quarry_edge": "wild works", "timber_camp": "wild", "forest_trail": "wild", "ranger_lodge": "wild",
+const PLACES := {"dispatch_sorter": "goods office", "dispatch_control": "office goods", "atrium_hall": "office", "atrium_rise": "office", "atrium_sink": "office works",
+	"atrium_garden": "works", "warehouse_hall": "goods", "quarry_edge": "wild works", "timber_camp": "wild", "forest_trail": "wild", "ranger_lodge": "wild",
 	"sand_yard": "wild goods", "dry_road": "street wild", "canyon_mouth": "wild", "canyon_gorge": "wild", "old_town": "street goods", "drydock": "works goods",
-	"freight_terminal": "goods", "tram_depot": "works street", "switchyard": "works street", "signal_tower": "works office", "garage_deck": "street goods", "garage_climb": "street"}
+	"freight_terminal": "goods", "tram_depot": "works", "switchyard": "works goods", "signal_tower": "works", "garage_deck": "street goods", "garage_climb": "street"}
 const THEMES := {&"warehouse": "goods", &"factory": "works goods", &"street": "street", &"garage": "street goods", &"rooftop": "roof", &"atrium": "office",
 	&"industrial": "wild", &"corridor": "works", &"stairwell": "works"}
 
@@ -64,6 +62,8 @@ static func places_of(c: ChunkBase) -> PackedStringArray:
 
 ## [[kind, position of its underside, yaw, layer], ...] in the space of the room. Safe on a worker thread.
 static func things(c: ChunkBase) -> Array:
+	if c.has_meta(&"kept_clear"):              # a narrow place that was cleared on purpose stays clear
+		return []
 	return new()._work_out(c) if renew else Stored.PLANS.get(key_of(c), [])      # open world and Zombie map have no plan: nothing
 
 ## Zombie has its own rules for what stands around (and no hook), there nothing is added.
@@ -106,11 +106,12 @@ func _work_out(c: ChunkBase) -> Array:
 	var levels := _levels()
 	if levels.is_empty():
 		return out
-	var most := clampi(int(nx * nz * G * G / 110.0), 3, WANT.y)
+	var most := clampi(int(nx * nz * G * G / 220.0), WANT.x, WANT.y)
 	var spots: Array[Vector3] = []
 	var last := {}
 	for y: float in levels:
 		_survey(y, {})
+		_lanes(y)
 		for d: Array in c._openings:                       # the rule of tools/clean/doors.js: 4 m on both sides
 			if absf(d[0].y - y) < 2.5:
 				var reach := Vector3(float(d[2]) * 0.5 + 0.35, 0, DOOR_FREE) if d[1] else Vector3(DOOR_FREE, 0, float(d[2]) * 0.5 + 0.35)
@@ -132,7 +133,7 @@ func _work_out(c: ChunkBase) -> Array:
 				continue
 			var crowd := false
 			for q in spots:
-				crowd = crowd or q.distance_to(p) < 5.0
+				crowd = crowd or q.distance_to(p) < 8.0
 			if crowd:
 				continue
 			var spin := Basis(Vector3.UP, rng.randf() * TAU)

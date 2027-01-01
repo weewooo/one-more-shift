@@ -98,8 +98,11 @@ func _ready() -> void:
 	check(Vector2i(vp.get_visible_rect().size) == res, "viewport size")
 	check(vp.use_taa == (id == 2) and vp.screen_space_aa == (1 if id == 0 else 0), "AA")
 	check(q.particle_scale == GameSettings.get_value(&"gfx_particles") and q.decal_max == GameSettings.get_value(&"gfx_decals"), "FX limits")
-	for attr in ["ssr", "ssil", "ssao", "volumetric_fog"]:
-		check(env.get(attr + "_enabled") == (id == 2), attr)
+	# Verify the live renderer against the selected preset after applying or restarting.
+	var effects := {"ssr": &"gfx_ssr", "ssil": &"gfx_ssil", "ssao": &"gfx_ssao", "volumetric_fog": &"gfx_volfog"}
+	for attr: String in effects:
+		var expected: bool = GameSettings.PRESETS[id][effects[attr]]
+		check(env.get(attr + "_enabled") == expected, "%s expected %s" % [attr, expected])
 	await shot("room")
 	await frames(50)
 	var ms: Array[float] = []

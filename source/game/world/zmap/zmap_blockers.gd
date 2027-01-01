@@ -19,7 +19,9 @@ static func build(m: ZombieMap, id: StringName) -> StaticBody3D:
 	cs.position.y = Plan.DOOR_H * 0.5
 	body.add_child(cs)
 	var draw: Callable = {&"debris": _debris, &"shutter": _shutter, &"gate": _gate}[d[5]]
-	body.add_child(m.detached_mesh(draw.bind(m, hash(id))))
+	var mesh := m.detached_mesh(draw.bind(m, hash(id)))
+	body.add_child(mesh)
+	body.set_meta(BulletRay.PICTURE, mesh.get_meta(BulletRay.PICTURE))
 	return body
 
 static func _debris(m: ZombieMap, seed_: int) -> void:

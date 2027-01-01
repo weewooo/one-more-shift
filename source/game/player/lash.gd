@@ -2,9 +2,10 @@ class_name Lash
 extends Node
 ## Hook pull. Finds a Launchable / lashable prop in a forgiving cone (~4 deg, 35 m, line of sight), yanks it along an arc
 ## toward a point ~3 m in front of the camera. On arrival it is NOT stopped: it keeps flying along the pull direction at a
-## capped carry speed in target-local slow motion (LocalTime ~0.2 for ~1.6 s), so stepping aside lets it sail past.
-## The slow motion ends early once it passes the player (anti-abuse); when it ends, the full real-time yank velocity is
-## restored (HOOK-2: never bled by the slow-mo), so a side-stepped target flies on far behind. World time is untouched.
+## capped carry speed in target-local slow motion (LocalTime ~0.2 for ~1.6 s). World time is untouched.
+## An enemy keeps his slow motion for its whole time, whatever the player does meanwhile (owner 2026-12-31: a step forward or
+## aside must not end the combo). Once the player has passed him his drift calms down, and at the end he drops close by.
+## A loose prop still leaves the slow motion when it passes the player and flies on with the full yank velocity (HOOK-2).
 ## Several lashes can be active at once; a target can be re-yanked up to lash_max_per_flight times per flight.
 ## Key kept down on somebody or something loose: see "held on the hook" below and LashGrip. A tap is decided by the release:
 ## until then the target already jerks and lifts, and the pull makes up for that time, so it arrives when it always did.
@@ -26,6 +27,7 @@ var tuning: CombatTuning
 var cooldown := 0.0
 var haul := Vector3.ZERO     ## pull of a held body on the fist, view space, about -1 to 1 (LashFeel sets it, the arms read it)
 var active: Array = []   ## {target, t, pull, held, dest, forward, beam, yank (true arrival velocity)}, lift = undecided, grip = held
+var _through := {}       ## enemy the player may walk through -> his bodies (see _open_way)
 var _flights := {}       ## target instance id -> lashes since it last stood (anti-abuse)
 
 const RUN_MODS := preload("res://game/modes/run_modifiers.gd")
@@ -44,6 +46,7 @@ func _ready() -> void:
 func _physics_process(dt: float) -> void:
 	cooldown = maxf(0.0, cooldown - dt)
 	_forget_recovered()
+	_close_way()
 	_watch_release(dt)
 	for e in active.duplicate():
 		e["t"] += dt
@@ -65,29 +68,89 @@ func _physics_process(dt: float) -> void:
 			if e["t"] >= e["pull"] or (e["t"] > 0.05 and not magnet.is_steering(tgt)):
 				_end(e)
 			continue
-		if e["t"] >= e["pull"] and not e["held"]:
-			# Drag can leave long pulls short. Allow up to 60 ms to enter the hold zone.
-			if e["t"] < e["pull"] + ARRIVAL_GRACE:
-				var remaining := Launch.point_of(tgt) - Vector3(e["dest"])
-				if remaining.dot(e["forward"]) > 0.3:
-					continue
-			e["held"] = true
-			e["yank"] = Launch.lash_velocity(tgt).limit_length(e.get("pace", INF))
-			if tgt is Rifleman:
-				tgt.physical.end_reel()
-			e["until"] = e["t"] + _t().lash_hold_time * _m().slowmo_window_mult
-			Launch.suspend(tgt, _t().lash_hold_time * _m().slowmo_window_mult)
+		if not e["held"] and _arrived(e):
+			_catch(e)
 		if e["t"] >= e["pull"] + 0.15:
 			_finish_beam(e)
 		if e["held"]:
-			# Anti-abuse + momentum: once it reaches the player it leaves the slow motion and flies on at full speed.
-			if Launch.passed_player(Launch.point_of(tgt), camera.global_position, e["forward"], _t().lash_pass_margin):
+			e["passed"] = e["passed"] or Launch.passed_player(Launch.point_of(tgt), camera.global_position, e["forward"], _t().lash_pass_margin)
+			if e["t"] >= e["until"]:
+				_release(e)
+				_end(e)
+			elif e["passed"] and tgt is RigidBody3D:
 				_release(e)
 				Launch.clear_slowmo(tgt, &"suspend")
 				_end(e)
-			elif e["t"] >= e["until"]:
-				_release(e)
-				_end(e)
+			elif not tgt is RigidBody3D and _too_near(e):
+				_make_room(tgt, dt)
+			elif e["passed"]:
+				_slow_drift(tgt, _t().lash_passed_speed, 1.0 - exp(-_t().lash_passed_brake * dt))
+
+## At the catch point, or about as close to the player as that point was meant to be: he may have run toward the target
+## meanwhile, and without the first check an enemy would only slow down behind his back.
+func _arrived(e: Dictionary) -> bool:
+	var point := Launch.point_of(e["target"])
+	if not e["target"] is RigidBody3D and Launch.passed_player(point, camera.global_position, e["forward"], e["near"]):
+		return true
+	if e["t"] < e["pull"]:
+		return false
+	# Drag can leave long pulls short. Allow up to 60 ms to enter the hold zone.
+	return e["t"] >= e["pull"] + ARRIVAL_GRACE or (point - Vector3(e["dest"])).dot(e["forward"]) <= 0.3
+
+## The slow motion begins.
+func _catch(e: Dictionary) -> void:
+	var tgt: Node3D = e["target"]
+	var time: float = _t().lash_hold_time * _m().slowmo_window_mult
+	e["held"] = true
+	e["yank"] = Launch.lash_velocity(tgt).limit_length(e.get("pace", INF))
+	if tgt is Rifleman:
+		tgt.physical.end_reel()
+	e["until"] = e["t"] + time
+	Launch.suspend(tgt, time)
+	if not tgt is RigidBody3D:
+		_open_way(tgt)
+
+## A floating enemy is a wall at chest height for as long as he hangs there. The player runs through him instead of getting stuck.
+func _open_way(tgt: Node3D) -> void:
+	if _through.has(tgt):
+		return
+	var root := Launch._lash_body(tgt)
+	if root == null:
+		return
+	_through[tgt] = Launch._bodies(tgt, root).duplicate()
+	for part: PhysicsBody3D in _through[tgt]:
+		player.add_collision_exception_with(part)
+
+## Solid again once the pull is over and the two no longer stand in each other.
+func _close_way(at_once := false) -> void:
+	for tgt: Variant in _through.keys():
+		var there := is_instance_valid(tgt)
+		if there and not at_once and (is_pulling(tgt, true) or (Launch.point_of(tgt) - player.global_position).slide(Vector3.UP).length() < 1.2):
+			continue
+		for part: Variant in _through[tgt]:
+			if is_instance_valid(part):
+				player.remove_collision_exception_with(part)
+		_through.erase(tgt)
+
+## The player stands in him or comes back to him: he would look out of the enemy's helmet. Only who runs through him for the first
+## time pushes nothing, otherwise he would shove him along.
+func _too_near(e: Dictionary) -> bool:
+	var gap := Launch.point_of(e["target"]) - camera.global_position
+	e["behind"] = e["behind"] or gap.dot(e["forward"]) < -_t().lash_pass_margin
+	return gap.slide(Vector3.UP).length() < _t().lash_elbow_room and (e["behind"] or player.velocity.slide(Vector3.UP).length() < _t().lash_elbow_pace)
+
+func _make_room(tgt: Node3D, dt: float) -> void:
+	var out := (Launch.point_of(tgt) - camera.global_position).slide(Vector3.UP)
+	var way := out.normalized() if out.length() > 0.1 else (-camera.global_basis.z).slide(Vector3.UP).normalized()
+	# In the player's time, so the push is as quick as it looks whatever the slow motion does.
+	var pace := (_t().lash_elbow_room - out.length()) * _t().lash_elbow_push / maxf(Launch._body_scale(tgt, Launch._lash_body(tgt)), 0.05)
+	Launch.add_velocity(tgt, (way * pace - Launch.body_velocity(tgt).slide(Vector3.UP)) * (1.0 - exp(-20.0 * dt)))
+
+## Takes `share` of what he is faster than `most` (true m/s, level). He still floats and flails, a frozen body looks broken.
+func _slow_drift(tgt: Node3D, most: float, share := 1.0) -> void:
+	var level := Launch.body_velocity(tgt).slide(Vector3.UP)
+	if level.length() > most + 0.05:
+		Launch.add_velocity(tgt, (level.limit_length(most) - level) * share)
 
 ## The enemy hanging in slow motion in front of the player, or null.
 func held_target() -> Node3D:
@@ -367,13 +430,16 @@ func pull_preview(choice := {}) -> Dictionary:
 	var n: Node3D = choice.get("target")
 	return _pull_catch(n, _pull_dest(Launch.point_of(n), origin, fwd)) if n != null else {}
 
-## Slow motion over: the full real-time yank momentum comes back (it is never bled while slowed), so a side-stepped
-## target sails on past the player and lands far behind. Skipped when a kick (or a newer lash) relaunched the target.
+## Slow motion over: an enemy drops close to where he hung, so he is still within reach. A prop gets its full real-time yank
+## momentum back and sails on. Skipped when a kick (or a newer lash) relaunched the target.
 func _release(e: Dictionary) -> void:
 	var tgt: Node3D = e["target"]
 	if not is_instance_valid(tgt) or not Launch.is_launched(tgt):
 		return
-	Launch.restore_motion(tgt, e["yank"])
+	if tgt is RigidBody3D:
+		Launch.restore_motion(tgt, e["yank"])
+	else:
+		_slow_drift(tgt, _t().lash_drop_speed)
 
 func is_pulling(target: Node3D, include_hold := false) -> bool:
 	for e in active:
@@ -421,6 +487,7 @@ func interrupt() -> void:
 			_release(e)
 			Launch.clear_slowmo(target, &"suspend")
 	active.clear()
+	_close_way(true)
 	_flights.clear()
 	_held_input = false
 	for beam in get_children():
@@ -623,7 +690,8 @@ func try_fire(tgt: Node3D = null) -> bool:
 	var dest := _pull_dest(from, origin, fwd)
 	var pull := clampf(origin.distance_to(from) / _t().lash_pull_speed, _t().lash_pull_time_min, _t().lash_pull_time_max)
 	var airborne: bool = tgt is Rifleman and (Launch.is_launched(tgt) or not tgt.is_on_floor() or tgt.local_time.is_slowed())
-	var e := {"target": tgt, "t": 0.0, "pull": pull, "held": false, "dest": dest, "forward": fwd, "beam": null, "caught": false,
+	var e := {"target": tgt, "t": 0.0, "pull": pull, "held": false, "dest": dest, "forward": fwd, "beam": null, "caught": false, "passed": false, "behind": false,
+		"near": (dest - origin).dot(fwd) * _t().lash_catch_share,
 		"press": InputSource.cmd_of(player).held(InputCmd.B.GRAPPLE), "airborne": airborne, "span": origin.distance_to(from)}
 	if e["press"] and _can_hang(tgt):
 		_lift(e)

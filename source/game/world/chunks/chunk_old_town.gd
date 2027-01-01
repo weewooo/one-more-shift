@@ -92,7 +92,7 @@ func _gatehouse(z: float, into: float, clock: bool) -> void:
 ## Window in the wall behind the kit's frame: reveal, dark glass or a lit curtain, sill, sometimes shutters.
 func _window(x: float, y: float, w: float, h: float, lit: bool, shutters: bool) -> void:
 	k.b(x, y - 0.1, 0.04, w + 0.24, h + 0.2, 0.08, &"concrete", 0.0, true)
-	k.b(x, y, 0.075, w, h, 0.03, &"lamp_dim" if lit else &"glass_dark", 0.0, true)
+	k.b(x, y, 0.075, w, h, 0.03, &"pane_warm" if lit else &"glass_dark", 0.0, true)
 	k.b(x, y, 0.1, 0.07, h, 0.04, &"trim", 0.0, true)
 	k.b(x, y + h * 0.62, 0.1, w, 0.06, 0.04, &"trim", 0.0, true)
 	k.b(x, y - 0.18, 0.13, w + 0.4, 0.12, 0.26, &"concrete_dark", 0.0, true)
@@ -179,7 +179,7 @@ func _shopfronts(back: float) -> void:
 	for i in 5:
 		k.at(Vector3(back, 0, at[i]), PI * 0.5)
 		k.b(0, 0, 0.07, 4.1, 3.3, 0.14, paints[i])
-		k.b(-0.65, 0.62, 0.15, 2.3, 1.85, 0.03, &"lamp_dim" if i % 2 == 0 else &"glass_dark", 0.0, true)
+		k.b(-0.65, 0.62, 0.15, 2.3, 1.85, 0.03, &"pane_warm" if i % 2 == 0 else &"glass_dark", 0.0, true)
 		for x: float in [-1.8, -1.05, -0.28, 0.5]:
 			k.b(x, 0.6, 0.18, 0.07, 1.9, 0.05, &"trim", 0.0, true)
 		k.b(1.25, 0.1, 0.15, 0.95, 2.35, 0.05, &"trim", 0.0, true)
@@ -252,7 +252,7 @@ func _east() -> void:
 	for z: float in [-19.6, -24.2, -30.6, -35.2]:
 		k.at(Vector3(ROAD, 0, z), -PI * 0.5)
 		k.b(0, 0.45, 0.06, 3.7, 2.5, 0.1, [&"paint_green", &"paint_blue", &"paint_red", &"paint_green"][shop])
-		k.b(-0.5, 0.75, 0.12, 2.3, 1.85, 0.03, &"lamp_dim" if shop % 2 else &"glass_dark", 0.0, true)
+		k.b(-0.5, 0.75, 0.12, 2.3, 1.85, 0.03, &"pane_warm" if shop % 2 else &"glass_dark", 0.0, true)
 		for x: float in [-1.62, -0.5, 0.62]:
 			k.b(x, 0.72, 0.15, 0.08, 1.92, 0.05, &"trim", 0.0, true)
 		k.b(1.3, 0.0, 0.12, 0.85, 2.36, 0.05, &"trim", 0.0, true)
@@ -298,7 +298,6 @@ func _paving() -> void:
 		vbox(Vector3(s * 4.0, 0, -26), Vector3(0.24, 0.05, 42), &"concrete_dark")
 		for i in 20:
 			vbox(Vector3(s * 5.8, 0.03, -6.0 - i * 2.1), Vector3(3.3, 0.004, 0.05), &"trim")
-		ChunkDress.puddle(self, s * 3.1, -14.0 - 10.0 * absf(s - 0.5), 1.1, 2.4, 0.0, 0.2)
 	vbox(Vector3(-9.3, 0, -26), Vector3(3.3, 0.02, 42), &"lab")
 	# Worn cobble bands across the carriageway, tram rails that nobody uses any more.
 	for i in 14:
@@ -319,21 +318,19 @@ func _life() -> void:
 	k.put(&"cafe", Vector3(-5.3, 0, -35.4), -0.5, false)
 	k.put(&"bikes", Vector3(5.6, 0, -21.6), -PI * 0.5, false)
 	k.put(&"bins", Vector3(-10.4, 0, -11.3), PI * 0.5, false)
-	k.put(&"cartons", Vector3(-10.2, 0, -20.9), PI * 0.5, false)
 	k.put(&"planter", Vector3(-5.6, 0, -38.9), PI * 0.5)
 	k.put(&"seat", Vector3(6.7, 0, -35.2), -PI * 0.5, false)
 	k.put(&"planter", Vector3(9.9, UP, -20.4), -PI * 0.5, false)
 	k.put(&"cafe", Vector3(9.3, UP, -31.8), 0.2, false)
 	k.put(&"planter", Vector3(10.2, UP, -42.5), -PI * 0.5, false)
-	for p: Array in [[&"flat_boxes", -6.0, -16.8], [&"papers", 1.8, -16.6], [&"papers", -1.2, -30.6], [&"cans", -10.4, -16.0], [&"loose_pallet", 5.6, -18.6], [&"cones", 2.0, -39.4], [&"rubble", 3.1, -24.6]]:
-		k.at(Vector3(p[1], 0.004, p[2]), p[1])
-		k.call(p[0])
-	_kiosk(Vector3(2.7, 0, -17.6))
-	_tree(Vector3(-2.7, 0, -24.0), 6.4)
+	_kiosk(Vector3(3.0, 0, -17.6))
+	_tree(Vector3(-3.5, 0, -24.4), 6.4)
 	_tree(Vector3(3.2, 0, -36.2), 5.6)
-	# Vans: one parked, one slewed across the road as a barricade.
+	# Two vans parked at the kerbs. From arch to arch 3 m in the middle of the road stay free.
+	cover_col(Vector3(3.0, 0, -11.6), Vector3(1.9, 0.9, 4.4))
+	cover_col(Vector3(-3.0, 0, -36.6), Vector3(1.9, 0.9, 4.4))
 	SwVehicle.place(self, Vector3(3.0, 0, -11.6), PI, &"car_b", 2)
-	SwVehicle.place(self, Vector3(-1.6, 0, -37.0), 1.15, &"car_c", 1)
+	SwVehicle.place(self, Vector3(-3.0, 0, -36.6), 0.0, &"car_c", 1)
 	HallKit.garland(self, Vector3(-ROAD, 8.6, -12.0), Vector3(10.9, 8.2, -14.5), 1.3, &"cable", 1.5)
 	HallKit.garland(self, Vector3(-ROAD, 8.4, -21.0), Vector3(10.9, 8.8, -19.5), 1.4, &"cable", 1.5)
 	HallKit.garland(self, Vector3(-ROAD, 8.8, -33.5), Vector3(10.9, 8.4, -35.0), 1.3, &"cable", 1.5)
@@ -419,7 +416,7 @@ func _washing(a: Vector3, e: Vector3) -> void:
 				ChunkMats.tint_of([&"paint_white", &"paint_blue", &"canvas", &"paint_white", &"paint_red"][i % 5]), 0.05, i)
 
 func _fights() -> void:
-	k.put(&"post", Vector3(1.6, 0, -23.4))
+	k.put(&"post", Vector3(3.4, 0, -23.4))
 	k.put(&"sandbags", Vector3(-4.4, 0, -28.6))
 	k.put(&"barricade", Vector3(3.4, 0, -33.6))
 	k.put(&"crates", Vector3(10.15, UP, -24.2), PI * 0.5)       # against the houses: the loggia stays a way for everybody
@@ -428,7 +425,7 @@ func _fights() -> void:
 	# Fills one bay between two columns, the arcade itself stays open.
 	hazard_scene(&"shop_window", Vector3(-7.75, 0, -26.0), PI * 0.5)
 	_nav_box(Transform3D(Basis.IDENTITY, Vector3(-7.75, 1.3, -26.0)), Vector3(0.4, 2.6, 3.0))     # nobody plans a way through the pane
-	barrel(Vector3(2.3, 0, -28.4), &"gas")
+	barrel(Vector3(3.4, 0, -28.4), &"gas")
 	barrel(Vector3(-6.4, 0, -40.8), &"gas")
 	for p: Vector3 in [Vector3(-3.2, 0, -17.4), Vector3(1.4, 0, -25.6), Vector3(4.4, 0, -27.0), Vector3(-1.4, 0, -31.8), Vector3(1.5, 0, -38.2)]:
 		slot(p)

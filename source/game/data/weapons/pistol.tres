@@ -41,6 +41,7 @@ sound = &"pistol"
 auto = false
 damage = 26.0
 head_multiplier = 2.0
+body_multiplier = 1.15
 fire_interval = 0.175
 mag_size = 12
 reserve_max = 36

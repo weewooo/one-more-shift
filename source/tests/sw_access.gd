@@ -101,7 +101,7 @@ func _run() -> void:
 	Keybinds.reset_action(&"combat_roll")
 	_check(Keybinds.serialize() == defaults, "Roll reset did not restore unique defaults")
 	_check(Keybinds.bind(&"combat_roll", 0, "key:%d" % KEY_Z).ok, "Roll key remap failed")
-	_check(Keybinds.bind(&"combat_roll", 2, "joy:4").ok, "Roll controller remap failed")
+	_check(Keybinds.bind(&"combat_roll", 2, "joy:4", Keybinds.Mode.SWAP).ok and _matches(&"combat_roll", "joy:4", 0), "Roll controller remap failed")
 	_check(Keybinds.bind(&"grapple", 0, "mouse:8").ok, "Hook did not accept Mouse 4")
 	_check(Keybinds.bind(&"kick", 1, "mouse:9").ok, "Kick did not accept Mouse 5")
 	_check(Keybinds.bind(&"weapon_pickup", 0, "mouse:4", Keybinds.Mode.SWAP).swapped, "Wheel swap failed")

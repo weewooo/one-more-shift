@@ -35,18 +35,19 @@ func _ready() -> void:
 				await _walk(id, i, chunk.stair_runs[i], down, true)
 		if chunk.variant in ["a", "b", "street", "gate"]:
 			var end := chunk.bounds.position.z + 1.0
-			await _walk(id + " centre", 0, {"a": Vector3(0, 0, -1.5), "b": Vector3(0, 0, end), "width": 1.6}, false, true)
+			var lane := 1.5 if chunk.variant == "street" else 0.0
+			await _walk(id + " centre", 0, {"a": Vector3(lane, 0, -1.5), "b": Vector3(lane, 0, end), "width": 1.6}, false, true)
 		if chunk.variant == "street":
 			for down in [false, true]:
 				await _walk(id + " crossing", 0, {"a": Vector3(-11, 0, -48), "b": Vector3(11, 0.15, -48), "width": 2.8}, down, true)
 			await _walk(id + " gallery", 0, {"a": Vector3(-7.6, 4.15, -48), "b": Vector3(-12, 4.15, -48), "width": 3.0}, false, true)
-			await _walk(id + " depot", 0, {"a": Vector3(10.2, 0.15, -42), "b": Vector3(10.2, 0.15, -50.5), "width": 2.0}, false, true)
+			await _walk(id + " depot", 0, {"a": Vector3(10.2, 0.15, -42), "b": Vector3(10.2, 0.15, -49.8), "width": 2.0}, false, true)
 		if chunk.variant in ["a", "b"]:
 			var b := chunk.variant == "b"
 			var sgn := 1.0 if b else -1.0
 			var edge := chunk.bounds.position.z
 			await _walk(id + " service", 0, {"a": Vector3(sgn * 4.3, 0, edge + 10), "b": Vector3(sgn * 4.3, 0, edge + 1.5), "width": 2.6}, false, true)
-			await _walk(id + " upper", 0, {"a": Vector3(sgn * 6.4, 4.5, edge + 3), "b": Vector3(sgn * 3.3, 4.5, edge + 3), "width": 2.0}, false, true)
+			await _walk(id + " upper", 0, {"a": Vector3(sgn * 7.7, 4.5, edge + 3), "b": Vector3(sgn * 4.6, 4.5, edge + 3), "width": 2.0}, false, true)
 			var x := -7.0 if b else 8.0
 			var foot := Vector3(x, -4.8 if b else -5.0, -5.5)
 			var top := Vector3(x, 0, -13.0 if b else -11.0)
@@ -60,7 +61,7 @@ func _ready() -> void:
 				if not player.is_on_floor() or absf(player.global_position.y - foot.y) > 0.1:
 					fails.append("%s missed lower roof at %s" % [id, player.global_position])
 			await _walk(id + " ramp", 0, {"a": foot, "b": top, "width": 2.0}, false, false)
-			await _walk(id + " landing", 0, {"a": top, "b": top + Vector3.FORWARD * 2.0, "width": 2.0}, false, false)
+			await _walk(id + " landing", 0, {"a": top, "b": top + Vector3.FORWARD * (2.0 if b else 1.5), "width": 2.0}, false, false)
 		chunk.free()
 	_release()
 	for msg in fails:

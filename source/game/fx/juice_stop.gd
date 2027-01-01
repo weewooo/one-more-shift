@@ -47,6 +47,7 @@ var _hold_at := -1.0
 var _free_at := -1.0
 var _liquid: Node
 var _where := Vector3.ZERO
+var _falls: Array = []           ## zombies that hang in a moment: [body, when, how long, pace after that, how long]
 
 # the own death
 var dying := false
@@ -99,7 +100,13 @@ func kill(target: Node, kind: StringName, auto := false) -> void:
 	if Launch.is_launched(target) and not big:
 		last_time = minf(last_time, Juice.STOP_AIR)
 	_last = _clock
-	Launch.hit_stop.call_deferred(target, last_time, 0.02)
+	# A zombie first gives way for three pictures, then hangs in the fall, still moving a little. Stopped in the tick of the shot he stood there
+	# like a statue and fell only afterwards (owner, 2026-12-30). The picture of the hit, blood and sparks stop as before.
+	var undead: bool = target is Rifleman and (target as Rifleman).hunt != null
+	if undead:
+		_falls.append([target, _clock + Juice.STOP_FALL_AT, last_time, d.get("around", 0.0), last_time + float(d.get("slow", 0.0)) * k])
+	else:
+		Launch.hit_stop.call_deferred(target, last_time, 0.02)
 	var at := (target as Node3D).global_position + Vector3.UP
 	if DisplayServer.get_name() != "headless":
 		_release()
@@ -110,7 +117,7 @@ func kill(target: Node, kind: StringName, auto := false) -> void:
 		for e in get_tree().get_nodes_in_group(&"enemy"):
 			if e != target and e is Node3D and (e as Node3D).global_position.distance_to(at) < d.radius:
 				Launch.slowmo(e, &"stop", d.around, last_time + d.slow * k)
-	if d.has("around"):
+	if d.has("around") and not undead:
 		_after.call_deferred(target, d.around, last_time + d.slow * k)
 
 ## Out of the still the body falls on slowly instead of jumping back to full speed.
@@ -265,6 +272,12 @@ func _set_grade(grey: float, punch: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_clock += dt
+	while not _falls.is_empty() and _clock >= float(_falls[0][1]):
+		var f: Array = _falls.pop_front()
+		if is_instance_valid(f[0]):
+			Launch.hit_stop(f[0], f[2], Juice.STOP_FALL)
+			if f[3] > 0.0:
+				_after(f[0], maxf(f[3], Juice.STOP_FALL_AFTER), f[4])
 
 func _process(dt: float) -> void:
 	if _hold_at >= 0.0 and _clock >= _hold_at:

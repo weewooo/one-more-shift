@@ -88,7 +88,7 @@ static func closeness(distance: float) -> float:
 ## Own shot on a living body. A guest sees the same on his puppet: only presentation happens here.
 func _on_hit(target: Node, info: Dictionary) -> void:
 	var gun := info.get("weapon") as WeaponDef
-	if gun == null or not info.get("player_shot", false) or target == player or not is_instance_valid(target):
+	if gun == null or info.get("kiln_secondary", false) or not info.get("player_shot", false) or target == player or not is_instance_valid(target):
 		return
 	if info.has("net_actor") and int(info["net_actor"]) != net_slot:
 		return
@@ -114,7 +114,9 @@ func _freeze(target: Node, gun: WeaponDef, share: float) -> void:
 	if _froze.size() > 64:
 		_froze.clear()
 	_froze[id] = now
-	Launch.hit_stop(target, gun.feel.hit_stop * share, _t().hit_stop_scale)
+	# A zombie walks on through it, slowed. Standing quite still under every round is what made him look stuck.
+	var undead: bool = target is Rifleman and (target as Rifleman).hunt != null
+	Launch.hit_stop(target, gun.feel.hit_stop * share, Juice.STOP_FALL if undead else _t().hit_stop_scale)
 
 ## Heavy guns tear more out of a wall right in front of the player.
 func _on_shot(def: Resource) -> void:

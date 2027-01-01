@@ -1,8 +1,10 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## The 08.17: every train is cancelled, the clock has stopped, and the last railcar still stands lit in the back hall. The people went on foot
-## and left what they could not carry: seven groups of bags lead from the clock to the cab.
+## Station hall: the last railcar stands lit in the back, the way out runs straight past it. Counter and benches stand to the left and right.
 const BARE := true
 const House := preload("res://game/world/chunks/kit_house.gd")
+
+const Y := 5.0                       ## upper floor
+const WARM := Color("ffd9a4")
 
 var house: House
 
@@ -10,44 +12,36 @@ func build() -> void:
 	house = House.new(c)
 	marks.train(Vector3(-6.9, 0, -35.4), 12.4)
 	_platform()
-	_arches()
-	put("fare", -4.4, 0, -5.6, 3.2, 1.15, 1.1, 0, [&"paint_blue", &"slab_pale"])
-	put("wait", 3.4, 0, -18.6, 3.2, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
-	put("wait", 3.4, 0, -30.4, 3.4, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
-	put("wait", 3.2, 0, -36.2, 2.6, 1.15, 1.2, 0, [&"paint_red", &"wood"])
-	put("fare", -3.8, 0, -24.2, 3.4, 1.15, 1.2, 0, [&"paint_blue", &"slab_pale"])
-	put("wait", -4.0, 5.0, -33.4, 3.0, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
-	put("wait", 3.6, 5.0, -39.8, 3.0, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
-	for g: Array in [[-3.4, -11.8, 0.2], [-3.4, -18.4, -0.3], [3.4, -24.2, 0.5], [-3.0, -30.6, 1.2], [3.6, -42.6, -0.4], [-4.2, -45.0, 0.3], [6.2, -12.2, 0.8]]:
-		put("bags", g[0], 0, g[1], 2.4, 1.05, 1.2, rad_to_deg(g[2]), [&"paint_red", &"paint_ochre", &"paint_blue"])
+	# Beside the way from door to door: a counter, benches, one group of bags. The middle of the hall stays free.
+	put("fare", -4.6, 0, -5.6, 3.2, 1.15, 1.1, 0, [&"paint_blue", &"slab_pale"])
+	put("wait", 4.6, 0, -20.4, 3.2, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
+	put("wait", -4.6, 0, -23.6, 3.2, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
+	put("wait", 4.6, 0, -31.0, 3.2, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
+	put("wait", 4.6, 0, -40.4, 3.2, 1.15, 1.2, 0, [&"paint_blue", &"wood"])
+	put("bags", -4.4, 0, -44.6, 2.4, 1.05, 1.2, 0, [&"paint_red", &"paint_ochre", &"paint_blue"])
+	_upstairs()
 	# Glass rooms: booking wickets on the left, left luggage on the right, real doors with real numbers.
-	hang("wickets", -14.2, 0, -13.5, 0.6, 3.2, 5.0, [&"paint_blue", &"pipe_brass"])
-	hang("stowage", 14.2, 0, -13.5, 0.6, 3.2, 5.0, [&"paint_ochre", &"paint_blue"])
+	hang("wickets", -14.2, 0, -14.8, 0.6, 3.2, 3.8, [&"paint_blue", &"pipe_brass"])
+	hang("stowage", 14.2, 0, -14.8, 0.6, 3.2, 3.8, [&"paint_ochre", &"paint_blue"])
 	hang("stowage", 14.2, 0, -20.6, 0.6, 2.2, 3.8, [&"paint_blue", &"paint_ochre"])
 	hang("wickets", -14.2, 0, -20.6, 0.6, 2.6, 3.8, [&"paint_blue", &"pipe_brass"])
-	_mural()
 	# Cellar: what was lost on the trains, kept in rows.
-	for z: float in [-8.0, -14.6, -21.0]:
+	for z: float in [-9.0, -15.0, -21.0]:
 		hang("stowage", -14.2, -4.5, z, 0.6, 2.6, 4.6, [&"paint_green", &"wood"])
 	for z: float in [-15.0, -21.0, -27.0]:
 		hang("stowage", 14.2, -4.5, z, 0.6, 2.6, 4.6, [&"paint_blue", &"steel_light"])
 	put("fare", -6.8, -4.5, -13.6, 2.8, 1.15, 1.1, 0, [&"paint_green", &"wood"])
 	put("wait", 7.0, -4.5, -24.6, 2.8, 1.15, 1.2, 0, [&"paint_green", &"wood"])
-	put("bags", -6.0, -4.5, -27.6, 2.4, 1.05, 1.2, 10, [&"paint_ochre", &"paint_red", &"paint_green"])
-	put("bags", 6.6, -4.5, -36.8, 2.4, 1.05, 1.2, -15, [&"paint_blue", &"paint_red", &"paint_ochre"])
 	put("fare", -4.0, -4.5, -40.2, 3.2, 1.15, 1.2, 0, [&"paint_green", &"wood"])
-	for l: Array in [[0.0, 7.5, -9.2, 7.0, 2.1, "ffda93"], [-2.0, 3.6, -11.8, 6.5, 2.6, "ffe2ae"], [-3.2, 3.4, -41.6, 8.0, 3.0, "ffd39a"], [9.6, 3.6, -43.1, 8.0, 2.1, "ffbf80"]]:
+	for l: Array in [[0.0, 7.5, -9.2, 7.0, 2.1, "ffda93"], [-2.0, 3.6, -11.8, 6.5, 2.6, "ffe2ae"], [-3.2, 3.4, -41.6, 8.0, 3.0, "ffd39a"], [7.6, 3.6, -40.1, 12.0, 4.5, "ffcf98"]]:
 		c.light(Vector3(l[0], l[1], l[2]), l[3], l[4], Color(l[5]))
 
 ## Rails sunk in the floor under the railcar, a pale kerb with its tactile strip, and the buffer the line ends at.
 func _platform() -> void:
 	for x: float in [-7.62, -6.18]:
 		c.vbox(Vector3(x, 0.0, -37.0), Vector3(0.12, 0.03, 20.0), &"steel_light")
-	for i in 22:
-		c.vbox(Vector3(-6.9, 0.0, -28.0 - i * 0.86), Vector3(2.5, 0.014, 0.3), &"wood_old")
 	c.vbox(Vector3(-5.05, 0.0, -37.4), Vector3(0.44, 0.02, 18.6), &"slab_pale")
-	for i in 30:
-		c.vbox(Vector3(-4.6, 0.0, -28.6 - i * 0.6), Vector3(0.3, 0.018, 0.3), &"paint_ochre")
+	c.vbox(Vector3(-4.66, 0.0, -37.4), Vector3(0.22, 0.018, 18.6), &"paint_ochre")
 	k.at(Vector3(-6.9, 0, -28.4))
 	for x: float in [-0.8, 0.8]:
 		k.b(x, 0, 0, 0.3, 1.2, 0.4, &"steel")
@@ -57,37 +51,45 @@ func _platform() -> void:
 	c._prop_cols[c._cols.size()] = true
 	c.colbox(Vector3(-6.9, 0, -28.4), Vector3(2.6, 1.2, 0.6))
 
-## The low roof of the back hall becomes a row of shallow vaults: a rib every four metres, painted panels and brass between them.
-func _arches() -> void:
-	for i in 4:
-		var z := -29.2 - i * 2.6
-		if i == 3:
-			z = -46.2
-		for j in 10:
-			var a := lerpf(-1.0, 1.0, j / 9.0)
-			var x := a * 7.4 + 2.0
-			if i > 0 and x < -2.4 and z > -45.0:                       # the well over the railcar stays open
-				continue
-			c.vbox(Vector3(x, 4.12 + 0.3 * (1.0 - a * a), z), Vector3(1.66, 0.2, 0.34), &"paint_blue")
-			c.vbox(Vector3(x, 4.06 + 0.3 * (1.0 - a * a), z), Vector3(1.66, 0.06, 0.46), &"pipe_brass")
-			c.drop(Vector3(x, 4.3 + 0.3 * (1.0 - a * a), z), 1.0, 0.06, &"pipe_brass")
-
-## Mountain railway on the end wall of the gallery: sun, three ridges, a viaduct.
-func _mural() -> void:
-	k.at(Vector3(0, 5.3, -47.46))
-	k.b(0, 0, 0.03, 26.0, 5.4, 0.06, &"paint_blue", 0.0, true)
-	k.drum(Vector3(6.4, 3.7, 0.07), 1.25, 0.06, &"paint_ochre", 1, 26)
-	for q: Array in [[-8.6, 7.6, 4.4, &"slab_pale"], [-2.2, 8.6, 3.5, &"steel_light"], [5.6, 9.6, 2.7, &"tiles_teal"], [-11.0, 3.6, 2.4, &"tiles_teal"]]:
-		for i in 8:
-			var t := i / 8.0
-			k.b(q[0], q[2] * t, 0.08 + 0.004 * absf(q[0]), float(q[1]) * (1.0 - t), float(q[2]) / 8.0, 0.05, q[3] if t < 0.7 else &"paint_white", 0.0, true)
-	k.b(0, -0.1, 0.12, 26.0, 0.1, 0.24, &"slab_pale", 0.0, true)          # ledge the viaduct stands on
-	for i in 9:
-		k.b(-10.4 + i * 2.6, 0.0, 0.17, 0.5, 1.5, 0.08, &"brick", 0.0, true)
-		k.b(-10.4 + i * 2.6, 1.4, 0.17, 2.7, 0.26, 0.1, &"brick", 0.0, true)
-	k.b(-3.4, 1.66, 0.2, 3.6, 0.5, 0.1, &"paint_red", 0.0, true)
-	for i in 5:
-		k.b(-4.7 + i * 0.65, 1.8, 0.26, 0.36, 0.22, 0.04, &"pane_warm", 0.0, true)
+# ---- upper floor ----------------------------------------------------------------------------------------------------
+## Upper floor: the waiting hall. Benches before the departure board, a buffet in the corner, the information desk at the escalator. Things stand in
+## groups along walls and rails, a lane of 2.5 m and more runs all the way round.
+func _upstairs() -> void:
+	var blue := [&"paint_blue", &"wood"]
+	c.call(&"wing_lamps", 1.7, WARM)
+	# Over the platform: two rows of benches before the departure board, the way in goes past them on both sides.
+	for x: float in [-7.4, -3.4]:
+		put("wait", x, Y, -34.8, 3.0, 1.15, 1.2, 0, blue)
+		put("wait", x, Y, -31.0, 3.0, 1.15, 1.2, 0, blue)
+	house.board(Vector3(-5.2, Y + 1.9, -47.33), 6.0, 1.7, Y + 3.9)
+	c.vbox(Vector3(-5.2, Y + 3.86, -47.38), Vector3(5.4, 0.12, 0.24), &"trim")
+	c.light(Vector3(-5.4, Y + 3.2, -32.9), 8.5, 1.9, WARM)
+	k.put(&"baggage_trolley", Vector3(-13.5, Y, -33.0), PI * 0.5)
+	# Buffet in the corner by the north wall: shelf, counter, five tables, a planter keeps the passage apart.
+	HallKit.inlay(c, 1.4, 13.4, -47.0, -35.0, Y, 0.8, [&"slab_pale", &"paint_blue"], true)
+	hang("buffet", 5.6, Y, -47.2, 5.4, 2.7, 0.6, [&"paint_blue", &"wood"])
+	put("buffet", 5.6, Y, -45.0, 5.6, 1.15, 0.95, 0, blue)
+	c.light(Vector3(5.6, Y + 2.7, -44.4), 8.5, 2.6, Color("ffcf98"))
+	for p: Vector2 in [Vector2(4.2, -39.4), Vector2(7.4, -39.4), Vector2(10.6, -39.4), Vector2(5.8, -36.4), Vector2(9.0, -36.4)]:
+		k.put(&"cafe", Vector3(p.x, Y, p.y), 0.35 * sin(p.x * 2.0 + p.y), false)
+	c.light(Vector3(7.4, Y + 2.8, -38.0), 8.0, 1.8, WARM)
+	put("planter", 1.0, Y, -37.4, 0.85, 1.1, 3.4, 0, [&"paint_blue", &"wood"])
+	k.put(&"vending", Vector3(13.7, Y, -42.0), -PI * 0.5)
+	# West wing: benches under the windows. East wing: the information desk where the escalator ends, luggage beside its bench.
+	put("wait", -13.3, Y, -15.0, 1.2, 1.15, 3.0, 0, blue)
+	put("wait", -13.3, Y, -22.2, 1.2, 1.15, 3.0, 0, blue)
+	put("fare", 12.3, Y, -15.2, 1.1, 1.15, 3.4, 0, blue)
+	hang("timetable", 14.4, Y, -15.0, 0.2, 1.25, 4.4, [&"paint_blue", &"slab_pale"])
+	put("wait", 13.3, Y, -21.6, 1.2, 1.15, 3.0, 0, blue)
+	put("bags", 13.4, Y, -24.8, 1.2, 1.05, 2.2, 0, [&"paint_red", &"paint_ochre", &"paint_blue"])
+	for s: float in [-1.0, 1.0]:
+		put("planter", s * 8.75, Y, -12.2, 0.8, 1.1, 2.8, 0, [&"paint_blue", &"wood"])
+		put("planter", s * 8.75, Y, -25.2, 0.8, 1.1, 2.6, 0, [&"paint_blue", &"wood"])
+	# Over the entry: one row along the wall.
+	for x: float in [-7.4, -2.6]:
+		put("wait", x, Y, -1.5, 3.0, 1.15, 1.2, 0, blue)
+	k.put(&"luggage", Vector3(1.0, Y, -1.1), PI)
+	c.light(Vector3(-4.6, Y + 2.6, -3.0), 8.0, 1.6, WARM)
 
 # ---- things of a station --------------------------------------------------------------------------------------------
 ## Double bench, back to back: a solid heart to hide behind, slats, iron ends.
@@ -115,10 +117,11 @@ func _c_fare(w: float, h: float, d: float, a: StringName, b: StringName, _e: Str
 			k.b(x, 0.26, s * (d * 0.5 - 0.02), w * 0.26, h * 0.4, 0.05, b, 0.0, true)
 			k.b(x, 0.32, s * (d * 0.5), w * 0.22, h * 0.4 - 0.12, 0.05, a, 0.0, true)
 			k.b(x, h * 0.72, s * (d * 0.5), 0.34, 0.07, 0.06, &"cable", 0.0, true)
-	for x: float in [-0.28, 0.28]:                                 # ticket punches
-		k.b(x * w, h, 0, 0.4, 0.3, 0.34, &"steel")
-		k.taper(x * w, h + 0.3, 0, 0.4, 0.34, 0.2, 0.16, 0.14, &"paint_red")
-		k.b(x * w, h + 0.08, 0.19, 0.2, 0.05, 0.05, &"slab_pale", 0.0, true)
+	k.b(-0.28 * w, h, 0, 0.44, 0.14, 0.4, &"trim")                 # till and a rack of timetables
+	k.taper(-0.28 * w, h + 0.14, -0.06, 0.44, 0.28, 0.44, 0.1, 0.2, &"steel")
+	for i in 4:
+		k.b(0.2 * w + i * 0.17, h, 0, 0.13, 0.24, 0.05, &"paint_white" if i % 2 else b, 0.0, true)
+	k.b(0.2 * w + 0.25, h, -0.06, 0.72, 0.1, 0.16, &"wood_old")
 
 ## A family's bags: trunk at the bottom, cases on it, an umbrella leaning.
 func _c_bags(w: float, h: float, d: float, a: StringName, b: StringName, e: StringName) -> void:
@@ -165,3 +168,81 @@ func _w_stowage(l: float, h: float, t: float, mats: Array) -> void:
 			k.b(x, y + rh * 0.66, t * 0.92 + 0.04, 0.2, 0.1, 0.03, &"slab_pale", 0.0, true)
 			k.b(x + l / n * 0.3, y + rh * 0.4, t * 0.92 + 0.04, 0.05, 0.12, 0.05, &"pipe_brass", 0.0, true)
 		y += rh
+
+## Buffet counter: glass case with cakes at one end, urn, cups and the till at the other.
+func _c_buffet(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
+	k.b(0, 0, 0, w - 0.16, 0.12, d - 0.16, &"trim")
+	k.b(0, 0.12, 0, w - 0.06, h - 0.22, d - 0.1, a)
+	k.b(0, h - 0.1, 0, w, 0.1, d, b)
+	var n := roundi(w / 0.95)
+	for i in n:
+		var x := (i + 0.5) * w / n - w * 0.5
+		for s: float in [-1.0, 1.0]:
+			k.b(x, 0.22, s * (d * 0.5 - 0.04), w / n - 0.14, h - 0.46, 0.05, b, 0.0, true)
+	k.pipe(Vector3(-w * 0.5 + 0.1, 0.22, d * 0.5 + 0.06), Vector3(w * 0.5 - 0.1, 0.22, d * 0.5 + 0.06), 0.03, &"pipe_brass", 8)
+	for x: float in [-0.46, -0.15, 0.15, 0.46]:
+		k.b(x * w, 0.2, d * 0.5, 0.05, 0.05, 0.16, &"pipe_brass")
+	var x0 := -w * 0.5 + 0.95                                      # case: brass frame, two shelves, no pane that would hide a head
+	for x: float in [-0.75, 0.75]:
+		for z: float in [-0.3, 0.3]:
+			k.b(x0 + x, h, z, 0.04, 0.5, 0.04, &"pipe_brass")
+	for y: float in [0.0, 0.25, 0.5]:
+		k.b(x0, h + y, 0, 1.56, 0.03, 0.66, &"wood" if y == 0.5 else &"paint_white", 0.0, true)
+	for i in 5:
+		k.cyl(x0 - 0.56 + i * 0.28, h + 0.03, 0.02, 0.11, 0.09, [&"paint_ochre", &"paint_red", &"wood"][i % 3], 10)
+		k.b(x0 - 0.56 + i * 0.28, h + 0.28, 0.0, 0.18, 0.08, 0.3, [&"sack", &"paint_ochre", &"paint_white"][i % 3], 0.1 * i)
+	var x1 := w * 0.5 - 0.5
+	k.cyl(x1, h, -0.05, 0.19, 0.06, &"trim", 14)
+	k.cyl(x1, h + 0.06, -0.05, 0.16, 0.42, &"pipe_brass", 14)
+	k.cyl(x1, h + 0.48, -0.05, 0.16, 0.1, &"pipe_brass", 14, 0.05)
+	k.b(x1, h + 0.12, 0.14, 0.05, 0.05, 0.1, &"steel_light")
+	for i in 6:
+		k.cyl(x1 - 0.42 - (i % 3) * 0.13, h, -0.12 + floori(i / 3.0) * 0.15, 0.05, 0.09, &"paint_white", 8)
+	k.b(0.35, h, 0, 0.42, 0.14, 0.4, &"trim")
+	k.taper(0.35, h + 0.14, -0.05, 0.42, 0.28, 0.42, 0.1, 0.18, &"steel")
+
+## Back of the buffet: cupboards, two boards of bottles and cups, a lit head board with the prices.
+func _w_buffet(l: float, h: float, t: float, mats: Array) -> void:
+	var a: StringName = mats[0]
+	k.b(0, 0, t * 0.5, l, 0.95, t, a)
+	k.b(0, 0.95, t * 0.52, l + 0.04, 0.06, t * 1.04, mats[1], 0.0, true)
+	var n := roundi(l / 0.9)
+	for i in n:
+		var x := (i + 0.5) * l / n - l * 0.5
+		k.b(x, 0.12, t, l / n - 0.1, 0.72, 0.05, mats[1], 0.0, true)
+		k.b(x + l / n * 0.3, 0.5, t + 0.04, 0.04, 0.14, 0.04, &"pipe_brass", 0.0, true)
+	k.b(0, 1.01, 0.03, l, h - 1.5, 0.05, &"slab_pale")
+	for y: float in [1.4, 1.8]:
+		k.b(0, y, 0.17, l, 0.05, 0.3, mats[1], 0.0, true)
+	for x: float in [-0.5, -0.17, 0.17, 0.5]:
+		k.b(x * (l - 0.07), 1.01, 0.17, 0.07, h - 1.5, 0.3, mats[1])
+	for r in 2:
+		for i in int(l / 0.19):
+			var x := -l * 0.5 + 0.16 + i * 0.19
+			if rng.randf() < 0.24 or absf(absf(x) - l * 0.17) < 0.1:
+				continue
+			if r == 0:
+				k.cyl(x, 1.45, 0.17, 0.05, 0.1, &"paint_white", 8)
+			else:
+				var m: StringName = [&"paint_green", &"wood_old", &"paint_red", &"paint_ochre"][rng.randi() % 4]
+				k.cyl(x, 1.85, 0.17, 0.045, 0.2, m, 8)
+				k.cyl(x, 2.05, 0.17, 0.045, 0.09, m, 8, 0.018)
+	k.b(0, h - 0.5, 0.2, l + 0.1, 0.5, 0.4, a, 0.0, true)
+	k.b(0, h - 0.54, 0.26, l - 0.3, 0.05, 0.16, &"lamp_warm", 0.0, true)
+	for i in 3:
+		var x := (i - 1) * l * 0.32
+		k.b(x, h - 0.42, 0.405, l * 0.28, 0.34, 0.03, &"cable", 0.0, true)
+		for j in 3:
+			k.b(x - 0.18, h - 0.36 + j * 0.095, 0.425, l * 0.14, 0.035, 0.015, &"paint_white", 0.0, true)
+			k.b(x + l * 0.1, h - 0.36 + j * 0.095, 0.425, 0.16, 0.035, 0.015, &"paint_ochre", 0.0, true)
+
+## Framed sheets of the timetable behind the information desk.
+func _w_timetable(l: float, h: float, _t: float, mats: Array) -> void:
+	k.b(0, 0.35, 0.04, l, h - 0.35, 0.08, mats[0], 0.0, true)
+	var n := roundi(l / 0.75)
+	for i in n:
+		var x := (i + 0.5) * l / n - l * 0.5
+		k.b(x, 0.42, 0.085, l / n - 0.12, h - 0.5, 0.02, mats[1], 0.0, true)
+		k.b(x, h - 0.2, 0.1, l / n - 0.2, 0.07, 0.015, &"paint_red" if i % 3 == 1 else mats[0], 0.0, true)
+		for j in 5:
+			k.b(x - 0.04, 0.5 + j * 0.1, 0.1, l / n - 0.34, 0.03, 0.012, &"cable", 0.0, true)

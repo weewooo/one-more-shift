@@ -109,6 +109,14 @@ var _acc := 0.0
 var _skip := 0
 
 static var _spawned := 0
+static var _stiff := {}      ## clip -> how far its arms, chest and knees turn over one cycle by themselves
+var _loose: Array[Vector2] = []    ## turn and speed of what hangs on him: arms, elbows, head, each a spring
+var _landed := 0             ## feet that stood in the last frame
+var _luck: PackedFloat32Array = []     ## his own measures for what hangs on him, drawn once: hash() per frame and joint costs more than all springs
+var _axes := {}              ## bone * 4 + 0 right, 1 up, 2 ahead: that axis of the body in front of the joint; + 3 up behind it (elbow)
+var _straight := {}          ## knee -> its turn with a straight leg
+var _down: Array[Vector3] = []         ## where each thigh points, in its own space
+var _waver_phase := 0.0
 
 ## Running number for zombies whose id is a hash (solo): a group then shows every look once before one comes back.
 static func next_slot() -> int:
@@ -155,6 +163,17 @@ func build(model: Node3D, sk: Skeleton3D, _library: AnimationLibrary, getup_spee
 		_lean.append(rig.post[spec[0]].inverse() * turn * rig.post[spec[0]])
 	if _dead > 0:
 		_hang = moves.clip(rig, &"idle_slump").rot.slice(_dead, _dead + 3)
+	_luck = [lerpf(0.7, 1.3, roll(31)), lerpf(0.7, 1.3, roll(32)), lerpf(0.65, 1.2, roll(33)), lerpf(0.65, 1.2, roll(34)), 0.0, roll(41) * TAU,
+			lerpf(0.88, 1.12, roll(36)), lerpf(0.88, 1.12, roll(37)), lerpf(0.88, 1.12, roll(38)), lerpf(0.88, 1.12, roll(39)), lerpf(0.88, 1.12, roll(40))]
+	_waver_phase = roll(43) * TAU
+	for b: int in [3, 5, 7, 11]:
+		for k in 3:
+			_axes[b * 4 + k] = (rig.pre[b] * [Vector3.RIGHT, Vector3.UP, Vector3.FORWARD][k]).normalized()
+	for b: int in [8, 12]:
+		_axes[b * 4 + 3] = (rig.post[b].inverse() * Vector3.UP).normalized()
+	for b: int in [15, 19]:
+		_straight[b] = (rig.pre[b] * rig.post[b]).normalized()
+		_down.append(rig.post[b - 1].inverse() * Vector3.DOWN)
 	_out.resize(COUNT)
 	_snap.resize(COUNT)
 	# Callers switch `tree.active`. The node itself never evaluates anything. A body from the pool already has one.
@@ -610,6 +629,7 @@ func _locomotion(dt: float) -> void:
 			_idle_t += dt * idle_rate
 			playing = idle
 			_sample(rest, _idle_t, 0, COUNT)
+			_waver()
 		_personal()
 		return
 	# A class starts a little above the point where the slower one ends, so that nobody flickers between two gaits.
@@ -628,7 +648,96 @@ func _locomotion(dt: float) -> void:
 		_out[0] = Quaternion(Vector3.UP, _heading) * _out[0]
 		_out[1] = _out[1] * (rig.post[1].inverse() * Quaternion(Vector3.UP, -_heading * 0.8) * rig.post[1])
 		_hip = rig.hip + Quaternion(Vector3.UP, _heading) * (_hip - rig.hip)
+	_heavy_legs()
 	_personal()
+	if detail < 2 and dt > 0.0:
+		_dangle(dt)
+
+## Between two strikes he stands before his prey: some of the recorded idles hardly move there. He sways and breathes on top of them.
+func _waver() -> void:
+	if role == &"infected_elite" or detail >= 2:
+		return
+	var t := _idle_t
+	var own := _waver_phase
+	_out[3] = Quaternion(_axes[12], 0.075 * sin(t * 2.1 + own)) * Quaternion(_axes[14], 0.05 * sin(t * 1.3 + own + 1.0)) * _out[3]
+	_out[5] = Quaternion(_axes[20], 0.11 * sin(t * 2.7 + own + 0.6)) * Quaternion(_axes[21], 0.13 * sin(t * 1.7 + own + 2.0)) * _out[5]
+	_out[7] = Quaternion(_axes[28], 0.12 * sin(t * 2.3 + own + 1.4)) * _out[7]
+	_out[11] = Quaternion(_axes[44], 0.12 * sin(t * 1.9 + own + 3.1)) * _out[11]
+
+## The runners behind the walks and jogs lift their heels like healthy people. The dead drag them: whatever a knee bends beyond the limit of
+## its class counts less, but only while the leg trails behind: on its way past the other one the foot needs the room, or it would scrape.
+func _heavy_legs() -> void:
+	var limit: float = TUNE.knee_from[pace]
+	if limit <= 0.0 or role == &"infected_elite":
+		return
+	for b: int in [15, 19]:
+		var straight: Quaternion = _straight[b]
+		var size := straight.angle_to(_out[b])
+		if size <= limit:
+			continue
+		var behind := 1.0 - smoothstep(-0.45, -0.1, _thigh(b - 1))
+		if behind > 0.0:
+			_out[b] = straight.slerp(_out[b], (limit + (size - limit) * lerpf(1.0, TUNE.knee_share, behind)) / size)
+
+## Swing of a thigh, rad, ahead of the body = positive.
+func _thigh(b: int) -> float:
+	var way := (_out[b] * _down[0 if b == 14 else 1]) * rig.pre[b]      # q * v turns, v * q turns back
+	return atan2(-way.z, -way.y)
+
+## Farthest turn of a bone from its first frame over the whole clip, rad.
+static func _range(c: InfectedMoves.Clip, b: int) -> float:
+	var most := 0.0
+	for f in c.frames:
+		most = maxf(most, c.rot[b].angle_to(c.rot[f * COUNT + b]))
+	return most
+
+## Nothing that hangs on a walking corpse holds still: arms swing against the legs and come late, elbows later, the head drops with every
+## step. The recordings keep what they have, only what is missing up to the measure of the class is added, so an arm that swings already
+## stays as it is and one that was laid out like a board comes alive. All from the legs drawn now and the seed: the same on both PCs.
+func _dangle(dt: float) -> void:
+	if role == &"infected_elite":
+		return
+	if _loose.is_empty():
+		_loose.resize(5)
+	var has: PackedFloat32Array = _stiff.get(_gait, PackedFloat32Array())
+	if has.is_empty():
+		for b: int in [7, 11, 3]:
+			has.append(_range(_gait, b))
+		_stiff[_gait] = has
+	var step := clampf((_thigh(18) - _thigh(14)) * 1.15, -1.0, 1.0)      # 1 = right leg ahead
+	var swing: float = TUNE.arm_swing[pace]
+	var down := planted & ~_landed
+	_landed = planted
+	var jolt: float = TUNE.step_jolt[pace] if down != 0 else 0.0
+	var n := maxi(1, ceili(dt / 0.017))
+	var h := dt / n
+	for i in 2:
+		var bone := 7 + i * 4
+		var own := swing * _luck[2 + i]
+		if bone == _dead:
+			own *= 1.25
+		else:
+			own = maxf(own * 0.2, own - has[i])
+		var arm := _spring(_loose[i] - Vector2(0.0, jolt * 0.35), own * (step if i == 0 else -step), TUNE.loose_rate[0] * _luck[6 + i], 0.5, n, h)
+		var lag := clampf(arm.x / maxf(own, 0.05), -1.0, 1.0) * TUNE.elbow_swing * (0.5 if bone == _dead else 1.0)
+		var elbow := _spring(_loose[2 + i], lag, TUNE.loose_rate[1] * _luck[8 + i], 0.5, n, h)
+		_loose[i] = arm
+		_loose[2 + i] = elbow
+		_out[bone] = Quaternion(_axes[bone * 4], arm.x) * _out[bone]
+		var bend := maxf(0.0, TUNE.elbow_swing * 0.4 + elbow.x)
+		_out[bone + 1] = _out[bone + 1] * Quaternion(_axes[bone * 4 + 7], -bend if i == 0 else bend)
+	_loose[4] = _spring(_loose[4] - Vector2(0.0, jolt * _luck[int(down == 1)]), 0.0, TUNE.loose_rate[2] * _luck[10], 0.32, n, h)
+	# The shoulders go against the hips, a little to the side of the leg that stands. Never more than a person's: he must not roll.
+	var yaw := maxf(0.0, float(TUNE.chest_swing) - has[2]) * -step
+	_out[3] = Quaternion(_axes[13], yaw) * _out[3]
+	_out[5] = Quaternion(_axes[20], _loose[4].x) * Quaternion(_axes[22], sin(phase * TAU + _luck[5]) * TUNE.head_roll) * _out[5]
+
+static func _spring(s: Vector2, goal: float, w: float, damp: float, n: int, h: float) -> Vector2:
+	for k in n:
+		s.y += ((goal - s.x) * w * w - s.y * 2.0 * damp * w) * h
+		s.x += s.y * h
+	s.x = clampf(s.x, -1.1, 1.1)
+	return s
 
 ## The gait of the present class. Drawn once, at the first step, from slot and own speed; both are the same on host and guest.
 func _own_gait() -> StringName:

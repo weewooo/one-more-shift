@@ -13,14 +13,22 @@ const CLOTH_STROKES := preload("res://assets/textures/painted/cloth.png")
 const LAYER := 1 << 10        ## render layer 11 = viewmodel (ViewmodelLightTuning.layer); world lights reach all layers
 
 static var _live: Array[WeakRef] = []
+static var _lit := Vector3.INF        ## what they were last given
+static var _lit_fill := 0.0
 
 static func register(m: ShaderMaterial) -> ShaderMaterial:
 	_live.append(weakref(m))
+	_lit = Vector3.INF
 	return m
 
 ## Ambient radiance (linear) and albedo share added as emission for every live viewmodel material.
 static func set_lighting(ambient: Color, min_fill: float) -> void:
 	var amb := Vector3(ambient.r, ambient.g, ambient.b)
+	# Every changed value makes the graphics card take over the whole material again. A new one starts with the light of the moment.
+	if amb.distance_squared_to(_lit) < 1e-6 and absf(min_fill - _lit_fill) < 0.001:
+		return
+	_lit = amb
+	_lit_fill = min_fill
 	var i := _live.size() - 1
 	while i >= 0:
 		var m := _live[i].get_ref() as ShaderMaterial

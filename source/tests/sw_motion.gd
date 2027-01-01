@@ -50,7 +50,7 @@ func _transitions() -> bool:
 			and EnemyAnim.hit_clip(Vector3.BACK, &"r_arm") == &"hit_right"
 	# A chest-adjacent forearm must use the hitbox's bone even if its impact point is closer to the torso.
 	var hit := {"zone": WeaponDef.Zone.BODY, "hit_bone": "mixamorig_LeftForeArm", "point": e.global_position + Vector3.UP, "lethal": true}
-	ok = e._hit_reaction(12.0, hit, Vector3.BACK) == &"l_arm" and ok
+	ok = EnemyLook.region_of(e._struck_bone(hit)) == &"l_arm" and ok
 	var mid := e.anim.set_locomotion(Vector3.ZERO, true, 0.08)
 	var frozen := e.anim.set_locomotion(Vector3.ZERO, false, 0.0)
 	var lowered := e.anim.set_locomotion(Vector3.FORWARD * 4.6, false, 0.12)

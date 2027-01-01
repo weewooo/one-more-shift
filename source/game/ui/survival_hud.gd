@@ -35,6 +35,10 @@ var _zone_left := 0.0
 var _scan := 0.0
 var _job_was := 0
 var _job_left := 0.0               ## s for which a finished or missed job still shows
+var _alarm_was := 0                ## kind of the zone event that is still to come
+var _alarm_left := 0.0             ## s for which its start shows
+const ALARM_SHOW := 2.6
+const ALARM_LAST := 3              ## the last seconds are counted large
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -115,6 +119,12 @@ func _process(dt: float) -> void:
 	if game.jobs.state != _job_was:
 		_job_was = game.jobs.state
 		_job_left = 3.0
+	# Read from the event itself, not from a message: the guest has the same fields, so both see the same countdown.
+	var coming: int = game.events.kind if game.events.warn > 0.0 else 0
+	if _alarm_was != 0 and coming == 0 and game.events.running():
+		_alarm_left = ALARM_SHOW
+	_alarm_was = coming
+	_alarm_left = maxf(0.0, _alarm_left - dt) if game.events.kind != 0 else 0.0
 	_place_radar()
 	queue_redraw()
 
@@ -155,6 +165,8 @@ func _draw() -> void:
 		_draw_prompt(prompt_parts(_offer, game.points[seat]), k)
 	elif _receipt_left > 0.0:
 		_draw_prompt({"key": "", "target": _receipt, "note": "", "tone": _receipt_tone, "hold": 0.0}, k)
+	if _alarm_was != 0 or _alarm_left > 0.0:
+		_draw_alarm(k)
 	if _stamp_left > 0.0:
 		_draw_stamp(k)
 	if game.phase == 0 and not game.down[seat]:
@@ -221,6 +233,45 @@ func _draw_fumes(_k: float) -> void:
 		draw_rect(Rect2(size.x - in_x, 0, in_x, size.y), tone)
 		draw_rect(Rect2(0, 0, size.x, in_y), tone)
 		draw_rect(Rect2(0, size.y - in_y, size.x, in_y), tone)
+
+## A zone turns against the players: what, where and the seconds until then, large enough to read while shooting. Under it what to do.
+func _draw_alarm(k: float) -> void:
+	var ev: RefCounted = game.events
+	var gas: bool = ev.kind == 1
+	var here: bool = ev.inside(seat)
+	var coming: bool = ev.warn > 0.0
+	var left := ceili(float(ev.warn))
+	var last := coming and left <= ALARM_LAST
+	var head := str(ev.title())
+	var note := ""
+	if coming:
+		note = "GET OUT" if here else "STAY OUT"
+	else:
+		head = ("GAS RELEASED  /  %s" if gas else "LIGHTS OUT  /  %s") % str(game.zones[ev.zone].name).to_upper()
+		note = ("GET OUT" if here else "A GRENADE LIGHTS IT") if gas else ("WATCH FOR THEIR EYES" if here else "STAY OUT")
+	var alpha := 1.0 if coming else minf(1.0, _alarm_left * 3.0)
+	var px := int(40 * k)
+	var small := maxi(13, int(22 * k))
+	var count := str(left) if coming else ""
+	var big := int(74 * k)
+	var room := 84.0 * k if coming else 0.0
+	var text := maxf(UI.text_width(head, px, UI.head_font()), UI.text_width(note, small))
+	var w := text + 48.0 * k + room
+	var r := Rect2(Vector2((size.x - w) * 0.5, size.y * 0.115), Vector2(w, 88.0 * k))
+	UI.hud_plate(self, r, k, 0.94 * alpha, RED)
+	UI.hud_text(self, head, r.position + Vector2(24.0, 45.0) * k, px, Color(UI.TEXT, alpha), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.head_font())
+	UI.hud_text(self, note, r.position + Vector2(24.0, 74.0) * k, small, Color(RED if here else UI.TEXT_DIM, alpha))
+	if not coming:
+		return
+	# Every second lands with a punch, the last three on a red field.
+	var warn: float = ev.warn
+	var age := fposmod(-warn, 1.0)
+	var field := Rect2(r.end - Vector2(room, r.size.y), Vector2(room, r.size.y))
+	if last:
+		draw_rect(field, RED)
+	draw_set_transform(field.get_center(), 0.0, Vector2.ONE * (1.0 + (0.55 if last else 0.12) * pow(1.0 - minf(1.0, age / 0.2), 2.0)))
+	UI.hud_text(self, count, Vector2(-room, big * 0.36), big, UI.INK if last else RED, HORIZONTAL_ALIGNMENT_CENTER, room * 2.0, UI.head_font())
+	draw_set_transform(Vector2.ZERO)
 
 ## One line per task under the minimap: what, how far, what for.
 func _draw_tasks(k: float) -> void:

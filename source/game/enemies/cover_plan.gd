@@ -327,7 +327,11 @@ func move(e: Rifleman, dt: float) -> Array:
 	var destination := hide + offset if phase == Phase.STEP else hide
 	var delta := destination - e.global_position
 	var flat := delta.slide(Vector3.UP)
-	if flat.length() <= 0.16 and absf(delta.y) <= 0.38:
+	# At elevated cover the last few centimetres can uncover the sight line.
+	var arrived := flat.length() <= 0.16 and absf(delta.y) <= 0.38
+	if arrived and phase == Phase.STEP and not e.los(e.eye(), target):
+		arrived = flat.length() <= 0.01
+	if arrived:
 		if phase == Phase.STEP:
 			var duration := maxf(e.config.peek_time, e.config.first_warning_time + e.config.reaction_max + 0.84)
 			_phase(e, Phase.FIRE, duration)

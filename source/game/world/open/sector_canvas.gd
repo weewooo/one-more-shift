@@ -11,6 +11,7 @@ const Mast := preload("res://game/world/open/relay_mast.gd")
 const ForestMesh := preload("res://game/world/chunks/forest_mesh.gd")
 const GROUND := preload("res://game/world/open/ow_ground.gdshader")
 const NAV_BORDER := 1.0
+const CargoDrop := preload("res://game/world/hazards/cargo_drop.gd")
 const BIN := 8.0
 
 ## Ground tint per district (city, industry, harbor, forest, quarry) and for worn ground.
@@ -145,6 +146,11 @@ func hazard_scene(kind: StringName, pos: Vector3, yaw := 0.0) -> void:
 	kind = HAZARD_ALIAS.get(kind, kind)
 	if kind == &"barrel":
 		barrel(pos)
+		return
+	if kind == &"cargo":
+		# Harbor recipes give the suspension point. CargoDrop mounts at floor level.
+		var floor_point := on_ground(pos.x, pos.z)
+		_dyn_specs.append({"kind": kind, "pos": floor_point, "ceiling": pos.y - floor_point.y})
 		return
 	if not HAZARD_SCENES.has(kind):
 		skipped_hazards.append(String(kind))
@@ -470,6 +476,9 @@ func _bake_nav() -> void:
 	nm.agent_max_slope = 40.0
 	nm.border_size = NAV_BORDER
 	if not flat:
+		# A diagonal capsule needs clearance on both sides of a simplified
+		# contour. Keep one extra voxel between its path and hillside obstacles.
+		nm.agent_radius = 0.75
 		nm.detail_sample_distance = 4.0      # follow the terrain closely: two neighbours must agree on the border height
 		nm.detail_sample_max_error = 0.4
 	nm.filter_baking_aabb = AABB(Vector3(-NAV_BORDER, bounds.position.y, -NAV_BORDER), Vector3(S + 2.0 * NAV_BORDER, bounds.size.y, S + 2.0 * NAV_BORDER))
@@ -498,8 +507,11 @@ func _build_spec(s: Dictionary) -> void:
 	if gone.has(_dyn_i):
 		return
 	var before := _dyn.get_child_count()
-	super(s)
-	if _dyn.get_child_count() > before and s.kind in [&"barrel", &"glass", &"hazard_scene"]:
+	if s.kind == &"cargo":
+		CargoDrop.mount(_dyn, s.pos, s.ceiling)
+	else:
+		super(s)
+	if _dyn.get_child_count() > before and s.kind in [&"barrel", &"glass", &"hazard_scene", &"cargo"]:
 		_spec_nodes[_dyn_i] = _dyn.get_child(before)
 
 ## Spec indices whose node was destroyed since it was built (barrel blown, glass broken and freed).
@@ -510,6 +522,8 @@ func take_gone() -> Dictionary:
 			gone[i] = true
 		elif n is BreakableGlass and (n as CollisionObject3D).collision_layer == 0:
 			gone[i] = true              # a broken pane stays in the tree without collision
+		elif n is CargoDrop and n.triggered:
+			gone[i] = true
 	_spec_nodes.clear()
 	return gone
 

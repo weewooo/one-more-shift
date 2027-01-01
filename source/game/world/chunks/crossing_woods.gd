@@ -8,6 +8,7 @@ const Y := -3.0
 const HUT := 20.75
 const TUNNEL := Vector3(20.75, Y, -64)      ## the way out of the hall
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Head := preload("res://game/world/chunks/tunnel_head.gd")
 const CHIPPER := Vector3(12.55, Y, -21.2)
 const EXHAUST := Vector3(0, 2.04, -0.74)
 
@@ -46,13 +47,10 @@ static func build(c: ChunkLvl) -> void:
 ## Timbered tunnel mouth in the rock at the end of the trail.
 static func _tunnel(c: ChunkLvl, land: Forest) -> void:
 	var x := TUNNEL.x
-	c.wall_z(-63.75, x - 2.9, x + 2.9, Y, Y + 4.6, [x], &"concrete_dark")
-	HallKit.mine_gate(c, x, -63.5, 1.0, Y)
-	c.colbox(Vector3(x, Y + 4.6, -63.75), Vector3(5.8, 9.4, 0.5))
-	for span: Vector2 in [Vector2(10, x - 2.9), Vector2(x + 2.9, 31.5)]:
+	Head.build(c, land, x, -64, 1.0, Y, Vector3(15.0, 15.6, 15.0), Head.GREY)
+	for span: Vector2 in [Vector2(10, x - 3.4), Vector2(x + 3.4, 31.5)]:
 		c.colbox(Vector3((span.x + span.y) * 0.5, Y, -63.75), Vector3(span.y - span.x, 14.0, 0.5))
 		land.cliff(Vector3(span.x, Y, -64), Vector3(span.y, Y, -64), Vector3.BACK, 3, 0.9, 1.0, 2 if span.x < x else 1)
-	land.cliff(Vector3(x - 2.9, Y + 4.7, -64), Vector3(x + 2.9, Y + 4.7, -64), Vector3.BACK, 3, 0.5, 0.65)
 	for dz: float in [0.9, 2.2]:
 		for s: float in [-1.0, 1.0]:
 			c.box(Vector3(x + s * 2.3, Y, -64 + dz), Vector3(0.36, 3.9, 0.36), &"wood_old")

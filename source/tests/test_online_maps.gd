@@ -26,7 +26,7 @@ func run() -> Array:
 			failures.append("Map ID %d" % id)
 		if not layout.skipped_kits.is_empty():
 			failures.append("Map %d removed cover visuals %s" % [id, layout.skipped_kits])
-		var walls := layout.get_node("AtriumGarden/WallrunSolid" if id == 3 else "WallrunSolid")
+		var walls := layout.get_node("WallrunSolid")
 		if not walls.is_in_group(&"wallrun") or walls.get_child_count() < 4:
 			failures.append("Map %d wallrun surfaces" % id)
 		var shapes := layout.find_children("*", "CollisionShape3D", true, false)
@@ -44,7 +44,8 @@ func run() -> Array:
 			_skybridge(layout, shapes, capsule, failures)
 		if id == 4:
 			_relay(layout, shapes, capsule, failures)
-		var hook := Vector3(0, 5.2, [0, 6, 3, 0][id - 1])
+		_fair(shapes, "Map %d" % id, failures)
+		var hook := Vector3(0, 5.2, [0, 0, 3, 0][id - 1])
 		if not _blocked(shapes, capsule, hook, Vector3.UP * 6):
 			failures.append("Map %d grapple beam" % id)
 	MAPS.build(room, MAPS.RING)
@@ -57,12 +58,7 @@ func _ring(layout: ChunkBase, capsule: CapsuleShape3D, failures: Array) -> void:
 	var shapes := layout.find_children("*", "CollisionShape3D", true, false)
 	if not layout.skipped_kits.is_empty():
 		failures.append("Ring removed cover visuals %s" % [layout.skipped_kits])
-	var turn := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
-	for shape: CollisionShape3D in shapes:
-		var twin := (turn * shape.transform).origin
-		var size := (shape.shape as BoxShape3D).size
-		if not shapes.any(func(o: CollisionShape3D) -> bool: return o.position.distance_to(twin) < 0.02 and (o.shape as BoxShape3D).size.distance_to(size) < 0.02):
-			failures.append("Ring is unfair at %s size %s" % [shape.position, size])
+	_fair(shapes, "Ring", failures)
 	if layout.stair_runs.size() != 6:
 		failures.append("Ring needs two flights per deck and two to the canvas")
 	var sight := CapsuleShape3D.new()
@@ -88,6 +84,21 @@ func _ring(layout: ChunkBase, capsule: CapsuleShape3D, failures: Array) -> void:
 	if not _blocked(shapes, capsule, Vector3(3.48, 6.5, 0), Vector3.UP * 3):
 		failures.append("Ring hook eye")
 
+## Every collision box has its twin at the other end.
+func _fair(shapes: Array, who: String, failures: Array) -> void:
+	var boxes := []
+	for shape: CollisionShape3D in shapes:
+		var xf := shape.transform
+		var node := shape.get_parent() as Node3D
+		while node.name != &"OnlineMap":
+			xf = node.transform * xf
+			node = node.get_parent() as Node3D
+		var size := (shape.shape as BoxShape3D).size
+		boxes.append([xf.origin, (xf * AABB(-size * 0.5, size)).size])
+	for box: Array in boxes:
+		var twin := (box[0] as Vector3) * Vector3(-1, 1, -1)
+		if not boxes.any(func(o: Array) -> bool: return (o[0] as Vector3).distance_to(twin) < 0.02 and (o[1] as Vector3).distance_to(box[1]) < 0.02):
+			failures.append("%s is unfair at %s size %s" % [who, box[0], box[1]])
 
 func _path(shapes: Array, capsule: CapsuleShape3D, way: Array, failures: Array, id: int) -> void:
 	for i in range(1, way.size()):

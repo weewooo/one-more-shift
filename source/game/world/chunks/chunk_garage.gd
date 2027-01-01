@@ -1,5 +1,4 @@
 extends ChunkLvl
-## Night market on a parking deck: stalls between the parked cars, paper lanterns, a neon bowl over the middle deck.
 ## Split-level parking garage 28 x 54 m. Half-levels sit 3 m apart: a straight middle deck (y 0, concrete causeway), a west half-level
 ## that goes DOWN (-3) by a car ramp, an east half-level that goes UP (+3) by a car ramp, a pay booth with two doors, two pedestrian
 ## stair cores in the middle zone, an open lift shaft and a covered bay under the upper deck.
@@ -8,7 +7,6 @@ extends ChunkLvl
 
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
-const Town := preload("res://game/world/chunks/kit_town.gd")
 const DressB := preload("res://game/world/chunks/dress_b.gd")
 const Vehicle := preload("res://game/world/chunks/sw_vehicle.gd")
 const L := 54.0
@@ -31,24 +29,6 @@ func meta() -> Dictionary:
 var _climb := false
 var _ytop := 7.5
 
-func _market() -> void:
-	var town := Town.new(self)
-	var kit := HallKit.new(self)
-	town.neon(Vector3(0, 4.3, -7.2), 0.0, _ytop - 0.4)
-	town.noodle_cart(Vector3(-5.2, 0, -2.4), -0.5, &"paint_red")
-	town.noodle_cart(Vector3(-2.9, 0, -9.0), PI * 0.5, &"paint_blue")
-	kit.put(&"stall", Vector3(-2.9, 0, -12.6), PI * 0.5)
-	kit.put(&"stall", Vector3(2.95, 0, -16.4), -PI * 0.5)
-	town.noodle_cart(Vector3(6.0, 0, -5.0), 0.3, &"paint_green")
-	kit.put(&"cafe", Vector3(5.2, 0, -1.6), 0.4)
-	for run: Array in [[-3.6, -4.4], [-9.4, -10.6], [-15.0, -14.2], [-20.6, -21.6], [-26.0, -25.2]]:
-		town.lanterns(Vector3(-4.6, 5.3, run[0]), Vector3(4.6, 5.3, run[1]), 0.5, 7)
-	if not _climb:
-		kit.put(&"stall", Vector3(2.9, 0, -28.4), -PI * 0.5)
-		town.noodle_cart(Vector3(2.9, 0, -31.8), -PI * 0.5, &"paint_red")
-		town.lanterns(Vector3(-4.6, 5.3, -31.0), Vector3(4.6, 5.3, -32.0), 0.5, 7)
-		town.lanterns(Vector3(-4.6, 5.3, -37.0), Vector3(4.6, 5.3, -36.2), 0.5, 7)
-	light(Vector3(0, 3.6, -18.0), 9.0, 1.8, Color(1.0, 0.62, 0.42))
 
 # ---- small helpers -----------------------------------------------------------------------------------------------------
 static func _sy(za: float, ya: float, zb: float, yb: float, z: float) -> float:
@@ -388,7 +368,6 @@ func _layout() -> void:
 		slot(Vector3(-8.5, _sy(ZC, YL, ZD, 0.0, -33.25), -33.25), &"flank")
 		slot(Vector3(8.5, _sy(ZC, YU, ZD, 0.0, -33.25), -33.25), &"elevated")
 	slot(Vector3(0, ex_y, -L + 1.8), &"entrance")
-	_market()
 	HallFill.run(self, {"tags": "street", "only": [&"bins", &"bikes", &"cartons", &"vending", &"crates"],
 		"islands": 3, "way": 1.6, "levels": [0.0, YL, YU], "island_ids": [&"sandbags", &"barricade", &"cartons"]})
 	reverb(Vector3(0, 2, -L * 0.5), Vector3(28, 12, L), &"hall")
@@ -592,13 +571,6 @@ func _exit_markings(y: float) -> void:
 		return
 	for s: float in [-1, 1]:
 		vbox(Vector3(1.82*s, y, -53.17), Vector3(0.10, 3.64, 0.095), &"lamp_green")
-		for i in 2:
-			var nose := Vector3(s*(2.18 + i*1.05), y+2.25, -53.42)
-			for arm: float in [-1, 1]:
-				vbar(nose, nose + Vector3(s*0.68,arm*0.58,0),0.17,&"lamp_green")
-		for z: float in [-14.8, -20.6, -25.3, -43.0, -49.3]:
-			var tip := Vector3(0, (y if z < -40 else 0.0)+0.029, z)
-			vbar(tip,tip + Vector3(s*0.84,0,0.86),0.17,&"lamp_green",0.018)
 	vbox(Vector3(0,y+3.65,-53.18),Vector3(3.75,0.12,0.10),&"lamp_green")
 	# Board of the EXIT letters half way, on two rods.
 	vboxc(Vector3(0, 4.68, -26.05), Vector3(4.1 if _climb else 1.9, 1.05, 0.05), &"trim")

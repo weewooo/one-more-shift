@@ -30,6 +30,28 @@ static func _wire_mesh(mesh: Mesh) -> ConcavePolygonShape3D:
 	result.backface_collision = true
 	return result
 
+static var _lock := Mutex.new()
+
+## Reading the triangles back and sorting them takes up to 230 ms. The thread that builds a room with a fence calls this first.
+static func warm(mesh: Mesh = null) -> void:
+	_lock.lock()
+	var known := _fence_shape != null
+	_lock.unlock()
+	if known:
+		return
+	var model_: Node = null
+	if mesh == null and ResourceLoader.exists(MODEL):
+		model_ = (load(MODEL) as PackedScene).instantiate()
+		var body := model_.find_child("Body", true, false) as MeshInstance3D
+		mesh = body.mesh if body != null else null
+	var shape: ConcavePolygonShape3D = _wire_mesh(mesh) if mesh != null else null      # not under the lock: the engine may wait for the main thread here
+	if model_ != null:
+		model_.free()
+	_lock.lock()
+	if _fence_shape == null:
+		_fence_shape = shape
+	_lock.unlock()
+
 func _plate(frame: Transform3D) -> void:
 	# The old corner at x=0.08005 grazed an 80 mm half-width grenade by
 	# less than a motion margin, masking the wire behind it. A visible
@@ -54,7 +76,7 @@ func _build() -> void:
 		add_box_shape(Vector3(3.0, 2.45, 0.24), Vector3(0, 1.225, 0.06))
 		return
 	if _fence_shape == null:
-		_fence_shape = _wire_mesh(body.mesh)
+		warm(body.mesh)
 	var shape := CollisionShape3D.new()
 	shape.shape = _fence_shape
 	shape.transform = model.transform * body.transform

@@ -11,6 +11,8 @@ const ThrowCue := preload("res://game/player/throw_cue.gd")
 const GunEdges := preload("res://game/enemies/gun_edges.gd")
 const Mods := preload("res://game/weapons/attachment_catalog.gd")
 const Conduction := preload("res://game/fx/electric_execution.gd")
+const Bolt := preload("res://game/fx/spark_bolt.gd")
+const Flames := preload("res://game/fx/body_flames.gd")
 const InfectedSkin := preload("res://game/enemies/infected_skin.gd")
 static var _held := {}                 ## path -> scene. Kept, or the next first time would read the file again
 
@@ -84,6 +86,12 @@ static func _flames(stage: Node3D) -> void:
 	# The bolt itself lives a quarter of a second, too short for the stage: its material on something that stays.
 	ArcBolt.strike(stage, Vector3(-0.5, 1.3, 0.5), Vector3(0.5, 1.3, 0.5))
 	_mesh(stage, BoxMesh.new(), ArcBolt._mat)
+	_mesh(stage, Conduction.sample(), Bolt.paint())          # Rivet Arc
+	var fire := MultiMeshInstance3D.new()                    # Furnace 8
+	fire.multimesh = Flames.sheet(1)
+	fire.multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 0.5)))
+	fire.multimesh.set_instance_custom_data(0, Color(0, 1, 0, 0))
+	stage.add_child(fire)
 
 static func _shock(stage: Node3D) -> void:
 	var ring := Shock.new()

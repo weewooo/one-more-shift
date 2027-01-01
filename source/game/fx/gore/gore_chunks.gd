@@ -58,12 +58,13 @@ func _ready() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = shape_mesh(shape)
 		mm.instance_count = SLOTS
-		mm.visible_instance_count = SLOTS
+		mm.visible_instance_count = 0
 		var draw := MultiMeshInstance3D.new()
 		draw.multimesh = mm
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		draw.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
 		draw.add_to_group(&"gore_wounds")
+		draw.visible = false          # every room has its own pool, and six empty draws each went to the graphics card all the time
 		add_child(draw)
 		_meshes.append(mm)
 		_next.append(0)
@@ -96,8 +97,8 @@ func throw(shape: int, at: Vector3, dir: Vector3, force: float) -> void:
 	bit.debt = 0.0
 	bit.state = 1
 	bit.bled = false
-	for draw in get_children():
-		draw.visible = true
+	_meshes[shape].visible_instance_count = maxi(_meshes[shape].visible_instance_count, i + 1)
+	(get_child(shape) as Node3D).visible = true
 	set_physics_process(true)
 
 func _physics_process(dt: float) -> void:
@@ -128,6 +129,9 @@ func _physics_process(dt: float) -> void:
 			_meshes[shape].set_instance_transform(i, Transform3D(bit.turn.scaled(Vector3.ONE * size), bit.at))
 	if not busy:
 		set_physics_process(false)
+		for shape in _meshes.size():
+			_meshes[shape].visible_instance_count = 0
+			(get_child(shape) as Node3D).visible = false
 
 func _fly(bit: Bit, space: PhysicsDirectSpaceState3D) -> void:
 	var dt := bit.debt

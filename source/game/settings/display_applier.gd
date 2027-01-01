@@ -121,7 +121,16 @@ static func mobile() -> bool:
 
 ## Graphics built into the processor, or no graphics card at all.
 static func weak_gpu() -> bool:
-	return not headless() and RenderingServer.get_video_adapter_type() in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]
+	return not headless() and integrated(RenderingServer.get_video_adapter_type(), RenderingServer.get_video_adapter_name())
+
+## Vulkan names the kind of card. Its replacements on old drivers (Direct3D 12, OpenGL) may not, so the name counts as well.
+static func integrated(type: int, adapter: String) -> bool:
+	if type in [RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, RenderingDevice.DEVICE_TYPE_CPU]:
+		return true
+	var card := adapter.to_lower().replace("(r)", "").replace("(tm)", "").replace("  ", " ")
+	if card.contains("intel"):
+		return RegEx.create_from_string("arc( pro)? [ab]\\d\\d").search(card) == null       # A770, B580: real cards
+	return RegEx.create_from_string("radeon (graphics|r[2-7] graphics|(rx )?vega ([2-9]|1[01])\\b|\\d{3}m\\b|(hd )?\\d{4}[dg]\\b)|basic render|llvmpipe|swiftshader|adreno").search(card) != null
 
 ## A key the running renderer cannot honour. The stored value stays as it is.
 static func unavailable(key: StringName) -> bool:
@@ -144,6 +153,9 @@ static func effective(key: StringName, value: Variant) -> Variant:
 static func light_wanted(choice: int, weak: bool) -> bool:
 	return choice == Renderer.LIGHT or (choice == Renderer.AUTO and weak)
 
+## The light renderer was chosen during this start, the engine had already opened the full one.
+static var light_is_new := false
+
 ## Returns true when the next start uses another renderer than this one.
 static func store_renderer(choice: int) -> bool:
 	if headless():
@@ -157,6 +169,7 @@ static func store_renderer(choice: int) -> bool:
 				push_warning("Cannot store the renderer choice: " + error_string(FileAccess.get_open_error()))
 				return false
 			file.store_string(text)
+			light_is_new = true
 	elif FileAccess.file_exists(RENDERER_FILE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(RENDERER_FILE))
 	return not compatibility() and light != mobile()

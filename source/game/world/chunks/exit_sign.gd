@@ -15,7 +15,8 @@ const FORMS := {
 		[&"steel", Vector3(0.38, 0.14, 0.4), Vector3(1.66, 3.19, 0.98)], [&"steel", Vector3(0.36, 0.16, 0.34), Vector3(1.66, 0.8, 0.95)]],
 		"wide": [[&"trim", Vector3(3.5, 0.28, 0.2), Vector3(0, 3.75, 0.95)], [&"lamp_green", Vector3(2.9, 0.13, 0.05), Vector3(0, 3.75, 1.07)]], "lamp": [Vector3(0, 3.0, 1.7), 4.5, 0.65]},
 	&"signal": {"parts": [[&"concrete", Vector3(0.72, 0.48, 0.8), Vector3(0, 0.24, 0)], [&"steel", Vector3(0.28, 3.5, 0.3), Vector3(0, 2.23, 0)], [&"trim", Vector3(0.6, 1.9, 0.36), Vector3(0, 2.95, 0.2)],
-		[&"lamp_green", Vector3(0.32, 1.45, 0.06), Vector3(0, 2.95, 0.41)], [&"trim", Vector3(0.68, 0.14, 0.65), Vector3(0, 3.96, 0.29)], [&"paint_white", Vector3(0.31, 0.18, 0.33), Vector3(0, 1.28, 0)]],
+		[&"lamp_green", Vector3(0.32, 1.45, 0.06), Vector3(0, 2.95, 0.41)], [&"trim", Vector3(0.68, 0.14, 0.65), Vector3(0, 3.96, 0.29)], [&"paint_white", Vector3(0.31, 0.18, 0.33), Vector3(0, 1.28, 0)],
+		[&"steel_light", Vector3(0.48, 1.66, 0.03), Vector3(0, 2.95, 0.012)]],                 # back plate: from the next room it is a cabinet, no dead lamp
 		"foot": Vector3(0.72, 3.9, 0.8), "lamp": [Vector3(-4.8, 2.5, 1.4), 4.5, 0.55]},
 	&"desert": {"parts": [[&"wood_old", Vector3(0.32, 3.7, 0.32), Vector3(0, 1.65, 0)], [&"wood_old", Vector3(0.62, 1.85, 0.16), Vector3(0, 2.5, 0.24)], [&"trim", Vector3(0.52, 1.65, 0.18), Vector3(0, 2.5, 0.41)],
 		[&"lamp_green", Vector3(0.32, 1.3, 0.06), Vector3(0, 2.5, 0.53)], [&"canvas", Vector3(0.82, 0.12, 0.95), Vector3(0, 3.46, 0.32)], [&"pipe_brass", Vector3(0.56, 0.14, 0.24), Vector3(0, 1.74, 0.41)]],
@@ -40,7 +41,10 @@ static func form_of(room: ChunkBase, way: ConnectorDef) -> StringName:
 	for gate: Vector3 in room.get_meta(&"mine_gates", []):
 		if gate.distance_to(way.pos) < 1.0:
 			return &"timber"
-	var fx: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"FxDirector")
+	var fx := _director
+	if fx == null and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		fx = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"FxDirector")
+		_director = fx
 	var look: StringName = fx.call(&"look_of", room) if fx != null else room.fx_biome()
 	var side := way.facing.cross(Vector3.UP)
 	var framed := way.type != ConnectorDef.STREET and way.type != ConnectorDef.ROOFTOP
@@ -54,33 +58,49 @@ static func form_of(room: ChunkBase, way: ConnectorDef) -> StringName:
 		return &"desert"
 	return &"roof" if room.fx_biome() == &"roof" else &"signal"
 
-static func mount(room: ChunkBase, way: ConnectorDef) -> Node3D:
+static var _director: Node            ## found by the first sign
+
+## Form and places of the sign, worked out while the room is being built on its thread: looking for free ground takes up to 5 ms.
+## Empty as long as no sign has stood yet, then mount() does it.
+static func plan_for(room: ChunkBase, way: ConnectorDef) -> Dictionary:
+	if not is_instance_valid(_director):
+		return {}
+	var form_ := form_of(room, way)
+	return {"form": form_, "spots": _spots(room, way, form_) if REACH.has(form_) else {}}
+
+static func _facing(way: ConnectorDef) -> Basis:
+	var into := -way.facing               # local +Z points back into the room
+	return Basis(Vector3.UP, atan2(into.x, into.z))
+
+static func _spots(room: ChunkBase, way: ConnectorDef, form_: StringName) -> Dictionary:
+	var spots := {}
+	# Narrower where a parapet or a wall stands in the usual place, never closer than 2.8 m unless the form is.
+	for cut: float in [0.0, 0.4, 0.8, 1.2, 1.8]:
+		var reach: float = REACH[form_] - cut
+		if cut > 0.0 and reach < 2.8:
+			break
+		var found := {}
+		for s: float in [-1.0, 1.0]:
+			var y := _ground(room, way.pos, _facing(way), s * reach, FORMS[form_].foot)
+			if not is_nan(y):
+				found[s] = Vector3(s * reach, y, 0.75)
+		if found.size() > spots.size():
+			spots = found
+		if spots.size() == 2:
+			break
+	return spots
+
+static func mount(room: ChunkBase, way: ConnectorDef, ready_plan := {}) -> Node3D:
 	var sign := new()
 	sign.name = "ExitSign"
 	sign.port = way.pos
-	sign.form = form_of(room, way)
-	# Local +Z points back into the room.
-	var into := -way.facing
-	sign.transform = Transform3D(Basis(Vector3.UP, atan2(into.x, into.z)), way.pos)
+	sign.form = ready_plan.form if not ready_plan.is_empty() else form_of(room, way)
+	sign.transform = Transform3D(_facing(way), way.pos)
 	var plan: Dictionary = FORMS[sign.form]
 	if not REACH.has(sign.form):
 		sign._show(sign.form, plan.parts, plan.wide, Vector3.ZERO)
 	else:
-		var spots := {}
-		# Narrower where a parapet or a wall stands in the usual place, never closer than 2.8 m unless the form is.
-		for cut: float in [0.0, 0.4, 0.8, 1.2, 1.8]:
-			var reach: float = REACH[sign.form] - cut
-			if cut > 0.0 and reach < 2.8:
-				break
-			var found := {}
-			for s: float in [-1.0, 1.0]:
-				var y := sign._ground(room, way.pos, s * reach, plan.foot)
-				if not is_nan(y):
-					found[s] = Vector3(s * reach, y, 0.75)
-			if found.size() > spots.size():
-				spots = found
-			if spots.size() == 2:
-				break
+		var spots: Dictionary = ready_plan.spots if not ready_plan.is_empty() else _spots(room, way, sign.form)
 		for at: Vector3 in spots.values():
 			sign._show(sign.form, plan.parts, [], at)
 			sign._body(at, plan.foot)
@@ -98,7 +118,7 @@ static func mount(room: ChunkBase, way: ConnectorDef) -> Node3D:
 	return sign
 
 ## Height of the ground for a post x beside the middle, against the threshold. NAN: no ground, or something stands there.
-func _ground(room: ChunkBase, way: Vector3, x: float, foot: Vector3) -> float:
+static func _ground(room: ChunkBase, way: Vector3, basis: Basis, x: float, foot: Vector3) -> float:
 	var y := NAN
 	for dx: float in [0.0, -0.45, 0.45]:
 		var here := room._floor_y(way + basis * Vector3(x + dx * foot.x, 0, 0.75))
@@ -127,6 +147,7 @@ func _body(at: Vector3, size: Vector3) -> void:
 	box.shape = shape
 	box.position = at + Vector3.UP * size.y * 0.5
 	body.add_child(box)
+	body.set_meta(BulletRay.LOOKS, self)
 	add_child(body)
 
 func _show(key: StringName, parts: Array, wide: Array, at: Vector3) -> void:

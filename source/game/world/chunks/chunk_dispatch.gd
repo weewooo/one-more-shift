@@ -1,10 +1,9 @@
 extends ChunkLvl
-## Parcel centre on the night before the holidays: everything came at once, then the shift went home. The sorter chokes on its
-## spiral chute, the control half has the wall of pigeonholes and the works' own tree with its lamps still on.
+## Parcel centre: belt, chute and roller bed in the sorting half, letter shelves and the shift office in the control half. One brick building.
 ## Two halves of a parcel exchange. Distance u runs from the outer door to the
 ## shared fire wall. Both halves meet at four independently sealed apertures.
-const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Way := preload("res://game/world/chunks/hall_way.gd")
 const Post := preload("res://game/world/chunks/kit_post.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 32.0
@@ -55,13 +54,17 @@ func _layout() -> void:
 	else:
 		_sorter()
 	_roof()
-	# Painted fields per district, cages and heaps stand in them. The lane through the middle stays free.
+	# White bay lines, cages and pallets stand inside. The lane through the middle stays free.
 	var post := Post.new(self)
-	for f: Array in ([[-7.4, -2.6, 5.0, 13.4, &"floor_red"], [2.6, 8.0, 3.4, 13.0, &"floor_green"], [2.6, 8.0, 14.6, 24.6, &"floor_sand"], [-7.4, -2.6, 19.4, 29.4, &"floor_blue"]] if not outbound else
-			[[-7.4, -2.6, 5.0, 13.4, &"floor_blue"], [2.6, 8.0, 3.4, 11.0, &"floor_sand"], [2.6, 8.0, 12.4, 26.6, &"floor_red"], [-7.4, -2.6, 22.0, 29.6, &"floor_green"]]):
+	for f: Array in ([[-7.4, -2.6, 5.0, 13.4], [2.6, 8.0, 3.4, 13.0], [2.6, 8.0, 14.6, 24.6], [-7.4, -2.6, 19.4, 29.4]] if not outbound else
+			[[-7.4, -2.6, 5.0, 13.4], [2.6, 8.0, 3.4, 11.0], [2.6, 8.0, 12.4, 26.6], [-7.4, -2.6, 22.0, 29.6]]):
 		var a := _p(f[0], 0, f[2])
 		var b := _p(f[1], 0, f[3])
-		Ground.coat(self, f[4], minf(a.x, b.x), maxf(a.x, b.x), minf(a.z, b.z), maxf(a.z, b.z))
+		var mid := (a + b) * 0.5
+		var size := (a - b).abs()
+		for s: float in [-1.0, 1.0]:
+			vbox(mid + Vector3(s * (size.x * 0.5 - 0.05), 0, 0), Vector3(0.1, 0.008, size.z), &"paint_white")
+			vbox(mid + Vector3(0, 0, s * (size.z * 0.5 - 0.05)), Vector3(size.x - 0.2, 0.008, 0.1), &"paint_white")
 	for i in 3:
 		post.cage(_p(3.7 + 0.1 * i, 0, (16.6 if not outbound else 6.2) + i * 1.5), 0.2 * i + 0.1, i + 7)
 	post.heap(_p(-5.4, 0, 10.6 if outbound else 15.6), 0.4, 2.4, 1.5, 1.2, 12)
@@ -71,7 +74,7 @@ func _layout() -> void:
 	slot(_p(-9.5, PIT, 22), &"flank")
 	slot(_p(7.5, DECK, 24), &"elevated")
 	slot(_p(13, DECK, 21), &"elevated")
-	HallFill.run(self, {"tags": "freight office works" if outbound else "freight", "islands": 1, "way": 1.7, "levels": [0.0, DECK], "floor": 0.5,
+	HallFill.run(self, {"tags": "freight office works" if outbound else "freight", "islands": 0, "way": 1.7, "levels": [0.0, DECK], "floor": 0.5,
 		"island_ids": [&"cartons"], "gap": Vector2(0.8, 3.4), "only": [&"cartons", &"sacks", &"desk", &"lockers", &"bench", &"shelf_office", &"vending"]})
 	reverb(_p(0, 4, 16), Vector3(32, 14, L), &"hall")
 
@@ -85,10 +88,11 @@ func _shell() -> void:
 		wall_x(x, -L, 0, 0, 11, [], &"brick")
 	wall_z(_p(0, 0, 0.25).z, -16, 16, 0, 11, [0.0], &"brick")
 	var seam := _p(0, 0, L - 0.25).z
-	wall_z(seam, -16, -6.5, PIT, 11, [-9.5], &"brick")
-	wall_z(seam, -6.5, 5, 0, 11, [0.0], &"brick")
+	var seam_mat := &"brick"
+	wall_z(seam, -16, -6.5, PIT, 11, [-9.5], seam_mat)
+	wall_z(seam, -6.5, 5, 0, 11, [0.0], seam_mat)
 	box(Vector3(10.5, 0, seam), Vector3(11, DECK, 0.5), &"concrete_dark")
-	wall_z(seam, 5, 16, DECK, 11, [7.5, 13.0], &"brick")
+	wall_z(seam, 5, 16, DECK, 11, [7.5, 13.0], seam_mat)
 	# The shared navmesh never steers guards into an intact pane. They use
 	# the adjacent gallery, even when the player opens this shortcut.
 	_nav_box(Transform3D(Basis.IDENTITY, _p(13, DECK + 1.75, L - 0.4)), Vector3(3.0, 3.5, 0.8))
@@ -99,10 +103,10 @@ func _shell() -> void:
 		var at: Vector2 = PORTS[kind]
 		var trim := &"lamp_warm" if kind == &"dispatch_window" else &"lamp_cool_dim"
 		vbox(_p(at.x, at.y + 3.34, L - 0.53), Vector3(2.94, 0.12, 0.14), trim)
-		vbox(_p(at.x, at.y + 0.004, L - 0.92), Vector3(3.0, 0.008, 0.28), &"hazard")
+		vbox(_p(at.x, at.y + 0.004, L - 0.92), Vector3(3.0, 0.008, 0.28), &"paint_ochre")
 		light(_p(at.x, at.y + 2.9, L - 2.6), 7.5, 1.7)
+	Way.lines(self, [[0, -1.2], [0, -L + 1.2]], 3.4)
 	for side: float in [-1, 1]:
-		vbox(_p(1.7 * side, 0.006, 16), Vector3(0.1, 0.008, 30), &"paint_yellow")
 		for u in [4.0, 16.0, 26.0]:
 			var x := 15.31 * side
 			box(_p(x, 0, u), Vector3(0.35, 10.96, 0.55), &"steel")
@@ -112,12 +116,12 @@ func _shell() -> void:
 func _wall_finish() -> void:
 	var outer := _p(0, 0, 0.5).z
 	var into := 1.0 if outbound else -1.0
-	DressB.wall(self, true, outer, into, -15.5, 15.5, 0, 11, &"paint_blue", 1.35, 5.2, [Vector2(0, 3.1)], &"trim", false)
+	DressB.wall(self, true, outer, into, -15.5, 15.5, 0, 11, &"concrete_dark", 1.35, 5.2, [Vector2(0, 3.1)], &"trim", false)
 	ChunkDress.door_surround(self, 0, outer, into, 0, DOOR_W, DOOR_H)
 	for x: float in [-10.4, -5.2, 5.2, 10.4]:
 		ChunkDress.bay_window_cool(self, Vector3(x, 7.7, outer), 3.9, 2.1, Vector3.BACK * into, int(absf(x)))
 	for side: float in [-1, 1]:
-		DressB.wall(self, false, 15.5 * side, -side, -L + 0.5, -0.5, 0, 11, &"paint_blue", 1.35, 16.0, [], &"trim", false)
+		DressB.wall(self, false, 15.5 * side, -side, -L + 0.5, -0.5, 0, 11, &"concrete_dark", 1.35, 16.0, [], &"trim", false)
 	var seam := _p(0, 0, L - 0.5).z
 	ChunkDress.door_surround(self, 0, seam, -into, 0, DOOR_W, DOOR_H)
 	for x: float in [7.5, 13.0]:
@@ -138,7 +142,7 @@ func _transfer_marks() -> void:
 				vbar(tip, tip - toward * 0.48 + Vector3.UP * s * 0.31, 0.044, &"paint_white", 0.13)
 	# The descending sluice is hidden from the approach by its top landing.
 	# Pair each optional stair with its own landing marks at the far end.
-	vbox(_p(-9.5, 0.006, 9.7), Vector3(5, 0.01, 0.3), &"hazard")
+	vbox(_p(-9.5, 0.006, 9.7), Vector3(5, 0.01, 0.3), &"paint_ochre")
 	for kind: StringName in [&"dispatch_drain", &"dispatch_gallery", &"dispatch_window"]:
 		var port: Vector2 = PORTS[kind]
 		var paint := &"paint_yellow" if kind == &"dispatch_window" else &"paint_white"
@@ -173,8 +177,8 @@ func _gallery() -> void:
 	_deck(5, 16, 18, L, DECK, &"steel_light")
 	for x in [7.5, 13.0]:
 		stairs(_p(x, 0, 9), _p(x, DECK, 18), 3.5, &"steel_light")
-		vbox(_p(x, 0.006, 8.7), Vector3(3.5, 0.01, 0.3), &"hazard")
-		vbox(_p(x, DECK + 0.006, 18.3), Vector3(3.5, 0.01, 0.3), &"hazard")
+		vbox(_p(x, 0.006, 8.7), Vector3(3.5, 0.01, 0.3), &"paint_ochre")
+		vbox(_p(x, DECK + 0.006, 18.3), Vector3(3.5, 0.01, 0.3), &"paint_ochre")
 	railing(_p(9.25, DECK, 18), _p(11.25, DECK, 18))
 	for span in [[18, 22], [25, 31.5]]:
 		railing(_p(5, DECK, span[0]), _p(5, DECK, span[1]))
@@ -201,12 +205,14 @@ func _sorter() -> void:
 		vpipe(_p(-5.3, 0.9, u), _p(-3.5, 0.9, u), 0.15, &"steel_light", 8)
 	# The spiral chute feeds the roller bed from the belt under the roof, and nobody is there to empty it.
 	var post := Post.new(self)
-	post.spiral(_p(-4.4, 0, 24.0), 8.0, 1.0, 2.5)
-	post.belt(_p(15.2, 8.3, 24.0), _p(-3.2, 8.3, 24.0), 1.25)
+	# Two whole turns: it ends where it began, over the middle of the bed, and a straight slide leads down onto the first roller.
+	post.spiral(_p(-5.35, 0, 24.0), 8.0, 1.7, 2.0)
+	post.slide(_p(-4.4, 1.86, 24.0), _p(-4.4, 1.16, 21.4), 1.3)
+	post.belt(_p(15.2, 8.5, 24.0), _p(-4.6, 8.5, 24.0), 1.25)
 	for x: float in [2.0, 10.5]:
 		# The belt hangs from two short beams that lie on the roof beam behind it.
 		for s: float in [-0.7, 0.7]:
-			vbar(_p(x, 8.2, 24.0 + s), _p(x, 9.62, 24.0 + s), 0.07, &"trim")
+			vbar(_p(x, 8.4, 24.0 + s), _p(x, 9.62, 24.0 + s), 0.07, &"trim")
 		vbar(_p(x, 9.62, 23.1), _p(x, 9.62, 25.1), 0.1, &"trim")
 	for i in 9:
 		var u := 11.2 + i * 1.15
@@ -221,17 +227,13 @@ func _sorter() -> void:
 		post.cage(_p(-14.6, 0, 12.0 + i * 1.7), PI * 0.5 + 0.1 * sin(i * 2.0), i)
 	for i in 3:
 		post.cage(_p(3.4 + 0.2 * i, 0, 5.0 + i * 1.5), 0.3 * i - 0.2, i + 3)
-	post.star(_p(0, 7.2, 14.4), 0.8)
-	for u: float in [7.0, 19.5]:
-		HallKit.garland(self, _p(-15.2, 8.8, u), _p(15.2, 8.8, u + 2.0), 1.3, &"cable", 1.2)
 	light(_p(-4.4, 5.6, 21.4), 10.0, 2.4, Color("ffc98c"))
 
 func _console() -> void:
 	var post := Post.new(self)
 	# Letters for the whole town: pigeonholes up to the windows, the ladder still leans there.
 	post.pigeonholes(_p(-15.08, 0, 21.0), PI * 0.5, 11.0, 5.4)
-	post.tree(_p(-3.6, 0, 17.6), 7.2)
-	post.star(_p(0, 7.4, 8.4), 0.7)
+	post.heap(_p(-4.6, 0, 17.6), 0.0, 2.6, 1.3, 1.3, 4)
 	# Glass booth of the shift leader with the board of all chutes.
 	for z: float in [24.0, 28.6]:
 		box(_p(-10.4, 0, z), Vector3(3.8, 1.05, 0.2), &"panel_green")
@@ -252,18 +254,13 @@ func _console() -> void:
 		post.cage(_p(14.4, 0, 20.4 + i * 1.6), -PI * 0.5 + 0.1 * sin(i * 3.0), i)
 	for i in 3:
 		post.cage(_p(3.6, 0, 22.4 + i * 1.5), 0.2 * i, i + 2)
-	for u: float in [6.0, 13.0, 23.0]:
-		HallKit.garland(self, _p(-15.2, 8.7, u), _p(15.2, 8.7, u + 1.5), 1.2, &"cable", 1.2)
 
 func _roof() -> void:
 	for u in [5, 15, 25]:
 		box(_p(0, 9.5, u), Vector3(31, 0.45, 0.45), &"steel")
-		for k in 10:
-			var x := -15 + k * 3
-			vbar(_p(x, 9.8, u), _p(x + 1.5, 11, u), 0.13, &"steel_light")
-			vbar(_p(x + 1.5, 11, u), _p(x + 3, 9.8, u), 0.13, &"steel_light")
+		ChunkDress.truss_span(self, -15.5, 15.5, _p(0, 0, u).z, 11.0, 1.5)      # with its top chord: the bare zigzag stood white in the roof light
 		for x in [-7, 8]:
 			vbox(_p(x, 9.28, u), Vector3(3.4, 0.2, 0.45), &"lamp_warm")
 			if (x < 0) == (u == 15):
-				light(_p(x, 8.9, u), 15, 2.6, Color("ffdcaa"))
+				light(_p(x, 8.9, u), 15, 2.6, Color("f2eee2"))
 		anchor(_p(4, 9.4, u))

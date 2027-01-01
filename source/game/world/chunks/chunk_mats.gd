@@ -63,11 +63,16 @@ static func warm() -> void:
 	_painted(&"panel_sand", &"corrugated", Color("a18f71"), 0.72, 0.75)
 	_painted(&"steel", &"painted_steel", Color("627879"), 0.68, 0.5, {"metal": 0.1})
 	_painted(&"steel_light", &"painted_steel", Color("889d9c"), 0.68, 0.5, {"metal": 0.1})
+	# What one walks on (chunk_base.gd floor_): plates of 1 x 2 m with seams and rivets, brush strokes of 1.6 m looked blown up on a deck.
+	_painted(&"deck", &"sheet_metal", Color("627879"), 0.72, 0.35, {"metal": 0.08, "wall": &"painted_steel"})
+	_painted(&"deck_light", &"sheet_metal", Color("81958f"), 0.74, 0.35, {"metal": 0.08, "wall": &"painted_steel"})
 	_painted(&"rust", &"painted_steel", Color("895949"), 0.78, 0.7)
 	_painted(&"brick", &"brick", Color("956d5d"), 0.82, 0.8)
 	_painted(&"brick_dark", &"brick", Color("694f4a"), 0.84, 0.8, {"tint2": Color("6f6c66")})
-	_painted(&"wood", &"wood_planks", Color("957354"), 0.78, 0.85)
-	_painted(&"wood_old", &"wood_planks", Color("6e6151"), 0.86, 0.9)             # weathered grey-brown
+	_painted(&"wood", &"wood_planks", Color("95704e"), 0.78, 0.85)
+	# Weathered, but brown: the blue light in the shade (ambient tint of the profiles, up to 0.76 / 1 / 1.28 in the wood) takes a third of the red.
+	# A grey-brown board is teal there, so wood, boards and bark carry more red than they should show.
+	_painted(&"wood_old", &"wood_planks", Color("705842"), 0.86, 0.9)
 	_painted(&"hazard", &"marking", Color("9a855a"), 0.75, 0.9)
 	_painted(&"rubber", &"leather", Color("2c3941"), 0.84, 0.8)
 	_painted(&"roof_gravel", &"gravel", Color("738585"), 0.86, 0.8)
@@ -75,8 +80,8 @@ static func warm() -> void:
 	_painted(&"rock_dark", &"rock", Color("566461"), 0.88, 0.9)
 	_painted(&"earth", &"soil", Color("79634d"), 0.92, 0.9)
 	# Steep faces of dark earth are trunks, posts and logs.
-	_painted(&"earth_dark", &"forest_floor", Color("4e463d"), 0.92, 0.9, {"wall": &"bark", "tint2": Color("475c40")})
-	_painted(&"log", &"bark", Color("4e463d"), 0.92, 0.9, {"turn_wall": true, "turn_floor": true})   # lying trunks along x
+	_painted(&"earth_dark", &"forest_floor", Color("53463a"), 0.92, 0.9, {"wall": &"bark", "tint2": Color("475c40")})
+	_painted(&"log", &"bark", Color("5f4632"), 0.92, 0.9, {"turn_wall": true, "turn_floor": true})   # lying trunks along x
 	_painted(&"moss", &"grass", Color("708354"), 0.94, 0.8)
 	_painted(&"moss_dark", &"grass", Color("475c40"), 0.95, 0.8)
 	_flat(&"pine", Color("3f6052"), 0.87, 0.0)
@@ -99,6 +104,9 @@ static func warm() -> void:
 	_painted(&"dry_grass", &"grass", Color("a08a52"), 0.94, 0.7)
 	_painted(&"dry_dark", &"grass", Color("6f6a42"), 0.95, 0.7)
 	_painted(&"plaster", &"plaster", Color("a89476"), 0.85, 0.75)
+	_painted(&"plaster_house", &"plaster", Color("d2c598"), 0.86, 0.6, {"second": 0.2, "hue": 0.5, "tint2": Color("a89a78")})       # tenement courtyard, old ochre lime
+	_painted(&"plaster_signal", &"plaster", Color("dbd0a6"), 0.86, 0.5, {"second": 0.15, "hue": 0.5})
+	_painted(&"sheet_depot", &"corrugated", Color("b9b5a4"), 0.74, 0.7, {"tint2": Color("8d8776")})        # freight depot, pale enamelled sheet
 	# Long folds at full strength read as wood grain on anything smaller than a tent, so cloth stays quiet and folds are modelled.
 	_painted(&"canvas", &"canvas", Color("5d6a55"), 0.9, 0.5, {"second": 0.4})
 	_painted(&"sack", &"cloth", Color("a5906a"), 0.9, 0.45, {"tile_m": 1.1, "second": 0.3, "tint2": Color("7f7058")})
@@ -149,8 +157,8 @@ static func warm() -> void:
 	_emit(&"lamp_green", Color("5cf0a0"), 2.2)
 	_emit(&"pane_warm", Color("d7b78d"), 0.38)
 	_emit(&"pane_cool", Color("afcde0"), 0.58)
-	var glazing := _glazing_texture()
 	for key in [&"pane_warm", &"pane_cool"]:
+		var glazing := _glazing_texture(key == &"pane_warm")
 		var glass: StandardMaterial3D = _m[key]
 		glass.albedo_texture = glazing
 		glass.emission_texture = glazing
@@ -194,6 +202,7 @@ static func warm() -> void:
 	beam.disable_fog = true
 	beam.disable_receive_shadows = true
 	_m[&"ow_beam"] = beam
+	PaintedSet.build(_m.values())
 
 static func get_mat(key: StringName) -> Material:
 	return _m.get(key, _m[&"concrete"])
@@ -238,17 +247,30 @@ static func _contact_mask() -> Texture2D:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-## Dust collects near the frame and leaves vertical streaks on the glass.
-static func _glazing_texture() -> Texture2D:
+## One pane of painted glass, top of the picture = top of the pane. Cool: pale sky above, deep blue below, two slanting reflections with a crisp
+## edge. Warm: a lit room behind it, brightest under its lamp, a dark sill of furniture. A flat pale board does not read as a window.
+static func _glazing_texture(warm: bool) -> Texture2D:
+	const N := 128
 	var noise := FastNoiseLite.new()
-	noise.frequency = 0.16
-	var image := Image.create(64, 64, false, Image.FORMAT_RGB8)
-	for y in 64:
-		for x in 64:
-			var edge := mini(mini(x, 63 - x), mini(y, 63 - y))
-			var light := 0.60 + 0.33 * smoothstep(0.0, 9.0, edge)
-			light += 0.22 * noise.get_noise_2d(x, y * 0.2) + 0.08 * noise.get_noise_2d(x, y)
-			image.set_pixel(x, y, Color(light, light, light))
+	noise.frequency = 0.05
+	var image := Image.create(N, N, false, Image.FORMAT_RGB8)
+	for y in N:
+		for x in N:
+			var u := (x + 0.5) / N
+			var v := (y + 0.5) / N
+			var stroke := 0.05 * noise.get_noise_2d(x * 0.4, y * 2.0)
+			var c: Color
+			if warm:
+				var glow := clampf(1.0 - Vector2((u - 0.5) * 1.3, v - 0.28).length() * 1.25 + stroke, 0.0, 1.0)
+				c = Color(0.34, 0.22, 0.18).lerp(Color(1.0, 0.96, 0.86), glow)
+				if v > 0.8 - 0.1 * float(u > 0.56) - 0.05 * float(u < 0.2):
+					c = c.lerp(Color(0.2, 0.15, 0.15), 0.75)
+			else:
+				c = Color(0.96, 1.0, 1.0).lerp(Color(0.24, 0.34, 0.42), smoothstep(0.05, 0.95, v + stroke))
+				var slant := u + v * 0.55
+				if (slant > 0.52 and slant < 0.74) or (slant > 0.8 and slant < 0.86):
+					c = c.lerp(Color(0.95, 1.0, 1.0), 0.34)
+			image.set_pixel(x, y, c)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 

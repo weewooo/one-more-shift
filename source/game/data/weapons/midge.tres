@@ -43,6 +43,7 @@ auto = true
 shot_db = -1.5
 damage = 17.0
 head_multiplier = 1.7
+body_multiplier = 1.2
 fire_interval = 0.052
 mag_size = 24
 reserve_max = 120

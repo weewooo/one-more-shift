@@ -116,25 +116,6 @@ func reading_table(p: Vector3, yaw: float) -> void:
 	_solid(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, 0.4, 0), Vector3(3.2, 0.8, 1.1))
 	c.light(k.xf * Vector3(0, 1.5, 0), 5.5, 1.7, Color(0.8, 1.0, 0.7))
 
-## Globe as tall as a man in a brass ring.
-func globe(p: Vector3) -> void:
-	k.at(p)
-	k.cyl(0, 0, 0, 1.2, 0.2, &"wood_old", 16)
-	k.cyl(0, 0.2, 0, 0.3, 0.72, &"wood_old", 10, 0.16)
-	var r := 1.25
-	for i in 8:
-		var a0 := -PI * 0.5 + PI * i / 8.0
-		var a1 := -PI * 0.5 + PI * (i + 1) / 8.0
-		k.cyl(0, 2.1 + sin(a0) * r, 0, maxf(0.02, cos(a0) * r), (sin(a1) - sin(a0)) * r, &"paint_blue", 18, maxf(0.02, cos(a1) * r))
-	for q: Array in [[0.5, 0.5, 0.7], [0.9, 0.15, 0.6], [2.2, 0.35, 0.8], [2.6, -0.3, 0.5], [3.9, 0.55, 0.9], [4.4, -0.2, 0.6], [5.4, 0.1, 0.5]]:
-		var d := Vector3(cos(q[0]) * cos(q[1]), sin(q[1]), sin(q[0]) * cos(q[1]))
-		c.vboxc(p + Vector3(0, 2.1, 0) + d * r * 0.985, Vector3(q[2], q[2] * 0.7, 0.09), &"moss", Basis.looking_at(d, Vector3.UP))
-	for i in 20:
-		var a := TAU * i / 20.0
-		var b := TAU * (i + 1) / 20.0
-		k.bar(Vector3(cos(a) * 1.42, 2.1 + sin(a) * 1.42, 0), Vector3(cos(b) * 1.42, 2.1 + sin(b) * 1.42, 0), 0.07, &"pipe_brass", 0.14)
-	_solid(Transform3D(Basis.IDENTITY, p), Vector3(0, 1.7, 0), Vector3(2.1, 3.4, 2.1))
-
 # ---- baths ----------------------------------------------------------------------------------------------------------
 ## Row of changing cabins with striped doors, one open. Doors towards +Z.
 func cabins(p: Vector3, yaw: float, n: int) -> void:

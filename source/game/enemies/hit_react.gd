@@ -45,6 +45,27 @@ var _bone: Array[int] = []
 var _leg := [[], []]
 var _arm := [[], []]
 var _body: Node3D
+## Nobody dances for his balance: a blow runs through the body once like through a rope and is gone, the legs walk on.
+## Every joint of the trunk and the pelvis is a spring (turn, speed), the bullet gives it speed, hits add up. See shove().
+var _turns: Array[Vector3] = []
+var _spins: Array[Vector3] = []
+var _drag := 0.0                ## share of his own speed the last blow takes
+const SPRING: Array[float] = [10.0, 11.0, 11.0, 13.0, 12.0, 11.0]      ## 1/s: hips, spine, chest, neck, head, pelvis
+const DAMP := 0.55              ## of critical: one small swing past the middle, then quiet
+const SPIN_MOST := 17.0         ## rad/s
+const BLOW := {                 ## struck region -> rad/s about [hips, spine, chest, neck, head] the way the bullet goes
+	&"head": [0.6, 1.6, 3.2, 8.0, 14.0], &"torso": [1.6, 4.6, 8.0, -3.0, -5.0], &"hips": [-2.6, -5.0, -4.5, 2.0, -3.0],
+	&"legs": [-2.2, -4.0, -3.0, 1.5, 2.5], &"l_arm": [0.6, 1.8, 3.0, 0.0, -1.5], &"r_arm": [0.6, 1.8, 3.0, 0.0, -1.5]}
+const TWIST := {&"head": [0.0, 1.0, 3.0, 4.0, 5.0], &"torso": [1.5, 4.0, 6.0, -2.0, -3.0], &"hips": [4.0, 2.0, -2.0, 0.0, 0.0],
+	&"legs": [4.0, 0.0, -2.0, 0.0, 0.0], &"l_arm": [2.0, 6.0, 11.0, -3.0, -6.0], &"r_arm": [2.0, 6.0, 11.0, -3.0, -6.0]}
+const DRAG := {&"head": 0.72, &"torso": 0.6, &"hips": 0.68, &"legs": 0.72, &"l_arm": 0.4, &"r_arm": 0.4}
+const SHOVED := 0.75            ## s until he has his own pace back
+## What a man does on top of it when he is hit in the head and lives, never the same twice running. A shot arm or belly: always HAND.
+enum Head { SNAP, HAND, STEP }
+const HEAD_TIME: Array[float] = [0.0, 0.95, 0.55]
+static var _last_head := Head.SNAP
+var _head := Head.SNAP
+var _head_t := 9.0
 
 func setup(sk: Skeleton3D, body: Node3D = null) -> void:
 	_body = body
@@ -79,6 +100,11 @@ func reset() -> void:
 	driven = false
 	wound = -1
 	_lift = [0.0, 0.0]
+	_turns = []
+	_spins = []
+	_drag = 0.0
+	_head = Head.SNAP
+	_head_t = 9.0
 
 ## The body is his own again, only the wound is remembered: the hand goes there once he stands.
 func let_go() -> void:
@@ -93,7 +119,100 @@ func active() -> bool:
 
 ## Share of its own walking speed the body keeps right now: he stumbles on, folded.
 func pace() -> float:
+	if not _turns.is_empty():
+		return 1.0 - _drag * shaken / heavy
 	return 1.0 - maxf((0.4 if infected else 0.6) * upset(), (0.25 if infected else 0.65) * shaken) / heavy
+
+## A bullet in a living body: the struck part snaps the way of the shot, the rest follows weaker, everything swings home while he walks.
+func shove(sk: Skeleton3D, bone: String, point: Vector3, dir: Vector3, push: float) -> void:
+	if dir.is_zero_approx() or not point.is_finite():
+		return
+	hits += 1
+	if _turns.is_empty():
+		reset()
+		for i in SPRING.size():
+			_turns.append(Vector3.ZERO)
+			_spins.append(Vector3.ZERO)
+	driven = true
+	var region := EnemyLook.region_of(bone)
+	var frame := _frame(sk)
+	var into := frame.inverse() * sk.global_basis.orthonormalized().inverse()
+	var way := into * dir.normalized()
+	var at := frame.inverse() * (sk.global_transform.affine_inverse() * point - sk.get_bone_global_pose(_bone[CHEST]).origin)
+	var out := clampf(at.x / 0.16, -1.0, 1.0)
+	if bone.begins_with("Left") or bone.begins_with("Right"):
+		out = -1.0 if bone.begins_with("Left") else 1.0
+	elif absf(out) < 0.25:      # nobody is hit exactly in the middle
+		out = _luck.randf_range(-0.6, 0.6)
+	side = 1.0 if out > 0.0 else -1.0
+	var strength := clampf(felt(push) / 14.0, 0.7, 1.7) * _luck.randf_range(0.9, 1.1) / heavy * (1.0 if infected else 1.4)      # a man feels it
+	var over := Vector3.UP.cross(way)
+	var about := Vector3(0, -out, 0) * way.z
+	for i in TRUNK:
+		_spins[i] = (_spins[i] + (over * float(BLOW[region][i]) + about * float(TWIST[region][i])) * strength).limit_length(SPIN_MOST)
+	var flat := way.slide(Vector3.UP)
+	var give: float = {&"head": 0.5, &"torso": 0.8, &"hips": 1.5, &"legs": 0.7}.get(region, 0.4)
+	_spins[PELVIS] = (_spins[PELVIS] + (flat * give + Vector3.DOWN * (1.7 if region == &"legs" else 0.6)) * strength).limit_length(3.0)
+	if region == &"legs":      # the pelvis drops over the leg that gives way
+		_spins[HIPS] += Vector3(0, 0, -out * 4.0) * strength
+	if not infected:
+		wound = sk.find_bone(EnemyRig.P + bone)
+		if wound >= 0:
+			wound_at = sk.get_bone_global_pose(wound).affine_inverse() * (sk.global_transform.affine_inverse() * point)
+		if region == &"head" and _head_t >= HEAD_TIME[_head]:
+			var may: Array = [Head.SNAP, Head.HAND, Head.STEP].filter(func(k: int) -> bool: return k != _last_head and not (k == Head.STEP and (walking or low)))
+			_head = may[_luck.randi() % may.size()]
+			_last_head = _head
+			_head_t = 0.0
+		elif (region in [&"l_arm", &"r_arm"] or bone in ["Hips", "Spine"]) and _head_t >= HEAD_TIME[_head]:      # a hand goes to a shot arm or belly
+			_head = Head.HAND
+			_head_t = 0.0
+	_drag = clampf(maxf(_drag * shaken, float(DRAG[region]) * clampf(strength, 0.8, 1.2)), 0.0, 0.85)
+	_span = SHOVED * (1.2 if region in [&"head", &"legs"] else 1.0)
+	_left = _span
+	shaken = 1.0
+
+func _swing(dt: float) -> void:
+	var most := 0.0
+	# In small steps: a far body gets one update for several ticks, and a spring must not blow up over them.
+	var n := maxi(1, ceili(dt / 0.012))
+	var h := dt / n
+	for i in SPRING.size():
+		var w := SPRING[i]
+		for k in n:
+			_spins[i] += (-_turns[i] * w * w - _spins[i] * 2.0 * DAMP * w) * h
+			_turns[i] += _spins[i] * h
+		if i < TRUNK:
+			_turns[i] = _turns[i].limit_length(LIMIT[i])
+			angle[i] = _turns[i]
+		else:
+			_turns[i] = _turns[i].limit_length(0.16)
+		pose[i] = _turns[i]
+		most = maxf(most, _turns[i].length() + _spins[i].length() * 0.05)
+	_head_t += dt
+	if _head_t < HEAD_TIME[_head]:
+		_answer_head(_head_t)
+	else:
+		_head = Head.SNAP
+		pose[L_ARM] = Vector3.ZERO
+		pose[R_ARM] = Vector3.ZERO
+		pose[L_FOOT] = Vector3.ZERO
+		pose[R_FOOT] = Vector3.ZERO
+		if most < 0.012 and _left <= 0.0:
+			reset()
+
+## A free hand goes up to the wound, or one foot steps out under him and comes back.
+func _answer_head(t: float) -> void:
+	if _head == Head.HAND:
+		var hand := hand_for()
+		if hand >= 0:
+			pose[L_ARM + hand * 2] = Vector3(0.0, 0.95 * smoothstep(0.06, 0.26, t) * (1.0 - smoothstep(0.55, 0.95, t)), 0.0)
+	elif _head == Head.STEP:
+		var foot := 1 if side < 0.0 else 0      # away from the blow
+		var out := smoothstep(0.03, 0.17, t) * (1.0 - smoothstep(0.35, 0.55, t))
+		var lift := sin(PI * clampf(t / 0.18, 0.0, 1.0)) + sin(PI * clampf((t - 0.34) / 0.21, 0.0, 1.0))
+		pose[L_FOOT + foot] = Vector3((0.17 if foot == 1 else -0.17) * out, 0.07 * lift, 0.14 * out)
+		pose[PELVIS] += Vector3((0.07 if foot == 1 else -0.07), -0.05, 0.05) * out
 
 func weaken() -> void:
 	strain = minf(1.0, strain + 0.25)
@@ -105,6 +224,7 @@ func shake(seconds: float, much: float) -> void:
 	_since = 0.0
 	_t = 0.0
 	driven = false
+	_turns = []
 	var hand := hand_for() if wound >= 0 and not infected else -1
 	var amount := much * _luck.randf_range(0.8, 1.2) / heavy * (0.75 if infected else 1.0)
 	var lean := _luck.randf_range(-1.0, 1.0)
@@ -136,6 +256,8 @@ func strike(sk: Skeleton3D, bone: String, point: Vector3, dir: Vector3, push: fl
 	if dir.is_zero_approx() or not point.is_finite():
 		return
 	hits += 1
+	_turns = []
+	driven = false
 	var quick := _since < 0.13 and _t < 0.6      # automatic fire: he does not start again with every round, he goes deeper and is shaken
 	_since = 0.0
 	strain = minf(1.0, strain + clampf(push / 60.0, 0.12, 0.6))
@@ -226,6 +348,9 @@ func step(dt: float) -> void:
 	if _left > 0.0:
 		_left = maxf(0.0, _left - dt)
 		shaken = smoothstep(0.0, 0.8, _left / _span)
+	if not _turns.is_empty() and dt > 0.0:
+		_swing(dt)
+		return
 	if _keys.is_empty() or dt <= 0.0:
 		strain = maxf(0.0, strain - dt * 0.7)
 		return
@@ -262,7 +387,7 @@ func _at(i: int, t: float) -> Vector3:
 
 ## Trunk, pelvis and legs. Call after the pose of this frame is written. `feet`: ankles in skeleton space when somebody else places them.
 func apply(sk: Skeleton3D, feet := []) -> void:
-	if _keys.is_empty() and feet.is_empty():
+	if _keys.is_empty() and feet.is_empty() and _turns.is_empty():
 		return
 	var frame := _frame(sk)
 	var own := not feet.is_empty()

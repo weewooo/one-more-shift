@@ -139,6 +139,7 @@ func _death() -> void:
 	_check(player.lash.active.is_empty() and player.lash.get_child_count() == 0, "Frozen hook on death")
 	_check(not drum.is_suspended(), "Death left the target suspended")
 	player.health.damageable.reset()
+	player.sim_step(1.0 / Engine.physics_ticks_per_second)
 	drum.queue_free()
 	await U.wait(self, 3)
 	_check(not player.dead and player.lash.active.is_empty(), "Pull resumed after revival")
@@ -151,6 +152,7 @@ func _death() -> void:
 	await U.wait(self, 4)
 	_check(player.grapple.phase == Grapple.Phase.IDLE and not player.grapple._vis._live, "Frozen grapple on death")
 	player.health.damageable.reset()
+	player.sim_step(1.0 / Engine.physics_ticks_per_second)
 	await U.wait(self, 4)
 
 func _slide_cover() -> void:

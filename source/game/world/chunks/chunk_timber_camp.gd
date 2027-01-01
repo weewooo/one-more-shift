@@ -5,6 +5,7 @@ extends ChunkLvl
 
 const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
+const Head := preload("res://game/world/chunks/tunnel_head.gd")
 const L := 54.0
 const W := 20.0
 const BED := -2.2
@@ -38,6 +39,7 @@ func _layout() -> void:
 	_camp()
 	_trees()
 	_fights()
+	_rock_life()
 	land.finish()
 	skyline(-10, W + 5.0, &"hills")
 	_sky["grove"] = true
@@ -83,31 +85,30 @@ func _ground() -> void:
 		_soft(Vector3(x, 0.022 + 0.0005 * (i % 7), z), 1.9, 1.5, &"moss_soft")
 		land.ferns(Vector3(x, 0, z), 0.7 + 0.5 * land.rng.randf())
 
-## Cast concrete portal set into the rock, the same on both ends.
+## Tunnel head set into the rock, the same on both ends.
 func _gate(z: float, into: float) -> void:
 	var wall := z + into * 0.25
-	wall_z(wall, -3.4, 3.4, 0, 5.6, [0.0], &"concrete_dark")
-	HallKit.mine_gate(self, 0, z + into * 0.5, into, 0)
+	Head.build(self, land, 0, z, into, 0, Vector3(8.2, 9.8, 8.2), Head.GREY)
 	for s: float in [-1.0, 1.0]:
-		box(Vector3(s * 3.1, 0, z + into * 1.3), Vector3(0.6, 5.2, 1.7), &"concrete")
 		colbox(Vector3(s * (W + 3.4) * 0.5, 0, wall), Vector3(W - 3.4, 7.5, 0.5), true)
 		land.cliff(Vector3(s * 3.4, 0, z), Vector3(s * W, 0, z), Vector3(0, 0, into), 6, 0.9, 0.5, 1)
-	box(Vector3(0, 5.2, z + into * 1.3), Vector3(6.8, 0.5, 2.2), &"concrete")
-	vbox(Vector3(0, 5.7, z + into * 1.3), Vector3(7.0, 0.12, 2.4), &"moss_dark")
-	vbox(Vector3(0, 4.6, z + into * 1.0), Vector3(0.9, 0.62, 0.3), &"trim")
-	vbox(Vector3(0, 4.52, z + into * 1.0), Vector3(0.7, 0.08, 0.22), &"lamp_warm")
+	vbox(Vector3(0, 4.35, z + into * 1.0), Vector3(0.9, 0.62, 0.3), &"trim")
+	vbox(Vector3(0, 4.27, z + into * 1.0), Vector3(0.7, 0.08, 0.22), &"lamp_warm")
 	light(Vector3(0, 3.9, z + into * 2.0), 8.0, 2.2, Color("ffcc99"))
 
-## Rock in broken outcrops with gaps, the forest carries on behind them.
+## Rock along both sides from gate to gate, higher and lower but never open: through the gaps one looked under the trees of the backdrop
+## and out of the land. The wood carries on behind it.
 func _rim() -> void:
 	for s: float in [-1.0, 1.0]:
-		var spans := [[-3.0, -12.0, 1.0], [-12.0, -20.0, 0.18], [-20.0, -32.0, 0.75], [-32.0, -39.0, 0.18], [-39.0, -51.5, 1.0]]
+		var spans := [[0.0, -20.0, 0.92], [-20.0, -32.0, 0.9], [-32.0, -L, 0.92]]
 		for i in spans.size():
 			var a: float = spans[i][0]
 			var b: float = spans[i][1]
 			var tall: float = spans[i][2]
-			colbox(Vector3(s * (W - 0.25), BED if tall == 0.75 else 0.0, (a + b) * 0.5), Vector3(0.5, 6.6 * tall + (2.2 if tall == 0.75 else 0.3), a - b), tall > 0.5)
-			land.cliff(Vector3(s * W, BED if tall == 0.75 else 0.0, a), Vector3(s * W, BED if tall == 0.75 else 0.0, b), Vector3.LEFT * s, 4, 1.0 if tall > 0.5 else 0.8, 0.46 * tall, 3)
+			var y := BED if i == 1 else 0.0
+			colbox(Vector3(s * (W - 0.25), y, (a + b) * 0.5), Vector3(0.5, 6.6 * tall - y, a - b), true)
+			# Every piece reaches a little under the next one, so that no crack stays between them.
+			land.cliff(Vector3(s * W, y, minf(a + 0.7, 0.0)), Vector3(s * W, y, maxf(b - 0.7, -L)), Vector3.LEFT * s, 8 if i != 1 else 5, 1.0, 0.46 * tall - y * 0.06, 3)
 
 func _bridge() -> void:
 	# Two trunks and split planks. 3.4 m wide, sound underfoot, worn through at one edge.
@@ -191,6 +192,17 @@ func _ledge() -> void:
 	land.cliff(Vector3(10.0, 0, -34.0), Vector3(10.0, 0, -36.8), Vector3.LEFT, 2, 0.4, 0.195, 3)
 	land.cliff(Vector3(10.0, 0, -39.4), Vector3(10.0, 0, -42.8), Vector3.LEFT, 2, 0.4, 0.195, 3)
 	ramp(Vector3(3.6, 0, -44.2), Vector3(10.0, DECK, -44.2), 2.4, &"earth_dark", 0.6)
+	# The ramp is a bank of earth down to the ground, no board that hangs beside the rock.
+	for s: float in [-1.0, 1.0]:
+		var edge := Vector3(0, 0, s * 1.22)
+		var low := Vector3(3.6, -0.02, -44.2) + edge
+		var top := Vector3(10.05, DECK, -44.2) + edge
+		var toe := Vector3(10.05, -0.02, -44.2) + edge * 2.2
+		var knee := Vector3(6.9, -0.02, -44.2) + edge * 2.0
+		var mid := Vector3(7.4, 1.5, -44.2) + edge * 1.35
+		for f: Array in [[low, top, mid], [low, mid, knee], [mid, top, toe], [mid, toe, knee]]:
+			land.facet(f[0], f[1], f[2], Vector3(0, 0.5, s), &"moss_dark" if f[2] != knee else &"rock_dark", false)
+		land.boulder(knee + Vector3(-1.2, 0, s * 0.1), Vector3(0.6, 0.45, 0.5))
 	railing(Vector3(10.1, DECK, -39.2), Vector3(10.1, DECK, -42.9))
 	k.put(&"sandbags", Vector3(12.4, DECK, -35.2), 0.0)
 	k.put(&"crates", Vector3(16.6, DECK, -42.6), 0.4, false)
@@ -226,7 +238,6 @@ func _camp() -> void:
 	k.b(0.0, 0.5, 0, 0.07, 0.16, 0.24, &"steel_light")
 	for i in 7:
 		k.bar(Vector3(0.6 + 0.12 * sin(i * 3.0), 0.05 + 0.03 * (i % 2), 0.5 - i * 0.16), Vector3(1.1 + 0.1 * cos(i * 2.0), 0.05 + 0.03 * (i % 2), 0.62 - i * 0.17), 0.12, &"wood")
-	HallKit.garland(self, Vector3(8.6, 4.6, -5.6), Vector3(16.0, 4.4, -17.4), 0.8, &"cable", 1.4)
 
 func _trees() -> void:
 	# Dark frames near both ends, a loose stand along the sides, the axis stays open to the far gate.
@@ -241,6 +252,57 @@ func _trees() -> void:
 	for t: Array in [[-6.6, -4.2, 1.2], [7.2, -5.2, 0.9], [-17.6, -17.0, 1.5], [12.4, -19.4, 1.0], [-7.4, -19.6, 0.8], [6.8, -32.6, 0.9], [-12.4, -32.6, 1.0], [-3.6, -46.4, 0.7]]:
 		land.boulder(Vector3(t[0], 0, t[1]), Vector3(t[2], t[2] * 0.95, t[2] * 1.1))
 
+## The rock round the clearing: broken shelves with moss and fern on them, young spruces that took hold up there, fallen stone and the
+## crew's stacks at its foot. All of it higher than a runner's head or close to the foot of the wall, the ways stay as they were.
+func _rock_life() -> void:
+	var kept := land.rng.state
+	# Three heights: terraces one can jump on, a band above the head, a last one under the crest. [z, top, length, depth, thickness]
+	for s: float in [-1.0, 1.0]:
+		var side := Vector3.LEFT * s
+		for t: Array in [[-2.6, 1.3, 5.6, 3.1, 1.3], [-15.8, 1.5, 6.6, 3.2, 1.5], [-50.0, 1.4, 6.8, 3.1, 1.4],
+				[-6.6, 3.2, 6.4, 2.9, 0.8], [-13.0, 4.0, 6.0, 2.7, 0.9], [-18.0, 2.9, 4.6, 2.8, 0.7], [-34.4, 3.5, 5.6, 2.8, 0.8], [-41.0, 4.2, 6.6, 2.6, 0.9], [-47.6, 3.1, 5.4, 2.9, 0.8],
+				[-3.4, 5.2, 5.6, 2.2, 0.7], [-16.4, 5.6, 6.0, 2.1, 0.8], [-50.6, 5.3, 5.4, 2.2, 0.8]]:
+			if s > 0.0 and t[0] < -33.0 and t[0] > -47.0:       # the ledge of the camp stands there
+				continue
+			_shelf(Vector3(s * W, t[1] + 0.2 * s, t[0]), side, t[2], t[3], t[4])
+	for end: Array in [[0.0, Vector3.FORWARD], [-L, Vector3.BACK]]:
+		for t: Array in [[-15.4, 1.3, 6.4, 2.7, 1.3], [-11.0, 3.4, 5.8, 2.6, 0.8], [-16.0, 5.0, 5.6, 2.2, 0.8], [11.0, 3.2, 5.8, 2.6, 0.8], [15.6, 1.4, 6.0, 2.7, 1.4], [15.0, 5.2, 6.0, 2.2, 0.8]]:
+			_shelf(Vector3(t[0], t[1], end[0]), end[1], t[2], t[3], t[4])
+	for t: Array in [[-18.2, -2.2, 1.0], [-17.4, -14.2, 0.8], [18.0, -15.6, 1.0], [18.2, -2.6, 0.9], [-18.0, -51.6, 1.1], [18.0, -51.4, 1.1], [17.6, -48.6, 0.7], [-13.6, -52.2, 0.7], [8.4, -52.2, 0.8], [13.6, -1.7, 0.8]]:
+		land.boulder(Vector3(t[0], 0, t[1]), Vector3(t[2], t[2] * 0.8, t[2] * 0.9))
+		land.ferns(Vector3(t[0] - signf(t[0]) * t[2], 0, t[1] + 0.5), 0.6)
+	k.put(&"logs", Vector3(-17.0, 0, -9.0), PI * 0.5, false)
+	k.put(&"logs", Vector3(17.0, 0, -7.8), PI * 0.5, false)
+	k.put(&"logs", Vector3(-10.0, 0, -51.2), 0.0, false)
+	k.put(&"logs", Vector3(11.4, 0, -51.2), 0.0, false)
+	land.rng.state = kept
+
+## Broken shelf in a rock wall. `p` lies in the plane of the wall at the height of its top, `out` points into the room.
+func _shelf(p: Vector3, out: Vector3, long: float, deep: float, thick: float) -> void:
+	var along := out.cross(Vector3.UP)
+	const N := 6
+	var last: Array[Vector3] = []
+	for i in N + 1:
+		var t := float(i) / N
+		var full := pow(sin(PI * t), 0.45) if i > 0 and i < N else 0.0
+		var base := p + along * (t - 0.5) * long
+		var reach := full * deep * land.rng.randf_range(0.82, 1.12)
+		var top := land.rng.randf_range(-0.12, 0.12)
+		var low := p.y - thick < 0.3
+		var row: Array[Vector3] = [base + Vector3.UP * (top + 0.3), base + out * reach + Vector3.UP * top,
+			base + out * reach * (1.08 if low else 0.86) - Vector3.UP * (thick + 0.3 if low else thick * full * land.rng.randf_range(0.8, 1.1)), base - Vector3.UP * (thick + (0.3 if low else 2.3)) * (1.0 if low else maxf(full, 0.25))]
+		if i > 0:
+			for j in 3:
+				var mat: StringName = [&"moss_dark", &"rock_dark" if i % 3 == 2 else &"rock", &"rock_dark"][j]
+				var toward: Vector3 = [Vector3.UP, out, out - Vector3.UP][j]
+				land.facet(last[j], row[j], row[j + 1], toward, mat)
+				land.facet(last[j], row[j + 1], last[j + 1], toward, mat)
+			if i < N:
+				land.ferns(base + out * reach * 0.86 + Vector3.UP * (top + 0.02), land.rng.randf_range(0.55, 0.95))
+		last = row
+	if p.y > 2.6 and deep > 2.65:
+		land.pine(p + along * long * 0.12 + out * deep * 0.62 - Vector3.UP * 0.1, land.rng.randf_range(2.8, 3.8), 1.0, 0.5)
+
 func _fights() -> void:
 	if not bare:
 		k.put(&"post", Vector3(-1.9, 0, -17.4))
@@ -248,7 +310,6 @@ func _fights() -> void:
 		k.put(&"barricade", Vector3(2.4, 0, -33.6))
 		k.put(&"sandbags", Vector3(-2.7, 0, -34.8))
 	hazard_scene(&"saw_bench", Vector3(-12.8, 0, -39.2), PI * 0.5)
-	hazard_scene(&"rebar", Vector3(5.2, 0, -35.0), PI)
 	barrel(Vector3(3.2, 0, -19.6), &"gas")
 	barrel(Vector3(-6.0, 0, -42.0), &"gas")
 	for p: Vector3 in [Vector3(-1.8, 0, -19.4), Vector3(4.0, 0, -16.6), Vector3(-6.4, 0, -14.4), Vector3(1.8, 0, -35.3), Vector3(-3.4, 0, -36.6), Vector3(2.8, 0, -41.4)]:

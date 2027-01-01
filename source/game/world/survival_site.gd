@@ -116,6 +116,7 @@ func _solid(parent: Node3D, base: Vector3, size: Vector3) -> void:
 	cs.shape = shape
 	cs.position = base + Vector3.UP * size.y * 0.5
 	body.add_child(cs)
+	body.set_meta(BulletRay.LOOKS, parent)
 	parent.add_child(body)
 
 const MODELS := "res://assets/models/oms_zombie/%s.glb"

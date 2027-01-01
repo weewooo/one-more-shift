@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test runner. Usage: godot --headless --path . -s tests/run_tests.gd
+## Headless test runner. Usage: .\tools\gd.ps1 -s res://tests/run_tests.gd
 ## Discovers tests/test_*.gd; each exposes `func run() -> Array` returning failure strings (empty = pass).
 
 func _init() -> void:
@@ -8,6 +8,15 @@ func _init() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	var profile := OS.get_environment("OMS_TEST_PROFILE")
+	if OS.get_name() == "Windows" and not profile.is_empty():
+		var expected := profile.replace("\\", "/").path_join("Godot/app_userdata/Endless FPS").simplify_path()
+		var actual := OS.get_user_data_dir().replace("\\", "/").simplify_path()
+		if actual.to_lower() != expected.to_lower():
+			printerr("FAIL user:// is outside the isolated test profile: ", actual, " vs ", expected)
+			quit(1)
+			return
+		print("Isolated user:// ", actual)
 	if Engine.get_main_loop() != self or not root.has_node("Events") or not root.has_node("GameSettings"):
 		printerr("FAIL test runner started without the project SceneTree and autoloads")
 		quit(1)

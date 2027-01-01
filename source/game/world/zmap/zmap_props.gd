@@ -137,6 +137,7 @@ static func gantry(m: ZombieMap, x0: float, x1: float, z: float, h: float, load_
 		for s: float in [-0.9, 0.9]:
 			m.vbar(Vector3(load_x + x * 0.5, h + 0.7, z + s * 0.5), Vector3(load_x + x * 2.7, load_y + 2.6, z + s), 0.05, &"cable")
 	m.freight(&"container_20ft_grey", Vector3(load_x, load_y, z), Vector3(6.14, 2.59, 2.44))
+	Fill.ribs(m, &"container_20ft_grey", Vector3(load_x, load_y, z))
 
 ## Rubbed enamel where hooks, ropes and lorries touch the crane, plus steel shoes and a cable down one leg.
 static func _crane_wear(m: ZombieMap, x0: float, x1: float, z: float, h: float) -> void:
@@ -179,8 +180,7 @@ static func turbine(m: ZombieMap, c: Vector3) -> void:
 		for i in 7:
 			m.vboxc(c + Vector3(s * 1.77, 1.5 + i * 0.26, 4.75), Vector3(0.06, 0.12, 2.3), &"cable")
 		m.vbox(c + Vector3(s * 1.5, 0.9, -0.6), Vector3(0.5, 1.0, 9.4), &"trim")
-		m.vpipe(c + Vector3(s * 1.2, 0.9, -3.4), c + Vector3(s * 1.2, 4.5, -3.4), 0.2, &"pipe_brass", 12)
-		m.vpipe(c + Vector3(s * 1.2, 4.5, -3.4), c + Vector3(0, 7.9, -3.4), 0.2, &"pipe_brass", 12)
+		m.vpipe(c + Vector3(s * 1.2, 0.9, -3.4), c + Vector3(s * 1.2, 8.52, -3.4), 0.2, &"pipe_brass", 12)
 	# Service doors on the generator end
 	for x: float in [-0.82, 0.82]:
 		m.vboxc(c + Vector3(x, 2.25, 6.27), Vector3(1.45, 2.1, 0.06), &"trim")

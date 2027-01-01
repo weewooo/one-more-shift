@@ -8,6 +8,11 @@ const END := "; End of save\n"
 ## writes never changes and a reader never sees the previous generation. Main thread only.
 static var _tasks := {}
 
+## Set for the rest of the program by a test build once one of its cheats was used. Everything goes on as usual, but only the
+## settings still reach the disk: no record, wage, unlock, daily result or statistic of such a session.
+static var practice := false
+const KEPT := ["settings.cfg"]
+
 ## The same checked write on a worker thread, for saves during play. `cfg` is copied here and may change afterwards.
 static func write_later(path: String, cfg: ConfigFile, validate: Callable) -> void:
 	settle(path)
@@ -107,6 +112,8 @@ static func _write(path: String, cfg: ConfigFile, validate: Callable) -> Error:
 	var error: Error = validate.call(cfg)
 	if error != OK:
 		return error
+	if practice and path.get_file() not in KEPT:
+		return OK
 	var data := (START + cfg.encode_to_text() + "\n" + END).to_utf8_buffer()
 	var backup := path + ".bak"
 	# Never replace a damaged or future primary with fallback defaults on a blind save.

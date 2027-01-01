@@ -35,8 +35,7 @@ func start(what: int, where: StringName) -> void:
 	left = TUNE.event_seconds
 	_bite = 0.0
 	_beat = 0.0
-	game.announce("%s IN %s   /   %s" % ["GAS" if kind == Kind.GAS else "BLACKOUT", str(game.zones[zone].name).to_upper(),
-			"GET OUT, THEN LIGHT IT" if kind == Kind.GAS else "GET OUT OR WATCH FOR THEIR EYES"], &"warn")
+	# The countdown with the zone is drawn by survival_hud.gd out of these fields, for both players and all the time.
 	if kind == Kind.BLACKOUT:
 		game.cue(&"dark_warn", centre())
 
@@ -135,4 +134,4 @@ func haste() -> float:
 	return 1.0
 
 func title() -> String:
-	return "%s  %s" % ["GAS" if kind == Kind.GAS else "BLACKOUT", str(game.zones[zone].name).to_upper()]
+	return "%s IN %s" % ["GAS" if kind == Kind.GAS else "BLACKOUT", str(game.zones[zone].name).to_upper()]

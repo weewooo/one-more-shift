@@ -17,7 +17,7 @@ func _ready() -> void:
 		fails.append("Expected two standard door sockets")
 	elif def.entries[0].pos != Vector3.ZERO or def.exits[0].pos != Vector3(0, 0, -52):
 		fails.append("Unexpected bunker length or level")
-	if not def.has_tag("hub") or def.spawn_slots.size() != 6 or def.cover_points.is_empty():
+	if not def.has_tag("hub") or not def.has_tag("vroute") or def.spawn_slots.size() != 10 or def.cover_points.is_empty():
 		fails.append("Missing combat or three-level route data")
 	add_child(room)
 	room.build_dynamic()

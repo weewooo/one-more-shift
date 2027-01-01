@@ -43,6 +43,8 @@ const SHAKE_ROLL := deg_to_rad(1.6)
 const SHAKE_AIM := deg_to_rad(0.5)
 const SHAKE_OFFSET := 0.012
 var _recovery := 9.0
+var _climb := 0.0          ## recovery while a string of shots goes on, for the next _climb_t seconds
+var _climb_t := 0.0
 var _fov_scale := 1.0
 var _roll_fx := 0.0        ## smoothed state roll (slide lean, wallrun tilt), radians
 var _bob_amp := 0.0
@@ -145,10 +147,13 @@ func impact(view_deg: Vector3, fov_deg: float, freq: float) -> void:
 	if _death_t < 0.0:
 		camera.fov = clampf(camera.fov + fov_deg * motion * float(_settings.get_value(&"fov_kick_scale")), 5.0, 150.0)
 
-func kick(pitch_deg: float, yaw_deg: float, recovery: float) -> void:
+## `climb` > 0: the view sinks only this fast for `hold` seconds, so that the next shot lifts it further.
+func kick(pitch_deg: float, yaw_deg: float, recovery: float, climb := 0.0, hold := 0.0) -> void:
 	_kick_pitch += deg_to_rad(pitch_deg)
 	_kick_yaw += deg_to_rad(yaw_deg)
 	_recovery = recovery
+	_climb = climb
+	_climb_t = hold if climb > 0.0 else 0.0
 
 ## False when a scripted or remote command stream dictates the view (mouse and stick must not move it).
 func _local_look() -> bool:
@@ -178,8 +183,11 @@ func _process(delta: float) -> void:
 		_pad_look(delta)
 	global_position = xf.origin + Vector3(0.0, eye, 0.0) + net_offset
 	_flinch *= exp(-_flinch_rec * delta)
-	_kick_pitch *= exp(-_recovery * delta)
-	_kick_yaw *= exp(-_recovery * delta)
+	var held := minf(_climb_t, delta)
+	_climb_t -= held
+	var sink := exp(-_climb * held - _recovery * (delta - held))
+	_kick_pitch *= sink
+	_kick_yaw *= sink
 	var rise := 1.0 - exp(-KICK_RISE * delta)
 	_recoil_pitch = lerpf(_recoil_pitch, _kick_pitch, rise)
 	_recoil_yaw = lerpf(_recoil_yaw, _kick_yaw, rise)

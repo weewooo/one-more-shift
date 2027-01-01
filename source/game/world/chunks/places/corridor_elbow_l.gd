@@ -1,11 +1,8 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## Bend at the water works: the crew hung two retired pumps, cut open, beside the one that still runs. Six brass vanes are the first thing
-## you see, copper feeds lead round the corner, a milky window stands beside the way out.
+## Bend at the water works: painted lower walls, the feeds of the pump lead round the corner to the filter at the way out.
 const BARE := true
 
 func build() -> void:
-	marks.impeller(Vector3(-1.35, 2.05, -9.98), 0.0, 0.92)
-	marks.beam_engine(Vector3(2.48, 0.62, -7.3), -PI * 0.5, 2.3)
 	# Enamel round both arms: green below, bone above, seams never in a row.
 	hang("panel", 2.46, 0, -5.35, 0.08, 1.2, 1.4, [&"tiles_teal", &"paint_blue", &"trim_light"])
 	hang("panel", 2.46, 0, -3.0, 0.08, 1.2, 2.6, [&"tiles_teal", &"paint_blue", &"trim_light"])
@@ -30,16 +27,13 @@ func build() -> void:
 	put("bench", -4.4, 0, -4.05, 2.0, 1.0, 0.8, 0, [&"paint_blue", &"steel_light", &"slab_pale"])
 	# Wet where the pump drips, worn where everybody turns.
 	Ground.oil(c, Vector3(-1.0, 0, -8.4), 0.7, 0.2)
-	Ground.wear(c, Vector3(-8.0, 0.006, -2.6), 3.2, 1.0, 1.5)
-	Ground.wear(c, Vector3(-0.4, 0.006, -6.6), 3.4, 1.0, 0.7)
-	Ground.wear(c, Vector3(0.1, 0.006, -2.4), 2.6, 0.8, 1.5)
 	c.light(Vector3(-1.4, 3.1, -8.6), 5.0, 3.0, Color("ffba68"))
 	c.light(Vector3(1.6, 3.2, -7.2), 4.2, 1.9, Color("ffd083"))
-	for x: float in [-1.35]:
-		c.vbox(Vector3(x, 3.52, -8.9), Vector3(1.5, 0.1, 0.3), &"trim")
-		c.vbox(Vector3(x, 3.48, -8.9), Vector3(1.3, 0.05, 0.2), &"lamp_warm")
+	for pos: Vector2 in [Vector2(-1.35, -8.9), Vector2(1.6, -7.2), Vector2(-6.4, -2.4)]:
+		c.vbox(Vector3(pos.x, 3.52, pos.y), Vector3(1.5, 0.1, 0.3), &"trim")
+		c.vbox(Vector3(pos.x, 3.48, pos.y), Vector3(1.3, 0.05, 0.2), &"lamp_warm")
 		for s: float in [-0.5, 0.5]:
-			c.vbar(Vector3(x + s, 3.6, -8.9), Vector3(x + s, 4.2, -8.9), 0.03, &"trim")
+			c.vbar(Vector3(pos.x + s, 3.6, pos.y), Vector3(pos.x + s, 4.2, pos.y), 0.03, &"trim")
 
 ## Tiled plinth of the show piece, its brass plate in front.
 func _c_pedestal(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:

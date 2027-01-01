@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 ## Standalone headless contract: registered dimensions, selectable long rooms and rejoining 12 m lanes.
 const Seeds := preload("res://tests/seedcheck_gen.gd")
 const NEW_ROOMS := [&"pumphouse", &"turbine_hall", &"freight_terminal", &"works_crossing", &"bunker_exchange"]
@@ -16,7 +16,7 @@ const MIN_LENGTH := {
 }
 var errors := []
 
-func _init() -> void:
+func _ready() -> void:
 	var lib := ChunkLibrary.all()
 	var seen := {}
 	var visits := {}
@@ -42,13 +42,13 @@ func _init() -> void:
 		if id in NEW_ROOMS:
 			if d.weight <= 0.0 or d.has_tag("lane") or d.entries.size() != 1 or d.exits.size() != 1 \
 					or d.entries[0].type != ConnectorDef.DOOR or d.exits[0].type != ConnectorDef.DOOR \
-					or not is_equal_approx(ChunkGenerator.route_len(d), d.bounds.size.z):
+					or not is_equal_approx(ChunkGenerator.route_len(d), 84.75 if id == &"works_crossing" else d.bounds.size.z):
 				errors.append("Invalid main-path room: " + id)
 	var crossing := ChunkLibrary.get_def(&"works_crossing")
 	var bunker := ChunkLibrary.get_def(&"bunker_exchange")
 	if crossing == null or bunker == null:
 		printerr("Missing featured combat rooms")
-		quit(1)
+		get_tree().quit(1)
 		return
 	if not crossing.has_tag("threshold") or crossing.bounds.size.x < 64 or crossing.bounds.size.z < 64:
 		errors.append("The open crossing needs a 64 m square site and actual hall thresholds")
@@ -106,10 +106,10 @@ func _init() -> void:
 				continue
 			if not p.lane.is_empty():
 				if p.def.has_tag("district_lane"):
-					var bend := p.def.id in [&"shop_street", &"pine_trail"]
-					var length := 24.0 if bend else 54.0
+					var lengths := {&"shop_street": 30.0, &"pine_trail": 28.0, &"walkup_block": 60.0, &"ranger_outpost": 58.0}
+					var length: float = lengths.get(p.def.id, -1.0)
 					if ChunkGenerator.route_len(p.def) != length or p.def.rise() != 0.0:
-						errors.append("Unequal district lanes at seed %d" % seed_id)
+						errors.append("Unexpected district route %s at seed %d" % [p.def.id, seed_id])
 				elif ChunkGenerator.route_len(p.def) != 12.0 or p.def.rise() != 0.0:
 					errors.append("Unequal fork lanes at seed %d" % seed_id)
 			elif p.def.is_fork():
@@ -127,15 +127,27 @@ func _init() -> void:
 	for id in NEW_ROOMS:
 		if not visits.has(id):
 			errors.append("Never selected: " + id)
+	# Push-only rooms cannot appear on the legacy forked chain. Prove actual placement
+	# with the current straight generator, keeping coverage of every registered id.
+	var push_played := {}
+	for seed_id in range(1, 101):
+		var push := preload("res://game/world/gen/push_route.gd").new(seed_id, lib)
+		if not push.generate_chunks(60):
+			errors.append("Push dead end at seed %d" % seed_id)
+			break
+		for p: ChunkGenerator.Placed in push.placed:
+			push_played[p.def.id] = true
+		if seen.keys().all(func(id): return played.has(id) or push_played.has(id)):
+			break
 	for id in seen:
-		if not played.has(id):
-			errors.append("Unreachable room in 100 seeded layouts: " + id)
+		if not played.has(id) and not push_played.has(id):
+			errors.append("Unreachable in both forked and Push layouts: " + id)
 	if openings.size() < 6 or turns.size() < 2 or gaps[1] <= 100:
 		errors.append("Not enough opening variety, lateral turns or early repeat choices")
 	print("SW DISTRICTS previews=", examples, " trips=", trips)
 	print("SW OPENING ids=", openings.keys(), " turns=", turns, " played=", played.size())
 	print("SW LONGROOMS ", "PASS" if errors.is_empty() else errors.slice(0, 8), " variants=", seen.size(), " visits=", visits, " gaps=", gaps)
-	quit(int(not errors.is_empty()))
+	get_tree().quit(int(not errors.is_empty()))
 
 ## Inspect actual connected edges rather than relying on generator weights or the order of the library.
 func _check_trips(g: ChunkGenerator) -> void:

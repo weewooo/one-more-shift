@@ -1,6 +1,5 @@
-extends "res://game/world/chunks/kit_fit.gd"
-## The last bale: canvas for the whole coast is packed here. From the entrance one sees the warm cab of the crane over its container, on the
-## way back two scalloped cheeks of the great winch over the door. Bales lie strapped along both ways that part here.
+extends "res://game/world/chunks/kit_place.gd"
+## Crane hall: the lorry waits beside the container that the crane has just set down. Goods in groups along both ways that part here.
 const BARE := true
 const BLUE := &"paint_blue"
 const OCHRE := &"paint_ochre"
@@ -8,46 +7,39 @@ const IVORY := &"slab_pale"
 const WALL := &"paint_blue"
 
 func build() -> void:
-	marks.cab(Vector3(1.8, 5.76, -12.35), 0.0)
-	marks.great_winch(Vector3(0, 6.0, -1.3), PI, OCHRE)
+	marks.cab(Vector3(-6.4, 5.76, -12.35), 0.0)
 	_clock(Vector3(-9.0, 5.8, -39.3), 1.5)
-	put("bale", -3.4, 0, -6.8, 2.6, 1.2, 1.3, 10, [&"canvas", OCHRE])
-	put("press", -5.9, 0, -18.0, 2.4, 1.25, 1.3, 0, [BLUE, OCHRE])
-	put("straps", -5.8, 0, -24.6, 2.5, 1.15, 1.1, 0, [&"wood", OCHRE])
-	put("bale", -4.6, 0, -30.8, 2.8, 1.2, 1.3, -8, [&"canvas", &"paint_red"])
-	put("straps", -12.6, 0, -13.0, 2.4, 1.15, 1.1, 90, [&"wood", BLUE])
-	put("bale", -11.8, 0, -34.6, 2.6, 1.2, 1.3, 84, [&"canvas", OCHRE])
-	put("press", 7.2, 0, -4.2, 2.4, 1.25, 1.2, 0, [OCHRE, BLUE])
-	put("bale", 3.4, 0, -12.6, 2.6, 1.2, 1.3, 90, [&"canvas", IVORY])
-	put("straps", 2.8, 0, -20.4, 2.5, 1.15, 1.1, -10, [&"wood", &"paint_red"])
-	put("press", 4.4, 0, -33.6, 2.4, 1.25, 1.2, 6, [BLUE, IVORY])
-	put("bale", 12.0, 0, -33.8, 2.6, 1.2, 1.3, 90, [&"canvas", OCHRE])
+	# The lorry stands left of the low way (door to door, 3 m), the baling press behind the container, the strapped goods by the wall of the
+	# far door. Nothing stands on the line, nothing between the door and the stair.
+	truck(-7.1, -13.6, 7.0, BLUE, &"panel_sand")
+	put("press", 0.4, 0, -18.4, 2.4, 1.25, 1.3, 0, [BLUE, OCHRE])
+	put("straps", 0.4, 0, -21.0, 2.5, 1.15, 1.1, 0, [&"wood", OCHRE])
+	put("straps", -13.4, 0, -31.6, 2.4, 1.15, 1.1, 90, [&"wood", BLUE])
+	put("pallets", -13.3, 0, -34.8, 2.6, 1.2, 1.3, 90, [&"pallet_boxes", &"pallet_boxes_open"])
 	_walls()
 	_floor()
-	c.light(Vector3(1.8, 5.3, -9.6), 9.5, 3.4, Color("ffb368"))
-	c.light(Vector3(-0.2, 5.4, -3.4), 9.0, 2.6, Color("ffc277"))
+	c.light(Vector3(1.2, 5.3, -8.6), 9.5, 3.4, Color("ffb368"))           # on the container
+	c.light(Vector3(5.0, 4.6, -6.6), 7.5, 2.6, Color("ffc277"))           # on the first steps
 	c.light(Vector3(-4.6, 4.9, -32.0), 9.0, 2.6, Color("ffbe75"))
 	c.light(Vector3(-9.0, 4.9, -21.0), 9.0, 2.0, Color("b6dcff"))
 
-## Both long walls: chain pockets, enamel doors and a lit transom in turn, no two bays of one width.
+## Both long walls: enamel doors, tool boards and a lit transom, each in the middle of a bay (posts every 5.5 m from z -3), none across a post.
 func _walls() -> void:
-	for z: float in [-6.0, -12.4, -30.4]:
-		hang("panel", -14.4, 0, z, 0.12, 2.8, 5.0, [WALL, IVORY, &"trim"])
-	for z: float in [-9.2, -27.4]:
+	for z: float in [-5.75, -27.75]:
+		hang("panel", -14.4, 0, z, 0.12, 2.8, 4.8, [WALL, IVORY, &"trim"])
+	for z: float in [-22.25, -33.25]:
 		hang("pegs", -14.35, 1.3, z, 0.16, 1.7, 1.2, [&"wood", &"steel_light", OCHRE])
-	for z: float in [-5.4, -14.0, -35.4]:
-		hang("panel", 14.4, 0, z, 0.12, 2.8, 5.2, [WALL, OCHRE, &"trim"])
-	hang("panes", 14.38, 3.6, -9.6, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
-	hang("panes", -14.38, 3.8, -9.0, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
-	hang("shelf", 14.2, 0, -26.0, 0.5, 2.8, 5.0, [&"steel", &"steel_light", OCHRE])
+	for z: float in [-5.75, -16.75, -33.25]:
+		hang("panel", 14.4, 0, z, 0.12, 2.8, 4.8, [WALL, OCHRE, &"trim"])
+	hang("panes", 14.38, 3.6, -11.25, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
+	hang("panes", -14.38, 3.8, -5.75, 0.16, 1.6, 4.6, [&"trim", &"pane_warm"])
+	hang("shelf", 14.2, 0, -22.6, 0.5, 2.8, 4.0, [&"steel", &"steel_light", OCHRE])
 	hang("panel", 4.6, 0, -39.4, 5.0, 3.0, 0.12, [WALL, IVORY, &"trim"])
 
 func _floor() -> void:
-	for p: Array in [[0.0, -5.0, 5.0, 1.5], [-3.4, -12.0, 5.0, 1.0], [-7.6, -22.0, 5.0, 1.5], [-9.0, -34.0, 5.0, 1.5], [6.8, -9.0, 4.4, 0.8], [0.4, -26.0, 5.0, 1.4]]:
-		Ground.wear(c, Vector3(p[0], 0.006, p[1]), p[2], 1.4, p[3])
 	for p: Array in [[-1.6, -14.6, 1.1, 0.4], [3.2, -28.6, 0.9, 1.7]]:
 		Ground.oil(c, Vector3(p[0], 0, p[1]), p[2], p[3])
-	Ground.tracks(c, Vector3(0.0, 0.004, -3.0), Vector3(-3.6, 0.004, -14.0), Vector3(-9.0, 0.004, -37.0), 1.5, 0.24)
+
 
 func _clock(p: Vector3, r: float) -> void:
 	k.at(p)
@@ -62,19 +54,6 @@ func _clock(p: Vector3, r: float) -> void:
 	k.drum(Vector3(0, 0, 0.36), 0.12, 0.1, OCHRE, 1, 14)
 
 # ---- cover ----------------------------------------------------------------------------------------------------------
-## Pressed canvas bale: layers bulge between four straps, a cream label on each side.
-func _c_bale(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
-	k.b(0, 0, 0, w, 0.12, d - 0.1, &"wood_old")
-	var n := 7
-	for i in n:
-		var puff := 0.05 * sin(PI * (i + 0.5) / n)
-		k.b(0.02 * sin(i * 3.0), 0.12 + i * (h - 0.12) / n, 0, w - 0.16 + puff, (h - 0.12) / n - 0.012, d - 0.16 + puff, a if i % 3 else &"sack")
-	for i in 4:
-		k.b(-w * 0.36 + i * w * 0.24, 0.1, 0, 0.09, h - 0.08, d - 0.06, b)
-	for s: float in [-1.0, 1.0]:
-		k.b(-w * 0.12, h * 0.42, s * (d * 0.5 - 0.02), w * 0.18, h * 0.3, 0.05, IVORY, 0.0, true)
-		k.b(-w * 0.12, h * 0.52, s * (d * 0.5), w * 0.1, h * 0.08, 0.04, &"paint_red", 0.0, true)
-
 ## Baling press: screw between two cheeks over a closed bed.
 func _c_press(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:
 	k.b(0, 0, 0, w, 0.18, d, &"trim")
