@@ -1,14 +1,14 @@
 # One More Shift — AI Prototype (Playtest)
 
-**[Download the Windows installer · v0.4.3](https://github.com/weewooo/one-more-shift/releases/download/v0.4.3/OneMoreShift-Setup.exe)**
+**[Download the Windows installer · v0.4.4](https://github.com/weewooo/one-more-shift/releases/download/v0.4.4/OneMoreShift-Setup.exe)**
 
 > [!NOTE]
-> Choose **OneMoreShift-Setup.exe** on the [v0.4.3 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.3) to play. GitHub’s source archives omit game assets and cannot run on their own.
+> Choose **OneMoreShift-Setup.exe** on the [v0.4.4 release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.4) to play. GitHub’s source archives omit game assets and cannot run on their own.
 
 > [!IMPORTANT]
 > **This is an AI-made prototype for playtesting.** Earlier builds credited **Astra 6.3**. Expect bugs and changes between versions.
 
-Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.3 is a prototype. Zombie has blackouts, burning gas, special zombies and jobs, you can hold and throw enemies on the hook, and all guns have new hands and sounds.
+Swing onto a factory gallery, slide through a firefight or pull an enemy into range and kick them into a press. Play solo offline or invite a friend. Version 0.4.4 is a playtest build with updated room layouts, improved corridor lighting and a lighter graphics option for integrated GPUs. Zombie has blackouts, burning gas, special zombies and jobs, you can hold and throw enemies on the hook, and all guns have new hands and sounds.
 
 _The screenshots below show earlier builds. The menus and levels have changed._
 
@@ -37,7 +37,7 @@ Tell us where you got stuck, what felt satisfying and what you would change. For
 
 ## Play with a friend
 
-1. Install **v0.4.3** on both PCs. Players on 0.4.2 and earlier cannot join. Both need an internet connection.
+1. Install **v0.4.4** on both PCs. Players on 0.4.3 and earlier cannot join. Both need an internet connection.
 2. The host opens **Play**, chooses a mode and then **With a friend**, or **1 v 1**, and sends the invitation with the six-character code.
 3. The friend selects **Join a friend**, pastes or types the code and presses **Join**. In the room the friend presses **I am ready** and the host **Start**.
 
@@ -53,16 +53,16 @@ Solo modes work without an account or an internet connection. Once per session, 
 
 Use Windows 10 or 11 x64 with Vulkan-capable graphics. The Laptop preset reduces rendering costs. Performance depends on your hardware.
 
-1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.3).
+1. Close the game and download `OneMoreShift-Setup.exe` from the [release page](https://github.com/weewooo/one-more-shift/releases/tag/v0.4.4).
 2. Compare the SHA-256 below before running the installer. Stop if it differs or Windows reports a threat. Keep Windows security protections enabled.
 3. Choose **Install**, then open **One More Shift** from the Start menu. This version shares local saves with earlier builds.
 
 ## Verify the installer and inspect the source
 
-The v0.4.3 installer is **464,658,434 bytes**. Its SHA-256 is
+The v0.4.4 installer is **465,336,770 bytes**. Its SHA-256 is
 
 ```text
-d147ea15c385e0c557f7bb998e4f325b8032d00f982d7bc6411e6ff4b023f20f
+1d090d7ed76c5148c1817af0bd9843e56f5d7b0554f55ff07fa3276a9c925a85
 ```
 
 In the download folder, run this PowerShell command and compare the result with the value above. It checks the downloaded file against the published hash. It cannot verify the publisher.
@@ -71,7 +71,7 @@ In the download folder, run this PowerShell command and compare the result with 
 (Get-FileHash -LiteralPath .\OneMoreShift-Setup.exe -Algorithm SHA256).Hash
 ```
 
-The main branch shows work in progress. For the code that matches the Windows installer, see the [v0.4.3 source snapshot](https://github.com/weewooo/one-more-shift/tree/v0.4.3/source).
+The main branch shows work in progress. For the code that matches the Windows installer, see the [v0.4.4 source snapshot](https://github.com/weewooo/one-more-shift/tree/v0.4.4/source).
 
 Inspect the [game scripts and scenes](source/game/), [test sources](source/tests/) and [C# installer](source/tools/installer/).
 
