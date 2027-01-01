@@ -4,6 +4,7 @@ extends ChunkLvl
 ## shared fire wall. Both halves meet at four independently sealed apertures.
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const Way := preload("res://game/world/chunks/hall_way.gd")
+const Place := preload("res://game/world/chunks/kit_place.gd")
 const Post := preload("res://game/world/chunks/kit_post.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 32.0
@@ -54,20 +55,8 @@ func _layout() -> void:
 	else:
 		_sorter()
 	_roof()
-	# White bay lines, cages and pallets stand inside. The lane through the middle stays free.
-	var post := Post.new(self)
-	for f: Array in ([[-7.4, -2.6, 5.0, 13.4], [2.6, 8.0, 3.4, 13.0], [2.6, 8.0, 14.6, 24.6], [-7.4, -2.6, 19.4, 29.4]] if not outbound else
-			[[-7.4, -2.6, 5.0, 13.4], [2.6, 8.0, 3.4, 11.0], [2.6, 8.0, 12.4, 26.6], [-7.4, -2.6, 22.0, 29.6]]):
-		var a := _p(f[0], 0, f[2])
-		var b := _p(f[1], 0, f[3])
-		var mid := (a + b) * 0.5
-		var size := (a - b).abs()
-		for s: float in [-1.0, 1.0]:
-			vbox(mid + Vector3(s * (size.x * 0.5 - 0.05), 0, 0), Vector3(0.1, 0.008, size.z), &"paint_white")
-			vbox(mid + Vector3(0, 0, s * (size.z * 0.5 - 0.05)), Vector3(size.x - 0.2, 0.008, 0.1), &"paint_white")
-	for i in 3:
-		post.cage(_p(3.7 + 0.1 * i, 0, (16.6 if not outbound else 6.2) + i * 1.5), 0.2 * i + 0.1, i + 7)
-	post.heap(_p(-5.4, 0, 10.6 if outbound else 15.6), 0.4, 2.4, 1.5, 1.2, 12)
+	if outbound:
+		_control_bays()
 	slot(_p(0, 0, 4), &"entrance")
 	slot(_p(3, 0, 12), &"ground")
 	slot(_p(-2.2, 0, 28.4), &"flank")
@@ -192,16 +181,51 @@ func _gallery() -> void:
 	alt("dispatch gallery")
 	alt("breakable observation window")
 
+## One crossbeam spans the full transfer aisle. Each sign lines up
+## with a flight, with the same paint on both sides of the elevation change.
+func _transfer_aisle() -> void:
+	Way.lines(self, [[-1.8, -5], [-8, -5], [-9.5, -6.5], [-9.5, -9.5]], 2.2, &"paint_blue", 0.16, 1)
+	Way.lines(self, [[1.8, -5], [6.2, -5], [7.5, -6.3], [7.5, -8.45]], 2.2, &"paint_white", 0.16, 1)
+	Way.lines(self, [[1.8, -3.1], [11.4, -3.1], [13, -4.7], [13, -8.45]], 1.4, &"paint_yellow", 0.16, 2)
+	vbox(_p(0, 6.05, 9.0), Vector3(31, 0.3, 0.32), &"steel")
+	var signs := Place.new(self)
+	for x: float in [-9.5, 7.5, 13.0]:
+		var lamp := &"lamp_warm" if x == 13 else &"lamp_cool_dim"
+		var paint := &"paint_blue" if x < 0 else (&"paint_white" if x < 10 else &"paint_yellow")
+		var level := PIT if x < 0 else DECK
+		signs.way_board(_p(x, 4.25, 9), 0.0, 3.2, 1.45, [[2.0 if x < 0 else 0.0, lamp]])
+		for side: float in [-1, 1]:
+			vbar(_p(x + side, 5.7, 9), _p(x + side, 6.05, 9), 0.075, &"steel")
+			vbox(_p(x + side * 1.1, level, 23.8), Vector3(0.16, 0.01, 10.1), paint)
+		vbox(_p(x, 4.24, 8.94), Vector3(3.2, 0.16, 0.16), paint)
+		light(_p(x, 3.6, 8), 6.5, 1.9, Color("ffe0aa") if x == 13 else Color("cfe6ff"))
+
+func _control_bays() -> void:
+	# White bay lines, cages and pallets stand inside. The lane through the middle stays free.
+	var post := Post.new(self)
+	for f: Array in [[-7.4, -2.6, 5.0, 13.4], [2.6, 8.0, 3.4, 11.0], [2.6, 8.0, 12.4, 26.6], [-7.4, -2.6, 22.0, 29.6]]:
+		var a := _p(f[0], 0, f[2])
+		var b := _p(f[1], 0, f[3])
+		var mid := (a + b) * 0.5
+		var size := (a - b).abs()
+		for s: float in [-1.0, 1.0]:
+			vbox(mid + Vector3(s * (size.x * 0.5 - 0.05), 0, 0), Vector3(0.1, 0.008, size.z), &"paint_white")
+			vbox(mid + Vector3(0, 0, s * (size.z * 0.5 - 0.05)), Vector3(size.x - 0.2, 0.008, 0.1), &"paint_white")
+	for i in 3:
+		post.cage(_p(3.7 + 0.1 * i, 0, 6.2 + i * 1.5), 0.2 * i + 0.1, i + 7)
+	post.heap(_p(-5.4, 0, 10.6), 0.4, 2.4, 1.5, 1.2, 12)
+
 func _sorter() -> void:
 	# Parcels on the roller bed mark the fast lane. The whole housing stops shots.
-	var base := _p(-4.4, 0, 16)
-	cover_col(base, Vector3(2, 1.05, 11))
+	_transfer_aisle()
+	var base := _p(-4.4, 0, 18.25)
+	cover_col(base, Vector3(2, 1.05, 6.5))
 	for x in [-5.32, -3.48]:
-		vbox(_p(x, 0.7, 16), Vector3(0.16, 0.39, 11), &"paint_blue")
-		for u in [11, 16, 21]:
+		vbox(_p(x, 0.7, 18.25), Vector3(0.16, 0.39, 6.5), &"paint_blue")
+		for u in [15.2, 18.25, 21.3]:
 			vbox(_p(x, 0, u), Vector3(0.16, 0.75, 0.16), &"steel")
-	for i in 30:
-		var u := 10.75 + i * 0.36
+	for i in 18:
+		var u := 15.18 + i * 0.36
 		vpipe(_p(-5.3, 0.9, u), _p(-3.5, 0.9, u), 0.15, &"steel_light", 8)
 	# The spiral chute feeds the roller bed from the belt under the roof, and nobody is there to empty it.
 	var post := Post.new(self)
@@ -214,19 +238,16 @@ func _sorter() -> void:
 		for s: float in [-0.7, 0.7]:
 			vbar(_p(x, 8.4, 24.0 + s), _p(x, 9.62, 24.0 + s), 0.07, &"trim")
 		vbar(_p(x, 9.62, 23.1), _p(x, 9.62, 25.1), 0.1, &"trim")
-	for i in 9:
-		var u := 11.2 + i * 1.15
+	for i in 4:
+		var u := 15.8 + i * 1.55
 		post.k.at(_p(-4.4, 1.05, u), 0.2 * sin(i * 2.0))
 		post.parcel(0.1 * sin(i * 3.0), 0, 0, Vector3(0.9 + 0.3 * absf(sin(i * 1.4)), 0.45 + 0.35 * absf(sin(i * 2.2)), 0.8), 0.2 * sin(i * 1.0), i)
-		if i % 3 == 1:
-			post.parcel(0.1, 0.62, 0.05, Vector3(0.6, 0.4, 0.6), 0.6, i + 4)
-	post.heap(_p(-4.6, 0, 8.6), 0.0, 3.4, 1.9, 1.5, 3)
-	post.heap(_p(2.9, 0, 21.6), 0.35, 2.6, 1.6, 1.15, 8)
-	post.heap(_p(10.6, 0, 29.0), PI, 5.6, 2.4, 2.1, 5)
-	for i in 7:
-		post.cage(_p(-14.6, 0, 12.0 + i * 1.7), PI * 0.5 + 0.1 * sin(i * 2.0), i)
+	# The staging bay is under the gallery, clear of the stair approaches.
+	post.heap(_p(3.95, 0, 15), 0.0, 2.3, 1.5, 1.1, 8)
+	post.heap(_p(10.6, 0, 28.6), PI, 4.6, 2.2, 1.7, 5)
 	for i in 3:
-		post.cage(_p(3.4 + 0.2 * i, 0, 5.0 + i * 1.5), 0.3 * i - 0.2, i + 3)
+		post.cage(_p(13.9, 0, 21 + i * 1.7), -PI * 0.5, i + 3)
+		post.cage(_p(-14.35, 0, 16.8 + i * 1.7), PI * 0.5, i)
 	light(_p(-4.4, 5.6, 21.4), 10.0, 2.4, Color("ffc98c"))
 
 func _console() -> void:

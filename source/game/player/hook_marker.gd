@@ -5,7 +5,11 @@ extends MeshInstance3D
 const SIZE := 0.034   ## share of the distance, so it keeps its size on screen
 var _age := 0.0
 
-func _init() -> void:
+static var _quad: QuadMesh
+
+static func shared_mesh() -> QuadMesh:
+	if _quad != null:
+		return _quad
 	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	for y in 64:
 		for x in 64:
@@ -25,7 +29,11 @@ func _init() -> void:
 	mat.albedo_texture = ImageTexture.create_from_image(img)
 	mat.albedo_color = Color(1.0, 0.82, 0.42, 0.9)
 	quad.material = mat
-	mesh = quad
+	_quad = quad
+	return _quad
+
+func _init() -> void:
+	mesh = shared_mesh()
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true

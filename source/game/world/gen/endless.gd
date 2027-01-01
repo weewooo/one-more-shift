@@ -20,6 +20,12 @@ var player: Node3D
 var _air_t := 0.0
 
 func _enter_tree() -> void:
+	# A direct launch skips ShiftLoading. Keep the same warm-up scope as a
+	# normal Push launch so zombie-only effects do not build during play.
+	if straight:
+		var fx := get_node_or_null("/root/FxDirector")
+		if fx != null and "warm_mode" in fx and fx.warm_mode.is_empty():
+			fx.warm_mode = "push"
 	ScarceAmmo.begin(get_tree(), not straight)      # Push has two guns and nothing else
 	NetShare.maker(&"gun", preload("res://game/combat/weapon_drop.gd").make)
 

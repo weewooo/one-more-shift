@@ -4,8 +4,7 @@ extends "res://game/world/chunks/hall_fill.gd"
 ## and only the outer part of open floor is used, never a narrow way. The places are worked out once and stored in loose_plans.gd:
 ##   gd.ps1 -TimeoutSec 600 res://tests/bake_loose.tscn
 const Stored := preload("res://game/world/props/loose_plans.gd")
-const WANT := Vector2i(3, 6)               ## things per hall: two or three groups, more is litter
-const LANE := 1.25                         ## m that stay free beside a group on at least one side
+const LANE := 2.4                          ## m of clear passing space next to a single group
 const DOOR_FREE := 4.2                     ## m in front of and behind every inner door
 static var renew := false
 
@@ -16,7 +15,7 @@ const GROUPS := {
 		[3, 0.7, [&"barrel_steel", 0.0, 0.0, 0.0, 0], [&"barrel_steel", 0.68, 0.14, 0.7, 0]],
 		[3, 0.8, [&"flat_cart", 0.0, 0.0, 0.2, 0]],
 		[2, 0.6, [&"cardboard_box", -0.26, 0.0, 0.2, 0], [&"cardboard_box", 0.28, 0.1, -0.5, 0], [&"cardboard_box", -0.22, 0.02, 0.9, 1]],
-		[1, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0], [&"plastic_crate", 0.02, 0.0, 0.1, 1]],
+		[1, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0]],
 	],
 	&"works": [
 		[3, 0.4, [&"gas_bottle", 0.0, 0.0, 0.0, 0], [&"gas_bottle", 0.3, 0.05, 0.6, 0]],
@@ -32,14 +31,14 @@ const GROUPS := {
 	],
 	&"street": [
 		[3, 0.6, [&"trash_can_metal", 0.0, 0.0, 0.0, 0], [&"cardboard_box", 0.62, 0.05, 0.6, 0]],
-		[3, 0.6, [&"tyre", 0.0, 0.0, 0.2, 0], [&"tyre", 0.03, 0.02, 0.9, 1], [&"tyre", 0.6, 0.1, 0.0, 0]],
+		[3, 0.6, [&"tyre", 0.0, 0.0, 0.2, 0]],
 		[2, 0.4, [&"football", 0.0, 0.0, 0.0, 0]],
-		[1, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0], [&"plastic_crate", 0.02, 0.0, 0.1, 1]],
+		[1, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0]],
 	],
 	&"roof": [
 		[3, 0.5, [&"paint_bucket", 0.0, 0.0, 0.0, 0], [&"paint_bucket", 0.36, 0.1, 0.9, 0]],
 		[2, 0.4, [&"gas_bottle", 0.0, 0.0, 0.0, 0]],
-		[2, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0], [&"plastic_crate", 0.02, 0.0, 0.1, 1]],
+		[2, 0.45, [&"plastic_crate", 0.0, 0.0, 0.3, 0]],
 		[2, 0.6, [&"crate_wood_long", 0.0, 0.0, 0.1, 0], [&"crate_wood_long", 0.04, 0.02, -0.2, 1]],
 		[1, 0.4, [&"football", 0.0, 0.0, 0.0, 0]],
 	],
@@ -106,9 +105,6 @@ func _work_out(c: ChunkBase) -> Array:
 	var levels := _levels()
 	if levels.is_empty():
 		return out
-	var most := clampi(int(nx * nz * G * G / 220.0), WANT.x, WANT.y)
-	var spots: Array[Vector3] = []
-	var last := {}
 	for y: float in levels:
 		_survey(y, {})
 		_lanes(y)
@@ -120,21 +116,12 @@ func _work_out(c: ChunkBase) -> Array:
 		var reachable := not walk.is_empty()
 		var marks := _marks(y)
 		for t in 900:
-			if out.size() >= most:
-				break
 			var g: Array = groups[rng.randi() % groups.size()]
-			if last.get(g, 0) >= 2 and groups.size() > 8:
-				continue
 			var r: float = g[1]
 			var near: Vector3 = marks[rng.randi() % marks.size()] if not marks.is_empty() and t % 3 != 0 else Vector3(rng.randf_range(o.x, o.x + nx * G), y, rng.randf_range(o.z, o.z + nz * G))
 			var p := near + Vector3(rng.randf_range(-3.5, 3.5), 0, rng.randf_range(-3.5, 3.5))
 			p.y = y
 			if not _good(p, r, walk if reachable else PackedByteArray()):
-				continue
-			var crowd := false
-			for q in spots:
-				crowd = crowd or q.distance_to(p) < 8.0
-			if crowd:
 				continue
 			var spin := Basis(Vector3.UP, rng.randf() * TAU)
 			var group: Array = []
@@ -145,10 +132,7 @@ func _work_out(c: ChunkBase) -> Array:
 			# A plinth of 7 to 15 cm is neither floor nor solid for the survey: nothing may stand inside it.
 			if group.any(func(item: Array) -> bool: return not absf(room._floor_y(item[1] + Vector3.UP * 0.2) - y) < 0.08):
 				continue
-			spots.append(p)
-			last[g] = int(last.get(g, 0)) + 1
-			out.append_array(group)
-			_ring(p, r + 0.4, y)
+			return group
 	return out
 
 ## Heights on which people fight: those of the posts and doors.
@@ -181,6 +165,13 @@ func _marks(y: float) -> Array[Vector3]:
 
 ## Free floor under the whole group, something solid close by (nothing lies in the middle of a way), room to pass on the other side.
 func _good(p: Vector3, r: float, walk: PackedByteArray) -> bool:
+	if _near_route(room, p):
+		return false
+	for entrance: ConnectorDef in room._ent:
+		for door: ConnectorDef in room._ext:
+			var on_route := Geometry3D.get_closest_point_to_segment(p, entrance.pos, door.pos)
+			if absf(p.y - on_route.y) < 1.6 and (p - on_route).slide(Vector3.UP).length() < 3.0 + r:
+				return false
 	if _open(p.x - r, p.x + r, p.z - r, p.z + r) < 0.999:
 		return false
 	var cell := _cell(p.x, p.z)

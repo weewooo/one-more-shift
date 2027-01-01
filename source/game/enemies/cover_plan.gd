@@ -147,13 +147,54 @@ static func _occupied(e: Rifleman, point: Vector3, edge: Vector3) -> bool:
 			return true
 	return false
 
+## Inside the same 25-degree sector used by cover_score, favour the shoulder
+## away from the closest firing angle on either side. Use the actual reserved
+## edge (or an exposed shooter's location), never the hidden player's position.
+static func peek_side(e: Rifleman, point: Vector3, target: Vector3, across: Vector3, previous: Vector3, keep_side: bool) -> float:
+	var left := 0.0
+	var right := 0.0
+	if e.board != null:
+		var back := across.cross(Vector3.UP)
+		for member in e.board.members:
+			if not is_instance_valid(member) or member == e or not member is Rifleman:
+				continue
+			var ally := member as Rifleman
+			if ally.is_dead():
+				continue
+			var edge: Vector3
+			if is_instance_valid(ally._cover):
+				edge = ally._cover.global_position + ally._cover_plan.offset
+			elif ally.sees_player:
+				edge = ally.global_position
+			else:
+				continue
+			if absf(edge.y - point.y) > 1.5:
+				continue
+			var lane := edge - target
+			var depth := lane.dot(back)
+			var lateral := lane.dot(across)
+			if depth < 1.0 or absf(lateral) < 0.1:
+				continue
+			var pressure := 0.4663 - absf(lateral) / depth # tan(25 degrees)
+			if lateral > 0.0:
+				right = maxf(right, pressure)
+			else:
+				left = maxf(left, pressure)
+	if absf(left - right) > 0.04:
+		return -1.0 if right > left else 1.0
+	# On arrival revalidate the reserved side. Only alternate after firing.
+	var prior := previous.dot(across)
+	if is_zero_approx(prior):
+		return 1.0
+	return signf(prior) if keep_side else -signf(prior)
+
 ## A real capsule sweep guards against thin posts and walls. A clear eye alone is
 ## insufficient at a doorway, so check the lower firing line and its shoulder margin.
-static func exit_step(e: Rifleman, point: Vector3, target: Vector3, previous := Vector3.ZERO) -> Vector3:
+static func exit_step(e: Rifleman, point: Vector3, target: Vector3, previous := Vector3.ZERO, keep_side := false) -> Vector3:
 	var dangers := _snapshot(e)
 	var across := (target - point).cross(Vector3.UP).normalized()
 	var pose := Transform3D(Basis.IDENTITY, point + Vector3.UP * 0.065)
-	var first := -1.0 if previous.dot(across) > 0.0 else 1.0
+	var first := peek_side(e, point, target, across, previous, keep_side)
 	for side: float in [first, -first]:
 		for reach: float in [0.94, 1.53, 2.12]:
 			var step := across * side * reach
@@ -310,9 +351,10 @@ func move(e: Rifleman, dt: float) -> Array:
 			return [Vector3.ZERO, face]
 	if phase == Phase.HIDE:
 		if remaining <= 0 and not e.brain.ducking:
+			var first_peek := peeks == 0 # relocate resets the counter even if we stay
 			if peeks >= e.config.relocate_peeks and relocate(e):
 				return [Vector3.ZERO, face]
-			var step := exit_step(e, hide, target, offset)
+			var step := exit_step(e, hide, target, offset, first_peek)
 			if step.is_zero_approx():
 				_abandon(e)
 				return [Vector3.ZERO, face]

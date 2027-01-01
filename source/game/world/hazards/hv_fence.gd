@@ -31,6 +31,26 @@ static func _wire_mesh(mesh: Mesh) -> ConcavePolygonShape3D:
 	return result
 
 static var _lock := Mutex.new()
+static var _physics_ready := false
+
+## Jolt builds its triangle acceleration structure only when the shape first
+## enters a world. A direct room start skips the loading screen's rehearsal.
+## Do this once, before streaming, with no contacts or gameplay callbacks.
+static func prepare_collision(host: Node3D) -> void:
+	if _physics_ready:
+		return
+	warm()
+	if _fence_shape == null:
+		return
+	var probe := StaticBody3D.new()
+	probe.collision_layer = 0
+	probe.collision_mask = 0
+	var wire := CollisionShape3D.new()
+	wire.shape = _fence_shape
+	probe.add_child(wire)
+	host.add_child(probe)
+	probe.free()
+	_physics_ready = true
 
 ## Reading the triangles back and sorting them takes up to 230 ms. The thread that builds a room with a fence calls this first.
 static func warm(mesh: Mesh = null) -> void:
@@ -81,6 +101,7 @@ func _build() -> void:
 	shape.shape = _fence_shape
 	shape.transform = model.transform * body.transform
 	add_child(shape)
+	_physics_ready = is_inside_tree()
 	_plate(shape.transform)
 	# At the sag minimum two shallow wire segments share an edge. A box
 	# swept squarely into this seam can miss both triangles. Bridge it with

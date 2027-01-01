@@ -7,11 +7,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Setup)
-if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.4.4' -or $version.FileVersion -ne '0.4.4') {
+if ($version.ProductName -ne 'One More Shift' -or $version.ProductVersion -ne '0.4.5' -or $version.FileVersion -ne '0.4.5') {
     throw "Unexpected Windows file metadata $($version.ProductName) $($version.ProductVersion) $($version.FileVersion)."
 }
 $archives = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', 'builds'))
 $published = @{
+    '0.4.4' = '1D090D7ED76C5148C1817AF0BD9843E56F5D7B0554F55FF07FA3276A9C925A85'
     '0.4.3' = 'D147EA15C385E0C557F7BB998E4F325B8032D00F982D7BC6411E6FF4B023F20F'
     '0.4.2' = '2B43130D385E3B18018464C0243770EAD775874ED2CD6EBD2752FEAB71FC5EC4'
     '0.4.1' = '931A4352C284EC0A14926C8D6A25BF9D6571BE075180AA706526634A63DF1913'
@@ -80,6 +81,7 @@ try {
         -not $report.Contains('PASS upgrade from 0.4.0,') -or
         -not $report.Contains('PASS upgrade from 0.4.1,') -or
         -not $report.Contains('PASS upgrade from 0.4.2,') -or
+        -not $report.Contains('PASS upgrade from 0.4.4,') -or
         -not $report.Contains('PASS upgrade from 0.4.3,') -or
         -not $report.Contains('PASS restart guards') -or
         -not $report.Contains('PASS uninstall complete') -or

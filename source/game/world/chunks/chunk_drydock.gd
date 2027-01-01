@@ -1,5 +1,5 @@
 extends ChunkLvl
-## Trawler 27 came home with half its net in a bent propeller and was hauled into the dry dock. The fitters had the shaft
+## Trawler 27 is in dry dock. The torn net is off the propeller and on the rack. The fitters had the shaft
 ## guard off, the menders had stretched the torn net, the new hull plates were painted. Then shots, and everybody ran.
 ## Ways: the quay from door to door, the basin floor along the west side of the ship, over the deck by two gangways, the
 ## walkway of the workshop. The five models come from Astra's scripts (blender/oms_drydock).
@@ -109,8 +109,8 @@ func _quays() -> void:
 			vbar(a, b, 0.62, &"trim", 0.24)
 		stairs(Vector3(-7.8, PIT, lip - s * 7.5), Vector3(-7.8, 0, lip), 3.2, &"steel")
 		_stair_edges(lip, s)
-		for x in [-10.12, -1.38]:
-			railing(Vector3(x, 0, lip), Vector3(x, 0, lip - s * 9))
+		railing(Vector3(-10.12, 0, lip), Vector3(-10.12, 0, lip - s * 9))
+		_inspection_deck(lip, s)
 		# The mooring lines still hold the ship to the west quay.
 		var p := Vector3(-10.78, 0, -26 + s * 9.5)
 		colbox(p, Vector3(1.18, 0.82, 0.56))
@@ -128,6 +128,21 @@ func _quays() -> void:
 		vboxc(Vector3(x + into * 0.01, -2.75, -26), Vector3(0.02, 1.7, 39.9), &"wall_drowned")
 		for z in range(-44, -7, 6):
 			vboxc(Vector3(x + into * 0.05, -1.8, z), Vector3(0.1, 3.6, 0.36), &"concrete_dark")
+
+## Sight the hardware from above the basin before choosing the lower route.
+## A cantilever keeps the floor below open for movement and crossfire.
+func _inspection_deck(lip: float, side: float) -> void:
+	var tip := lip - side * 5.4
+	floor_(-6.1, -1.5, minf(lip, tip), maxf(lip, tip), 0, &"steel_light", 0.3)
+	railing(Vector3(-6, 0, lip), Vector3(-6, 0, tip))
+	railing(Vector3(-6, 0, tip), Vector3(-1.38, 0, tip))
+	railing(Vector3(-1.38, 0, tip), Vector3(-1.38, 0, lip - side * 9))
+	for z: float in [lip - side * 0.3, tip + side * 0.3]:
+		vbox(Vector3(-3.8, -0.55, z), Vector3(4.6, 0.25, 0.22), &"steel")
+		vbox(Vector3(-3.8, -0.55, z), Vector3(4.6, 0.05, 0.42), &"trim")
+	ChunkDress.lane_x(self, tip + side * 0.34, -5.7, -1.82, 0.16, 0, &"paint_ochre")
+	DB.strip(self, Vector3(-3.8, -0.35, tip + side * 0.72), 2.6, true, &"lamp_cool_dim")
+	light(Vector3(-3.8, -0.63, tip + side * 0.72), 5.2, 1.7, COOL)
 
 ## Pale edges on every step and warm caps where the stairs begin.
 func _stair_edges(lip: float, s: float) -> void:
@@ -150,21 +165,18 @@ func _number(at: Vector3, n: int) -> void:
 			vboxc(at + Vector3(i * 0.62 + g[0], 0.004, g[1]), Vector3(0.3, 0.008, 0.09) if g[2] == 1 else Vector3(0.09, 0.008, 0.27), &"paint_white")
 
 func _paint() -> void:
-	# Bays: darker and paler castings under the work places, so that no 5 m of quay are the same.
-	for f: Array in [[&"concrete_dark", 6.0, -7.4, 4.6, 3.0], [&"slab_pale", 11.9, -14.6, 3.4, 2.6], [&"concrete_dark", 5.2, -15.4, 3.2, 2.6], [&"slab_pale", 4.6, -24.8, 2.9, 2.5],
-			[&"concrete_dark", 11.6, -25.2, 3.9, 7.2], [&"concrete_dark", 3.9, -33.6, 3.0, 2.8], [&"slab_pale", 6.4, -40.6, 3.8, 2.6], [&"concrete_dark", 9.6, -46.8, 4.6, 3.0],
-			[&"concrete_dark", -13.2, -8.0, 2.2, 3.4], [&"slab_pale", -13.0, -19.0, 2.1, 3.6], [&"concrete_dark", -13.2, -31.0, 2.2, 4.2], [&"slab_pale", -12.8, -43.0, 2.2, 3.4],
-			[&"concrete_dark", -5.6, -3.0, 3.2, 1.9], [&"concrete_dark", -5.4, -49.2, 3.4, 1.9]]:
+	# Three work pads east of the clear quay. The wide gaps between them
+	# connect the basin to the stairs and the workshop under the runway.
+	for f: Array in [[&"concrete_dark", 6.0, -13.6, 3.0, 3.4],
+			[&"slab_pale", 6.0, -25.6, 3.0, 3.6], [&"concrete_dark", 6.0, -39.6, 3.0, 4.0],
+			[&"concrete_dark", -13.2, -11.2, 2.2, 3.4], [&"slab_pale", -13.0, -24.2, 2.1, 4.8],
+			[&"concrete_dark", -13.2, -39.6, 2.2, 3.4]]:
 		_cast(f[0], Vector3(f[1], 0, f[2]), Vector2(f[3], f[4]))
-	# Wheels of the trolleys between the net rack, the workshop and the way out.
-	Ground.tracks(self, Vector3(1.0, 0, -3.0), Vector3(1.8, 0, -16), Vector3(7.8, 0, -23.5), 1.3, 0.24, &"track_soft")
-	Ground.tracks(self, Vector3(8.2, 0, -30.5), Vector3(0.8, 0, -33), Vector3(0.9, 0, -49.5), 1.3, 0.24, &"track_soft")
+	for z: float in [-13.6, -25.6, -39.6]:
+		_number(Vector3(1.75, 0, z), 1 if z > -20 else (2 if z > -30 else 3))
+	ChunkDress.lane(self, 1.36, -49.8, -2.2, 0.14, 0.006, &"paint_ochre")
+	Ground.tracks(self, Vector3(8.9, 0, -15), Vector3(7.7, 0, -29), Vector3(11, 0, -33), 1.3, 0.24, &"track_soft")
 	Ground.tracks(self, Vector3(-13.4, 0, -4.0), Vector3(-12.4, 0, -24), Vector3(-13.2, 0, -48), 1.1, 0.2, &"track_soft")
-	for c: Array in [[8.0, -10.6, 0.4, 3.6], [1.0, -20.4, 1.9, 3.0], [6.6, -31.0, 0.2, 3.4], [2.4, -45.8, 2.2, 3.2], [-12.0, -35.2, 1.3, 3.0]]:
-		Ground.crack(self, Vector3(c[0], 0, c[1]), c[2], c[3])
-	_number(Vector3(1.9, 0, -9.6), 1)
-	_number(Vector3(1.9, 0, -25.2), 2)
-	_number(Vector3(1.9, 0, -38.6), 3)
 	# Worn edge marks along the basin, open where somebody has to step across.
 	for i in 16:
 		var z := -15.6 - i * 1.36
@@ -177,7 +189,10 @@ func _paint() -> void:
 		var p := Vector3(-7.0, 0.013, -46.6).lerp(Vector3(-0.2, 0.013, -51.2), t)
 		var side := Vector3(0.13, 0, 0.1) * (1.0 if i % 2 else -1.0)
 		Ground.patch(self, &"concrete_wet", p + side, 0.3, 0.13, 0.95, 0.0, false)
-	for p: Vector3 in [Vector3(-8.6, PIT, -17), Vector3(-3.4, PIT, -30), Vector3(-6.5, PIT, -36.4), Vector3(-3.2, PIT, -11)]:
+	# A broad concrete walk joins the two flights on the west side. Match the ochre stair nosings.
+	_cast(&"concrete_dark", Vector3(-8.7, PIT, -26), Vector2(1.08, 12.45))
+	ChunkDress.lane(self, -7.85, -38.45, -13.55, 0.12, PIT + 0.006, &"paint_ochre")
+	for p: Vector3 in [Vector3(-3.4, PIT, -30), Vector3(-3.2, PIT, -11)]:
 		_cast(&"concrete_dark", p, Vector2(1.3, 2.4))
 
 # ---- the ship -------------------------------------------------------------------------------------------------------
@@ -212,8 +227,8 @@ func _trawler() -> void:
 	for x: float in [-2.1, 2.1]:
 		_solid_part(Vector3(SHIP.x + x, BOARD, -18.35), Vector3(0.36, 3.9, 0.5))
 	_solid_part(Vector3(SHIP.x + 0.35, BOARD, -18.35), Vector3(2.5, 1.15, 1.2))                # drums
-	# Keel blocks and shores, all inside the outline of the ship.
-	for z in [-18.8, -21.2, -23.6, -26.0, -28.4, -30.6]:
+	# Only the flat keel bears on the blocks. Leave daylight under the raised stern and bow.
+	for z in [-21.6, -23.6, -26.0, -28.2]:
 		box(Vector3(SHIP.x, PIT, z), Vector3(1.5, 0.3, 0.62), &"wood_old")
 		vbox(Vector3(SHIP.x, PIT + 0.3, z), Vector3(1.1, 0.26, 0.5), &"wood")
 	for z in [-20.4, -24.8, -29.2]:
@@ -225,13 +240,12 @@ func _trawler() -> void:
 		for side: float in [-1.06, 1.06]:
 			vbar(Vector3(-10.0, -0.06, z + side), Vector3(-6.94, BOARD - 0.06, z + side), 0.1, &"trim", 0.2)
 			railing(Vector3(-9.95, 0.02, z + side), Vector3(-6.98, BOARD, z + side))
-	# Service blocks of the lower route, close to the hull.
-	for q: Array in [[-17.0, &"concrete_dark"], [-24.8, &"panel_green"], [-32.6, &"concrete_dark"]]:
-		var p := Vector3(-7.5, PIT, q[0])
+	# Recess the three cover blocks between shores, clear of the stair sightline and the propeller.
+	for z: float in [-19.0, -26.0, -32.6]:
+		var p := Vector3(-7.05, PIT, z)
 		cover_col(p, Vector3(1.2, 1.2, 1.2))
-		ChunkDress.bevel_box(self, p + Vector3(0, 0.42, 0), Vector3(1.18, 0.84, 1.18), q[1], 0.06)
-		ChunkDress.bevel_box(self, p + Vector3(0, 1.0, 0), Vector3(1.24, 0.32, 0.5), &"wood_old", 0.04)
-		vbox(p + Vector3(0.2, 0.84, 0.38), Vector3(0.5, 0.2, 0.26), &"paint_red")
+		ChunkDress.bevel_box(self, p + Vector3(0, 0.55, 0), Vector3(1.18, 1.1, 1.18), &"concrete_dark", 0.06)
+		vbox(p + Vector3.UP * 1.1, Vector3(1.16, 0.1, 1.16), &"wood_old")
 	# Inspection lamp on the basin wall, looking at the propeller.
 	DB.wall_lamp(self, Vector3(-1.5, -0.75, -14.8), Vector3.LEFT)
 	light(Vector3(-2.1, -0.6, -15.2), 6.5, 3.6, WARM)
@@ -317,7 +331,7 @@ func _contact(p: Vector3, w: float, d: float, yaw: float) -> void:
 
 func _east_quay() -> void:
 	# Net rack with the bench below it. The bench is the cover, the net above it is open to look and shoot through.
-	var rack := Vector3(3.75, 0, -6.8)
+	var rack := Vector3(6.6, 0, -42.1)
 	_model("net_rack", rack)
 	cover_col(rack, Vector3(3.7, 1.12, 1.4))
 	k.at(rack, 0.0)
@@ -329,45 +343,38 @@ func _east_quay() -> void:
 	_contact(rack, 3.7, 1.4, 0.0)
 	light(rack + Vector3(-0.1, 2.5, -0.5), 5.0, 2.0, Color("ffe0aa"))
 	# New hull plates on bearers, already in primer.
-	var plates := Vector3(5.6, 0, -13.6)
+	var plates := Vector3(6.8, 0, -15.5)
 	cover_col(plates, Vector3(3.1, 1.1, 2.2))
 	k.at(plates, 0.0)
 	for x: float in [-1.1, 1.1]:
 		k.b(x, 0, 0, 0.22, 0.2, 2.2, &"wood_old")
-	for i in 6:
-		k.b(0.05 * sin(i * 3.0), 0.2 + i * 0.13, 0.05 * cos(i * 5.0), 3.0, 0.114, 2.05, [&"car_b", &"steel", &"car_b", &"steel_light", &"steel", &"car_b"][i], 0.03 * sin(i * 2.0), true)
-	k.b(-0.7, 0.98, 0.2, 0.5, 0.12, 0.4, &"paint_white", 0.3)
+	k.b(0, 0.2, 0, 3.0, 0.76, 2.05, &"steel")
+	k.b(0, 0.96, 0, 3.04, 0.14, 2.08, &"car_b", 0.0, true)
 	_contact(plates, 3.1, 2.2, 0.0)
 	# A curved plate leans on the workshop wall.
 	k.at(Vector3(14.9, 0, -14.3), -PI * 0.5)
 	for i in 4:
 		k.b(-1.5 + i * 0.98, 0.012, 0.12 + 0.05 * absf(i - 1.5), 0.96, 2.6, 0.08, &"car_b" if i != 2 else &"steel", 0.0, true)
-	var welder := Vector3(5.95, 0, -20.8)
+	var welder := Vector3(6.9, 0, -23.2)
 	_model("welding_trolley", welder)
 	cover_col(welder, Vector3(2.45, 1.3, 1.6))
-	_shaft_bench(Vector3(3.55, 0, -28.4))
-	_net_crate(Vector3(4.6, 0, -36.8), 0.0, 2.6, 1.3, 2.0)
-	cover_col(Vector3(4.6, 0, -36.8), Vector3(2.6, 1.25, 2.0))
-	_winch(Vector3(6.6, 0, -41.6))
-	_net_crate(Vector3(-4.4, 0, -49.0), 0.0, 2.5, 1.25, 1.45)
-	cover_col(Vector3(-4.4, 0, -49.0), Vector3(2.5, 1.2, 1.45))
-	var chest := Vector3(-4.0, 0, -3.6)
+	_shaft_bench(Vector3(5.05, 0, -27.5))
+	var basket := Vector3(4.6, 0, -37.9)
+	_net_crate(basket, 0.0, 2.6, 1.3, 2.0)
+	cover_col(basket, Vector3(2.6, 1.25, 2.0))
+	_winch(Vector3(-12.8, 0, -41.0))
+	var chest := Vector3(4.8, 0, -11.6)
 	cover_col(chest, Vector3(2.2, 1.15, 1.3))
 	k.at(chest, 0.0)
 	ChunkDress.bevel_box(self, chest + Vector3(0, 0.5, 0), Vector3(2.16, 1.0, 1.26), &"paint_blue", 0.05)
 	for x: float in [-0.85, 0.85]:
 		k.b(x, 0, 0, 0.12, 1.03, 1.3, &"trim")
-	for i in 3:
-		k.drum(Vector3(-0.6 + i * 0.6, 1.14, 0.05 * (i - 1)), 0.15, 1.1, &"canvas" if i != 1 else &"sack", 1, 10)
+	k.b(0, 1.0, 0, 2.18, 0.15, 1.28, &"trim")
 	_contact(chest, 2.2, 1.3, 0.0)
-	# Workshop below the walkway: one long bench with a lathe, one with pipe elbows, stores at both ends of the yard.
-	for q: Array in [[&"lathe", Vector3(14.85, 0, -26.2)], [&"bench", Vector3(14.95, 0, -30.4)], [&"drill", Vector3(14.95, 0, -33.2)], [&"lockers", Vector3(15.1, 0, -36.2)],
-			[&"timber", Vector3(14.8, 0, -10.7)], [&"cabinets", Vector3(15.1, 0, -17.6)], [&"pipes", Vector3(14.8, 0, -41.1)]]:
+	# Machine tools under the runway. Keep the two stair landings clear.
+	for q: Array in [[&"lathe", Vector3(14.85, 0, -26.2)], [&"bench", Vector3(14.95, 0, -30.4)],
+			[&"drill", Vector3(14.95, 0, -33.2)], [&"cabinets", Vector3(15.1, 0, -17.6)]]:
 		k.put(q[0], q[1], -PI * 0.5, false)
-	k.put(&"bench", Vector3(6.2, 0, -51.1), 0.0, false)
-	k.put(&"lockers", Vector3(8.64, 0, -51.2), 0.0, false)
-	k.put(&"sacks", Vector3(8.4, 0, -1.2), PI, false)
-	k.put(&"rack", Vector3(5.6, 0, -1.05), PI, false)
 
 ## Bench with the shaft collar, the vice and the old shaft lying in two cradles.
 func _shaft_bench(p: Vector3) -> void:
@@ -400,14 +407,13 @@ func _winch(p: Vector3) -> void:
 	_contact(p, 3.0, 1.8, 0.0)
 
 func _west_quay() -> void:
-	# Keel blocks, bearing crate, tool locker, timber shores, fasteners, rope bench: what the men on the ship needed, along the edge.
-	for q: Array in [[&"timber", Vector3(-14.8, 0, -11.2)], [&"rack", Vector3(-14.9, 0, -16.8)], [&"bench", Vector3(-14.95, 0, -21.6)], [&"lockers", Vector3(-15.1, 0, -25.2)],
-			[&"compressor", Vector3(-14.95, 0, -32.0)], [&"timber", Vector3(-14.8, 0, -36.6)], [&"reel", Vector3(-14.9, 0, -40.8)]]:
+	# Group keel stock and tools at opposite ends. The space between is a
+	# continuous landing with a clear approach to both gangways.
+	for q: Array in [[&"timber", Vector3(-14.8, 0, -11.2)], [&"rack", Vector3(-14.9, 0, -15.6)],
+			[&"bench", Vector3(-14.95, 0, -24.2)], [&"compressor", Vector3(-14.95, 0, -32.0)]]:
 		k.put(q[0], q[1], PI * 0.5, false)
-	k.put(&"cabinets", Vector3(-6.6, 0, -0.9), PI, false)
-	k.put(&"rack", Vector3(-7.6, 0, -51.0), 0.0, false)
-	for i in 4:
-		var p: Vector3 = [Vector3(-11.4, 0, -10.4), Vector3(-11.6, 0, -23.8), Vector3(-11.6, 0, -31.4), Vector3(-11.6, 0, -42.0)][i]
+	for i in 2:
+		var p := Vector3(-11.55, 0, -11.8) if i == 0 else Vector3(-11.6, 0, -31.4)
 		cover_col(p, Vector3(1.6, 1.15, 1.6))
 		k.at(p, 0.0)
 		match i:
@@ -421,18 +427,6 @@ func _west_quay() -> void:
 					k.b(0.79, y, 0, 0.03, 0.05, 1.3, &"trim", 0.0, true)
 					k.b(0.82, y - 0.1, 0, 0.04, 0.06, 0.36, &"steel_light", 0.0, true)
 				k.b(0, 1.11, 0, 1.62, 0.05, 1.62, &"trim")
-			2:
-				k.b(0, 0, 0, 1.6, 0.12, 1.5, &"trim")
-				for j in 9:
-					k.drum(Vector3(-0.52 + (j % 3) * 0.52 + 0.1 * (j / 3 % 2), 0.32 + (j / 3) * 0.32, 0), 0.17, 1.6, &"log" if j % 2 else &"wood_old", 1, 8)
-				for x: float in [-0.76, 0.76]:
-					k.b(x, 0, 0.5, 0.1, 1.2, 0.1, &"steel")
-					k.b(x, 0, -0.5, 0.1, 1.2, 0.1, &"steel")
-			3:
-				k.b(0, 0.9, 0, 1.6, 0.12, 1.6, &"wood")
-				k.b(0, 0, 0, 1.4, 0.9, 1.4, &"wood_old")
-				for j in 3:
-					k.cyl(-0.2 + 0.1 * j, 1.02 + j * 0.09, 0.1, 0.42 - j * 0.05, 0.09, &"sack" if j != 1 else &"paint_ochre", 12)
 		_contact(p, 1.6, 1.6, 0.0)
 
 ## Piece of floor cast anew: straight sides, chipped corners. Two of them never overlap, they lie on one height.

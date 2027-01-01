@@ -136,37 +136,31 @@ func _elbow(a: Vector3, bend: Vector3, b: Vector3, r: float, mat: StringName) ->
 	vpipe(first - incoming * 0.06, first + incoming * 0.025, r * 1.14, &"trim_light", 12)
 	vpipe(last - outgoing * 0.025, last + outgoing * 0.06, r * 1.14, &"trim_light", 12)
 
-const CARGO_X := 1.2
-
-## The container on the crane is the landmark between the two ways: left of it the low way runs free to its door, right of it the stair begins.
+## The crane is parked in the west bay. A grounded load leaves the centre open.
 func _loading_crane() -> void:
-	var x := CARGO_X
+	var x := -4.65
 	var u := 12.35
 	var cargo := _p(x, 0, u)
 	var size := Vector3(2.6, 2.6, 6)
 	colbox(cargo, size, true)
-	ChunkDress.kit(self, &"container_20ft_rust" if not _m else &"container_20ft_green", cargo, size, true)
+	ChunkDress.kit(self, &"container_20ft_green", cargo, size, true)
 	alt("container wallrun")
 	for side: float in [-1, 1]:
-		var beam_x := side * 9.5
+		var beam_x := -5.0 + side * 5.2
 		box(_p(beam_x, 9.32, 12), Vector3(0.39, 0.66, 15), &"steel")
 		var rail := u + side * 1.05
-		box(_p(0, 8.52, rail), Vector3(19.8, 0.8, 0.42), &"paint_yellow")
+		box(_p(-5, 8.52, rail), Vector3(11, 0.8, 0.42), &"paint_ochre")
 		for y in [8.52, 9.26]:
-			box(_p(0, y, rail), Vector3(19.95, 0.075, 0.58), &"trim")
-		for i in 12:
-			vbox(_p(-9.24 + i * 1.68, 8.59, rail), Vector3(0.09, 0.67, 0.5), &"paint_yellow")
+			box(_p(-5, y, rail), Vector3(11.1, 0.075, 0.58), &"trim")
+		for i in 7:
+			vbox(_p(-10.04 + i * 1.68, 8.59, rail), Vector3(0.09, 0.67, 0.5), &"paint_yellow")
 		var z := u + side * 2.81
 		box(_p(x, 2.6, z), Vector3(2.7, 0.33, 0.27), &"paint_yellow")
 		for dx: float in [-1.08, 1.08]:
 			vbar(_p(x + dx, 2.93, z), _p(x + dx, 7.93, rail), 0.05, &"trim")
 		vbox(_p(x + side * 1.08, 2.6, u), Vector3(0.17, 0.18, 5.37), &"paint_yellow")
-		var lamp := _p(-2.4, 8.44, rail)
-		vboxc(lamp, Vector3(2.82, 0.15, 0.37), &"trim")
-		vboxc(lamp + Vector3.DOWN * 0.086, Vector3(2.66, 0.024, 0.25), &"lamp_warm")
-	box(_p(x, 7.92, u), Vector3(3.2, 0.6, 2.64), &"paint_yellow")
-	anchor(_p(-2.4, 8.23, u - 1.05))
-	light(_p(-2.4, 7.96, u), 10, 2.6, Color("ffd093"))
+	box(_p(x, 7.92, u), Vector3(3.2, 0.6, 2.64), &"paint_ochre")
+	anchor(_p(-2.4, 8.42, u - 1.05))
 
 const TOWER_X := -1.2
 
@@ -366,14 +360,18 @@ func _lights() -> void:
 
 # ---- up variants ----------------------------------------------------------------------------------------------------
 func _gallery() -> void:
-	_loading_crane()
-	# Turn the first flight into the hall so the ascent is visible from the entrance.
+	if not _m:
+		_loading_crane()
+	# The stair wraps around an open loading court. The merge has a deeper
+	# receiving deck over the brake shop, the fork a recessed upper threshold.
+	var edge := 4.0 if _m else 6.0
+	var apron := 15.0 if _m else 16.5
 	_st(5, 0, 8.5, 11, 3, 8.5, 3.0)
 	_slab(11, W, 7, 10, 3.0, &"steel_light")
 	_rl(11, W, 7, 7, 3.0)
-	_st(12.5, 3, 10, 12.5, 6, 15, 3.0)
-	_slab(4, W, 15, 28.75, UP_Y, &"steel_light", 0.4)
-	_slab(4, 11.62, 28.75, L, UP_Y, &"steel_light", 0.4)
+	_st(12.5, 3, 10, 12.5, 6, apron, 3.0)
+	_slab(edge, W, apron, 28.75, UP_Y, &"steel_light")
+	_slab(edge, 11.62, 28.75, L, UP_Y, &"steel_light")
 	# A return flight beyond the workshop reconnects the lower aisle and the gallery.
 	_st(12.96, 0, 37.35, 12.96, UP_Y, 28.75, 2.68)
 	_rl(11.62, 11.62, 28.75, L - 0.5, UP_Y)
@@ -381,33 +379,21 @@ func _gallery() -> void:
 	DressB.wall_lamp(self, _p(14.5, 3.4, 37.3), Vector3.LEFT)
 	light(_p(13.5, 3.25, 37.3), 7.8, 2.0)
 	alt("return stair")
-	_rl(14, W, 15, 15, UP_Y)
-	# The lookout is a real extension of the east gallery. The landing beside the stair stays clear.
-	var a := _p(4.5, UP_Y + 0.006, 14.18)
-	var b := _p(9.6, UP_Y + 0.006, 16.3)
-	ramp(a, b, 2.75, &"steel", 0.34)
-	_rl(4, 5.03, 15, 12.91, UP_Y + 0.006)
-	_rl(5.03, 10.13, 12.91, 15.03, UP_Y)
-	_rl(10.13, 11, 15.03, 15, UP_Y)
-	vbar(_p(5.03, 5.7, 12.91), _p(10.13, 5.7, 15.03), 0.16, &"paint_blue", 0.52)
-	vbar(_p(5.03, 5.63, 12.91), _p(4.3, 3.25, 17), 0.18, &"steel", 0.22)
-	vbar(_p(5.03, 5.84, 12.91), _p(5.03, H - 0.9, 12.0), 0.09, &"steel")
-	_rl(4, 4, 22.5, 31, UP_Y)
-	_rl(4, 4, 35, L - 0.5, UP_Y)
-	hazard_scene(&"void", _p(4.0, UP_Y, 17.3), _yaw(-PI * 0.5))
-	for u in [17.0, 26.5]:
-		pillar(_p(4.3, 0, u), UP_Y - 0.4, 0.5, &"steel_light")
-		vbox(_p(4.3, UP_Y - 0.7, u), Vector3(0.8, 0.3, 0.8), &"steel")
-	# cross catwalk gallery -> west perch
-	_slab(-11, 4, 19.5, 22.5, UP_Y, &"steel_light", 0.3)
-	_rl(-11, 4, 19.5, 19.5, UP_Y)
-	_rl(-11, 4, 22.5, 22.5, UP_Y)
-	pillar(_p(-3.5, 0, 21.0), UP_Y - 0.3, 0.6, &"steel_light")
-	for k in 4:
-		var x := -10.0 + k * 3.6
-		# Tension bracing right under the catwalk slab.
-		vbar(_p(x, UP_Y - 0.33, 19.7), _p(x + 1.8, UP_Y - 2.4, 21.0), 0.1, &"steel", 0.1)
-		vbar(_p(x + 1.8, UP_Y - 2.4, 21.0), _p(x + 3.6, UP_Y - 0.33, 22.3), 0.1, &"steel", 0.1)
+	_rl(14, W, apron, apron, UP_Y)
+	_rl(edge, 11, apron, apron, UP_Y)
+	_rl(edge, edge, 22.5, 31, UP_Y)
+	_rl(edge, edge, 35, L - 0.5, UP_Y)
+	hazard_scene(&"void", _p(edge, UP_Y, 18), _yaw(-PI * 0.5))
+	# A lit fascia sits directly beside the top tread and stays visible below.
+	vbox(_p((edge + 11) * 0.5, 5.45, apron), Vector3(11 - edge, 0.55, 0.15), &"panel_blue")
+	vbox(_p((edge + 11) * 0.5, 5.74, apron - 0.08), Vector3(10.6 - edge, 0.12, 0.06), &"lamp_cool")
+	light(_p(11.7, 8.4, apron + 1), 8.0, 2.65, Color("c2eaff"))
+	# Both bridges are suspended from the roof. Nothing at ground level
+	# interrupts the sightline between the low entry and the single exit.
+	_bridge(edge, 19.5, 22.5)
+	_bridge(edge, 31, 35)
+	if not _m:
+		_fork_bays(apron)
 	# west perch + west stair back down
 	_slab(-W, -11, 15, L, UP_Y, &"steel_light", 0.4)
 	_rl(-11, -11, 15, 19.5, UP_Y)
@@ -419,23 +405,16 @@ func _gallery() -> void:
 	_slab(-W, -11, 7.5, 10, 3.0, &"steel_light")
 	_rl(-11, -11, 7.5, 10, 3.0)
 	_st(-12.5, 3, 10, -12.5, 6, 15, 3.0)
-	# A chamfer supports the west perch and a walk-in loading bay occupies the opposite corner.
-	ramp(_p(-14.5, 5.6, 23.8), _p(-11.75, 5.6, 27.5), 0.36, &"concrete", 5.6)
-	_workshop(_p(6, 0, 27.5), _p(14.5, 0, 20.3), 5.6)
-	prop_cover(_p(13.15, 0, 25.5), &"pallet_boxes", Vector3(1.45, 1.2, 1.0))
+	# Long vehicle bay under the right deck. A short return at the back
+	# screens the switch stair without blocking access to either end.
 	wall_z(_z(27.5), 6, W, 0, 5.6, [10.0], &"concrete", 0.32, false)
-	pillar(_p(-11.75, 0, 27.5), 5.6, 0.54, &"steel")
-	_dispatch_bridge()
-	# ground: cover, shelving, hazard
-	if not bare:
-		prop_cover(_p(-4.6, 0, 16.3), &"storage_cart", Vector3(1.6, 1.38, 1.1))
-	prop_cover(_p(7, 0, 21.5), &"ibc_tote", Vector3(1.4, 1.35, 1.4))
-	prop_cover(_p(6.6, UP_Y, 17.5), &"pallet_boxes", Vector3(1.5, 1.2, 1.0))
-	if not bare:
-		prop_cover(_p(-13.5, UP_Y, 22), &"storage_cart", Vector3(1.0, 1.25, 1.5), 0.0, true)
+	for u: float in [apron + 0.35, 26.9]:
+		pillar(_p(edge + 0.3, 0, u), UP_Y - 0.4, 0.5, &"steel_light")
 	prop_cover(_p(-13.42, 0, 18.5), &"rack_bay_loaded", Vector3(1.292, 4.5, 2.86), 0, true)
-	if not bare:
-		prop_cover(_p(-12.72, 0, 20.84), &"hand_truck", Vector3(0.59, 1.4, 0.69), _yaw(0.0))
+	prop_cover(_p(13.05, UP_Y, 24.3), &"pallet_boxes", Vector3(1.22, 1.05, 0.82))
+	prop_cover(_p(-3.7, UP_Y, 31.52), &"electrical_cabinet_wide", Vector3(0.92, 1.12, 0.43), _yaw(PI))
+	slot(_p(-4, UP_Y, 33), &"flank")
+	slot(_p(3.5, 0, 33), &"ground")
 	hazard_scene(&"electric", _p(-W + 0.75, 0, 12.0), _yaw(PI * 0.5))
 	if not bare:
 		barrel(_p(2.0, 0, 14.0))
@@ -446,39 +425,61 @@ func _gallery() -> void:
 	slot(_p(0, 0, 3.5), &"entrance")
 	slot(_p(13, 3, 8.5), &"elevated")
 	slot(_p(9, UP_Y, 25), &"elevated")
-	slot(_p(8, UP_Y, 17.5), &"elevated")
+	slot(_p(8, UP_Y, 18.1), &"elevated")
 	slot(_p(-13, UP_Y, 25), &"flank")
 	slot(_p(-6, UP_Y, 21), &"flank")
 	slot(_p(-13, 3, 8.75), &"flank")
 
-## A staffed dispatch bridge over the roller conveyor connects the east route to the west stair.
-func _dispatch_bridge() -> void:
-	_slab(-11, 4, 31, 35, UP_Y, &"steel_light")
-	for u in [31.0, 35.0]:
-		box(_p(-3.5, UP_Y, u), Vector3(15, 0.94, 0.16), &"panel_blue")
-		vbox(_p(-3.5, UP_Y + 0.94, u), Vector3(15, 0.09, 0.22), &"steel_light")
-		vbox(_p(-3.5, 5.36, u), Vector3(15, 0.28, 0.26), &"paint_yellow")
-		for x in [-6.4, 2.2]:
-			pillar(_p(x, 0, u), 5.6, 0.38, &"steel")
-			vbox(_p(x, 0, u), Vector3(0.46, 0.5, 0.46), &"trim")
-			vbar(_p(x, 4.1, u), _p(x - 1.4, 5.5, u), 0.15, &"steel_light", 0.18)
-		for x in [-10.9, -6.4, -2.0, 2.2, 3.9]:
-			vbox(_p(x, UP_Y, u), Vector3(0.17, 1.06, 0.23), &"steel")
-	prop_cover(_p(-4.5, 0, 33), &"conveyor_3m", Vector3(3, 0.933, 1.11))
-	prop_cover(_p(-1.5, 0, 33), &"conveyor_3m_loaded", Vector3(3, 1.265, 1.11))
-	prop_cover(_p(0.92, 0, 33), &"pallet_boxes", Vector3(1.22, 1.05, 0.82))
-	prop_cover(_p(12.4, UP_Y, 23.8), &"pallet_boxes", Vector3(1.22, 1.05, 0.82))
-	prop_cover(_p(-2.2, UP_Y, 31.52), &"electrical_cabinet_wide", Vector3(0.92, 1.12, 0.43), _yaw(PI))
-	for x in [-5.0, 0.0]:
-		vbox(_p(x, 5.12, 33), Vector3(3.2, 0.12, 0.22), &"lamp_cool_dim")
-		vbox(_p(x, H - 1.12, 33), Vector3(3.2, 0.12, 0.22), &"lamp_warm")
-		for y: float in [5.24, H - 1.0]:
-			for dx: float in [-1.3, 1.3]:
-				drop(_p(x + dx, y - 0.01, 33), 3.0, 0.03, &"steel")
-	light(_p(-2.5, 4.7, 33), 10, 2.1, Color(0.74, 0.85, 1.0))
-	light(_p(0, 9.4, 33), 13, 2.3)
-	slot(_p(-4, UP_Y, 33), &"flank")
-	slot(_p(3.5, 0, 33), &"ground")
+## Enamel bay letters on the bridge and at their matching door jambs.
+## The two routes stay distinguishable even with colour grading disabled.
+func _bay_sign(p: Vector3, upper: bool) -> void:
+	var ink := &"lamp_cool" if upper else &"lamp_warm"
+	vboxc(p + Vector3.FORWARD * 0.11, Vector3(0.35, 1.34, 0.15), &"steel")
+	vboxc(p, Vector3(1.62, 1.65, 0.13), &"trim")
+	vboxc(p + Vector3.BACK * 0.072, Vector3(1.48, 1.51, 0.025), &"panel_blue" if upper else &"cable")
+	var face := p + Vector3.BACK * 0.106
+	if upper:
+		vboxc(face + Vector3.LEFT * 0.33, Vector3(0.135, 1.17, 0.036), ink)
+		for y: float in [-0.52, 0, 0.52]:
+			vboxc(face + Vector3(-0.035, y, 0), Vector3(0.59, 0.13, 0.036), ink)
+		for y: float in [-0.26, 0.26]:
+			vboxc(face + Vector3(0.355, y, 0), Vector3(0.135, 0.26, 0.036), ink)
+			for side: float in [-1, 1]:
+				vbar(face + Vector3(0.355, y + side * 0.105, 0), face + Vector3(0.215, y + side * 0.26, 0), 0.036, ink, 0.135)
+	else:
+		for side: float in [-1, 1]:
+			vbar(face + Vector3(side * 0.42, -0.56, 0), face + Vector3(0, 0.56, 0), 0.036, ink, 0.145)
+		vboxc(face + Vector3.DOWN * 0.19, Vector3(0.55, 0.13, 0.036), ink)
+
+func _fork_bays(apron: float) -> void:
+	_bay_sign(_p(-8.7, 5.96, 19.34), false)
+	_bay_sign(_p(8.5, 6.46, apron - 0.18), true)
+	for side: float in [-1, 1]:
+		var upper := side > 0
+		_bay_sign(_p(side * 6.62, 2.15 + (UP_Y if upper else 0.0), 36.87), upper)
+		var paint := &"paint_blue" if upper else &"paint_ochre"
+		var branch := _p(0, 0.009, 4)
+		var elbow := _p(3.35 if upper else -5, 0.009, 6.1)
+		var end := _p(4.85 if upper else -9, 0.009, 8.5)
+		vbar(branch, elbow, 0.24, paint, 0.009)
+		vbar(elbow, end, 0.24, paint, 0.009)
+		var along := elbow.direction_to(end)
+		for sign_x: float in [-1, 1]:
+			vbar(end, end - along * 0.76 + along.cross(Vector3.UP) * sign_x * 0.52, 0.2, paint, 0.009)
+	prop_cover(_p(6.98, UP_Y, 24.5), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
+
+func _bridge(edge: float, start: float, end: float) -> void:
+	_slab(-11, edge, start, end, UP_Y, &"steel_light")
+	for u: float in [start, end]:
+		_rl(-11, edge, u, u, UP_Y)
+		vbox(_p((edge - 11) * 0.5, 5.29, u), Vector3(edge + 11, 0.32, 0.22), &"panel_blue")
+		for x: float in [-6.6, edge - 2]:
+			vbar(_p(x, 5.36, u), _p(x, H, u), 0.095, &"steel")
+	var mid := (start + end) * 0.5
+	vbox(_p(-8.9, 5.17, mid), Vector3(3, 0.12, 0.28), &"lamp_cool_dim")
+	for x: float in [-10.2, -7.6]:
+		vbar(_p(x, 5.29, mid), _p(x, 5.61, mid), 0.04, &"steel")
+	light(_p(-8.9, 4.8, mid), 10, 2.1, Color("bedcff"))
 
 # ---- down variants ------------------------------------------------------------------------------------------------
 func _basement() -> void:
@@ -683,12 +684,7 @@ func _return_hoist() -> void:
 	_flow(0, UP_Y, 21, Vector3.LEFT)
 	_flow(-8, UP_Y, 21, Vector3.LEFT)
 	_flow(-12.5, UP_Y, 16.8)
-	for x: float in [CARGO_X - 1.11, CARGO_X + 1.11]:
-		vbox(_p(x, 2.67, 15.31), Vector3(0.36, 0.19, 0.056), &"lamp_warm")
-		vbox(_p(x, 8.63, 13.65), Vector3(0.32, 0.54, 0.12), &"lamp_warm")
-	# Mark the underside of the existing solid hoist for a crosswalk swing.
-	vbox(_p(CARGO_X, 7.87, 13.36), Vector3(1.34, 0.06, 0.32), &"lamp_warm")
-	anchor(_p(CARGO_X, 7.77, 13.36))
+	anchor(_p(0, TRUSS_BOTTOM - 0.08, 12))
 
 func _return_pressure() -> void:
 	_flow(9, DN_Y, 34.8)

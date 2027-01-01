@@ -4,12 +4,11 @@ const RED := &"paint_red"
 
 func build() -> void:
 	marks.signal_box(Vector3(-1.6, 7.0, -0.5), PI, 8.4, RED)
-	truck(-6.1, -18.0, 7.0, BLUE, &"panel_sand")                       # waits for the container the crane holds ready
-	# Three groups beside the way to the door: red boxes under the post of the crossing, the shoes behind the container, stands at the wall.
-	put("bins", -0.6, 0, -17.8, 2.5, 1.15, 1.1, 0, [RED, IVORY])
-	put("dyno", -0.6, 0, -20.4, 2.4, 1.2, 1.2, 0, [BLUE, RED])
-	put("shoes", 4.0, 0, -26.0, 2.6, 1.15, 1.3, 90, [&"steel", OCHRE])
-	put("shoes", 4.0, 0, -22.4, 2.6, 1.15, 1.3, 90, [&"steel", RED])
+	# All vehicle work stays under the east deck, away from the inbound aisle.
+	truck(9.8, -19.75, 7.0, BLUE, &"panel_sand")
+	put("bins", 4.6, 0, -10.0, 2.5, 1.15, 1.1, 0, [BLUE, IVORY])
+	put("dyno", 1.5, 0, -19.6, 2.4, 1.2, 1.2, 0, [BLUE, RED])
+	put("shoes", 5.6, 0, -20.6, 2.6, 1.15, 1.3, 90, [&"steel", OCHRE])
 	put("bins", -13.4, 0, -6.2, 2.5, 1.15, 1.1, 90, [BLUE, RED])
 	put("dyno", -13.4, 0, -9.4, 2.4, 1.2, 1.2, 90, [BLUE, RED])
 	put("bins", 8.4, 0, -38.4, 2.4, 1.15, 1.1, 0, [BLUE, IVORY])
@@ -24,7 +23,7 @@ func build() -> void:
 	hang("panel", -5.8, 0, -39.4, 5.0, 3.0, 0.12, [BLUE, IVORY, &"trim"])
 	for p: Array in [[-1.4, -24.8, 1.1, 0.4], [-5.8, -11.8, 0.9, 1.7]]:
 		Ground.oil(c, Vector3(p[0], 0, p[1]), p[2], p[3])
-	c.light(Vector3(1.2, 5.2, -23.0), 9.0, 3.4, Color("ff9c61"))
+	c.light(Vector3(-1.6, 4.4, -32.5), 9.0, 2.65, Color("ffd8a4"))
 	c.light(Vector3(-1.6, 6.4, -3.2), 9.5, 2.8, Color("ffc071"))
 	c.light(Vector3(-6.0, 4.8, -16.0), 9.0, 2.2, Color("c4e0ff"))
 	c.light(Vector3(0, 5.2, -36.6), 9.0, 2.6, Color("ffe0b0"))

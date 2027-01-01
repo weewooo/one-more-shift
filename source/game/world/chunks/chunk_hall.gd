@@ -69,29 +69,8 @@ func _layout() -> void:
 		anchor(Vector3(-6, H - 1.0, z))
 		anchor(Vector3(6, H - 1.0, z))
 	for side in [-1, 1]:
-		var x: float = side * 5.5
-		var bays := [-10.5, -13.5, -17.0, -20.0]
-		# The empty third bay is a full-width crossing between both flanks and the center.
-		for i in range(1 if side < 0 else 0, bays.size()):
-			if i == 2 or (variant == "start" and (side > 0 or i != 3)):
-				continue
-			# Keep the diagonal from each fork or merge entrance open above waist-high stock.
-			var base := Vector3(x, 0, bays[i])
-			if bare and ((variant == "fork" and i >= 2) or (variant == "merge")):
-				continue
-			if (variant == "fork" and i >= 2) or (variant == "merge" and i >= 1):
-				cover_col(base, Vector3(1.23, 1.05, 2.43))
-				for dz in [-0.62, 0.62]:
-					var id := &"pallet_drums" if dz < 0 else &"ibc_tote"
-					ChunkDress.kit(self, id, base + Vector3(0, 0, dz), Vector3(1.23, 1.05, 1.19))
-			else:
-				_rack(base, i + (2 if side > 0 else 0))
-		if variant != "start":
-			for z in [-8.2, -22.3]:
-				_covers.append(Vector3(x, 0, z))
-			for edge in [-1, 1]:
-				ChunkDress.lane(self, x + edge * 1.05, -15.1, -11.9 if side < 0 else -8.8, 0.1)
-				ChunkDress.lane(self, x + edge * 1.05, -21.65, -18.35, 0.1)
+		if variant != "fork":
+			_stock_aisle(side)
 		DressB.wall(self, false, side * 14.5, -side, -L + 0.5, -0.5, 0, H, look[1], 1.7, 50.0, [], &"trim", false)      # no posts of its own: those of the beams stand between the windows
 		DressB.extinguisher(self, false, side * 14.5, -side, -6.0)
 		for bay in 6:
@@ -119,7 +98,9 @@ func _layout() -> void:
 		for z in BEAMS:
 			var pipe_x: float = -7.4 if side < 0 and z == -14 else side * 10
 			vbar(Vector3(pipe_x, 6.95, z), Vector3(pipe_x, 7.3, z), 0.08, &"steel")
-	if variant != "start" and variant != "pass" and not bare:
+	if variant == "fork":
+		_cross_dock()
+	elif variant == "merge" and not bare:
 		_cargo()
 	alt("west_dispatch")
 	alt("east_aisle")
@@ -200,10 +181,42 @@ func _layout() -> void:
 	_outbound()
 	if variant == "pass":
 		HallFill.run(self, {"tags": "freight", "islands": 0, "levels": [0.0, 4.0], "gap": Vector2(1.0, 4.0), "only": [&"crates", &"cartons", &"rack", &"sacks", &"timber"]})
-	else:
+	elif variant != "fork":
 		HallFill.run(self, {"tags": "freight works", "islands": 3, "levels": [0.0, 4.0], "keep": [Rect2(-4, -8, 8, 8)],
 			"island_ids": [&"crates", &"cartons", &"reel"], "skip": [&"lathe"]})
 	reverb(Vector3(0, 5, -L * 0.5), Vector3(2 * W, 10, L), &"hall")
+
+func _stock_aisle(side: float) -> void:
+	var x: float = side * 5.5
+	var bays := [-10.5, -13.5, -17.0, -20.0]
+	# The empty third bay is a full-width crossing between both flanks and the center.
+	for i in range(1 if side < 0 else 0, bays.size()):
+		if i == 2 or (variant == "start" and (side > 0 or i != 3)):
+			continue
+		# Keep the diagonal from each merge entrance open above waist-high stock.
+		var base := Vector3(x, 0, bays[i])
+		if bare and variant == "merge":
+			continue
+		if variant == "merge" and i >= 1:
+			cover_col(base, Vector3(1.23, 1.05, 2.43))
+			for dz in [-0.62, 0.62]:
+				var id := &"pallet_drums" if dz < 0 else &"ibc_tote"
+				ChunkDress.kit(self, id, base + Vector3(0, 0, dz), Vector3(1.23, 1.05, 1.19))
+		else:
+			_rack(base, i + (2 if side > 0 else 0))
+	if variant != "start":
+		for z in [-8.2, -22.3]:
+			_covers.append(Vector3(x, 0, z))
+		for edge in [-1, 1]:
+			ChunkDress.lane(self, x + edge * 1.05, -15.1, -11.9 if side < 0 else -8.8, 0.1)
+			ChunkDress.lane(self, x + edge * 1.05, -21.65, -18.35, 0.1)
+
+## One tall rack on the mezzanine side. Keep the centre below eye level
+## so both illuminated bays show through under the bridge.
+func _cross_dock() -> void:
+	_rack(Vector3(6, 0, -13.2), 2)
+	_covers.append(Vector3(6, 0, -11))
+	_covers.append(Vector3(6, 0, -15.4))
 
 ## Wheel wear of the fork lifts on the concrete: from the doors along the middle to the way out.
 func _way() -> void:
@@ -216,8 +229,6 @@ func _way() -> void:
 			Way.wheels(self, [[0, -20.0], [0, -41.0]], 1.5, 0.4, &"track_soft", 2, 3)
 		"fork":
 			Way.wheels(self, [[0, -1.0], [0, -21.0]], 1.7, 0.5, &"track_soft", 2, 1)
-			Way.wheels(self, [[-0.1, -20.6], [-2.2, -25.2], [-8.4, -36.6], [-9, -38.6], [-9, -41.0]], 1.7, 0.5, &"track_soft", 0, 2)
-			Way.wheels(self, [[0.1, -20.6], [2.2, -25.2], [8.4, -36.6], [9, -38.6], [9, -41.0]], 1.7, 0.5, &"track_soft", 1, 3)
 
 # A drain crosses the wheel tracks. Its insert is flush so sprinting and sliding do not catch a lip.
 func _loading_floor() -> void:
@@ -395,7 +406,7 @@ func _sheet_line() -> void:
 	Machine.feed(self, Vector3(-8.82, 0.93, -29.08), PI * 0.5)
 	for x in [-13.4, -10.7]:
 		ChunkDress.lane(self, x, -39.5, -27, 0.1, 0, &"paint_white")
-	if bare:
+	if bare or variant == "fork":
 		return
 	var stack := Vector3(-4.3, 0, -33.5)
 	cover_col(stack, Vector3(2.4, 2.2, 2.4))
@@ -406,7 +417,7 @@ func _outbound() -> void:
 	alt("outbound_stairs")
 	if variant != "pass":
 		_sheet_line()
-	if bare:                                                       # the place brings its own goods; no lorry in every hall
+	if bare and variant != "fork":
 		slot(Vector3(-12, 0, -36.8), &"flank")
 		slot(Vector3(7.7, 0, -32), &"ground")
 		slot(Vector3(-3.9, 0, -37.5), &"ground")
@@ -414,7 +425,7 @@ func _outbound() -> void:
 		DressB.pendant(self, Vector3(-12, 5.3, -35), 5.72, &"lamp_cool")
 		DressB.pendant(self, Vector3(12, 5.3, -35), 7.2, &"lamp_cool")
 		return
-	var truck := Vector3(4.35, 0, -34.5)
+	var truck := Vector3(0, 0, -36) if variant == "fork" else Vector3(4.35, 0, -34.5)
 	var trailer := Vector3(2.6, 3.2, 8)
 	cover_col(truck, trailer)
 	DressB.trailer(self, truck, trailer, &"panel_green")
@@ -438,7 +449,7 @@ func _outbound() -> void:
 	slot(Vector3(-9.2, 0, -39.8) if variant == "pass" else Vector3(-12, 0, -36.8), &"flank")
 	slot(Vector3(7.7, 0, -32), &"ground")
 	slot(Vector3(-3.9, 0, -37.5), &"ground")
-	barrel(Vector3(-5.85 if variant == "fork" else -7.3, 0, -30.4))
+	barrel(Vector3(1.95 if variant == "fork" else -7.3, 0, -30.4))
 	fixture(Vector3(-3.5, H, -30), 1, 2.1)
 	if variant == "fork":
 		for side: float in [-1, 1]:
@@ -451,27 +462,28 @@ func _dispatch_route(side: float) -> void:
 	var paint := &"paint_yellow" if side < 0 else &"paint_white"
 	var glow := &"lamp_dim" if side < 0 else &"lamp_cool_dim"
 	var end_x := side * 9.0
-	var lane_x := side * (7.36 if side < 0 else 8.25)
+	var lane_x := side * 6.85
 	if side != 0:
-		var path := [Vector3(0, 0.012, -24.9), Vector3(side * 1.24, 0.012, -26.14),
-			Vector3(lane_x - side * 1.05, 0.012, -26.14), Vector3(lane_x, 0.012, -27.19),
-			Vector3(lane_x, 0.012, -37.5), Vector3(end_x, 0.012, -39.3), Vector3(end_x, 0.012, -41.46)]
+		# Fork under the bridge. Pass inside the roller and the return stair.
+		var path := [Vector3(side * 0.65, 0.012, -20.8), Vector3(side * 0.65, 0.012, -22.8),
+				Vector3(lane_x, 0.012, -29), Vector3(lane_x, 0.012, -34.5),
+				Vector3(end_x, 0.012, -36.65), Vector3(end_x, 0.012, -41.46)]
 		for i in path.size() - 1:
-			var d: Vector3 = path[i].direction_to(path[i + 1]) * 0.038
-			vbar(path[i] - d, path[i + 1] + d, 0.18, paint, 0.006)
-		# Repeat the hanging signal below the cab sightline, before the turn.
-		for offset: float in [3.1, 4.12]:
-			var point := Vector3(side * offset, 0.021, -26.14)
-			for dz: float in [-0.47, 0.47]:
-				vbar(point, point + Vector3(-side * 0.51, 0, dz), 0.15, glow, 0.005)
-		for z in [-28.0, -35.6]:
+			var d: Vector3 = path[i].direction_to(path[i + 1]) * 0.06
+			vbar(path[i] - d, path[i + 1] + d, 0.29, paint, 0.006)
+		for offset: float in [2.4, 3.65]:
+			var point := Vector3(side * offset, 0.021, -22.15 - offset)
+			vbar(point, point + Vector3(-side * 0.77, 0, 0), 0.17, glow, 0.005)
+			vbar(point, point + Vector3(0, 0, 0.77), 0.17, glow, 0.005)
+		for z in [-30.5, -38.5]:
 			for edge: float in [-1, 1]:
-				vbar(Vector3(lane_x, 0.017, z), Vector3(lane_x + edge * 0.57, 0.017, z + 0.57), 0.17, paint, 0.006)
+				var point := Vector3(lane_x if z > -34 else end_x, 0.021, z)
+				vbar(point, point + Vector3(edge * 0.57, 0, 0.57), 0.17, glow, 0.006)
 	else:
 		for edge: float in [-1, 1]:
 			ChunkDress.lane(self, edge * 1.16, -41.45, -25.35, 0.12, 0, paint)
 	# Suspend the panels from the existing lower truss, above both the cab and the jump arc.
-	var panel := Vector3(side * 3.65, 4.65, -28)
+	var panel := Vector3(side * 4.85, 4.65, -28)
 	var width := 1.65 if side == 0 else 2.84
 	var tint := Color("ffd093") if side < 0 else Color("afdaff")
 	for edge: float in [-1, 1]:

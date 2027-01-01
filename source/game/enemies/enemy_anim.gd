@@ -27,6 +27,7 @@ var state_node: AnimationNodeTransition
 var _pos := Vector2.ZERO
 var _rate := 1.0
 var _aim := 0.0
+var _blend_sent := false
 var clip_vel := {}       ## clip -> authored root velocity (m/s, model space)
 var stride_vel := {}     ## velocity of one full stride per run cycle, used by the blend space
 var ref_speed := 3.0     ## authored run speed: blend position 1.0
@@ -143,6 +144,7 @@ func build(model: Node3D, skeleton: Skeleton3D, library: AnimationLibrary, getup
 	bt.connect_node(&"State", 6, &"KneelAnim")
 	bt.connect_node(&"output", 0, &"State")
 	tree.tree_root = bt
+	_blend_sent = false
 	model.add_child(tree)
 	tree.active = true
 	tree.set("parameters/GetupBackScale/scale", getup_speed)
@@ -157,6 +159,7 @@ func reset() -> void:
 	_pos = Vector2.ZERO
 	_rate = 1.0
 	_aim = 0.0
+	_blend_sent = false
 	# The state node picks its first input only once in its life. Back at "none" it would give no pose at all, and the reused
 	# body stands in the bind pose. Works only while the tree is outside the scene, inside these values are read only.
 	tree.set("parameters/State/current_index", 0)
@@ -198,13 +201,21 @@ func set_locomotion(local_vel: Vector3, aimed: bool, dt: float, turn_rate := 0.0
 	# slowing down / stopping is tracked faster than speeding up.
 	var slowing := (b[0] as Vector2).length() < _pos.length() - 0.01
 	var k := 1.0 - exp(-(30.0 if slowing else 16.0) * dt)
-	_pos = _pos.lerp(b[0], k)
-	_rate = lerpf(_rate, b[1], 1.0 - exp(-18.0 * dt))
-	tree.set("parameters/Loco/blend_position", _pos)
-	tree.set("parameters/LocoRate/scale", _rate)
-	_aim = move_toward(_aim, 1.0 if aimed else 0.0, dt * (6.0 if aimed else 10.0))
-	var weight := smoothstep(0.0, 1.0, _aim)
-	tree.set("parameters/Aim/blend_amount", weight)
+	# Keep advancing every clip. Only avoid resending identical blend inputs.
+	var pos := _pos.lerp(b[0], k)
+	var rate := lerpf(_rate, b[1], 1.0 - exp(-18.0 * dt))
+	var aim := move_toward(_aim, 1.0 if aimed else 0.0, dt * (6.0 if aimed else 10.0))
+	var weight := smoothstep(0.0, 1.0, aim)
+	if not _blend_sent or pos != _pos:
+		tree.set(&"parameters/Loco/blend_position", pos)
+		_pos = pos
+	if not _blend_sent or rate != _rate:
+		tree.set(&"parameters/LocoRate/scale", rate)
+		_rate = rate
+	if not _blend_sent or aim != _aim:
+		tree.set(&"parameters/Aim/blend_amount", weight)
+		_aim = aim
+	_blend_sent = true
 	return weight
 
 func fire() -> void:

@@ -1,13 +1,11 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## Glazed bridge between two houses: two service cabinets, boxes in the yard below.
+## Glazed bridge between two houses: cover stays in the roof court below.
 const BARE := true
 const RED := &"paint_red"
 const BRASS := &"pipe_brass"
 const CREAM := &"slab_pale"
 
 func build() -> void:
-	put("cabinet", 1.95, 0, -5.6, 1.5, 1.05, 0.72, 90, [&"paint_green", &"steel_light"])
-	put("cabinet", -1.95, 0, -10.2, 1.5, 1.05, 0.72, 90, [&"paint_blue", &"steel_light"])
 	put("crate", 1.8, -4, -9.2, 2.2, 1.15, 1.1, 0, [&"paint_blue", CREAM])
 	put("crate", -6.9, -4, -3.0, 2.0, 1.15, 1.0, 90, [RED, CREAM])
 	Ground.wear(c, Vector3(0.1, 0.008, -8.6), 2.6, 0.8, 1.5)

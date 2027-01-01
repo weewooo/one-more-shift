@@ -40,6 +40,23 @@ static func material_key(m: Material) -> String:
 		return "std " + " ".join(parts)
 	return "default"
 
+static var _shader_fields := {}
+
+## Cache names, never values. An instance hides fields when features are off,
+## so inspect the class rather than letting the first material decide.
+static func _fields(m: BaseMaterial3D) -> Array[StringName]:
+	var kind := m.get_class()
+	var native := m.get_script() == null
+	if native and _shader_fields.has(kind):
+		return _shader_fields[kind]
+	var names: Array[StringName] = []
+	for p in ClassDB.class_get_property_list(kind) if native else m.get_property_list():
+		if int(p.usage) & PROPERTY_USAGE_STORAGE and int(p.type) in [TYPE_BOOL, TYPE_INT] and p.name not in [&"render_priority", &"resource_local_to_scene", &"stencil_reference"]:
+			names.append(p.name)
+	if native:
+		_shader_fields[kind] = names
+	return names
+
 ## What makes the engine build another shader out of a standard material. Every distinct one costs 25 to 60 MB of memory in the
 ## graphics driver, whether it is drawn or not (tests/qa_memory.tscn). Textures and colours do not matter.
 static func shader_key(m: Material) -> String:
@@ -49,17 +66,19 @@ static func shader_key(m: Material) -> String:
 	if m is not BaseMaterial3D:
 		return "" if m == null else m.get_class()
 	var parts := PackedStringArray()
-	for p in m.get_property_list():
-		if int(p.usage) & PROPERTY_USAGE_STORAGE and int(p.type) in [TYPE_BOOL, TYPE_INT] and p.name not in [&"render_priority", &"resource_local_to_scene", &"stencil_reference"]:
-			var v := int(m.get(p.name))
-			if v != 0:
-				parts.append("%s=%d" % [p.name, v])
+	for field in _fields(m):
+		var v := int(m.get(field))
+		if v != 0:
+			parts.append("%s=%d" % [field, v])
 	return "std " + " ".join(parts)
 
 static var _kept := {}                ## shader_key -> a material. A shader dies with its last material, and its pipelines with it
 
 ## Every distinct shader below `root`: key -> [number of users, one of them]. `keep` holds one material of each for good.
 static func shaders(root: Node, out := {}, keep := false) -> Dictionary:
+	# Many surfaces share a material. Reuse its signature only within this
+	# synchronous traversal, since settings may change it between calls.
+	var signatures := {}
 	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
 		var mats: Array = [n.material_override, n.material_overlay]
 		var mesh: Mesh = n.mesh if n is MeshInstance3D or n is CPUParticles3D else (n.multimesh.mesh if n is MultiMeshInstance3D and n.multimesh != null else (n.draw_pass_1 if n is GPUParticles3D else null))
@@ -68,7 +87,9 @@ static func shaders(root: Node, out := {}, keep := false) -> Dictionary:
 				mats.append(n.get_active_material(i) if n is MeshInstance3D else mesh.surface_get_material(i))
 		for m: Material in mats:
 			while m != null:
-				var key := shader_key(m)
+				if not signatures.has(m):
+					signatures[m] = shader_key(m)
+				var key: String = signatures[m]
 				if keep and not _kept.has(key):
 					_kept[key] = m
 				if not out.has(key):
@@ -77,26 +98,31 @@ static func shaders(root: Node, out := {}, keep := false) -> Dictionary:
 				m = m.next_pass
 	return out
 
-static func _key(kind: String, layout: int, m: Material) -> String:
-	var key := "%s fmt%x | %s" % [kind, layout & LAYOUT_BITS, material_key(m)]
-	if m != null and m.next_pass != null:
-		key += " + " + material_key(m.next_pass)
-	return key
+## Many weapons and props share the same materials. Cache render state only
+## during a synchronous scan: a later frame can change a material in place.
+static func _key(kind: String, layout: int, m: Material, states: Dictionary) -> String:
+	if not states.has(m):
+		var state := material_key(m)
+		if m != null and m.next_pass != null:
+			state += " + " + material_key(m.next_pass)
+		states[m] = state
+	return "%s fmt%x | %s" % [kind, layout & LAYOUT_BITS, states[m]]
 
 ## Everything drawn below `root` that is not in `known` yet: [key, node]. Adds it to `known`.
 static func combinations(root: Node, known: Dictionary, hidden := false) -> Array:
 	var fresh: Array = []
+	var states := {}
 	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
 		if hidden or n.is_visible_in_tree():
-			for key in _keys(n):
+			for key in _keys(n, states):
 				if not known.has(key):
 					known[key] = true
 					fresh.append([key, n])
 	return fresh
 
 ## True when `n` needs a pipeline nothing in `known` has, or cannot be judged (text, no mesh). Adds it to `known`.
-static func is_new(n: GeometryInstance3D, known: Dictionary) -> bool:
-	var keys := _keys(n)
+static func is_new(n: GeometryInstance3D, known: Dictionary, states: Dictionary) -> bool:
+	var keys := _keys(n, states)
 	var fresh := keys.is_empty()
 	for key in keys:
 		if not known.has(key):
@@ -104,7 +130,7 @@ static func is_new(n: GeometryInstance3D, known: Dictionary) -> bool:
 			fresh = true
 	return fresh
 
-static func _keys(n: GeometryInstance3D) -> PackedStringArray:
+static func _keys(n: GeometryInstance3D, states: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	var mesh: Mesh = null
 	if n is MeshInstance3D or n is CPUParticles3D:
@@ -130,7 +156,7 @@ static func _keys(n: GeometryInstance3D) -> PackedStringArray:
 			m = n.get_active_material(i)
 		if m == null:
 			m = mesh.surface_get_material(i)
-		out.append(_key(kind, mesh.surface_get_format(i) if mesh is ArrayMesh else (0x09 if mesh is ImmediateMesh else 0x17), m))
+		out.append(_key(kind, mesh.surface_get_format(i) if mesh is ArrayMesh else (0x09 if mesh is ImmediateMesh else 0x17), m, states))
 	return out
 
 ## One material per key out of all shared registries.
@@ -211,14 +237,17 @@ static func zombie_map_nodes() -> Array[GeometryInstance3D]:
 static func nodes() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
 	var all := materials()
+	var layouts := []
+	for m in all:
+		layouts.append(FOR_ROOMS.get(material_key(m), [0x17]))
 	for layout: int in LAYOUTS:
 		var mesh := mesh_of(layout)
-		for m in all:
-			if layout & LAYOUT_BITS not in FOR_ROOMS.get(material_key(m), [0x17]):
+		for i in all.size():
+			if layout & LAYOUT_BITS not in layouts[i]:
 				continue
 			var n := MeshInstance3D.new()
 			n.mesh = mesh
-			n.material_override = m
+			n.material_override = all[i]
 			n.position = Vector3((out.size() % 24) * 0.05 - 0.6, (out.size() / 24) * 0.05 + 0.3, 0.0)
 			out.append(n)
 	out.append_array(_others())
@@ -231,6 +260,7 @@ const MODELS := ["res://assets/models/env/lights/lamp_hanging_industrial.glb", "
 ## Surfaces of the halls that no registry lists: the models above, plain boxes of doors, steam and gauges, the shadow of a room.
 static func _others() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
+	out.append_array(preload("res://game/world/props/gun_locker.gd").warm_nodes())
 	for path: String in MODELS:
 		var root := (load(path) as PackedScene).instantiate()
 		PropMats.style_environment(root as Node3D)

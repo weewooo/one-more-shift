@@ -610,8 +610,12 @@ func warm_up() -> void:
 		return
 	_warming = true
 	_warm_share = 0.0
-	while _veiled:                  # what the player waits for comes first
+	while _veiled or _settings_pending:
 		await get_tree().process_frame
+	key = _pipeline_key()
+	if _next_part(key) == &"":
+		_warming = false
+		return
 	_slice_at = Time.get_ticks_usec()
 	var began := Time.get_ticks_msec()
 	var vp := SubViewport.new()
@@ -652,7 +656,15 @@ func warm_up() -> void:
 			break
 		var part := _part
 		await _stage(part, vp)
-		drawn += await _draw(vp, known)
+		# The player may have changed preset or selected a different mode
+		# while the models loaded. Never mark an unfinished part as ready.
+		if key != _pipeline_key() or part not in _parts():
+			await compiled()   # drain work submitted while staging before freeing the viewport
+			break
+		var count := await _draw(vp, known, key)
+		if count < 0:
+			break
+		drawn += count
 		_warm_have[part] = key
 	var used := PipelineWarm.shaders(vp, {}, true)
 	if has_meta(&"warm_anyway"):
@@ -725,13 +737,14 @@ func _stage(part: StringName, vp: SubViewport) -> void:
 	await CombatWarm.heard(get_tree())
 
 ## Draws what was staged, a few surfaces per frame, once the engine has built what they need. Twins of something drawn already stay out.
-func _draw(vp: SubViewport, known: Dictionary) -> int:
+func _draw(vp: SubViewport, known: Dictionary, key: String) -> int:
+	var states := {}
 	var all: Array = []
 	for n: GeometryInstance3D in vp.find_children("*", "GeometryInstance3D", true, false):
 		if n.has_meta(&"warm_seen"):
 			continue
 		n.set_meta(&"warm_seen", true)
-		if n.material_overlay != null or PipelineWarm.is_new(n, known):
+		if n.material_overlay != null or PipelineWarm.is_new(n, known, states):
 			if not n.has_meta(&"warm_layers"):
 				n.set_meta(&"warm_layers", n.layers)
 			all.append(n)
@@ -741,6 +754,12 @@ func _draw(vp: SubViewport, known: Dictionary) -> int:
 	await compiled(0.4, 0.8)
 	vp.process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in all.size():
+		if i % WARM_BATCH == 0 and (key != _pipeline_key() or _part not in _parts()):
+			# Retire already submitted draws before freeing the stage.
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			if i > 0:
+				await compiled()
+			return -1
 		if is_instance_valid(all[i]):
 			(all[i] as GeometryInstance3D).layers = int(all[i].get_meta(&"warm_layers"))
 		if i % WARM_BATCH == WARM_BATCH - 1:

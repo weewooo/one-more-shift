@@ -8,17 +8,15 @@ const OAK := &"wood_old"
 
 func build() -> void:
 	_gate(Vector3(0, -12, -0.5))
-	put("crate", 2.35, 0, -4.4, 1.9, 1.1, 1.1, 0, [OAK, OAK, INK])
-	put("splice", -5.6, -6, -23.0, 2.2, 1.15, 0.9, 0, [INK, &"pipe_brass"])
-	put("splice", 0.6, -6, -23.0, 1.9, 1.15, 0.9, 0, [OAK, RED])
-	put("coil", -8.0, -12, -17.6, 2.4, 1.25, 1.9, 0, [&"steel", RED])
-	put("tender", -3.0, -12, -21.4, 2.0, 1.25, 1.5, 90, [INK, &"paint_ochre"])
-	put("tender", -3.0, -12, -28.4, 2.2, 1.25, 1.5, 90, [RED, OAK])
-	put("coil", 6.4, -12, -36.4, 2.4, 1.25, 1.7, 10, [&"steel", INK])
-	put("buffer", -5.4, -12, -39.6, 2.6, 1.15, 1.2, 0, [&"rust", OAK])
+	# One workbench to the side of each landing. Keep both stair mouths open.
+	put("splice", -3.45, 0, -2.95, 2.2, 1.15, 0.9, 90, [INK, &"pipe_brass"])
+	put("splice", -3.35, -6, -22.85, 1.9, 1.15, 0.9, 0, [OAK, INK])
+	put("coil", -8.7, -12, -17.6, 2.4, 1.25, 1.9, 0, [&"steel", RED])
+	put("tender", -3.1, -12, -21.4, 2.0, 1.25, 1.5, 90, [INK, &"paint_ochre"])
+	put("tender", 2.1, -12, -28.4, 2.2, 1.25, 1.5, 90, [INK, OAK])
+	put("buffer", -8.9, -12, -36.1, 2.6, 1.15, 1.2, 0, [&"rust", OAK])
 	put("splice", -9.6, -12, -5.4, 2.4, 1.15, 1.0, 90, [OAK, INK])
-	put("coil", 9.2, -12, -21.9, 2.4, 1.25, 1.9, 90, [&"steel", RED])
-	c.light(Vector3(3.6, 3.4, -7.6), 9.0, 3.2, Color("ffbf82"))
+	c.light(Vector3(0, 3.4, -7.6), 9.0, 2.3, Color("ffbf82"))
 	c.light(Vector3(0, -8.6, -3.4), 10.0, 3.0, Color("ffbb71"))
 
 ## Closed shutter gate, 5.2 x 4.4 m: slats between two rails, the box of the roll above it, one lamp over it.

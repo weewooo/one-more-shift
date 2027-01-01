@@ -55,8 +55,10 @@ func _layout() -> void:
 	wall_x(-W + 0.25, -L, 0, 0, H, [], look[0])
 	wall_x(W - 0.25, -L, 0, 0, H, [], look[0])
 	# Shift tanks clear of diagonal sightlines in the fork and merge.
-	var west := Vector3(-8.95 if variant == "merge" else -5.0, 0, -13)
+	var west := Vector3(-5.0 if variant == "pass" else -8.95, 0, -13)
 	var east := Vector3(5.5 if variant == "pass" else 7.9, 0, -24)
+	if variant == "fork":
+		east = Vector3(8.7, 0, -8)
 	for tank: Vector3 in [west, east]:
 		colbox(tank, Vector3(3.6, 7.5, 3.6), true)
 		ChunkDress.tank_caged(self, tank, 3.6, 7.5, &"steel_light" if tank == west else &"steel")
@@ -71,10 +73,10 @@ func _layout() -> void:
 		var clamp_pos := outlet.lerp(wall, 0.5)
 		vbar(clamp_pos, Vector3(clamp_pos.x, H, clamp_pos.z), 0.035, &"trim")
 	# cover from real props: cargo blocks (collision = visible stock) and conveyor sections
-	if variant != "pass" and not bare:
+	if variant == "merge" and not bare:
 		cover_col(Vector3(-6, 0, -26), Vector3(3.6, 2.2, 2.4))
 		ChunkDress.cargo_block(self, Vector3(-6, 0, -26), 3, 2, 2, 1, 1.2, 1.2, 1.1)
-		var east_stock := Vector3(9.4 if variant == "merge" else 6.5, 0, -10.1)
+		var east_stock := Vector3(9.4, 0, -10.1)
 		cover_col(east_stock, Vector3(2.4, 2.2, 3.6))
 		ChunkDress.cargo_block(self, east_stock, 2, 3, 2, 4, 1.2, 1.2, 1.1)
 	_extraction_plant()
@@ -116,7 +118,7 @@ func _layout() -> void:
 	slot(Vector3(-13.5, CW, -26), &"elevated")
 	slot(Vector3(0, CW, -18.2), &"flank")
 	barrel(Vector3(-12, 0, -9))
-	barrel(Vector3(6.7, 0, -30))
+	barrel(Vector3(12.5 if variant == "fork" else 6.7, 0, -30))
 	barrel(Vector3(10, 0, -28))
 	Machine.guards(self, Vector3(-15.16, 0.98, -22.6), PI * 0.5, true)
 	fixture(Vector3(-4, H - 1.4, -20), 0, 4.0)
@@ -124,11 +126,11 @@ func _layout() -> void:
 	_service_bay()
 	reverb(Vector3(0, 7, -L * 0.5), Vector3(2 * W, 14, L), &"hall")
 	_factory_dress(ins, outs)
-	if variant == "fork" and not bare:
+	if variant == "fork":
 		_dispatch_gates()
 	elif variant == "merge" and not bare:
 		_merge_signals()
-	if variant != "pass":
+	if variant == "merge":
 		HallFill.run(self, {"tags": "works", "islands": 3, "levels": [0.0, CW], "island_ids": [&"drums", &"barricade", &"reel"]})
 
 ## Converging guide lights on the existing bridge and the far dispatch lintel.
@@ -159,7 +161,7 @@ func _way() -> void:
 				Way.wheels(self, [[s * 9, -1.0], [s * 9, -2.0], [s * 0.5, -17.2]], 1.5, 0.4, &"asphalt_patch", 0 if s < 0.0 else 1, 2)
 			Way.wheels(self, [[0, -17.0], [0, -40.7]], 1.5, 0.4, &"asphalt_patch", 2, 3)
 		"fork":
-			Way.rails(self, [[0, -1.0], [0, -40.4]], 1.3, 2)
+			Way.rails(self, [[0, -1.0], [0, -16.7]], 1.3, 2)
 
 func _build_extra_dynamic() -> void:
 	if variant == "pass":
@@ -212,12 +214,13 @@ func _finishing_bay() -> void:
 	stairs(Vector3(-13.5, 0, -41), Vector3(-13.5, CW, -31), 2.5, &"steel_light")
 	alt("coil_service")
 	# The slitter feeds a horizontal spindle. Its raised frame leaves the approach visible.
-	_conveyor(Vector3(4.5, 0, -32.4), 6.0)
-	Machine.feed(self, Vector3(3.87, 0.93, -33.7), -PI * 0.5)
-	var machine := Vector3(4.5, 0, -36.9)
+	var spindle := 3.1 if variant == "fork" else 4.5
+	_conveyor(Vector3(spindle, 0, -32.4), 6.0)
+	Machine.feed(self, Vector3(spindle - 0.63, 0.93, -33.7), -PI * 0.5)
+	var machine := Vector3(spindle, 0, -36.9)
 	var fitted := Machine.mount(self, &"coiler", machine)
 	ChunkDress.contact(self, machine, Vector3(2.57, 2.5, 1.96))
-	for x in [3.45, 5.55]:
+	for x in [spindle - 1.05, spindle + 1.05]:
 		var leg := Vector3(x, 0, -36.9)
 		Machine.part(self, fitted, leg, Vector3(0.39, 0.36, 1.92), &"trim")
 		Machine.part(self, fitted, leg + Vector3.UP * 0.36, Vector3(0.35, 1.46, 1.44), &"panel_blue")
@@ -226,11 +229,15 @@ func _finishing_bay() -> void:
 		var gland := machine + Vector3(0.99, 0.51, 0.87)
 		vpipe(gland - Vector3.BACK * 0.05, gland + Vector3.BACK * 0.05, 0.062, &"trim_light")
 	else:
-		vpipe(Vector3(3.08, 1.55, -36.9), Vector3(6.05, 1.55, -36.9), 0.18, &"steel")
+		vpipe(Vector3(spindle - 1.42, 1.55, -36.9), Vector3(spindle + 1.55, 1.55, -36.9), 0.18, &"steel")
 	_coil(machine + Vector3.UP * 1.55, 0.85, fitted)
-	ramp(Vector3(4.5, 0.7, -36.9), Vector3(4.5, 0.94, -35.36), 0.92, &"trim_light", 0.04)
-	for z in [-34.6, -38.0, -41.4]:
-		var bed := Vector3(-4.5, 0, z)
+	ramp(Vector3(spindle, 0.7, -36.9), Vector3(spindle, 0.94, -35.36), 0.92, &"trim_light", 0.04)
+	# In the steel store the lift and its stock sit on the spine. Keep
+	# the west approach open and the slitter intake clear across the front.
+	var lift_x := 0.0 if variant == "fork" else -4.5
+	var beds := [-38.0, -41.4] if variant == "fork" else [-34.6, -38.0, -41.4]
+	for z in beds:
+		var bed := Vector3(lift_x, 0, z)
 		box(bed, Vector3(2.12, 0.25, 2.5), &"concrete_dark")
 		for side in [-1, 1]:
 			box(bed + Vector3(0, 0.25, side * 0.89), Vector3(2.04, 0.4, 0.21), &"paint_yellow")
@@ -252,11 +259,11 @@ func _finishing_bay() -> void:
 		for y in [10, 10.75]:
 			box(Vector3(0, y, z), Vector3(21.1, 0.08, 0.64), &"trim")
 		anchor(Vector3(1.7, 9.85, z))
-	box(Vector3(-4.5, 9.3, -38), Vector3(2.8, 0.7, 2.15), &"paint_blue")
-	for x in [-5.6, -3.4]:
+	box(Vector3(lift_x, 9.3, -38), Vector3(2.8, 0.7, 2.15), &"paint_blue")
+	for x in [lift_x - 1.1, lift_x + 1.1]:
 		vpipe(Vector3(x, 9.34, -38), Vector3(x, 3.42, -38), 0.04, &"cable")
 		vbox(Vector3(x, 2.76, -38), Vector3(0.14, 0.72, 0.21), &"steel_light")
-	box(Vector3(-4.5, 3.35, -38), Vector3(2.45, 0.2, 0.39), &"paint_ochre")
+	box(Vector3(lift_x, 3.35, -38), Vector3(2.45, 0.2, 0.39), &"paint_ochre")
 	# Keep a continuous walk-through on the east side of the gantry.
 	ChunkDress.lane(self, 14.4, -43.9, -31.4, 0.11, 0, &"paint_white")
 	DressB.wall_lamp(self, Vector3(15.5, 3.5, -37.4), Vector3.LEFT, &"lamp_cool")
@@ -264,7 +271,7 @@ func _finishing_bay() -> void:
 	slot(Vector3(13.3, 0, -38.5), &"flank")
 	slot(Vector3(5.5, 0, -40), &"ground")
 	slot(Vector3(-7.3, 0, -37.5), &"ground")
-	barrel(Vector3(8.5, 0, -34))
+	barrel(Vector3(11.45 if variant == "fork" else 8.5, 0, -34))
 	fixture(Vector3(2.1, H, -33), 1, 3.6)
 
 func _coil(center: Vector3, radius: float, fitted := false) -> void:
@@ -382,7 +389,7 @@ func _factory_dress(ins: Array, outs: Array) -> void:
 		_body_floor()
 	elif variant == "merge":
 		D.lane_x(self, -L + 2.0, -W + 1.0, W - 1.0, 0.16)
-	for s in ([] if variant == "pass" else [-1.0, 1.0]):
+	for s in ([-1.0, 1.0] if variant == "merge" else []):
 		D.lane(self, s * 12.0, -L + 1.0, -1.0, 0.14)
 		for i in 5:
 			D.lane(self, s * 2.86, -2.0 - i * 3.0, -3.8 - i * 3.0, 0.1, 0.0, &"paint_white")
@@ -435,26 +442,17 @@ func _service_model(id: StringName, base: Vector3) -> bool:
 ## Raised dispatch fascias stay visible beyond the coil beds from the central approach.
 func _dispatch_gates() -> void:
 	var face := -L + 0.5
-	# Twin extraction grilles fill the dead wall between the doors, under the existing pipe rack.
 	for side: float in [-1, 1]:
-		var duct := Vector3(side * 1.65, 2.98, face + 0.09)
-		vboxc(duct, Vector3(3.21, 4.12, 0.18), &"steel")
-		vboxc(duct + Vector3.BACK * 0.11, Vector3(2.78, 3.7, 0.06), &"cable")
-		for row in 11:
-			vboxc(duct + Vector3(0, -1.6 + row * 0.32, 0.2), Vector3(2.8, 0.12, 0.19), &"trim", Basis(Vector3.RIGHT, 0.32))
-		for y in [0.83, 5.17]:
-			boxc(Vector3(side * 1.65, y, face + 0.17), Vector3(3.29, 0.14, 0.34), &"trim_light")
 		var x := side * 9.0
 		var paint := &"paint_blue" if side < 0 else &"paint_red"
 		var lens := &"lamp_cool_dim" if side < 0 else &"lamp_dim"
-		# The continuous end stop is a dead zone. Lead the eye around it
-		# at knee height, with the same colours as the two door headers.
-		var bumper := duct + Vector3(0, -1.65, 0.35)
-		vboxc(bumper, Vector3(3.02, 0.81, 0.1), &"trim")
-		for mark in 3:
-			var point := bumper + Vector3(side * (mark * 0.82 - 0.6), 0, 0.065)
-			for y: float in [-0.29, 0.29]:
-				vbar(point, point + Vector3(-side * 0.42, y, 0), 0.052, lens, 0.13)
+		# The bridge signals the split before the first load comes into view.
+		var sign_center := Vector3(side * 4.65, CW - 0.22, -16.93)
+		vboxc(sign_center, Vector3(4.2, 0.69, 0.16), paint)
+		for offset: float in [-0.95, 0, 0.95]:
+			var point := sign_center + Vector3(side * (offset + 0.2), 0, 0.1)
+			for y: float in [-0.23, 0.23]:
+				vbar(point, point + Vector3(-side * 0.39, y, 0), 0.05, lens, 0.12)
 		for j: float in [-1, 1]:
 			var upright := Vector3(x + j * 2.34, 0, face + 0.11)
 			vbox(upright, Vector3(0.35, 6.01, 0.22), &"steel")
@@ -470,21 +468,17 @@ func _dispatch_gates() -> void:
 				vbar(tip, tip + Vector3(-side * 0.32, y, 0), 0.046, lens, 0.155)
 		for i in range(1 if side < 0 else 2):
 			vboxc(fascia + Vector3(side * (1.72 - i * 0.31), 0, 0.28), Vector3(0.16, 0.62, 0.05), lens)
-		# The inner lane passes between the reels and bends out behind the final bed.
-		var path: Array[Vector3] = [Vector3(side * 0.16, 0.011, -28), Vector3(side * 1.25, 0.011, -30),
-			Vector3(side * 1.25, 0.011, -42.1), Vector3(side * 2.64, 0.011, -43.49),
-			Vector3(x - side * 0.8, 0.011, -43.49), Vector3(x, 0.011, -44.29), Vector3(x, 0.011, -45.4)]
-		for i in range(path.size() - 1):
-			var lap := path[i].direction_to(path[i + 1]) * 0.031
-			vbar(path[i] - lap, path[i + 1] + lap, 0.15, &"paint_yellow", 0.004 + (i % 2) * 0.001)
-		for z in [-32.0, -36.0]:
-			var point := Vector3(side * 1.25, 0.015, z)
-			for dx in [-0.42, 0.42]:
-				vbar(point, point + Vector3(dx, 0, 0.64), 0.15, &"paint_white", 0.003)
-		for lateral in [3.1, 4.9, 6.7]:
-			var turn := Vector3(side * lateral, 0.015, -43.49)
-			for dz in [-0.38, 0.38]:
-				vbar(turn, turn + Vector3(-side * 0.55, 0, dz), 0.15, lens, 0.003)
+		# Pass inside the bridge posts, outside the coiler, then straight to the doors.
+		var path: Array[Vector3] = [Vector3(side * 0.65, 0.011, -16.7), Vector3(side * 0.65, 0.011, -18.9),
+				Vector3(side * 7.95, 0.011, -26.2), Vector3(side * 7.95, 0.011, -33.4),
+				Vector3(x, 0.011, -34.45), Vector3(x, 0.011, -45.4)]
+		for i in path.size() - 1:
+			var lap := path[i].direction_to(path[i + 1]) * 0.042
+			vbar(path[i] - lap, path[i + 1] + lap, 0.28, paint, 0.005)
+		for z in [-28.0, -38.0, -42.0]:
+			var point := Vector3(side * 7.95 if z > -33 else x, 0.018, z)
+			for dx in [-0.54, 0.54]:
+				vbar(point, point + Vector3(dx, 0, 0.58), 0.17, &"paint_white", 0.004)
 
 # ---- car body line ------------------------------------------------------------------------------------------------------
 ## Glazed control cabin on its own legs over the east gallery: folded roof cap, apron, deep sills, bays of glass to the hall.

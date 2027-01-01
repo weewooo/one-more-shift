@@ -9,14 +9,13 @@ func build() -> void:
 	_dial(Vector3(0, 6.0, -13.36), 0.6)
 	_header(Vector3(0, 4.05, -0.52))
 	k.put(&"lockers", Vector3(3.96, 12, -22.45), -PI * 0.5, false)      # between two posts of the timbering
-	# Foot of the pit: what goes down with the next cage.
-	put("shoes", -2.4, 0, -5.2, 2.2, 1.1, 1.2, 0, [OAK, RUST])
-	put("props", 4.7, 0, -12.6, 2.4, 1.1, 1.0, 0, [&"wood", RUST])
-	put("shoes", -0.2, 4, -12.9, 2.0, 1.1, 0.85, 0, [&"wood", &"paint_red"])
-	put("governor", -5.4, 8, -4.6, 1.5, 1.2, 1.9, 0, [&"paint_green", COPPER])
-	put("shoes", 3.4, 12, -12.9, 1.9, 1.15, 0.85, 0, [&"paint_green", COPPER])
+	# Service fittings stand on the balconies, clear of the stair mouths.
+	put("props", 4.25, 0, -12.6, 2.4, 1.1, 1.0, 0, [&"wood", RUST])
+	put("shoes", -5.0, 4, -9.1, 1.8, 1.1, 0.9, 0, [OAK, RUST])
+	put("governor", -1.35, 8, -5.55, 1.5, 1.2, 1.9, 0, [&"paint_green", COPPER])
+	put("shoes", 4.1, 12, -12.9, 1.9, 1.15, 0.85, 0, [&"paint_green", COPPER])
 	put("props", -3.3, 12, -24.6, 1.9, 1.05, 0.9, 40, [&"wood", RUST])
-	put("shoes", 3.3, 12, -17.3, 1.9, 1.1, 0.9, -25, [OAK, &"paint_red"])
+	put("shoes", 3.3, 12, -17.3, 1.9, 1.1, 0.9, -25, [OAK, &"paint_ochre"])
 	# Loft: timber cribs over the concrete, caps under the beams, boards where the men walked.
 	for s: float in [-1.0, 1.0]:
 		for i in 4:
@@ -31,7 +30,7 @@ func build() -> void:
 	for z: float in [-15.2, -18.1, -21.0, -23.9]:
 		c.vbox(Vector3(0, 16.5, z), Vector3(8.6, 0.26, 0.26), OAK)
 	Ground.oil(c, Vector3(1.4, 0, -8.2), 0.9, 0.7)
-	c.light(Vector3(0.6, 7.6, -11.6), 7.5, 3.4, Color("ffc98a"))
+	c.light(Vector3(2.1, 7.6, -11.6), 7.5, 2.5, Color("ffc98a"))
 	c.light(Vector3(2.6, 14.4, -23.2), 6.5, 3.0, Color("ffbe78"))
 	c.light(Vector3(-2.8, 14.6, -22.6), 5.5, 1.8, Color("ffd39a"))
 

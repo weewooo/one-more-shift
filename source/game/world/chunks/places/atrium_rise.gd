@@ -1,6 +1,5 @@
 extends "res://game/world/chunks/kit_place.gd"
-## Town library. The way out is on the upper floor: stairs on the left, escalator on the right, boards over the lobby show both. Two bookcases
-## frame the door above.
+## Town library. Follow the runner from the doors, under the bridge and up to the lending floor.
 const BARE := true
 const House := preload("res://game/world/chunks/kit_house.gd")
 const Y := 5.0                       ## upper floor
@@ -10,11 +9,10 @@ var house: House
 
 func build() -> void:
 	house = House.new(c)
-	_ways_up()
+	_reading_walk()
 	put("lending", -4.6, 0, -6.2, 3.2, 1.15, 1.2, 0, [&"wood", &"paint_green"])
 	put("index", -4.6, 0, -21.6, 3.0, 1.2, 1.1, 0, [&"wood_old", &"wood"])
-	put("maps", 4.6, 0, -20.6, 3.0, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
-	put("maps", 2.6, 0, -36.8, 2.6, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
+	put("maps", 2.6, 0, -32.4, 2.6, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
 	put("maps", -7.6, 0, -45.4, 2.8, 1.1, 1.1, 0, [&"wood", &"slab_pale"])
 	house.reading_table(Vector3(8.8, 0, -42.4), PI * 0.5)
 	put("index", 8.0, 5.0, -44.6, 2.4, 1.2, 1.0, 0, [&"wood_old", &"wood"])
@@ -28,22 +26,31 @@ func build() -> void:
 		house.bookcase(Vector3(9.6, -4.5, z), 0.0, 4.4, 2.8)
 	put("index", -5.6, -4.5, -27.0, 2.8, 1.2, 1.1, 0, [&"wood_old", &"wood"])
 	put("maps", -4.0, -4.5, -40.4, 2.8, 1.1, 1.2, 0, [&"wood", &"slab_pale"])
-	for l: Array in [[-3.4, 3.4, -6.4, 6.0, 2.2, "ffd9a0"], [0.0, 3.4, -21.6, 7.0, 2.0, "ffd9a0"], [-3.0, 3.4, -35.0, 7.0, 2.2, "ffcf90"], [5.0, 7.6, -44.0, 8.0, 2.6, "ffe0ae"]]:
+	for l: Array in [[-3.4, 3.4, -6.4, 6.0, 2.2, "ffd9a0"], [5.0, 3.7, -21.2, 8.0, 2.6, "ffd9a0"], [-3.0, 3.4, -35.0, 7.0, 2.2, "ffcf90"], [5.0, 7.6, -44.0, 8.0, 2.6, "ffe0ae"]]:
 		c.light(Vector3(l[0], l[1], l[2]), l[3], l[4], Color(l[5]))
 
-## Lobby: a board that splits left and right. Over the first step of both flights one that points up.
-func _ways_up() -> void:
-	way_board(Vector3(0.0, 2.95, -4.4), 0.0, 3.6, 0.95, [[-1.0, &"paint_white"], [1.0, &"paint_white"]])
-	way_board(Vector3(-12.75, 2.75, -2.2), 0.0, 1.6, 0.95, [[0.0, &"paint_white"]])
-	way_board(Vector3(12.75, 2.75, -2.2), 0.0, 1.6, 0.95, [[0.0, &"paint_white"]])
-	for x: float in [-1.4, 1.4]:
-		c.drop(Vector3(x, 3.9, -4.4), 6.0, 0.05, &"steel")
-	for s: float in [-1.0, 1.0]:                                  # carried by the outer wall, the stair well above is open
-		c.vbar(Vector3(s * 13.4, 3.2, -2.2), Vector3(s * 14.6, 3.2, -2.2), 0.08, &"steel")
+## An ochre-edged runner leads past the cellar opening. The upper segment ends just before the door.
+func _reading_walk() -> void:
+	_runner(Vector3(0, 0, -0.6), Vector3(0, 0, -9.4))
+	_runner(Vector3(0, 0, -9.4), Vector3(5, 0, -16.8))
+	_runner(Vector3(5, 0, -16.8), Vector3(5, 0, -19.8))
+	_runner(Vector3(5, Y, -27.2), Vector3(5, Y, -46.6))
+	# Mount the arrow on the near girder, directly in front of the wooden flight.
+	way_board(Vector3(5, 3.4, -16.17), 0.0, 2.0, 1.14, [[0.0, &"lamp_warm"]])
+	for s: float in [-1.0, 1.0]:
+		c.vbox(Vector3(5 + s * 0.8, 4.25, -16.29), Vector3(0.08, 0.24, 0.22), &"steel")
 
-# ---- upper floor ----------------------------------------------------------------------------------------------------
-## Upper floor: the reading room. Desks under the windows of both wings, low shelves along the rail, a corner with sofas by the well, the
-## librarian beside the way out. Lanes of 2.5 m and more all the way round.
+func _runner(a: Vector3, b: Vector3) -> void:
+	var length := a.z - b.z
+	var across := Vector3.RIGHT
+	# Keep the ends square to the room so the diagonal meets the straight sections flush.
+	var axes := Basis(across, Vector3.UP, (a - b) / length)
+	var mid := a.lerp(b, 0.5)
+	c.vboxc(mid + Vector3.UP * 0.005, Vector3(2.4, 0.01, length), &"paint_red", axes)
+	for s: float in [-1.0, 1.0]:
+		c.vboxc(mid + across * s * 1.05 + Vector3.UP * 0.013, Vector3(0.08, 0.006, length), &"paint_ochre", axes)
+
+## Reading bays stay on the perimeter. The landing opens straight onto the lending floor.
 func _upstairs() -> void:
 	c.call(&"wing_lamps", 1.5, WARM)
 	# Both wings: desks under the windows, low shelves along the rail.
@@ -51,8 +58,7 @@ func _upstairs() -> void:
 		for z: float in [-14.9, -22.6 if s < 0.0 else -21.2]:
 			put("study", s * 13.2, Y, z, 1.3, 1.25, 3.2, 0, [&"wood", &"wood_old"])
 			c.light(Vector3(s * 12.9, Y + 1.7, z), 4.5, 1.2, Color(0.8, 1.0, 0.7))
-		for z: float in [-12.3, -25.0]:
-			house.bookcase(Vector3(s * 8.75, Y, z), PI * 0.5, 2.8, 1.1)
+		house.bookcase(Vector3(s * 8.75, Y, -12.3), PI * 0.5, 2.8, 1.1)
 	# Reading corner by the well: carpet, two sofas facing each other, low shelves as its back.
 	HallKit.inlay(c, -9.0, -2.6, -36.4, -30.0, Y, 0.8, [&"paint_green", &"paint_ochre"], true)
 	k.put(&"sofa", Vector3(-5.8, Y, -35.6), 0.0)
@@ -63,7 +69,7 @@ func _upstairs() -> void:
 	c.light(Vector3(-5.8, Y + 2.0, -33.2), 7.5, 2.4, Color("ffcf90"))
 	# Desk of the librarian beside the way to the exit, the books that came back next to it.
 	put("lending", 9.6, Y, -34.6, 1.2, 1.15, 3.2, 0, [&"wood", &"paint_green"])
-	put("books", 5.0, Y, -31.2, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_green"])
+	put("books", 9.6, Y, -39.4, 2.4, 1.1, 0.9, 0, [&"wood_old", &"paint_green"])
 	c.light(Vector3(8.6, Y + 2.6, -33.6), 7.0, 1.8, WARM)
 	# Over the entry: the bound newspapers, wall to wall, with a sofa under them.
 	for x: float in [-6.2, -1.6]:

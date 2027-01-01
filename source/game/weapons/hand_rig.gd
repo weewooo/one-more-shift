@@ -11,7 +11,9 @@ const MESHES := {1: [preload("res://assets/models/oms_hands/glove_r.res"), prelo
 ## Furthest the forearm may leave the line of the hand (rad), whatever way. A fist round a grip bends no further, beyond this it looks broken.
 const WRIST := deg_to_rad(28.0)
 const WRIST_WORK := deg_to_rad(42.0)   ## a hand at the bolt or over the action: only as far as it takes to bring the elbow down again
-const WRIST_STRAIGHT := deg_to_rad(6.0)  ## one hand alone holds the gun: hand and forearm are one line
+## blender/oms_hands/design.py: the hem starts 22 mm behind the wrist and the strap ends at 9 mm.
+## Seat the hem 3 mm over the strap at the baked mesh scale, leaving the front of the strap visible.
+const CUFF_ADVANCE := (22.0 - 9.0 + 3.0) * 0.00093
 const BALL := 17              ## helper joint in the ball of the thumb: turns half as far as the root of the thumb, no angles of its own
 const FOREARM := 1
 
@@ -20,7 +22,7 @@ var skeleton := Skeleton3D.new()
 var glove := MeshInstance3D.new()
 var sleeve := MeshInstance3D.new()
 var angles := PackedFloat32Array()    ## of the last pose, only fingers() changes them
-var straight := false                 ## see WRIST_STRAIGHT
+var straight := false                 ## a single firing hand stays aligned with its sleeve
 var wrist_bend := 0.0                 ## angle between hand and forearm in this picture (rad), for tests
 var _rest: Array[Transform3D] = []
 
@@ -77,14 +79,20 @@ func fingers(pose: PackedFloat32Array) -> void:
 ## picture, a broken wrist does not. The shortest turn, so the sleeve never twists.
 ## `down` = towards the floor of the picture (parent space). `hang` = how steeply (sine) a working arm should drop, 0 = the hand holds.
 func forearm(elbow: Vector3, down := Vector3.DOWN, hang := 0.0) -> void:
+	if straight:
+		# The entire hand follows the gun. Do not bend the cuff towards the off-screen elbow.
+		wrist_bend = 0.0
+		skeleton.set_bone_pose_rotation(FOREARM, Quaternion.IDENTITY)
+		sleeve.transform = Transform3D(Basis.IDENTITY, _rest[FOREARM].origin + Vector3.FORWARD * CUFF_ADVANCE)
+		return
 	var to := (transform.affine_inverse() * elbow - _rest[FOREARM].origin).normalized()
 	var angle := Vector3.BACK.angle_to(to)
-	wrist_bend = minf(angle, WRIST_STRAIGHT if straight else WRIST)
+	wrist_bend = minf(angle, WRIST)
 	var turn := Quaternion.IDENTITY
 	var axis := Vector3.BACK.cross(to)
 	if axis.length_squared() > 1e-8:
 		axis = axis.normalized()
-		if hang > 0.0 and not straight:
+		if hang > 0.0:
 			var drop := (transform.basis * (Quaternion(axis, wrist_bend) * Vector3.BACK)).dot(down)
 			wrist_bend = minf(angle, lerpf(WRIST, WRIST_WORK, clampf((hang - drop) / 0.3, 0.0, 1.0)))
 		turn = Quaternion(axis, wrist_bend)

@@ -1,7 +1,7 @@
 extends ChunkLvl
 ## Timber camp in a wooded cut, straight, door to door. A rock gate opens on the clearing, the far gate shows between the
-## spruces behind the creek. Three ways: over the log bridge, through the creek bed under it, or up over the saw shed and the
-## plank walk to the rock ledge above the camp.
+## spruces behind the creek. Three ways: over the log bridge, through the creek bed under it, or over the west trestle
+## to the saw shed. The east ledge looks across the whole landing.
 
 const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
@@ -34,6 +34,7 @@ func _layout() -> void:
 	_gate(-L, 1.0)
 	_rim()
 	_bridge()
+	_trestle()
 	_shed()
 	_ledge()
 	_camp()
@@ -69,23 +70,23 @@ func _ground() -> void:
 		if absf(x) < 2.4:
 			continue
 		land.boulder(Vector3(x, BED, -26.0 + (1.15 + 0.35 * sin(i * 2.1)) * (1.0 if i % 2 else -1.0)), Vector3(0.24, 0.1, 0.2) * (1.0 + 0.5 * absf(sin(i * 1.7))), false)
-	# One trodden way through the clearing, side paths to the shed and the ledge.
-	for line: Array in [[[0, -0.4], [0.5, -7], [0, -14], [0, -21]], [[0, -31], [-0.6, -36], [0.2, -44], [0, -53.6]], [[0, -9], [-6.5, -12], [-12, -11]], [[0.5, -11], [7, -14], [10.6, -17]], [[-0.4, -34], [-7, -37], [-13, -42]], [[0, -43.5], [2.4, -44.2], [4.2, -44.2]]]:
+	# Clear centre line. The creek crossing and the portal share one axis.
+	for line: Array in [[[0, -0.5], [0, NEAR]], [[0, FAR], [0, -L + 0.5]]]:
 		for i in line.size() - 1:
 			var a := Vector3(line[i][0], 0, line[i][1])
 			var b := Vector3(line[i + 1][0], 0, line[i + 1][1])
 			var n := ceili(a.distance_to(b) / 1.0)
 			for j in n:
-				_soft(a.lerp(b, (j + 0.5) / n) + Vector3.UP * (0.012 + 0.0007 * (j % 5)), 1.75, 1.45, &"soil_soft")
+				_soft(a.lerp(b, (j + 0.5) / n) + Vector3.UP * (0.012 + 0.0007 * (j % 5)), 2.35, 2.25, &"sand_soft")
 	for i in 40:
-		var x := land.rng.randf_range(3.0, W - 1.5) * (1.0 if i % 2 else -1.0)
+		var x := land.rng.randf_range(4.0, W - 1.5) * (1.0 if i % 2 else -1.0)
 		var z := -1.5 - i * 1.28
 		if z < NEAR + 0.6 and z > FAR - 0.6:
 			continue
 		_soft(Vector3(x, 0.022 + 0.0005 * (i % 7), z), 1.9, 1.5, &"moss_soft")
 		land.ferns(Vector3(x, 0, z), 0.7 + 0.5 * land.rng.randf())
 
-## Tunnel head set into the rock, the same on both ends.
+## Tunnel head set into the rock.
 func _gate(z: float, into: float) -> void:
 	var wall := z + into * 0.25
 	Head.build(self, land, 0, z, into, 0, Vector3(8.2, 9.8, 8.2), Head.GREY)
@@ -126,14 +127,29 @@ func _bridge() -> void:
 		vbar(Vector3(s * 1.66, 0.95, NEAR + 0.5), Vector3(s * 1.66, 0.95, FAR - 0.5), 0.1, &"wood")
 		vbar(Vector3(s * 1.2, -0.13, NEAR + 0.5), Vector3(s * 1.2, -0.13, FAR - 0.5), 0.12, &"earth_dark")       # the trunks the planks lie on
 		colbox(Vector3(s * 1.66, 0.88, (NEAR + FAR) * 0.5), Vector3(0.1, 0.14, NEAR - FAR + 0.8))
-	anchor(Vector3(0, 5.2, -26.0))
-	# A dead spruce lies across the cut: the swing point hangs from it.
-	vpipe(Vector3(-W - 1.0, 6.77, -23.8), Vector3(W + 0.8, 4.82, -27.9), 0.27, &"earth_dark", 9)
-	for i in 9:
-		var p := Vector3(-W + 2.0, 6.6, -24.1).lerp(Vector3(W - 3.0, 5.0, -27.5), 0.14 + i * 0.09)
-		vbar(p, p + Vector3(0.3, 0.9 if i % 2 else -0.8, 0.5 * sin(i * 2.0)), 0.07, &"earth_dark")
-	vbar(Vector3(0, 5.75, -25.9), Vector3(0, 5.2, -26.0), 0.04, &"cable")
+	# A high logging cable replaces the fallen tree above the crossing.
+	for s: float in [-1.0, 1.0]:
+		var mast := Vector3(s * 16.4, BED, -26.0)
+		box(mast, Vector3(0.34, 9.4 - BED, 0.34), &"log")
+		vbar(Vector3(mast.x, 9.0, -26.0), Vector3(0, 6.8, -26.0), 0.05, &"cable")
+	vbar(Vector3(0, 6.8, -26.0), Vector3(0, 5.2, -26.0), 0.04, &"cable")
 	vboxc(Vector3(0, 5.15, -26.0), Vector3(0.22, 0.3, 0.16), &"paint_red")
+	anchor(Vector3(0, 5.2, -26.0))
+
+## The high route starts on the near bank, crosses the creek and lands inside the saw shed.
+func _trestle() -> void:
+	const X := -12.6
+	stairs(Vector3(X, 0, -12.0), Vector3(X, DECK, -19.0), 2.2, &"wood")
+	floor_(X - 1.1, X + 1.1, -33.5, -19.0, DECK, &"wood", 0.22)
+	for s: float in [-1.0, 1.0]:
+		var x := X + s
+		railing(Vector3(x, DECK, -19.3), Vector3(x, DECK, -33.5))
+		vbar(Vector3(x, DECK - 0.36, -19.0), Vector3(x, DECK - 0.36, -33.5), 0.28, &"log")
+		for z: float in [-19.6, -26.0, -32.4]:
+			var foot := BED if FAR < z and z < NEAR else 0.0
+			box(Vector3(x, foot, z), Vector3(0.3, DECK - 0.22 - foot, 0.3), &"log")
+			for end: float in [-1.0, 1.0]:
+				vbar(Vector3(x, DECK - 1.4, z), Vector3(x, DECK - 0.4, z + end), 0.14, &"wood")
 
 ## Open saw shed on the left: bench and logs below, a store deck under the roof, stairs at the near end.
 func _shed() -> void:
@@ -170,26 +186,17 @@ func _shed() -> void:
 	box(Vector3(-6.35, 0, -36.9), Vector3(0.3, DECK - 0.22, 0.3), &"wood")
 	box(Vector3(-6.35, 0, -39.3), Vector3(0.3, DECK - 0.22, 0.3), &"wood")
 	railing(Vector3(x1 - 0.02, DECK, z0 + 0.1), Vector3(x1 - 0.02, DECK, -39.7))
-	# Plank walk: from the shed across the road to the ledge.
-	floor_(-6.1, 10.0, -39.1, -37.1, DECK, &"wood", 0.18)
-	for i in 5:
-		var x := -4.6 + i * 3.4
-		if absf(x) < 2.0:
-			continue
-		for z: float in [-38.9, -37.3]:
-			box(Vector3(x, 0, z), Vector3(0.24, DECK - 0.18, 0.24), &"earth_dark")
-		vbar(Vector3(x, 0.3, -38.98), Vector3(x, DECK - 0.35, -37.2), 0.1, &"wood")
-	railing(Vector3(-6.0, DECK, -39.05), Vector3(10.0, DECK, -39.05))
-	railing(Vector3(-6.0, DECK, -37.15), Vector3(10.0, DECK, -37.15))
+	railing(Vector3(-6.2, DECK, -39.5), Vector3(-6.2, DECK, -36.7))
+	railing(Vector3(-6.2, DECK, -36.7), Vector3(-8.2, DECK, -36.7))
 	light(Vector3(-12.7, 3.0, -40.2), 8.5, 2.2, Color("ffc27e"))
 	vbar(Vector3(-12.7, DECK - 0.15, -40.2), Vector3(-12.7, 3.03, -40.2), 0.03, &"cable")
 	vbox(Vector3(-12.7, 2.8, -40.2), Vector3(0.2, 0.26, 0.2), &"lamp_warm")
 
-## Rock ledge on the right, reached by a ramp from the road and by the plank walk.
+## Rock ledge on the right, reached by an earth ramp beside the landing.
 func _ledge() -> void:
 	box(Vector3(14.4, 0, -40.0), Vector3(8.8, DECK, 12.0), &"rock_dark", true)
 	vbox(Vector3(14.4, DECK, -40.0), Vector3(8.8, 0.012, 12.0), &"moss_dark")
-	land.cliff(Vector3(10.0, 0, -34.0), Vector3(10.0, 0, -36.8), Vector3.LEFT, 2, 0.4, 0.195, 3)
+	land.cliff(Vector3(10.0, 0, -34.0), Vector3(10.0, 0, -39.4), Vector3.LEFT, 2, 0.4, 0.195, 3)
 	land.cliff(Vector3(10.0, 0, -39.4), Vector3(10.0, 0, -42.8), Vector3.LEFT, 2, 0.4, 0.195, 3)
 	ramp(Vector3(3.6, 0, -44.2), Vector3(10.0, DECK, -44.2), 2.4, &"earth_dark", 0.6)
 	# The ramp is a bank of earth down to the ground, no board that hangs beside the rock.
@@ -203,7 +210,7 @@ func _ledge() -> void:
 		for f: Array in [[low, top, mid], [low, mid, knee], [mid, top, toe], [mid, toe, knee]]:
 			land.facet(f[0], f[1], f[2], Vector3(0, 0.5, s), &"moss_dark" if f[2] != knee else &"rock_dark", false)
 		land.boulder(knee + Vector3(-1.2, 0, s * 0.1), Vector3(0.6, 0.45, 0.5))
-	railing(Vector3(10.1, DECK, -39.2), Vector3(10.1, DECK, -42.9))
+	railing(Vector3(10.1, DECK, -34.2), Vector3(10.1, DECK, -42.9))
 	k.put(&"sandbags", Vector3(12.4, DECK, -35.2), 0.0)
 	k.put(&"crates", Vector3(16.6, DECK, -42.6), 0.4, false)
 
@@ -218,7 +225,7 @@ func _camp() -> void:
 		for e: float in [-0.96, 0.96]:
 			k.drum(Vector3(e, 0.22, 0), 0.18, 0.012, &"wood", 0, 9)
 	k.put(&"logs", Vector3(-7.4, 0, -8.4), 0.35)
-	k.put(&"logs", Vector3(-12.6, 0, -15.4), PI * 0.5)
+	k.put(&"logs", Vector3(-5.4, 0, -16.8), PI * 0.5)
 	k.put(&"timber", Vector3(-14.2, 0, -36.6), PI * 0.5, false)
 	k.put(&"timber", Vector3(-9.6, 0, -42.8), PI * 0.5)
 	k.put(&"generator", Vector3(-15.0, 0, -44.4), PI * 0.5, false)
@@ -227,7 +234,7 @@ func _camp() -> void:
 	k.put(&"drums", Vector3(-14.8, DECK, -37.0), 0.2)
 	k.put(&"tarp", Vector3(6.6, 0, -47.4), 0.3)
 	k.put(&"timber", Vector3(15.6, 0, -18.4), -PI * 0.5, false)
-	for p: Array in [[&"planks", -4.4, -13.0, 0.4], [&"planks", -11.6, -34.4, 1.2], [&"floor_firewood", 9.9, -11.4, 0.0], [&"floor_leaves", -7.4, -11.6, 0.3], [&"floor_leaves", 9.6, -14.6, 1.9]]:
+	for p: Array in [[&"planks", -4.4, -13.0, 0.4], [&"floor_firewood", 9.9, -11.4, 0.0], [&"floor_leaves", -7.4, -11.6, 0.3], [&"floor_leaves", 9.6, -14.6, 1.9]]:
 		k.at(Vector3(p[1], 0.01, p[2]), p[3])
 		k.draw(p[0])
 	# Chopping block with the axe still in it.
@@ -249,7 +256,7 @@ func _trees() -> void:
 		var hook: Vector3 = land.pine(Vector3(t[0], base, t[1]), t[2], t[3], 3.2)
 		if t[2] > 12.5:
 			anchor(Vector3(hook.x, minf(hook.y, 7.0), hook.z))
-	for t: Array in [[-6.6, -4.2, 1.2], [7.2, -5.2, 0.9], [-17.6, -17.0, 1.5], [12.4, -19.4, 1.0], [-7.4, -19.6, 0.8], [6.8, -32.6, 0.9], [-12.4, -32.6, 1.0], [-3.6, -46.4, 0.7]]:
+	for t: Array in [[-6.6, -4.2, 1.2], [7.2, -5.2, 0.9], [-17.6, -17.0, 1.5], [12.4, -19.4, 1.0], [-7.4, -19.6, 0.8], [6.8, -32.6, 0.9], [-9.6, -32.6, 1.0], [-3.6, -46.4, 0.7]]:
 		land.boulder(Vector3(t[0], 0, t[1]), Vector3(t[2], t[2] * 0.95, t[2] * 1.1))
 
 ## The rock round the clearing: broken shelves with moss and fern on them, young spruces that took hold up there, fallen stone and the
@@ -305,17 +312,17 @@ func _shelf(p: Vector3, out: Vector3, long: float, deep: float, thick: float) ->
 
 func _fights() -> void:
 	if not bare:
-		k.put(&"post", Vector3(-1.9, 0, -17.4))
+		k.put(&"post", Vector3(4.1, 0, -17.4))
 	if not bare:
-		k.put(&"barricade", Vector3(2.4, 0, -33.6))
-		k.put(&"sandbags", Vector3(-2.7, 0, -34.8))
+		k.put(&"barricade", Vector3(4.6, 0, -36.0))
+		k.put(&"sandbags", Vector3(-4.2, 0, -34.8))
 	hazard_scene(&"saw_bench", Vector3(-12.8, 0, -39.2), PI * 0.5)
 	barrel(Vector3(3.2, 0, -19.6), &"gas")
-	barrel(Vector3(-6.0, 0, -42.0), &"gas")
-	for p: Vector3 in [Vector3(-1.8, 0, -19.4), Vector3(4.0, 0, -16.6), Vector3(-6.4, 0, -14.4), Vector3(1.8, 0, -35.3), Vector3(-3.4, 0, -36.6), Vector3(2.8, 0, -41.4)]:
+	barrel(Vector3(-4.8, 0, -42.0), &"gas")
+	for p: Vector3 in [Vector3(-5.2, 0, -19.8), Vector3(5.4, 0, -16.6), Vector3(-8.4, 0, -14.4), Vector3(4.6, 0, -37.8), Vector3(-4.0, 0, -36.6), Vector3(3.8, 0, -41.0)]:
 		slot(p)
 	slot(Vector3(12.0, 0, -18.0), &"flank")
-	slot(Vector3(-12.0, BED, -26.0), &"flank")
+	slot(Vector3(-8.0, BED, -26.0), &"flank")
 	slot(Vector3(-11.6, DECK, -35.4), &"elevated")
-	slot(Vector3(2.8, DECK, -38.1), &"elevated")
+	slot(Vector3(-12.6, DECK, -28.0), &"elevated")
 	slot(Vector3(13.4, DECK, -37.4), &"elevated")

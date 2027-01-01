@@ -118,10 +118,16 @@ vec3 pt_color(vec4 s, vec3 base, vec3 base2) {
 vec4 pt_surface() {
 	vec3 ru, rv;
 	float shift;
-	vec3 n = normalize(pt_nrm);
-	pt_plane(n, ru, rv, shift);
+	// Take gradients before any per-face branch, including at a plain/painted edge.
 	vec3 px = dFdx(pt_pos);
 	vec3 py = dFdy(pt_pos);
+#ifdef PT_SET
+	if (paint_tex < 0.0) {
+		return vec4(0.0);
+	}
+#endif
+	vec3 n = normalize(pt_nrm);
+	pt_plane(n, ru, rv, shift);
 	vec2 uv = vec2(dot(pt_pos, ru), dot(pt_pos, rv)) + (turn_wall ? vec2(0.0, shift) : vec2(shift, 0.0));
 	vec2 dx = vec2(dot(px, ru), dot(px, rv));
 	vec2 dy = vec2(dot(py, ru), dot(py, rv));

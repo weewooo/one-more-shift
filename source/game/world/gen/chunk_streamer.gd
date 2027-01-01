@@ -55,6 +55,7 @@ var _to_read: Array[StringName] = []       ## Push: rooms further down the chain
 var _reading := &""
 var _sky_jobs := {}                        ## idx of a live room -> task that builds its backdrop anew
 var _sky_seen := {}                        ## idx -> _layout_mark() its backdrop was decided for
+var _sky_checked := []                     ## layout fully checked for all currently attached rooms
 var _leaving: Array = []                   ## rooms on their way out: [def id, node, parts already taken off]
 var _registry_ready := false
 var _rim: StaticBody3D
@@ -98,6 +99,7 @@ func _ready() -> void:
 	preload("res://game/world/dress/vegetation.gd").warm()   # load + tune every plant mesh now: the first street chunk would parse glTF mid-run (~196 ms)
 	ChunkBase.hold_resources()
 	ChunkLvl.warm_hazards()
+	HvFence.prepare_collision(self)
 	GenProf.mark("load.plants_hazards", t)
 	if GenProf.on:
 		var events := get_node("/root/Events")
@@ -670,6 +672,7 @@ func _attach(idx: int, node: ChunkBase) -> void:
 		add_child(node)
 	node.show_towers(not live.has(own) or not (live[own] as ChunkBase).open_country())
 	live[idx] = node
+	_sky_checked = []
 	if _rear_depth > 0 and p.depth == _rear_depth:
 		_close_rear(idx)
 	_sync_rim()
@@ -686,6 +689,11 @@ func _show_skylines() -> bool:
 		if WorkerThreadPool.is_task_completed(_sky_jobs[idx]):
 			_end_skyline(idx)
 			return true
+	# The plan can replace its tail without growing. Do not rescan unchanged
+	# rooms on every tick, but revisit a partial pass after a worker finishes.
+	if _sky_jobs.is_empty() and _sky_checked.size() == 2 and _sky_checked[0] == gen.placed.size() \
+			and _sky_checked[1] == (gen.placed.back() as ChunkGenerator.Placed).get_instance_id():
+		return false
 	var mark := _layout_mark()
 	for idx: int in live:
 		if _sky_jobs.size() >= MAX_PENDING:
@@ -694,6 +702,8 @@ func _show_skylines() -> bool:
 			_sky_seen[idx] = mark
 			if not (live[idx] as ChunkBase)._sky_groups.is_empty():
 				_sky_jobs[idx] = WorkerThreadPool.add_task((live[idx] as ChunkBase).skyline_think.bind(_rooms_around(idx)), false, "backdrop")
+	if _sky_jobs.is_empty():
+		_sky_checked = mark
 	return false
 
 func _end_skyline(idx: int) -> void:
@@ -868,11 +878,14 @@ func _advance_rear() -> bool:
 	if NetShare.guest():
 		return _follow_rear()
 	var goal := _return_depth()
+	# The second player can only move the proposed boundary farther back.
+	if goal <= _rear_depth or cur_depth() < _safe_depth:
+		return false
 	for other in NetShare.players(get_tree()):
 		var room := _room_at((other as Node3D).global_position) if other != player else -1
 		if room >= 0:
 			goal = mini(goal, _depth(room) - MIN_BEHIND)     # nobody gets a shutter in his face
-	if goal <= _rear_depth or cur_depth() < _safe_depth:
+	if goal <= _rear_depth:
 		return false
 	var cam := player.get_node_or_null("CameraRig/Camera3D") as Camera3D if player else null
 	for depth in range(goal, _rear_depth, -1):

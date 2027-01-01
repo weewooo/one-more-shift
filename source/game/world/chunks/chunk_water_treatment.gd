@@ -288,8 +288,8 @@ func _dosing() -> void:
 		var at := Vector3(b[0], 0, b[1])
 		cover_col(at, Vector3(2.4, 1.1, 1.2))
 		_pump_set(at, b[2])
-	barrel(Vector3(-7.05, 0, -12.36))
-	barrel(Vector3(7.05, 0, -29.64))
+	barrel(Vector3(-12.94, 0, -14.6))
+	barrel(Vector3(12.4, 0, -29.8))
 	# Lamps hang over the tanks, the cool ones light the way.
 	for l: Array in [[12.4, -9.8, 1], [-12.94, -25.0, 2], [12.4, -32.2, 1], [12.6, -21.0, 0]]:
 		var at := Vector3(l[0], 2.95, l[1])

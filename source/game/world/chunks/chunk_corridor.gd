@@ -4,7 +4,6 @@ extends ChunkBase
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const L := 12.0
 const H := 4.2
-const WALK_Y := 0.0           ## floor between the service bays
 ## Glass front of the equipment booth, straight along the aisle. The machines stand behind it.
 const LAB_PANES := [
 	[Vector3(-1.46, 0, -4.05), Vector3(-1.46, 0, -6.0)],
@@ -28,12 +27,19 @@ func _layout() -> void:
 	floor_(-3, 3, -L, 0, 0, &"concrete_wet" if tunnel else wall_mat)
 	if tunnel:
 		floor_(-3, 3, -L, 0, H + 0.5, &"concrete_dark")
+	elif variant == "corridor":
+		HallKit.open_roof(self, -3, 3, -L, 0, H + 0.5, &"concrete_dark", 0.5, [Rect2(-1.85, -8, 3.7, 4)], 1.85)
 	else:
 		HallKit.open_roof(self, -3, 3, -L, 0, H + 0.5, &"concrete_dark", 0.5, [Rect2(-2.1, -8.1, 1.9, 3.9)], 0.95)
 	wall_z(-0.25, -3, 3, 0, H, [0.0], wall_mat)
 	wall_z(-L + 0.25, -3, 3, 0, H, [0.0], wall_mat)
 	for s in [-1.0, 1.0]:
 		wall_x(s * 2.75, -L, 0, 0, H, [], wall_mat)
+		if variant == "corridor" or variant == "lab":
+			# One uninterrupted rail. No uprights through the windows or the work bay.
+			ChunkDress.side_wall(self, s * 2.5, -s, -L + 0.6, -0.6, 0.0, H,
+				&"tiles_teal" if lab else &"panel_green", 1.08, L, &"trim", false)
+			continue
 		ChunkDress.side_wall(self, s * 2.5, -s, -L + 0.6, -0.6, 0.0, H,
 			&"panel_blue" if lab else &"panel_green", 1.15, 3.0, &"trim_light" if lab else &"trim", not lab)
 	ChunkDress.door_surround(self, 0, -0.5, -1.0, 0, DOOR_W, DOOR_H, false)
@@ -45,90 +51,38 @@ func _layout() -> void:
 	else:
 		_corridor()
 	_lights()
-	_furnish(lab, tunnel)
+	if tunnel or variant == "lab_relay":
+		_furnish(tunnel)
 	reverb(Vector3(0, 2, -6), Vector3(6, 4.4, L), &"tunnel" if tunnel else &"small")
 
-## Repair line on the east wall. The marked lane runs past the insulated duct.
+## Daylit repair gallery. Two chamfered frames bracket the skylight.
+## The whole west wall stays clear, even at the workbench opposite.
 func _corridor() -> void:
-	for s in [-1.0, 1.0]:
-		# The working space between the bays is only painted: a raised deck here went up and down again for nothing.
-		ChunkDress.lane_x(self, -6.0 - s * 1.9, -0.72, 2.3, 0.10, 0.0)
-		if not bare:
-			_service_bay(1.0, -6.0 - s * 3.25, s < 0)
-		if s > 0.0:
-			DressD.grille(self, Vector3(2.5, 3.0, -6.0), -1.0, 2.1, 0.7)
-		ChunkDress.bay_window_cool(self, Vector3(-2.5, 2.15, -6 + s * 3.25), 1.85, 1.15, Vector3.RIGHT)
-		var turn := Vector3(-1.68, 0.013, -6 + s * 3.15)
-		if not bare:
-			vbar(turn, Vector3(-0.84, 0.013, -6 + s * 4.65), 0.10, &"paint_yellow", 0.012)
-			vbar(turn, Vector3(-1.68, 0.013, -6), 0.10, &"paint_yellow", 0.012)
-	# The insulated duct stands at the west wall, not in the middle: cover on that side, 3 m beside it stay free.
-	if not bare:
-		cover(Vector3(-2.27, WALK_Y, -7.9), Vector3(0.44, 1.12, 1.5), &"panel_blue")
-		vbox(Vector3(-2.27, WALK_Y + 1.12, -7.9), Vector3(0.48, 0.05, 1.54), &"trim_light")
 	alt("level maintenance aisle")
-	for z in [-1.15, -4.35, -7.65, -10.85]:
+	for z: float in [-3.88, -8.12]:
 		ChunkDress.ceiling_beam(self, -2.5, 2.5, z, H, 0.32, 0.22)
-	ChunkDress.wall_pipe(self, -2.5, 1, 3.47, -11.5, -0.5, 0.11, &"steel_light")
-	ChunkDress.wall_pipe(self, -2.5, 1, 3.76, -11.5, -0.5, 0.055, &"paint_red")
-	ChunkDress.wall_pipe(self, 2.5, -1, 3.56, -11.5, -0.5, 0.085, &"pipe_brass")
-	ChunkDress.cable_tray(self, Vector3(1.48, H - 0.3, -0.5), Vector3(1.48, H - 0.3, -11.5))
-	for i in 2:
-		ChunkDress.lane(self, 0, -1.5 - i * 1.5, -2.35 - i * 1.5, 0.075, 0, &"paint_white")
-		ChunkDress.lane(self, 0, -10.5 + i * 1.5, -9.65 + i * 1.5, 0.075, 0, &"paint_white")
-	ChunkDress.stain(self, -1, -2.65, 1.55, 1.1, 0, true)
-	ChunkDress.stain(self, 1.25, -9.2, 1.6, 1.85)
-	ChunkDress.ceiling_beam(self, -2.5, 2.5, -6, H, 0.4, 0.24)
+		for edge: float in [-1, 1]:
+			vbox(Vector3(edge * 2.4, 0, z), Vector3(0.2, 3.95, 0.24), &"paint_green")
+			vbar(Vector3(edge * 2.36, 3.04, z), Vector3(edge * 1.49, 3.94, z),
+					0.24, &"paint_green", 0.21)
+			vbox(Vector3(edge * 2.39, 0, z), Vector3(0.23, 0.2, 0.26), &"trim")
+	ChunkDress.bay_window_cool(self, Vector3(-2.5, 2.26, -6), 3.62, 1.83, Vector3.RIGHT)
+	ChunkDress.ceiling_beam(self, -2.5, 2.5, -6, H, 0.3, 0.16)
 	anchor(Vector3(0, H - 0.4, -6))
 	slot(Vector3(0.62, 0, -3), &"ground")
 	slot(Vector3(-1.2, 0, -9), &"ground")
-	slot(Vector3(0, WALK_Y, -5.8), &"ground")
+	slot(Vector3(0, 0, -5.8), &"ground")
 
-## The places are 5 m wide, too narrow for the filler: everything is placed by hand. Rule: 2 m of free way beside every piece with a
-## body, wall pieces stay within 0.4 m of the wall, and nothing stands within 1.3 m of a door.
-func _furnish(lab: bool, tunnel: bool) -> void:
+func _furnish(tunnel: bool) -> void:
 	var kit := HallKit.new(self)
 	if tunnel:
-		# Fitters' tunnel: they change here. Their lockers are the cover on the east side, the wall behind them stays free for the gun locker.
 		kit.put(&"lockers", Vector3(2.2, 0, -3.0), -PI * 0.5, false)
-	elif lab:
-		var wall := 2.5 if variant == "lab_relay" else -2.5
-		var yaw := -PI * 0.5 if wall > 0.0 else PI * 0.5
-		kit.hang(&"fire_station", Vector3(wall, 0, -2.4), yaw)
-		kit.put(&"lockers", Vector3(wall - signf(wall) * 0.3, 0, -9.55), yaw, false)
-		kit.hang(&"board", Vector3(-wall, 0.55, -2.0), -yaw, 0.004)
-		kit.hang(&"clock", Vector3(-wall, 0.2, -9.6), -yaw, 0.004)
 	else:
-		# Shift change between the bays: lockers under the grille, duty roster and hose on the narrow side, both flat.
-		kit.put(&"lockers", Vector3(2.2, WALK_Y, -6.0), -PI * 0.5, false)
-		if bare:
-			return
-		kit.hang(&"board", Vector3(-2.5, 0.05, -6.6), PI * 0.5, 0.004)
-
-		# The slanted jambs of the two bays were large bare slabs in the first view from either door.
-		for s: float in [-1.0, 1.0]:
-			var out := Vector3(-0.388, 0, s * 0.922)          # the far jamb of each bay, the side one walks towards
-			kit.at(Vector3(1.915, 0.25, -6.0 + s * 2.125) + out * 0.094, atan2(out.x, out.z))
-			kit.draw(&"poster" if s > 0.0 else &"first_aid")
-
-## Splayed jambs and a lintel form a recessed work area at either end of the repair line.
-func _service_bay(s: float, z: float, tool_cart: bool) -> void:
-	for end in [-1.0, 1.0]:
-		var outer := Vector3(s * 2.45, 0, z + end * 0.9)
-		var inner := Vector3(s * 1.45, 0, z + end * 1.35)
-		var frame := Basis(Vector3.UP, atan2(inner.x - outer.x, inner.z - outer.z))
-		var mid := (outer + inner) * 0.5
-		boxx(Transform3D(frame, mid + Vector3.UP * 1.5), Vector3(0.18, 3.0, outer.distance_to(inner)), &"concrete", true)
-		box(inner, Vector3(0.19, 3.0, 0.19), &"paint_green")
-		vbox(inner, Vector3(0.21, 0.3, 0.21), &"trim")
-	box(Vector3(s * 1.94, 3, z), Vector3(1.12, 0.28, 2.9), &"steel")
-	ChunkDress.cage_light(self, Vector3(s * 1.9, 2.9, z), PI * 0.5, &"lamp_warm" if tool_cart else &"lamp_cool")
-	if tool_cart:
-		_prop_cover(Vector3(1.92, 0, z), &"tool_cart", Vector3(0.75, 0.97, 1.27), PI, true)
-	elif not bare:
-		_wall_kit(s, z, &"electrical_cabinet_wide", 0.43, 0.92, 1.12)
-		for dz in [-0.16, 0.16]:
-			ChunkDress.conduit(self, Vector3(2.33, 1.12, z + dz), Vector3(2.33, 3, z + dz))
+		# Relay service wall.
+		kit.hang(&"fire_station", Vector3(2.5, 0, -2.4), -PI * 0.5)
+		kit.put(&"lockers", Vector3(2.2, 0, -9.55), -PI * 0.5, false)
+		kit.hang(&"board", Vector3(-2.5, 0.55, -2.0), PI * 0.5, 0.004)
+		kit.hang(&"clock", Vector3(-2.5, 0.2, -9.6), PI * 0.5, 0.004)
 
 ## One straight level way from door to door, 3.2 m wide and marked on the floor. Everything else keeps to the two walls: the heating mains
 ## and their kerb on the west side, two pieces of cover, one on each side. Before, the mains crossed the floor and a ramp led over them:
@@ -205,20 +159,20 @@ func _lab() -> void:
 		_cooling_bay()
 	DressD.drop_ceiling(self, -2.5, 2.5, -11.5, -0.5, H - 0.2,
 		[[0.0, -2.4, lamp], [side * 1.35, -6.1, &"lamp_cool_dim"], [0.0, -9.6, lamp]])
-	ChunkDress.cable_tray(self, Vector3(side * 2.1, 3.68, -0.5), Vector3(side * 2.1, 3.68, -11.5), 0.36)
-	for x in [1.44, 1.78]:
-		ChunkDress.hung_pipe(self, Vector3(-side * x, 3.68, -0.5), Vector3(-side * x, 3.68, -11.5),
-			0.115, &"steel_light" if x < 1.5 else accent, 4)
-	for i in range(1, 11):
-		ChunkDress.lane_x(self, -0.5 - i, -2.45, 2.45, 0.012, 0, &"trim_light")
+	if relay:
+		ChunkDress.cable_tray(self, Vector3(side * 2.1, 3.68, -0.5), Vector3(side * 2.1, 3.68, -11.5), 0.36)
+		for x in [1.44, 1.78]:
+			ChunkDress.hung_pipe(self, Vector3(-side * x, 3.68, -0.5), Vector3(-side * x, 3.68, -11.5),
+				0.115, &"steel_light" if x < 1.5 else accent, 4)
+		for i in range(1, 11):
+			ChunkDress.lane_x(self, -0.5 - i, -2.45, 2.45, 0.012, 0, &"trim_light")
 
-	ChunkDress.stain(self, -side * 0.77, -6.55, 1.4, 2.1)
+		ChunkDress.stain(self, -side * 0.77, -6.55, 1.4, 2.1)
 	slot(Vector3(-side * 1.15, 0, -1.65), &"ground")
 	slot(Vector3(-side * 1.15, 0, -10.5), &"flank")
 	anchor(Vector3(0, 3.92, -6))
 
-## What stands opposite the glass: two switch cabinets in the relay, one long work bench under the window in the wet lab.
-## Both were ramps up to a bare box before.
+## Switch cabinets in the relay, a deep sill under the lab observation window.
 func _lab_walkway(side: float, relay: bool) -> void:
 	var height := 1.12
 	var depth := 0.9
@@ -250,9 +204,10 @@ func _lab_walkway(side: float, relay: bool) -> void:
 		ChunkDress.valve(self, Vector3(-2.2, 3.24, -6), Vector3.RIGHT)
 		slot(Vector3(side * 1.6, 0, -6), &"ground")
 	else:
-		ChunkDress.bay_window_cool(self, Vector3(2.5, 2.16, -6), 3.25, 1.48, Vector3.LEFT)
-		cover_col(Vector3(x, 0, -6), Vector3(depth, 0.75, 3.6))
-		DressD.bench(self, side, side * 2.5, -6.0, depth, 3.6, true)
+		ChunkDress.bay_window_cool(self, Vector3(2.5, 2.27, -6), 4.7, 1.98, Vector3.LEFT)
+		# Keep crouching cover at x=2 without a desk or equipment on this side.
+		cover(Vector3(2.18, 0, -6), Vector3(0.64, 0.86, 4.76), &"slab_pale")
+		vbox(Vector3(2.17, 0.8, -6), Vector3(0.66, 0.07, 4.78), &"trim_light")
 		slot(Vector3(side * 1.2, 0, -8.6), &"ground")
 
 func _cooling_bay() -> void:
@@ -330,13 +285,6 @@ func _safety_film(window: BreakableGlass) -> void:
 	if tracing:
 		film.set_meta(&"boxes", range(4).map(func(i: int) -> Transform3D: return Transform3D(Basis.IDENTITY, Vector3((1.0 if i < 2 else -1.0) * (window.size.x * 0.5 + 0.006), -0.2 - 0.12 * (i % 2), 0))))
 	window._mesh.add_child(film)
-
-## Cover block drawn from a real prop at its natural proportions (collision = prop envelope).
-func _prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0, sideways := false) -> void:
-	if bare:
-		return
-	cover_col(base, size)
-	ChunkDress.kit(self, id, base, size, sideways, yaw)
 
 ## Warm key near the entry, cool fill toward the exit: colour contrast instead of one flat bulb. Lab: clinical cool entry, warm desk end.
 func _lights() -> void:

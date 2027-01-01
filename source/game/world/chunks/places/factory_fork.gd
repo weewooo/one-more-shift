@@ -1,22 +1,19 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## Steel store with two gates: coils, cut sheet and the slitting line stand beside the rails of the coil wagon.
+## One cutting island under the crane. A blue and a red route split around it.
 const BARE := true
 const BLUE := &"paint_blue"
 
 func build() -> void:
-	for s: float in [-1.0, 1.0]:
-		var mat := BLUE
-		c.light(Vector3(s * 9.0, 3.9, -43.2), 8.0, 2.4, Color("fff0d8"))
-		put("oil", s * 4.6, 0, -4.6, 2.5, 1.15, 1.25, 0, [&"steel", mat])
-		put("dies", s * 5.6, 0, -10.6, 2.3, 1.22, 1.2, 0, [mat, &"steel_light"])
-		if s < 0.0:
-			put("brake", -5.6, 0, -30.6, 2.4, 1.2, 1.5, 0, [mat, &"steel"])
-		put("slab", s * 9.2, 0, -36.4, 1.5, 1.15, 2.8, 0, [&"steel_light", mat])
-		if s > 0.0:                                                # on the left the coils of the hall stand here
-			put("slab", 11.6, 0, -33.0, 1.5, 1.15, 2.8, 0, [&"steel_light", mat])
+	c.light(Vector3(-9, 3.9, -43.2), 8.0, 2.4, Color("b6dcff"))
+	c.light(Vector3(9, 3.9, -43.2), 8.0, 2.4, Color("ffcb8f"))
+	# Service stations flank the rail head. The finished sheets leave on the west walk.
+	put("oil", -5.7, 0, -6.1, 2.5, 1.15, 1.25, 0, [&"steel", BLUE])
+	put("dies", 5.3, 0, -11.2, 2.3, 1.22, 1.2, 0, [BLUE, &"steel_light"])
 	put("shear", 4.2, 0, -15.0, 2.6, 1.3, 1.5, 0, [&"steel", &"paint_ochre"])
-	put("rollers", -4.6, 0, -22.6, 3.4, 1.05, 1.4, 0, [&"steel", &"steel_light"])
-	put("bander", -4.6, 0, -25.4, 2.0, 1.2, 1.25, 0, [&"trim", BLUE])
+	put("rollers", 0, 0, -23.6, 3.4, 1.05, 1.4, 0, [&"steel", &"steel_light"])
+	put("bander", 0, 0, -25.4, 2.0, 1.2, 1.25, 0, [&"trim", BLUE])
+	put("brake", -9.6, 0, -24.2, 2.4, 1.2, 1.5, 90, [BLUE, &"steel"])
+	put("slab", -12.9, 0, -27.6, 1.5, 1.15, 2.8, 0, [&"steel_light", BLUE])
 	# Walls: knife cassettes left, switch cupboards right, both only where no stair climbs.
 	hang("shelf", -15.3, 0, -28.4, 0.6, 3.2, 5.0, [&"steel", &"steel_light", BLUE])
 	hang("pegs", -15.42, 1.2, -16.2, 0.16, 1.7, 3.2, [&"wood", &"steel_light", BLUE])
@@ -26,7 +23,7 @@ func build() -> void:
 	hang("panel", 13.4, 0, -0.62, 3.6, 2.8, 0.14, [BLUE, &"steel_light", &"trim"])
 	# Floor: rubbed where the coils roll, oil under the shear, the wear of two ways parting.
 	Ground.oil(c, Vector3(1.8, 0, -13.6), 1.0, 0.4)
-	Ground.oil(c, Vector3(-6.8, 0, -28.0), 1.2, 1.2)
+	Ground.oil(c, Vector3(-9.8, 0, -23.0), 1.2, 1.2)
 
 ## Bund with four drums, silver lids.
 func _c_oil(w: float, h: float, d: float, a: StringName, b: StringName, _e: StringName) -> void:

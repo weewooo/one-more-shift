@@ -33,17 +33,68 @@ func _layout() -> void:
 	for side: float in [-1, 1]:
 		var jamb := Vector3(s * 10.75, DOOR_H * 0.5, -7.5 + side * (DOOR_W * 0.5 + 0.5))
 		_nav_box(Transform3D(Basis.IDENTITY, jamb), Vector3(1.5, DOOR_H, 1.0))
-	_prop_cover(Vector3(-s * 1.6, 0, -8.5), &"ibc_tote", Vector3(1.4, 1.2, 1.4), 0.12 * s)
-	_prop_cover(Vector3(s * 7.0, 0, -9.0), &"pallet_boxes", Vector3(1.6, 1.1, 0.7), 0.0)
-	_prop_cover(Vector3(s * 5.5, 0, -5.8), &"pallet_drums", Vector3(0.9, 0.9, 0.9), -0.2 * s)
-	slot(Vector3(0, 0, -3), &"ground")
-	slot(Vector3(-s * 1.2, 0, -9), &"ground")
+	if s > 0:
+		_transit_bend()
+	else:
+		_pump_bend()
+		slot(Vector3(0, 0, -3), &"ground")
+		slot(Vector3(-2.2, 0, -8.7), &"ground")
 	slot(Vector3(s * 8.5, 0, -7.5), &"ground")
 	anchor(Vector3(s * 1.0, 3.8, -7.5))
 	light(Vector3(0, 3.2, -5.3), 10.0, 2.2, Color("afdcea") if s < 0 else Color("ffcb8f"))
 	light(Vector3(s * 8.5, 3.5, -7.5), 9.0, 1.5, Color(0.7, 0.84, 1.0))   # cool light down the exit leg
 	reverb(Vector3(s * 4.5, 2, -5.2), Vector3(15, 4.4, 10.5), &"small")
 	_dress(s)
+
+## Wrap the concourse around a chamfer. The face is readable from the entry
+## and the exit. Leave both approaches to the waiting room unobstructed.
+func _transit_bend() -> void:
+	var turn := Basis(Vector3.UP, PI * 0.25)
+	var face := Vector3(-0.75, 0, -8.25)
+	boxx(Transform3D(turn, face + Vector3.UP * (H * 0.5) - turn.z * 0.15),
+			Vector3(5.04, H, 0.3), &"panel_blue", true)
+	for y: float in [0.12, 3.18]:
+		vboxc(face + Vector3.UP * y + turn.z * 0.035, Vector3(4.95, 0.2, 0.07), &"trim", turn)
+	var band := face + Vector3.UP * 1.84 + turn.z * 0.025
+	vboxc(band, Vector3(4.96, 1.25, 0.05), &"trim", turn)
+	for x: float in [-1.25, 0, 1.25]:
+		var tip := band + turn.x * (x + 0.32) + turn.z * 0.06
+		for y: float in [-0.43, 0.43]:
+			vbar(tip, tip - turn.x * 0.6 + Vector3.UP * y, 0.055, &"lamp_dim", 0.19)
+	slot(Vector3(0, 0, -3), &"ground")
+	slot(Vector3(3.1, 0, -8.8), &"ground")
+
+## Waterworks gallery. A continuous tiled curve wraps the outer wall.
+## Both runs are clear to the full wall width, including the pump shortcut.
+func _pump_bend() -> void:
+	DressB.strip(self, Vector3(-6.4, H - 0.08, -2.4), 1.55, false, &"lamp_cool")
+	var centre := Vector3(-1, 0, -6.5)
+	var radius := 3.5
+	var steps := 5
+	var angle := PI * 0.5 / steps
+	var width := 2.0 * radius * sin(angle * 0.5)
+	for i in steps:
+		var turn := Basis(Vector3.UP, -PI * 0.5 + (i + 0.5) * angle)
+		var p := centre - turn.z * (radius * cos(angle * 0.5))
+		boxx(Transform3D(turn, p + Vector3.UP * (H * 0.5) - turn.z * 0.09),
+				Vector3(width + 0.06, H, 0.18), &"slab_pale", true)
+		_waterline(p, turn, width)
+	_waterline(Vector3(2.5, 0, -3.5), Basis(Vector3.UP, -PI * 0.5), 6.0)
+	_waterline(Vector3(-6.25, 0, -10), Basis.IDENTITY, 10.5)
+	# Keep the inside corner open at eye height. The soffit traces the turn.
+	for z: float in [-1.6, -4.5]:
+		ChunkDress.ceiling_beam(self, -2.5, 2.5, z, H, 0.28, 0.2)
+	for x: float in [-3.3, -7.85, -10.6]:
+		DressB.beam_z(self, x, -10.0, -5.0, H, 0.28, 0.2)
+	DressB.strip(self, Vector3(0, H - 0.08, -5.3), 1.65, true, &"lamp_cool")
+	DressB.strip(self, Vector3(-8.5, H - 0.08, -7.5), 1.6, false, &"lamp_cool")
+
+func _waterline(p: Vector3, turn: Basis, width: float) -> void:
+	vboxc(p + turn.z * 0.025 + Vector3.UP * 0.68, Vector3(width, 1.36, 0.05), &"tiles_teal", turn)
+	vboxc(p + turn.z * 0.04 + Vector3.UP * 0.09, Vector3(width, 0.18, 0.08), &"trim", turn)
+	vboxc(p + turn.z * 0.04 + Vector3.UP * 1.41, Vector3(width, 0.1, 0.08), &"pipe_brass", turn)
+	vboxc(p + turn.z * 0.06 + Vector3.UP * 3.55, Vector3(width, 0.34, 0.12), &"paint_blue", turn)
+	vboxc(p + turn.z * 0.065 + Vector3.UP * 3.35, Vector3(width, 0.06, 0.11), &"lamp_dim", turn)
 
 ## Reuse the inside of the bend without enlarging its generation bounds. The two
 ## doors stay open for AI. Only the firing port between them has breakable glass.
@@ -102,13 +153,6 @@ func _inner_service(s: float, wing: Vector2) -> void:
 		DressB.extinguisher(self, true, -0.5, -1, 9.1)
 	alt("pump bypass" if pump else "waiting room")
 
-# ---- GP-2.6b look ---------------------------------------------------------------------------------------------------
-func _prop_cover(base: Vector3, id: StringName, size: Vector3, yaw := 0.0) -> void:
-	if bare:
-		return
-	cover_col(base, size)
-	ChunkDress.kit(self, id, base, size, false, yaw)
-
 ## z wall dressing with x extents given in the unmirrored (variant r) frame.
 func _zw(s: float, face: float, inward: float, xa: float, xb: float, dado: StringName, dado_h: float, step: float, gaps := []) -> void:
 	var g := []
@@ -130,6 +174,8 @@ func _dress(s: float) -> void:
 	# door surrounds (entry and exit)
 	DressB.door(self, true, -0.5, -1.0, 0.0, 0.0, DOOR_W, DOOR_H)
 	DressB.door(self, false, s * 11.5, -s, -7.5, 0.0, DOOR_W, DOOR_H)
+	if s < 0:
+		return
 	if not bare:
 		# service pipes run around the outer corner: brackets, joints, valves
 		DressB.wall_pipe_x(self, -10.0, 1.0, 3.35, -s * 2.25, s * 11.5, 0.09, &"steel_light")
@@ -164,6 +210,17 @@ func _dress(s: float) -> void:
 	ChunkDress.cable_tray(self, Vector3(s * 1.4, H - 0.5, -0.9), Vector3(s * 1.4, H - 0.5, -9.2), 0.34)
 	for i in 4:
 		vbox(Vector3(s * 1.4, H - 0.21, lerpf(-0.9, -9.2, i / 3.0)), Vector3(0.04, 0.21, 0.04), &"steel")
+	if s > 0:
+		# The floor follows the chamfer in one stroke, passing the loading recess.
+		var path := [Vector3(0, 0.009, -0.75), Vector3(0, 0.009, -5.3),
+				Vector3(2.2, 0.009, -7.5), Vector3(11.25, 0.009, -7.5)]
+		for i in path.size() - 1:
+			vbar(path[i], path[i + 1], 0.19, &"paint_yellow", 0.006)
+		for x: float in [3.1, 8.6]:
+			var point := Vector3(x, 0.017, -7.5)
+			for z: float in [-0.46, 0.46]:
+				vbar(point, point + Vector3(-0.54, 0, z), 0.15, &"paint_white", 0.004)
+		return
 	if bare:
 		return
 	# Place the mirrored route marker between the first two pilasters.

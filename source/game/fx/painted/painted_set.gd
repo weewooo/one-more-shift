@@ -76,7 +76,8 @@ static func _plain(m: StandardMaterial3D) -> PackedFloat32Array:
 		return PackedFloat32Array()
 	var n := NUMBERS.duplicate()
 	n.merge({"strength": 0.0, "second": 0.0, "hue": 0.0, "macro": 0.0, "slab_tone": 0.0, "rough": m.roughness, "metal": m.metallic, "gloss": m.metallic_specular}, true)
-	return _line(m.albedo_color, m.albedo_color, n, 0, 0)
+	# No texture contributes to plain albedo. Negative layer marks this fast path.
+	return _line(m.albedo_color, m.albedo_color, n, -1, -1)
 
 static func _line(tint: Color, tint2: Color, n: Dictionary, layer: int, wall: int) -> PackedFloat32Array:
 	var a := tint.srgb_to_linear()

@@ -1,6 +1,6 @@
 extends ChunkLvl
 ## Two pieces of the wood beside the timber camp. variant:
-##   trail  a logging railway that the wood took back: the engine stands where it stopped, the way goes on behind it.
+##   trail  a logging railway that the wood took back: a timber siding beside a broad trail.
 ##   lodge  the ranger's house at a small lake, lookout tower beside it, jetty and boat. Somebody left the light on.
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const HallFill := preload("res://game/world/chunks/hall_fill.gd")
@@ -63,7 +63,7 @@ func _path(line: Array) -> void:
 		var dir := (b - a).normalized()
 		var n := ceili(a.distance_to(b))
 		for j in n:
-			rock.soft(a.lerp(b, (j + 0.5) / n) + Vector3.UP * (0.012 + 0.0007 * (j % 5)), dir, 1.6, 1.5, &"soil_soft")
+			rock.soft(a.lerp(b, (j + 0.5) / n) + Vector3.UP * (0.012 + 0.0007 * (j % 5)), dir, 2.45, 1.6, &"sand_soft")
 
 func _green(n: int, half: float, keep: Callable) -> void:
 	for i in n:
@@ -93,64 +93,52 @@ func _trail() -> void:
 	_frame(24.0, 9.0, [[-3.7, -2.7, -0.2, 1, 0.5], [-9.0, -4.0, -0.4, 1, 0.5], [-14.6, -8.5, -1, 0.3, 0.55], [-16.8, -17, -1, 0, 0.42], [-20.0, -23.5, -1, 0, 0.36], [-19.4, -28.5, -1, -0.2, 0.5], [-15.6, -35, -1, 0, 0.62], [-16.4, -44, -1, 0, 0.5], [-12.0, -50.0, -0.5, -0.9, 0.55], [-3.0, -51.3, 0, -1, 0.62], [5.3, -51.3, 0.1, -1, 0.5]],
 		[[3.7, -2.7, 0.2, 1, 0.5], [10.0, -3.6, 0.4, 1, 0.55], [15.4, -9.0, 1, 0.3, 0.6], [16.6, -18, 1, 0, 0.45], [15.0, -27, 1, 0, 0.6], [17.4, -36, 1, 0, 0.45], [18.0, -45, 1, 0, 0.5], [15.6, -50.4, 0.4, -0.9, 0.5], [12.7, -51.3, 0, -1, 0.5]])
 	floor_(-24, 24, -depth, 0, 0, &"earth_dark", 1.6)
-	# Rails run in from the left bank, past the engine, and end under the slide that buried the line.
-	var line := [Vector3(-14.0, 0, -10.0), Vector3(-7.0, 0, -15.0), Vector3(-1.2, 0, -21.6), Vector3(1.4, 0, -29.4), Vector3(1.8, 0, -44.0)]
-	for i in line.size() - 1:
-		var a: Vector3 = line[i]
-		var b: Vector3 = line[i + 1]
-		var side := (b - a).cross(Vector3.UP).normalized()
-		var n := ceili(a.distance_to(b) / 0.95)
-		for j in n:
-			vboxc(a.lerp(b, (j + 0.5) / n) + Vector3.UP * 0.03, Vector3(2.0, 0.09, 0.24), &"wood_old", Basis.looking_at(b - a, Vector3.UP))
-		for s: float in [-0.62, 0.62]:
-			vbar(a + side * s + Vector3.UP * 0.12, b + side * s + Vector3.UP * 0.12, 0.08, &"rust", 0.1)
-	var pose := Transform3D(Basis(Vector3.UP, PI - 0.06), Vector3(1.7, 0.12, -34.6))
-	k.at(pose.origin, PI - 0.06)
+	# The siding and the hollow trunk flank the trail. Both rejoin before the tunnel.
+	const TRACK := -6.0
+	for i in 36:
+		vboxc(Vector3(TRACK, 0.03, -10.0 - i), Vector3(2.0, 0.09, 0.24), &"wood_old")
+	for side: float in [-0.62, 0.62]:
+		vbar(Vector3(TRACK + side, 0.12, -9.8), Vector3(TRACK + side, 0.12, -45.2), 0.08, &"rust", 0.1)
+	var pose := Transform3D(Basis(Vector3.UP, PI), Vector3(TRACK, 0.12, -34.6))
+	k.at(pose.origin, PI)
 	k.engine()
 	_solid_part(pose, Vector3(0, 1.45, -0.1), Vector3(2.1, 2.7, 7.2))
 	_covers.append(pose * Vector3(2.0, 0, 0))
 	_covers.append(pose * Vector3(-2.0, 0, 0))
-	anchor(Vector3(1.7, 4.0, -37.0))
-	# Two log wagons behind it, the load of the second one slid off.
-	for w: Array in [[Vector3(0.9, 0.0, -27.0), 0.12, 6], [Vector3(-3.4, 0.0, -19.0), 0.7, 3]]:
-		var at := Transform3D(Basis(Vector3.UP, w[1]), w[0])
-		k.at(w[0], w[1])
+	anchor(Vector3(TRACK, 4.0, -37.0))
+	for wagon in 2:
+		var at := Transform3D(Basis.IDENTITY, Vector3(TRACK, 0.10, -27.8 + wagon * 5.8))
+		k.at(at.origin)
 		k.b(0, 0.55, 0, 1.6, 0.18, 4.6, &"wood_old", 0.0, true)
 		for z: float in [-1.5, 1.5]:
 			for x: float in [-0.68, 0.68]:
 				k.drum(Vector3(x, 0.32, z), 0.32, 0.12, &"trim", 0, 12)
 				k.b(x * 1.1, 0.7, z, 0.1, 1.3, 0.1, &"trim")
-		for q in int(w[2]):
+		for q in (6 if wagon == 0 else 3):
 			k.drum(Vector3([-0.45, 0.0, 0.45, -0.22, 0.22, 0.0][q], 0.98 + [0.0, 0.0, 0.0, 0.4, 0.4, 0.78][q], 0.05 * sin(q * 2.0)), 0.23, 4.9, &"log", 1, 9)
 			for e: float in [-2.46, 2.46]:
 				k.drum(Vector3([-0.45, 0.0, 0.45, -0.22, 0.22, 0.0][q], 0.98 + [0.0, 0.0, 0.0, 0.4, 0.4, 0.78][q], e + 0.05 * sin(q * 2.0)), 0.18, 0.012, &"wood", 1, 9)
 		_solid_part(at, Vector3(0, 0.9, 0), Vector3(1.8, 1.6, 4.9))
-	for q: Array in [[-6.6, -20.4, 0.4], [-6.0, -21.8, 0.9], [-7.6, -21.4, 0.2]]:
-		var lie := Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0, q[1]))
-		k.at(lie.origin, q[2])
-		k.drum(Vector3(0, 0.24, 0), 0.24, 4.6, &"log", 0, 9)
-		_solid_part(lie, Vector3(0, 0.24, 0), Vector3(4.6, 0.48, 0.46))
-	_hollow_log(Vector3(9.8, 0, -23.0), 0.36)                       # turned off the bank: its ramp ended 0.4 m deep in the slope
+	_hollow_log(Vector3(10.6, 0, -23.0), 0.0)
 	# Spring in the left hollow: it comes out between the stones. The water over the rock was a row of plates and looked like a steel beam.
 	for i in 5:
 		ChunkDress._mask_quad(self, Vector3(-16.6 + i * 1.5, 0.03 + 0.002 * i, -24.6 - 0.3 * sin(i * 1.4)), Vector3(1.6, 0, 0.2), Vector3(-0.1, 0, 1.1), &"wet_film")
-	for b: Array in [[-13.6, -21.6, 1.1], [-13.0, -27.4, 0.9], [-17.4, -27.0, 1.3], [6.4, -13.4, 1.2], [-9.4, -31.0, 1.0], [5.8, -44.8, 1.3], [12.6, -36.4, 1.1], [-7.8, -44.0, 1.2]]:
+	for b: Array in [[-13.6, -21.6, 1.1], [-13.0, -27.4, 0.9], [-17.4, -27.0, 1.3], [6.4, -13.4, 1.2], [-9.4, -31.0, 1.0], [2.8, -44.8, 1.3], [12.6, -36.4, 1.1], [-7.8, -44.0, 1.2]]:
 		land.boulder(Vector3(b[0], 0, b[1]), Vector3(b[2], b[2] * 0.95, b[2] * 1.05))
-	_path([[0, -0.6], [1.0, -8], [5.0, -16], [7.0, -28], [7.4, -38], [9.0, -46], [9.0, -53.4]])
-	_path([[1.0, -8], [-7.0, -13], [-9.6, -24], [-5.6, -36], [0.6, -47], [7.4, -48.6]])
-	_green(48, 14.5, func(p: Vector3) -> bool: return absf(p.x) < 2.0 and p.z > -8.0 or absf(p.x - 9.0) < 2.2 and p.z < -44.0)
-	_stand([[-5.4, -5.6, 13.6, 2.5], [6.0, -5.0, 12.4, 2.3], [-11.2, -8.6, 11.6, 2.1], [11.8, -10.6, 14.2, 2.5], [-12.6, -16.4, 13.2, 2.4], [13.0, -17.8, 11.8, 2.2], [3.0, -17.4, 12.0, 2.2],
-		[-11.6, -34.4, 13.6, 2.5], [12.0, -29.6, 13.4, 2.4], [-3.4, -40.6, 12.6, 2.3], [5.4, -41.0, 10.4, 1.9], [13.8, -42.0, 12.8, 2.3], [-11.0, -41.6, 11.8, 2.1], [3.6, -49.0, 13.2, 2.4], [-6.8, -48.4, 12.2, 2.2]])
-	for p: Vector3 in [Vector3(6.2, 0, -19.0), Vector3(5.6, 0, -33.6), Vector3(6.6, 0, -45.6)]:
+	_path([[0, -0.6], [1.2, -10], [4.6, -29], [9.0, -47], [9.0, -53.4]])
+	_green(48, 14.5, func(p: Vector3) -> bool:
+		return absf(p.x - clampf(-0.2 * p.z - 1.0, 0.0, 9.0)) < 3.4 or absf(p.x - TRACK) < 1.5 or (p.x > 8.5 and p.z < -13.0 and p.z > -33.0))
+	_stand([[-5.4, -5.6, 13.6, 2.5], [6.0, -5.0, 12.4, 2.3], [-11.2, -8.6, 11.6, 2.1], [11.8, -10.6, 14.2, 2.5], [-12.6, -16.4, 13.2, 2.4], [13.0, -17.8, 11.8, 2.2], [-1.6, -17.4, 12.0, 2.2],
+		[-11.6, -34.4, 13.6, 2.5], [13.4, -30.6, 13.4, 2.4], [-3.4, -40.6, 12.6, 2.3], [1.4, -41.0, 10.4, 1.9], [13.8, -42.0, 12.8, 2.3], [-11.0, -41.6, 11.8, 2.1], [3.6, -49.0, 13.2, 2.4], [-6.8, -48.4, 12.2, 2.2]])
+	for p: Vector3 in [Vector3(-0.8, 0, -19.0), Vector3(2.2, 0, -33.6), Vector3(5.8, 0, -47.6)]:
 		_lantern(p)
-	for item: Array in [[&"sandbags", 4.6, -24.4, 0.0], [&"logs", -6.6, -27.4, 0.3], [&"tent", -10.2, -38.0, 0.9], [&"crates", 9.4, -39.8, 0.3], [&"tarp", 10.2, -12.4, 0.6]]:
+	for item: Array in [[&"sandbags", -0.6, -25.0, 0.0], [&"logs", -1.6, -34.0, PI * 0.5], [&"tent", -10.2, -38.0, 0.9], [&"crates", 11.6, -39.8, 0.3]]:
 		k.put(item[0], Vector3(item[1], 0, item[2]), item[3])
-	for p: Array in [[&"floor_firewood", -7.8, -36.4, 0.5], [&"floor_leaves", 3.0, -12.6, 0.8], [&"floor_leaves", -6.0, -30.6, 2.2]]:
-		k.at(Vector3(p[1], 0.01, p[2]), p[3]).draw(p[0])
-	for p: Array in [[4.4, -26.4], [-1.6, -24.6], [9.6, -28.4, &"flank"], [-8.8, -20.0, &"flank"], [-3.0, -32.0], [6.4, -36.6], [-6.4, -39.2, &"flank"], [0.0, -43.4], [10.6, -42.4], [-1.0, -47.8]]:
+	k.at(Vector3(-8.8, 0.01, -36.4), 0.5).draw(&"floor_firewood")
+	for p: Array in [[-0.6, -26.8], [-3.6, -24.6], [7.6, -28.4, &"flank"], [-8.8, -20.0, &"flank"], [-3.4, -32.0], [1.4, -36.6], [-8.2, -41.2, &"flank"], [-1.0, -43.4], [11.6, -42.4], [-1.0, -47.8]]:
 		slot(Vector3(p[0], 0, p[1]), p[2] if p.size() > 2 else &"ground")
-	barrel(Vector3(-1.8, 0, -29.8), &"gas")
-	barrel(Vector3(9.0, 0, -33.0), &"gas")
+	barrel(Vector3(-3.2, 0, -29.8), &"gas")
+	barrel(Vector3(11.0, 0, -34.4), &"gas")
 	set_meta(&"locker_spot", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(8.6, 0, -8.0)))
 	alt("spring hollow")
 	alt("hollow trunk")
@@ -213,26 +201,28 @@ func _lodge() -> void:
 	_boat(berth)
 	_solid_part(berth, Vector3(0, 0.3, 0), Vector3(1.2, 0.6, 3.4))
 	vbar(berth * Vector3(0, 0.62, 1.75), Vector3(16.8, 0.9, -26.0), 0.03, &"sack")
-	_house(Vector3(-4.6, 0, -29.0))
-	_tower(Vector3(-13.0, 0, -15.6))
-	_path([[0, -0.6], [0.4, -9], [2.8, -18], [4.8, -28], [3.0, -39], [-5.0, -43.4], [-9.0, -46.5], [-9.0, -51.4]])
-	_path([[0.4, -9], [-8.0, -12.4], [-13.4, -21.6], [-13.8, -33], [-11.0, -42]])
-	_green(46, 15.0, func(p: Vector3) -> bool: return p.x > 7.6 and p.z < -13.0 and p.z > -37.0 or p.x > -11.0 and p.x < 1.4 and p.z < -22.0 and p.z > -36.0 or absf(p.x) < 2.0 and p.z > -8.0)
+	# The porch opens onto the jetty side. The west ramp joins the inland trail.
+	var house := Vector3(0, 0, -32.6)
+	var tower := Vector3(-13.0, 0, -15.6)
+	_house(house)
+	_tower(tower)
+	_path([[0, -0.6], [-2.4, -10], [-5.6, -22], [-9.0, -32], [-9.0, -51.4]])
+	_green(46, 15.0, func(p: Vector3) -> bool:
+		return absf(p.x + minf(-p.z * 0.27, 9.0)) < 3.6 or (p.x > 7.6 and p.z < -13.0 and p.z > -37.0) or (p.x > -6.8 and p.z < -25.0 and p.z > -39.0))
 	_stand([[-6.0, -5.6, 13.6, 2.5], [6.4, -5.4, 12.2, 2.3], [-14.0, -8.0, 12.8, 2.3], [14.0, -8.8, 13.4, 2.4], [8.0, -12.0, 10.6, 1.9], [-15.6, -26.0, 13.8, 2.5], [-14.8, -37.6, 12.0, 2.2], [6.8, -39.6, 13.2, 2.4],
 		[14.6, -40.8, 12.6, 2.3], [-2.0, -46.0, 13.4, 2.4], [-13.6, -44.4, 11.0, 2.0], [2.6, -45.0, 10.8, 1.9]])
 	for b: Array in [[7.4, -15.6, 1.0], [9.2, -36.0, 1.2], [-11.6, -10.4, 0.9], [-16.0, -31.6, 1.2], [4.4, -42.4, 0.9], [18.6, -17.0, 1.1], [19.0, -33.6, 1.3]]:
 		land.boulder(Vector3(b[0], BED if b[0] > 13.0 else 0.0, b[1]), Vector3(b[2], b[2] * 0.95, b[2] * 1.05))
-	for p: Vector3 in [Vector3(4.2, 0, -21.4), Vector3(1.6, 0, -40.6), Vector3(-6.6, 0, -45.0)]:
+	for p: Vector3 in [Vector3(-7.8, 0, -17.4), Vector3(-11.8, 0, -31.4), Vector3(-11.8, 0, -45.0)]:
 		_lantern(p)
-	for item: Array in [[&"sandbags", 2.6, -14.4, 0.0], [&"logs", -7.0, -18.6, PI * 0.5], [&"crates", 6.0, -31.0, 0.3], [&"barricade", -1.6, -41.6, 0.4], [&"timber", -13.0, -40.4, 0.5], [&"tarp", 5.6, -36.4, 0.2]]:
+	for item: Array in [[&"sandbags", 1.4, -15.4, 0.0], [&"logs", -12.8, -27.6, PI * 0.5], [&"crates", 4.0, -21.2, 0.3], [&"barricade", -3.2, -41.6, 0.4], [&"timber", -13.0, -40.4, 0.5]]:
 		k.put(item[0], Vector3(item[1], 0, item[2]), item[3])
-	for p: Array in [[&"floor_firewood", -8.6, -24.6, 1.2], [&"floor_leaves", 3.6, -24.8, 0.4], [&"floor_leaves", -6.4, -14.6, 2.0]]:
-		k.at(Vector3(p[1], 0.01, p[2]), p[3]).draw(p[0])
-	for p: Array in [[2.6, -16.6], [5.6, -23.0], [-9.6, -20.0, &"flank"], [3.4, -34.0], [-12.6, -29.0, &"flank"], [13.4, -38.6, &"flank"], [-4.4, -39.0], [0.6, -43.4], [-10.4, -38.4]]:
+	k.at(Vector3(-2.2, 0.01, -26.2), 1.2).draw(&"floor_firewood")
+	for p: Array in [[1.4, -17.2], [4.0, -23.0], [-12.6, -20.0, &"flank"], [-1.0, -23.6], [-12.6, -30.2, &"flank"], [13.4, -38.6, &"flank"], [-4.4, -39.6], [0.6, -43.4], [-12.4, -38.4]]:
 		slot(Vector3(p[0], 0, p[1]), p[2] if p.size() > 2 else &"ground")
-	slot(Vector3(-13.0, 6.2, -14.8), &"elevated")
-	slot(Vector3(-4.6, 0.5, -31.0), &"ground")
-	barrel(Vector3(-1.4, 0, -20.0), &"gas")
+	slot(tower + Vector3(0, 6.2, 0.8), &"elevated")
+	slot(house + Vector3(0, 0.5, -2.0), &"ground")
+	barrel(Vector3(0.8, 0, -20.0), &"gas")
 	barrel(Vector3(4.0, 0, -44.4), &"gas")
 	set_meta(&"locker_spot", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-7.6, 0, -8.8)))
 	alt("jetty")

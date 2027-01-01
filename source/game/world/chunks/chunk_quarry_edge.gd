@@ -8,7 +8,6 @@ const Forest := preload("res://game/world/chunks/forest_mesh.gd")
 const Canyon := preload("res://game/world/chunks/canyon_mesh.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const Head := preload("res://game/world/chunks/tunnel_head.gd")
-const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const L := 52.0
 const W := 27.0                ## to the edge of the room, the ground you walk on ends at about 18
 const EXIT_X := -11.0
@@ -28,6 +27,8 @@ func fx_biome() -> StringName:
 	return &"street"
 
 func _layout() -> void:
+	# Haul road and sloping track have their own load bays. Keep rolling goods off the grade.
+	set_meta(&"kept_clear", true)
 	k = HallKit.new(self)
 	rock = Canyon.new(self, 7411)
 	land = rock.land
@@ -52,8 +53,6 @@ func _layout() -> void:
 	reverb(Vector3(0, 6, -L * 0.5), Vector3(W * 2.0, 14, L), &"outdoor")
 	alt("loading terrace")
 	alt("rail cut")
-	HallFill.run(self, {"tags": "quarry", "pieces": false, "walls": false, "islands": 3, "way": 1.7, "floor": 0.4,
-		"island_ids": [&"sandbags", &"crates", &"timber"]})
 
 # ---- rock -----------------------------------------------------------------------------------------------------------
 ## Timber-framed tunnel mouth in the canyon wall.
@@ -94,7 +93,7 @@ func _rim() -> void:
 		colbox(Vector3(s * (W - 0.25), 0, -L * 0.5), Vector3(0.5, 15.0, L), true)
 	# Rock falls close both gullies: this is where the canyon would go on.
 	for item: Array in [[-20.6, -26.6, 2.6, 1.9, 2.2, 0.4], [-22.6, -25.6, 2.4, 2.8, 2.0, 1.1], [-22.4, -27.8, 2.2, 2.2, 2.4, 2.2],
-			[-14.6, -44.8, 2.0, 1.4, 1.7, 0.7], [-6.2, -9.0, 1.7, 1.2, 1.4, 2.0], [4.8, -47.4, 2.2, 1.7, 1.9, 0.3], [-1.0, -46.6, 1.5, 1.1, 1.3, 1.2]]:
+			[-14.6, -44.8, 2.0, 1.4, 1.7, 0.7], [-10.8, -9.0, 1.7, 1.2, 1.4, 2.0], [4.8, -47.4, 2.2, 1.7, 1.9, 0.3], [-1.0, -46.6, 1.5, 1.1, 1.3, 1.2]]:
 		rock.block(Vector3(item[0], 0, item[1]), Vector3(item[2], item[3], item[4]), item[5])
 	for item: Array in [[22.0, -20.6, 2.2, 2.0, 2.0, 0.6], [21.4, -23.2, 1.8, 1.5, 1.9, 1.7]]:
 		rock.block(Vector3(item[0], DECK, item[1]), Vector3(item[2], item[3], item[4]), item[5])
@@ -107,7 +106,7 @@ func _butte() -> void:
 	# Two horns on top: they hide the exit from the entry and give cover up here.
 	_horn(Vector3(-5.2, DECK, -22.6), Vector3(1.7, 4.4, 1.5))
 	_horn(Vector3(0.4, DECK, -30.0), Vector3(1.5, 3.1, 1.0))
-	for p: Array in [[-7.2, -20.0, 0.8], [3.2, -20.2, 0.8], [-8.4, -31.6, 0.8], [2.8, -32.0, 1.1]]:
+	for p: Array in [[-5.8, -19.8, 0.8], [3.2, -20.2, 0.8], [-7.3, -31.6, 0.8], [2.8, -32.0, 1.1]]:
 		land.boulder(Vector3(p[0], 0, p[1]), Vector3(p[2], p[2] * 1.1, p[2] * 0.9))
 	# Down beside the exit.
 	stairs(Vector3(-4.5, 0, -36.4), Vector3(-4.5, DECK, -31.0), 2.6, &"steel_light")
@@ -190,22 +189,21 @@ func _bridge() -> void:
 		vbar(Vector3(1.8, DECK - 0.26, z), Vector3(TERRACE + 0.2, DECK - 0.26, z), 0.16, &"trim", 0.3)
 
 func _railway() -> void:
-	for i in 34:
-		HallKit._beam(self, Vector3(RAIL, 0.03, -10.0 - i * 1.0), Vector3(2.1, 0.08, 0.24), &"wood")
+	for i in 22:
+		HallKit._beam(self, Vector3(RAIL, 0.03, -22.0 - i), Vector3(2.1, 0.08, 0.24), &"wood")
 	for s: float in [-1.0, 1.0]:
-		vbar(Vector3(RAIL + s * 0.62, 0.11, -9.4), Vector3(RAIL + s * 0.62, 0.11, -43.8), 0.08, &"rust", 0.1)
-	for z: float in [-9.2, -44.0]:                                      # buffer stops
+		vbar(Vector3(RAIL + s * 0.62, 0.11, -21.4), Vector3(RAIL + s * 0.62, 0.11, -43.8), 0.08, &"rust", 0.1)
+	for z: float in [-21.2, -44.0]:                                      # buffer stops
 		box(Vector3(RAIL, 0, z), Vector3(2.0, 0.95, 0.42), &"wood")
 		for s: float in [-0.62, 0.62]:
-			vboxc(Vector3(RAIL + s, 0.72, z + (-0.26 if z > -20 else 0.26)), Vector3(0.3, 0.3, 0.12), &"trim")
-	for z: float in [-14.6, -20.6, -33.0, -39.4]:
+			vboxc(Vector3(RAIL + s, 0.72, z + (-0.26 if z > -30 else 0.26)), Vector3(0.3, 0.3, 0.12), &"trim")
+	for z: float in [-33.0, -39.4]:
 		k.at(Vector3(RAIL, 0.12, z))
 		k.ore_tub()
 		cover_col(Vector3(RAIL, 0, z), Vector3(1.75, 1.5, 2.5))
-		if z < -30:
-			slot(Vector3(RAIL - 0.2, 0, z - 2.6))
+		slot(Vector3(RAIL - 0.2, 0, z - 2.6))
 	barrel(Vector3(4.0, 0, -34.6))
-	barrel(Vector3(-9.6, 0, -33.6))
+	barrel(Vector3(-15.2, 0, -30.4))
 
 ## Winding tower: the landmark over the way out, visible from both doors, and the swing point.
 func _tower() -> void:
@@ -242,7 +240,7 @@ func _tower() -> void:
 	vboxc(p + Vector3(0, 10.05, 0), Vector3(0.24, 0.24, 0.24), &"lamp_red")
 	anchor(p + Vector3(0, 7.4, 0))
 	# Lamps on posts lead round the butte to the exit.
-	var posts := [Vector3(-4.2, 0, -5.6), Vector3(-7.4, 0, -13.0), Vector3(-9.6, 0, -23.8), Vector3(-9.2, 0, -30.4), Vector3(-7.6, 0, -39.0), Vector3(-7.4, 0, -47.0)]
+	var posts := [Vector3(-1.6, 0, -7.6), Vector3(-5.4, 0, -14.6), Vector3(-8.6, 0, -23.8), Vector3(-8.2, 0, -29.4), Vector3(-7.6, 0, -39.0), Vector3(-7.4, 0, -47.0)]
 	for i in posts.size():
 		var q: Vector3 = posts[i]
 		vbar(q, q + Vector3(0.05, 3.2, 0), 0.14, &"wood")
@@ -259,53 +257,59 @@ func _tower() -> void:
 			vbar(from, sag, 0.03, &"cable")
 			vbar(sag, to, 0.03, &"cable")
 
-	_signs()
-
-## Plank sign at the entry that points both ways.
-func _signs() -> void:
-	k.at(Vector3(3.3, 0, -6.6), 0.25)
-	k.b(0, 0, 0, 0.16, 2.3, 0.14, &"wood_old")
-	for item: Array in [[1.75, -1.0, &"paint_white"], [1.25, 1.0, &"paint_red"]]:
-		k.b(item[1] * 0.28, item[0], 0.09, 1.3, 0.34, 0.06, &"wood_old", 0.0, true)
-		var tip := Vector3(item[1] * 0.78, item[0] + 0.17, 0.135)
+	# Broad white blaze on the approach posts points to the bend before the dump truck.
+	for i in 2:
+		var q: Vector3 = posts[i] + Vector3.UP * 1.9
+		vboxc(q + Vector3.BACK * 0.1, Vector3(1.6, 0.56, 0.08), &"wood_old")
+		var tip := q + Vector3(-0.56, 0, 0.15)
 		for s: float in [-1.0, 1.0]:
-			k.bar(tip, tip + Vector3(-item[1] * 0.24, s * 0.12, 0), 0.05, item[2], 0.02)
-		k.bar(tip, tip + Vector3(-item[1] * 0.75, 0, 0), 0.05, item[2], 0.02)
+			vbar(tip, tip + Vector3(0.35, 0.19 * s, 0), 0.08, &"paint_white")
+		vbar(tip, tip + Vector3(1.1, 0, 0), 0.08, &"paint_white")
 
 func _camp() -> void:
-	# The dead haul truck splits the wide western way in two.
-	var pose := Transform3D(Basis(Vector3.UP, 0.42), Vector3(-13.3, 0, -19.4))
-	k.at(pose.origin, 0.42)
+	# The truck screens the loading yard at the foot of the butte. Its nose faces the haul road.
+	const YAW := -1.08
+	var pose := Transform3D(Basis(Vector3.UP, YAW), Vector3(0.6, 0, -14.4))
+	k.at(pose.origin, YAW)
 	k.haul_truck(&"crane_worn")
 	for part: Array in [[Vector3(0, 1.5, -0.9), Vector3(3.1, 2.2, 5.0)], [Vector3(0, 1.5, 2.6), Vector3(2.9, 2.6, 2.0)], [Vector3(0, 0.5, 0), Vector3(3.3, 1.0, 6.4)]]:
 		_prop_cols[_cols.size()] = true
 		_col_xf(pose.translated_local(part[0]), part[1], false)
 	for s: float in [-1.0, 1.0]:
 		_covers.append(pose * Vector3(s * 2.5, 0, 0))
-	for item: Array in [[&"sandbags", -1.2, -15.4, 0.0], [&"crates", 3.2, -17.6, 0.2], [&"timber", -11.4, -9.0, 0.5], [&"pipes", -14.0, -33.0, PI * 0.5],
-			[&"sacks", 1.6, -40.6, 0.3], [&"barricade", -0.8, -44.8, 0.0], [&"reel", -13.6, -38.2, 0.7], [&"drums", 8.6, -30.4, 0.1]]:
+	for item: Array in [[&"sandbags", -15.0, -20.0, 0.15], [&"crates", 7.8, -17.8, -0.2], [&"pipes", -16.2, -26.0, PI * 0.5],
+			[&"barricade", -4.4, -41.0, 0.0], [&"reel", -14.6, -36.8, 0.7], [&"sacks", 2.4, -40.6, 0.3]]:
 		k.put(item[0], Vector3(item[1], 0, item[2]), item[3])
 	_sail(Vector3(3.4, 0, -44.0), Vector3(4.4, 2.8, 3.4))
-	for p: Vector3 in [Vector3(-5.2, 0, -14.0), Vector3(-15.0, 0, -26.6), Vector3(1.4, 0, -42.8), Vector3(-1.0, 0, -37.8), Vector3(-14.4, 0, -29.6)]:
+	for p: Vector3 in [Vector3(-2.2, 0, -18.4), Vector3(-15.0, 0, -21.8), Vector3(1.4, 0, -42.8), Vector3(-4.4, 0, -42.8), Vector3(-14.6, 0, -38.6)]:
 		slot(p, &"ground")
 	slot(Vector3(8.6, 0, -23.0), &"flank")
 
 # ---- ground ---------------------------------------------------------------------------------------------------------
 func _tracks() -> void:
-	# Two ruts from door to door, round the butte, a branch up the terrace ramp.
-	rock.track([[0, -0.6], [-1.0, -7], [-7.0, -13.5], [-10.4, -20], [-10.9, -30], [-11.0, -51.4]])
-	rock.track([[0, -5], [6.0, -6.0], [14.0, -6.5]])
-	for i in 46:
+	# Dark packed earth beneath the wheel ruts contrasts with the unworked sand.
+	var road := [[0, -0.6], [-2.0, -5.0], [-8.0, -13.0], [-11.4, -21.0], [EXIT_X, -34.0], [EXIT_X, -51.4]]
+	for i in road.size() - 1:
+		var a := Vector3(road[i][0], 0, road[i][1])
+		var b := Vector3(road[i + 1][0], 0, road[i + 1][1])
+		var n := ceili(a.distance_to(b) / 1.2)
+		for j in n:
+			rock.soft(a.lerp(b, (j + 0.5) / n) + Vector3.UP * (0.008 + 0.0007 * (j % 4)), (b - a).normalized(), 2.7, 1.8, &"soil_soft")
+	rock.track(road)
+	for i in 24:
 		var p := Vector3(land.rng.randf_range(-16.0, 9.0), 0.0, land.rng.randf_range(-L + 4, -4))
-		if p.x > -9.5 and p.x < 4.6 and p.z < -18.0 and p.z > -34.0:
+		if absf(p.x - _road_x(p.z)) < 3.4 or p.x > -9.5 and p.x < 4.6 and p.z < -18.0 and p.z > -34.0:
 			continue
 		rock.soft(p + Vector3.UP * (0.022 + 0.0006 * (i % 9)), Vector3(cos(i * 1.0), 0, sin(i * 1.0)), 1.9, 1.3, &"sand_soft" if i % 3 else &"soil_soft")
+
+func _road_x(z: float) -> float:
+	return maxf(EXIT_X, z * 0.56)
 
 func _plants() -> void:
 	for p: Array in [[-14.4, -7.6, 0, 2.7], [8.0, -7.6, 0, 1.9], [-15.2, -41.0, 0, 2.4], [7.2, -48.0, 0.2, 2.6], [18.8, -17.0, DECK, 1.8], [-20.6, -23.0, 0.5, 2.2], [19.0, -36.0, DECK, 2.1]]:
 		rock.cactus(Vector3(p[0], p[2], p[1]), p[3])
 	for i in 26:
 		var p := Vector3(land.rng.randf_range(-15.0, 8.5), 0, -4.0 - i * 1.7)
-		if absf(p.x - EXIT_X) < 2.4 or absf(p.x) < 2.2 and p.z > -8.0 or p.x > -9.5 and p.x < 7.6 and p.z < -18.0 and p.z > -34.0:
+		if absf(p.x - _road_x(p.z)) < 2.8 or absf(p.x) < 2.2 and p.z > -8.0 or p.x > -9.5 and p.x < 7.6 and p.z < -18.0 and p.z > -34.0:
 			continue
 		land.ferns(p, 0.3 + 0.35 * land.rng.randf())

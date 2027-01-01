@@ -165,8 +165,8 @@ func _layout() -> void:
 	if OS.has_environment("GARAGE_OPEN"):
 		pass
 	elif _climb:
-		HallKit.open_roof(self, -14, 14, ZC, 0, 8.0, &"concrete", 0.5, [Rect2(-8.0, -9.4, 8.0, 5.2), Rect2(-4.0, -20.6, 9.0, 5.2)])
-		HallKit.open_roof(self, -14, 14, -L, ZC, 11.0, &"concrete", 0.5, [Rect2(-10.0, -36.5, 9.0, 6.0), Rect2(-10.0, -50.0, 9.0, 6.0)])
+		HallKit.open_roof(self, -14, 14, ZC, 0, 8.0, &"concrete", 0.5, [Rect2(-4.6, -26.4, 9.2, 24.9)], 3.2)
+		HallKit.open_roof(self, -14, 14, -L, ZC, 11.0, &"concrete", 0.5, [Rect2(-4.6, -51.8, 9.2, 23.2)], 3.2)
 	else:
 		HallKit.open_roof(self, -14, 14, -L, 0, 8.0, &"concrete", 0.5,
 			[Rect2(-8.0, -9.4, 8.0, 5.2), Rect2(-4.0, -20.6, 9.0, 5.2), Rect2(-10.0, -36.5, 9.0, 6.0), Rect2(-6.0, -50.0, 9.0, 6.0)])
@@ -199,7 +199,7 @@ func _layout() -> void:
 		box(Vector3(-4.2, -3.5, (ZD + CHECK_IN) * 0.5), rim, &"concrete")
 		vbox(Vector3(-4.2, YT + 1.0, (ZD + CHECK_IN) * 0.5), Vector3(0.4, 0.07, rim.z), &"concrete_dark")
 		floor_(-WX, -4, -L, CHECK_IN, YT, &"concrete_dark", YT + 3.5)
-		railing(Vector3(-WX, YT, CHECK_IN), Vector3(-4, YT, CHECK_IN))
+		_west_walkway()
 	else:
 		_ramp(-WX, -4.0, ZC, YL, ZD, 0.0)
 		_ramp(4.0, WX, ZC, YU, ZD, 0.0)
@@ -254,9 +254,14 @@ func _layout() -> void:
 	_pilasters(-3.0, 7.5, [-3.0, -10.0, -17.0, -24.0, -31.0, -38.0])
 
 	# ---- cars --------------------------------------------------------------------------------------------------------------
-	_car(9.5, 0, -3.0, PI * 0.5, &"car_b", 2)                 # hall
-	_car(2.6, 0, -11.0, 0.0, &"car_a", 1)               # middle deck B
-	_car(-2.5, 0, -18.9, 0.0, &"car_c", 3)                    # middle deck C
+	if _climb:
+		# Keep the approach to both the east ramp and the stair clear.
+		_car(-4.65, 0, -2.0, PI * 0.5, &"car_b", 2)
+		_car(2.65, 0, -14.1, PI, &"car_a", 1)
+	else:
+		_car(9.5, 0, -3.0, PI * 0.5, &"car_b", 2)
+		_car(2.6, 0, -11.0, 0.0, &"car_a", 1)
+	_car(-2.5, 0, -18.9, 0.0, &"car_c", 3)
 	_car(-8.0, YL, -19.0, PI * 0.5, &"car_b")        # lower deck
 	_car(-7.0, YL, -26.0, 0.0, &"paint_green", 2)
 	_car(6.4, YU, -20.2, 0.0, &"car_c")                    # upper deck
@@ -264,45 +269,17 @@ func _layout() -> void:
 		_car(-9.0, YL, -33.0, PI * 0.5, &"car_a", 3)
 		_car(-6.5, YL, -38.5, 0.0, &"car_c")
 	else:
-		_car(-2.6, 0, -33.0, 0.0, &"paint_green", 1)
+		_car(-2.6, 0, -29.8, 0.0, &"paint_green", 1)
 		_car(2.6, 0, -36.5, PI, &"car_a", 2)
 
 	# ---- pay booth (west of the hall), two doors ------------------------------------------------------------------------------
 	_booth()
 
 	# ---- hall dressing: barriers, ticket machine, concrete barrier props ------------------------------------------------------
-	for sx in [-1.0, 1.0]:
-		var base := Vector3(sx * 2.86, 0, -4.34)
-		_prop_cols[_cols.size()] = true
-		colbox(base, Vector3(0.58, 1.24, 0.62))
-		prop("res://assets/models/oms_transit/parking_gate.glb", base)
-		ChunkDress.contact(self, base, Vector3(0.62, 1.24, 0.67))
-		var pivot := base + Vector3(0, 1.082, 0.416)
-		var boom := Vector3(-sx * 0.21, 1, 0).normalized()
-		for j in 9:
-			vbar(pivot + boom * (0.095 + j * 0.232), pivot + boom * (0.327 + j * 0.232),
-				0.115, &"paint_red" if j % 2 else &"paint_white", 0.077)
-		vboxc(pivot, Vector3(0.13, 0.13, 0.065), &"steel")
-		vboxc(base + Vector3(0, 0.71, 0.341), Vector3(0.194, 0.042, 0.01), &"lamp_cool_dim")
-	vbox(Vector3(0, 0, -0.7), Vector3(0.9, 0.012, 0.5), &"paint_yellow")
-	# Channel drains at the threshold and a pair of white arrows through the split.
-	for x in [-2.4, 2.4]:
-		vbox(Vector3(x, 0, -5.3), Vector3(2.4, 0.012, 0.26), &"trim")
-		for i in 20:
-			vbox(Vector3(x - 1.14 + i * 0.12, 0.012, -5.3), Vector3(0.055, 0.008, 0.25), &"steel")
-		ChunkDress.stain(self, x, -4.6, 2.2, 1.2)
-	for az: float in [] if bare else [-7.8, -12.0]:
-		var tip := Vector3(0, 0.012, az - 1.0)
-		vbox(Vector3(0, 0, az), Vector3(0.20, 0.014, 1.94), &"paint_white")
-		for side in [-1.0, 1.0]:
-			vbar(tip, tip + Vector3(side * 0.62, 0, 0.65), 0.19, &"paint_white", 0.01)
-	var zend := ZC if _climb else ZD
-	var z := -14.8
-	while z > zend + 1.0:
-		vbox(Vector3(0, 0, z - 0.9), Vector3(0.14, 0.012, 1.8), &"paint_yellow")
-		z -= 4.2
-	for ex in [-3.7, 3.7]:
-		vbox(Vector3(ex, 0, (ZA + zend) * 0.5), Vector3(0.1, 0.012, ZA - zend - 1.0), &"paint_white")
+	if _climb:
+		_stair_approach()
+	else:
+		_ticket_lanes()
 
 	# ---- ceiling dressing: beams, pipes, lights --------------------------------------------------------------------------------
 	_ceiling(0.0, ZC, 7.5)
@@ -322,9 +299,8 @@ func _layout() -> void:
 	_exit_markings(ex_y)
 
 	# ---- cover props (visual prop + collision) ---------------------------------------------------------------------------------
-	_barrier(Vector3(-2.2, 0, -13.6), 0.0)
-	if not _climb:
-		_barrier(Vector3(2.3, 0, -29.0), 0.0)
+	if _climb:
+		_barrier(Vector3(-2.2, 0, -13.6), 0.0)
 	_barrier(Vector3(-12.2, YL, -22.5), PI * 0.5)
 	_electric_cab(Vector3(-13.2, YL, -20.0))
 
@@ -361,7 +337,7 @@ func _layout() -> void:
 	if _climb:
 		slot(Vector3(8.5, _sy(ZC, YU, ZD, YT, -33.25), -33.25), &"elevated")
 		slot(Vector3(-9.0, YL, -30.0), &"flank")
-		slot(Vector3(-10.5, YL, -36.0), &"flank")
+		slot(Vector3(-8.7, YL, -36.7), &"flank")
 		slot(Vector3(2.5, YT, (ZD + CHECK_IN) * 0.5), &"elevated")   # flat landing beside the grand stair
 	else:
 		slot(Vector3(0, 0, -30.0), &"ground")
@@ -373,6 +349,78 @@ func _layout() -> void:
 	reverb(Vector3(0, 2, -L * 0.5), Vector3(28, 12, L), &"hall")
 
 # ---- pieces -------------------------------------------------------------------------------------------------------------------
+## The service bridge continues above the repair bays and delivers a third
+## route to the inspection deck. Clearance under the crossover starts at 4 m.
+func _west_walkway() -> void:
+	var a := Vector3(-10.6, 1.3, -21.6)
+	var b := Vector3(-10.6, YT, -36.6)
+	ramp(a, b, 2.0, &"steel_light", 0.22)
+	floor_(-11.6, -9.6, CHECK_IN, b.z, YT, &"steel_light", 0.22)
+	railing(Vector3(-WX, YT, CHECK_IN), Vector3(-11.6, YT, CHECK_IN))
+	railing(Vector3(-9.6, YT, CHECK_IN), Vector3(-4, YT, CHECK_IN))
+	for s: float in [-1, 1]:
+		var edge := Vector3.RIGHT * s
+		vbar(a + edge, b + edge, 0.13, &"paint_yellow", 0.05)
+		railing(a + edge, b + edge)
+		railing(b + edge, Vector3(b.x + s, YT, CHECK_IN))
+	# Cantilevers from the west wall clear the work vans on the lower floor.
+	for t: float in [0.34, 0.67, 1.0]:
+		var beam := a.lerp(b, t) + Vector3.DOWN * 0.36
+		vbar(Vector3(-WX, beam.y, beam.z), beam + Vector3.RIGHT, 0.24, &"steel", 0.28)
+	alt("west_walkway")
+	slot(Vector3(-10.6, YT, -38.8), &"elevated")
+
+## The pedestrian route keeps the colour of the risers all the way from
+## the foyer. The shorter right-hand lane remains an open vehicle ramp.
+func _stair_approach() -> void:
+	for s: float in [-1, 1]:
+		vbox(Vector3(s * 1.26, 0, -14.25), Vector3(0.18, 0.016, 26.5), &"paint_yellow")
+		# Match ChunkBase.stairs' concrete tread heights rather than floating a stripe above them.
+		var count := maxi(2, int(YT / 0.22))
+		for i in count:
+			var t := (i + 0.5) / count
+			var nose := Vector3(s * 1.26, t * YT, lerpf(ZC, ZD, t))
+			vbox(nose, Vector3(0.18, 0.012, (ZC - ZD) / count), &"paint_yellow")
+		vbox(Vector3(s * 1.26, YT, -41.0), Vector3(0.18, 0.016, 4), &"paint_yellow")
+	for z: float in [-5.0, -18.0, -24.0]:
+		var tip := Vector3(0, 0.019, z)
+		for s: float in [-1, 1]:
+			vbar(tip, tip + Vector3(s * 0.77, 0, 0.77), 0.23, &"paint_yellow", 0.016)
+
+func _ticket_lanes() -> void:
+	for sx in [-1.0, 1.0]:
+		var base := Vector3(sx * 2.86, 0, -4.34)
+		_prop_cols[_cols.size()] = true
+		colbox(base, Vector3(0.58, 1.24, 0.62))
+		prop("res://assets/models/oms_transit/parking_gate.glb", base)
+		ChunkDress.contact(self, base, Vector3(0.62, 1.24, 0.67))
+		var pivot := base + Vector3(0, 1.082, 0.416)
+		var boom := Vector3(-sx * 0.21, 1, 0).normalized()
+		for j in 9:
+			vbar(pivot + boom * (0.095 + j * 0.232), pivot + boom * (0.327 + j * 0.232),
+				0.115, &"paint_red" if j % 2 else &"paint_white", 0.077)
+		vboxc(pivot, Vector3(0.13, 0.13, 0.065), &"steel")
+		vboxc(base + Vector3(0, 0.71, 0.341), Vector3(0.194, 0.042, 0.01), &"lamp_cool_dim")
+	vbox(Vector3(0, 0, -0.7), Vector3(0.9, 0.012, 0.5), &"paint_yellow")
+	# Channel drains at the threshold and a pair of white arrows through the split.
+	for x in [-2.4, 2.4]:
+		vbox(Vector3(x, 0, -5.3), Vector3(2.4, 0.012, 0.26), &"trim")
+		for i in 20:
+			vbox(Vector3(x - 1.14 + i * 0.12, 0.012, -5.3), Vector3(0.055, 0.008, 0.25), &"steel")
+		ChunkDress.stain(self, x, -4.6, 2.2, 1.2)
+	for az: float in [] if bare else [-7.8, -12.0]:
+		var tip := Vector3(0, 0.012, az - 1.0)
+		vbox(Vector3(0, 0, az), Vector3(0.20, 0.014, 1.94), &"paint_white")
+		for side in [-1.0, 1.0]:
+			vbar(tip, tip + Vector3(side * 0.62, 0, 0.65), 0.19, &"paint_white", 0.01)
+	var zend := ZD
+	var z := -14.8
+	while z > zend + 1.0:
+		vbox(Vector3(0, 0, z - 0.9), Vector3(0.14, 0.012, 1.8), &"paint_yellow")
+		z -= 4.2
+	for ex in [-3.7, 3.7]:
+		vbox(Vector3(ex, 0, (ZA + zend) * 0.5), Vector3(0.1, 0.012, ZA - zend - 1.0), &"paint_white")
+
 ## Both decks feed into a brake inspection lane. Service aisles pass the hoist and the angled test station.
 func _inspection_bay(y: float) -> void:
 	_car(4.5, y, -44.8, PI, &"car_b", 3)                 # waiting bay at the inspection entrance
@@ -450,7 +498,8 @@ func _service_bridge() -> void:
 	railing(Vector3(-9.6, b.y, -13.6), Vector3(-9.6, b.y, -15.2))
 	railing(Vector3(-9.6, b.y, -17.5), Vector3(-9.6, b.y, -21.6))
 	railing(Vector3(-9.6, b.y, -13.6), Vector3(-WX, b.y, -13.6))
-	railing(Vector3(-9.6, b.y, -21.6), Vector3(-11.5, b.y, -21.6))
+	if not _climb:
+		railing(Vector3(-9.6, b.y, -21.6), Vector3(-11.5, b.y, -21.6))
 	for z in [-14.0, -17.0, -21.2]:
 		ChunkDress.ceiling_beam(self, -WX, -9.6, z, 1.06, 0.28)
 		vbar(Vector3(-WX, -0.75, z), Vector3(-11.0, 0.83, z), 0.15, &"steel")
@@ -533,12 +582,16 @@ func _electric_cab(p: Vector3) -> void:
 func _ceiling(z0: float, z1: float, yc: float) -> void:
 	var zz := z0 - 2.5
 	while zz > z1 + 1.0:
-		vbox(Vector3(0, yc - 1.0, zz), Vector3(27.0, 1.0, 0.7), &"concrete_dark")
-		vbox(Vector3(0, yc - 1.05, zz), Vector3(27.0, 0.06, 0.8), &"concrete")
-		for x in [-8.5, 0.0, 8.5]:
+		if _climb:
+			for side: float in [-1, 1]:
+				vbox(Vector3(side * 9.1, yc - 1.0, zz), Vector3(8.8, 1.0, 0.7), &"concrete_dark")
+		else:
+			vbox(Vector3(0, yc - 1.0, zz), Vector3(27.0, 1.0, 0.7), &"concrete_dark")
+			vbox(Vector3(0, yc - 1.05, zz), Vector3(27.0, 0.06, 0.8), &"concrete")
+		for x: float in [-8.5, 8.5] if _climb else [-8.5, 0.0, 8.5]:
 			DressB.strip(self, Vector3(x, yc - 1.13, zz), 1.9, true, &"lamp_warm" if x == 0 else &"lamp_cool")
 		zz -= 5.5
-	for gx in [-9.0, 0.0, 9.0]:
+	for gx: float in [-4.9, 4.9] if _climb else [-9.0, 0.0, 9.0]:
 		vbox(Vector3(gx, yc - 0.8, (z0 + z1) * 0.5), Vector3(0.6, 0.8, absf(z0 - z1)), &"concrete_dark")
 
 func _pipes() -> void:
@@ -552,8 +605,9 @@ func _pipes() -> void:
 			vbox(Vector3(px + 0.2, 6.0, zz), Vector3(0.82, 0.06, 0.12), &"trim")
 			for off in [-0.17, 0.57]:
 				vbar(Vector3(px + off, 6.06, zz), Vector3(px + off, 6.5, zz), 0.04, &"steel")
-	DressB.beam_z(self, -1.5, ZC, -0.5, 7.5, 0.99)
-	ChunkDress.cable_tray(self, Vector3(-1.5, 6.21, -0.5), Vector3(-1.5, 6.21, ZC), 0.5)
+	if not _climb:
+		DressB.beam_z(self, -1.5, ZC, -0.5, 7.5, 0.99)
+		ChunkDress.cable_tray(self, Vector3(-1.5, 6.21, -0.5), Vector3(-1.5, 6.21, ZC), 0.5)
 	light(Vector3(0, 5.8, -3.0), 14.0, 2.4, Color("ffbf8a"))
 	light(Vector3(0, 4.65, -13.5), 12.5, 2.4, Color("ffb888"))
 	light(Vector3(-10.6, 3.7, -13.5), 16.0, 2.5, Color(0.65, 0.8, 1.0))

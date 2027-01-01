@@ -55,6 +55,8 @@ func _layout() -> void:
 	alt("basement")
 	alt("rooms")
 	_theme()
+	if variant == "rise":
+		return  # The library has its own wall furniture and cover in places/atrium_rise.gd.
 	HallFill.run(self, {"tags": "office street", "islands": 0, "way": 1.5, "levels": [0.0, YG, YB], "calm": [YG], "gap": Vector2(0.4, 2.0),
 		"skip": [&"bikes", &"skip", &"bricks", &"mixer", &"stall"], "island_ids": [&"sandbags", &"crates", &"cartons"]})
 
@@ -65,11 +67,11 @@ func _theme() -> void:
 	match variant:
 		"rise":
 			house.reading_table(Vector3(-4.6, 0, -14.8), 0.0)
-			for x: float in [-13.0, 0.6, 9.4, 12.8]:
-				house.bookcase(Vector3(x, YG, -40.4), PI * 0.5, 4.4, 2.9)
-			house.bookcase(Vector3(-9.6, 0, -32.7), PI * 0.5, 4.4, 3.4)
+			# The tall stacks now line the old east stair bay. Keep the delivery aisle to the exit open.
+			for z: float in [-31.5, -39.5]:
+				house.bookcase(Vector3(13.7, YG, z), PI * 0.5, 5.2, 2.9)
 			house.bookcase(Vector3(-6.9, 0, -32.7), PI * 0.5, 4.4, 3.4)
-			house.reading_table(Vector3(4.6, 0, -24.8), 0.0)
+			house.reading_table(Vector3(6.6, 0, -35.6), 0.0)
 		_:
 			# The board is fixed to the front of the north gallery: seen from the door, in nobody's way.
 			house.board(Vector3(0, 3.12, -26.72), 6.6, 1.7, 4.82)
@@ -123,6 +125,7 @@ func _slab(x0: float, x1: float, z0: float, z1: float, y: float, mat: StringName
 			floor_(run_start, xs[xs.size() - 1], za, zb, y, mat, thick)
 
 const G1 := [4.5, 7.0, -9.9, -2.5]
+const BATH_WELL := [-1.8, 1.8, -20.8, -13.2]
 const G2 := [-14.5, -11.0, -35.5, -27.0]
 const H1 := [-8.0, 8.0, -27.0, -9.0]
 const H2 := [-15.0, -11.0, -9.5, 0.0]
@@ -133,8 +136,11 @@ const LOBBY_VOID := [-3.4, 8.0, -9.0, -4.8]
 
 func _levels() -> void:
 	floor_(-HX, HX, -L, 0, YB, &"concrete_dark", 0.5)
-	_slab(-HX, HX, -L, 0, 0.0, &"concrete", [G1, G2], 0.5)
-	_slab(-HX, HX, -L, 0, YG, &"lab", [H1, H2, H3, H4, LOBBY_VOID, HOIST_VOID], 0.4)
+	_slab(-HX, HX, -L, 0, 0.0, &"concrete", [BATH_WELL if variant == "sink" else G1, G2], 0.5)
+	var cuts := [H1, H2, H3, LOBBY_VOID, HOIST_VOID]
+	if variant != "rise":
+		cuts.append(H4)
+	_slab(-HX, HX, -L, 0, YG, &"lab", cuts, 0.4)
 	# Four real roof lights over the void: the bars of light climb down from the gallery to the basement hole.
 	HallKit.open_roof(self, -HX, HX, -L, 0, 12.0, &"concrete_dark", 0.5,
 		[Rect2(-9.0, -11.8, 11.0, 4.4), Rect2(-9.0, -17.2, 11.0, 4.0), Rect2(-9.0, -24.9, 11.0, 6.0), Rect2(-9.0, -37.0, 9.0, 5.0)])
@@ -162,21 +168,31 @@ func _stairs_and_wells() -> void:
 	railing(Vector3(11, YG, -0.5), Vector3(11, YG, -9.5))
 	_fascia_z(11.0, -9.5, 0.0, YG, -1.0)
 	# The north flights land before the parcel hall. Guard the exposed ends of the old stair openings.
-	stairs(Vector3(12.75, 0, -33.3), Vector3(12.75, YG, -26.6), 3.5, &"lab")
-	_srail(Vector3(12.75, 0, -33.3), Vector3(12.75, YG, -26.6), 3.5, [1.0])
-	railing(Vector3(11, YG, -36), Vector3(11, YG, -26.6))
-	railing(Vector3(11, YG, -36), Vector3(14.5, YG, -36))
+	if variant == "rise":
+		# The new library flight starts just beyond the bridge and lands on the exit axis.
+		var foot := Vector3(_exit_x, 0, -19.8)
+		var landing := Vector3(_exit_x, YG, -27)
+		stairs(foot, landing, 3.6, &"wood")
+		_srail(foot, landing, 3.6, [-1.0, 1.0])
+	else:
+		stairs(Vector3(12.75, 0, -33.3), Vector3(12.75, YG, -26.6), 3.5, &"lab")
+		_srail(Vector3(12.75, 0, -33.3), Vector3(12.75, YG, -26.6), 3.5, [1.0])
+		railing(Vector3(11, YG, -36), Vector3(11, YG, -26.6))
+		railing(Vector3(11, YG, -36), Vector3(14.5, YG, -36))
 	stairs(Vector3(-12.75, 0, -27.0), Vector3(-12.75, YB, -33.3), 3.5, &"concrete")
 	railing(Vector3(-11, 0, -27.0), Vector3(-11, 0, -35.5))
 	railing(Vector3(-11, 0, -35.5), Vector3(-14.5, 0, -35.5))
 	# The well is lit from its own wall, it was a dark pit beside the way.
 	ChunkDress.cage_light(self, Vector3(-14.36, -1.5, -32.6), PI * 0.5, &"lamp_warm")
 	light(Vector3(-13.2, -1.7, -32.6), 7.0, 2.6, Color(1.0, 0.82, 0.6))
-	# G1 lobby -> basement
-	stairs(Vector3(5.75, 0, -2.5), Vector3(5.75, YB, -9.5), 2.4, &"concrete")
-	railing(Vector3(4.5, 0, -2.5), Vector3(4.5, 0, -9.9))
-	railing(Vector3(7.0, 0, -2.5), Vector3(7.0, 0, -9.9))
-	railing(Vector3(4.5, 0, -9.9), Vector3(7.0, 0, -9.9))
+	# Baths descend straight into the central service corridor. The other halls use the east lobby.
+	var well := BATH_WELL if variant == "sink" else G1
+	var x := float(well[0] + well[1]) * 0.5
+	var lip := Vector3(x, 0, well[3])
+	stairs(lip, lip + Vector3(0, YB, -7.0), float(well[1] - well[0]) - 0.1, &"concrete")
+	for side: float in [well[0], well[1]]:
+		railing(Vector3(side, 0, well[3]), Vector3(side, 0, well[2]))
+	railing(Vector3(well[0], 0, well[2]), Vector3(well[1], 0, well[2]))
 
 ## Sloped handrail on one or both sides of a solid stair (visual only).
 func _srail(a: Vector3, b: Vector3, width: float, sides: Array) -> void:
@@ -235,7 +251,11 @@ func _void_ring() -> void:
 	for seg in [[-27.0, -BRIDGE - 1.6], [-BRIDGE + 1.6, -4.8]]:
 		railing(Vector3(8, y, seg[0]), Vector3(8, y, seg[1]))
 	railing(Vector3(-8, y, -27), Vector3(-2.4, y, -27))
-	railing(Vector3(2.4, y, -27), Vector3(8, y, -27))
+	if variant == "rise":
+		railing(Vector3(2.4, y, -27), Vector3(3.2, y, -27))
+		railing(Vector3(6.8, y, -27), Vector3(8, y, -27))
+	else:
+		railing(Vector3(2.4, y, -27), Vector3(8, y, -27))
 	hazard_scene(&"void", Vector3(0, y, -27.0), 0.0)
 	_bridge()
 
@@ -277,6 +297,8 @@ func _basement() -> void:
 		vbox(Vector3(p.x, -0.9, p.y), Vector3(1.0, 0.4, 1.0), &"concrete_dark")
 	# corridor: ceiling light strips, floor stripe, pipe runs
 	for z in [-5.0, -13.0, -21.0, -28.0, -33.5]:
+		if variant == "sink" and (z == -13.0 or z == -21.0):
+			continue
 		vbox(Vector3(0, -0.56, z), Vector3(0.35, 0.06, 2.2), &"lamp_white")
 	for sx in [-1.0, 1.0]:
 		vbox(Vector3(sx * 2.6, YB, -18.0), Vector3(0.12, 0.015, 32.0), &"paint_yellow")
@@ -288,7 +310,7 @@ func _basement() -> void:
 		vbar(Vector3(-2.62, -1.0, z), Vector3(-2.2, -1.0, z), 0.05, &"steel", 0.05)          # they carry the two pipes
 		vbar(Vector3(2.62, -1.2, z), Vector3(2.3, -1.2, z), 0.05, &"steel", 0.05)
 	_plant_room()
-	anchor(Vector3(0, -0.9, -14.0))
+	anchor(Vector3(0, -0.9, -10.0 if variant == "sink" else -14.0))
 	anchor(Vector3(0, -0.9, -28.0))
 
 ## West: generator bank, tank, cabinets, barrels, shallow water. East: shelving and stacks.
@@ -666,15 +688,8 @@ func _route_badges(face: float) -> void:
 			vbar(arrow + Vector3(0.43, 0, 0.03), arrow + Vector3(0.08, side_y * 0.27, 0.03), 0.06, &"lamp_cool_dim", 0.1)
 		vboxc(arrow + Vector3(-0.09, 0, 0.03), Vector3(0.84, 0.105, 0.068), &"lamp_cool_dim")
 	else:
-		# A double-sided board hangs from the slab just before the east stair.
-		# Keep it above head height and behind the apron beam.
-		var plaque := Vector3(5.76, 3.34, -1.63)
-		for dx: float in [-0.42, 0.72]:
-			vbox(plaque + Vector3(dx, 0.39, 0), Vector3(0.048, 0.87, 0.048), &"steel")
-		_floor_badge(plaque, Basis.IDENTITY, 0.56)
-		_floor_badge(plaque, Basis(Vector3.UP, PI), 0.56)
-		# Reassure a player descending here before the west plant comes into view.
-		_floor_badge(Vector3(3.5, YB + 2.1, -14.4), Basis(Vector3.UP, PI * 0.5), 0.61)
+		# The level number faces the landing on the back of the bridge.
+		_floor_badge(Vector3(0, 4.58, -19.7), Basis(Vector3.UP, PI), 0.42)
 		# The service corridor has an uninterrupted view of this suspended marker.
 		var header := Vector3(0.0, YB + 3.26, -35.6)
 		for dx: float in [-0.83, 0.83]:
@@ -805,14 +820,14 @@ func _dress() -> void:
 	vbox(Vector3(_exit_x, _dy + 3.7, -L + 0.66), Vector3(2.6, 0.18, 0.04), &"lamp_cool")
 	if _dy != 0.0:
 		_dispatch_exit()
-		# From the lobby, point to the northeast ascent or northwest descent.
-		var dir := signf(_dy)
+	if variant == "sink":
+		# Players who bypass the main descent can still use the west stair.
 		var center := Vector3(0, 2.1, -L + 0.66)
-		var tip := center + Vector3(0.55, 0.5, 0) * dir
+		var tip := center - Vector3(0.55, 0.5, 0)
 		vboxc(center - Vector3(0, 0, 0.09), Vector3(2.4, 1.7, 0.14), &"trim")
 		vbar(center - (tip - center), tip, 0.16, &"lamp_cool_dim", 0.08)
-		vbar(tip, tip - Vector3(0.8 * dir, 0, 0), 0.16, &"lamp_cool_dim", 0.08)
-		vbar(tip, tip - Vector3(0, 0.8 * dir, 0), 0.16, &"lamp_cool_dim", 0.08)
+		vbar(tip, tip + Vector3(0.8, 0, 0), 0.16, &"lamp_cool_dim", 0.08)
+		vbar(tip, tip + Vector3(0, 0.8, 0), 0.16, &"lamp_cool_dim", 0.08)
 	vbox(Vector3(0, 3.75, -0.525), Vector3(1.4, 0.22, 0.07), &"lamp_red")
 	# hanging lamps in the void
 	for z: float in [-15.0, -27.0]:                                    # on a steel cable from wall to wall, the roof is open here
@@ -844,7 +859,7 @@ func wing_lamps(energy: float, color: Color) -> void:
 
 # ---- AI slots ---------------------------------------------------------------------------------------------------------------
 func _gameplay() -> void:
-	for p in [Vector3(-5, 0, -9.5), Vector3(0, 0, -19.5), Vector3(6, 0, -28), Vector3(-5, 0, -27.5), Vector3(-12, 0, -13), Vector3(-12, 0, -20.5),
+	for p in [Vector3(-5, 0, -9.5), Vector3(-3.6 if variant == "sink" else 0, 0, -19.5), Vector3(6, 0, -28), Vector3(-5, 0, -27.5), Vector3(-12, 0, -13), Vector3(-12, 0, -20.5),
 			Vector3(12, 0, -13), Vector3(12, 0, -21)]:
 		slot(p, &"ground")
 	slot(Vector3(-12, 0, -26), &"flank")
@@ -853,5 +868,5 @@ func _gameplay() -> void:
 		slot(p, &"elevated")
 	slot(Vector3(9.6, YG, -22.4), &"flank")
 	slot(Vector3(-10.4, YG, -16.4), &"flank")
-	for p in [Vector3(0, YB, -15), Vector3(0, YB, -28), Vector3(-9, YB, -12), Vector3(-6, YB, -22), Vector3(-9, YB, -33), Vector3(7, YB, -13), Vector3(11, YB, -20), Vector3(8, YB, -31)]:
+	for p in [Vector3(0, YB, -9 if variant == "sink" else -15), Vector3(0, YB, -28), Vector3(-9, YB, -12), Vector3(-6, YB, -22), Vector3(-9, YB, -33), Vector3(7, YB, -13), Vector3(11, YB, -20), Vector3(8, YB, -31)]:
 		slot(p, &"ground")

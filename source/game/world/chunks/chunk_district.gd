@@ -105,7 +105,13 @@ func _station() -> void:
 			wall_x(-8.75, -8.0, -0.5, 0, 4.12, [], &"brick")
 		else:
 			colbox(Vector3(8.75, 0, -4.25), Vector3(0.5, 9.0, 7.5), true)
-		_barricade(3.35*s, -6.5, &"paint_white")
+		# Two diverging stripes, each terminating at a physical branch.
+		var tint := &"paint_white" if s < 0 else &"paint_yellow"
+		var knee := Vector3(s * 4.3, 0.036, -12)
+		vbar(Vector3(s * 0.4, 0.036, -3.2), knee, 0.2, tint, 0.012)
+		vbar(knee, Vector3(s * 5.3, 0.036, -12), 0.2, tint, 0.012)
+		for edge: float in [-1, 1]:
+			vbar(Vector3(s * 5.6, 0.036, -12), Vector3(s * 4.8, 0.036, -12 + edge * 0.75), 0.2, tint, 0.012)
 		slot(Vector3(5.5*s, 0, -8.7))
 		slot(Vector3(5.6*s, 0, -17.9))
 		light(Vector3(6*s, 5.6, -12), 10, 2.2, Color("aedaff") if s < 0 else Color("ffc085"))
@@ -158,14 +164,23 @@ func _station() -> void:
 	skyline(-10, 26, &"split")
 
 func _warehouse() -> void:
-	# Continue through the wide receiving door, or flank via either open bay.
-	# Stairs inside cross the rear wall to a gallery over the loading doors.
-	# The gallery inside looks out through two open bays over the signs: without them its stairs led to a blind wall.
-	wall_z(-15, -8, 8, 0, 3.95, [-5.8, 0.0, 5.8], &"panel_blue", 0.5, true, 4.25, 3.54)
+	# The signal box pushes out into the square, dividing the approach.
+	# Side bays still give access to the rear stair and overwatch gallery.
+	wall_z(-15, -8, 8, 0, 3.95, [-5.8, 5.8], &"panel_blue", 0.5, true, 3.5, 3.54)
+	box(Vector3(0, 0, -12.6), Vector3(5.2, 3.73, 4.3), &"brick_dark", true)
+	floor_(-2.95, 2.95, -14.75, -10.0, 3.95, &"steel_light", 0.22)
+	vbox(Vector3(0, 0.34, -10.42), Vector3(5.24, 0.32, 0.12), &"concrete")
+	for s: float in [-1, 1]:
+		ChunkDress.bay_window_cool(self, Vector3(s * 2.6, 1.65, -12.6), 2.8, 1.6, Vector3.RIGHT * s, 0)
+		vbox(Vector3(s * 2.53, 0, -10.4), Vector3(0.18, 3.73, 0.2), &"steel")
+	anchor(Vector3(0, 3.96, -10.08))
 	# Low enough to shoot down over it into the whole yard, high enough to duck behind.
-	box(Vector3(0, 3.95, -15), Vector3(16, 0.75, 0.5), &"panel_blue", true)
+	wall_z(-15, -3.55, 3.55, 3.95, 7.35, [0.0], &"panel_blue", 0.5, true, 3.6, 3.05)
+	for side: float in [-1, 1]:
+		box(Vector3(side * 5.775, 3.95, -15), Vector3(4.45, 0.75, 0.5), &"panel_blue", true)
+		railing(Vector3(side * 2.85, 3.95, -14.6), Vector3(side * 2.85, 3.95, -10.1))
+	railing(Vector3(-2.85, 3.95, -10.1), Vector3(2.85, 3.95, -10.1))
 	box(Vector3(0, 7.35, -15), Vector3(16, 1.15, 0.5), &"panel_blue", true)
-	box(Vector3(0, 4.7, -15), Vector3(7.1, 2.65, 0.5), &"panel_blue", true)
 	for s: float in [-1, 1]:
 		box(Vector3(7.8 * s, 4.7, -15), Vector3(0.4, 2.65, 0.5), &"panel_blue", true)
 		for y: float in [4.7, 7.27]:
@@ -192,7 +207,7 @@ func _warehouse() -> void:
 	hazard_scene(&"roller",Vector3(-6.47,0,-21.58))
 	slot(Vector3(-6.13,0,-19.05))
 	slot(Vector3(0,0,-17.25))
-	slot(Vector3(1.77,3.95,-16.93), &"elevated")
+	slot(Vector3(0, 3.95, -12.9), &"elevated")
 	ChunkDress.truss_span(self,-8.47,8.47,-20,8.12,0.65)
 	Fixtures.strip(self, Vector3(0,7.33,-20),4.4,true,&"lamp_warm")
 	light(Vector3(0,3.21,-17.44),9,2.3,Color("ffcc88"))
@@ -202,13 +217,13 @@ func _warehouse() -> void:
 func _build_extra_dynamic() -> void:
 	if chunk_id != &"railway_fork":
 		return
-	for s: float in [-1.0, 1.0]:                      # beside the arrows on the board over the middle gate
+	for s: float in [-1.0, 1.0]:                      # signal box faces the approach
 		var panel := Label3D.new()
 		panel.text = "TOWN" if s < 0 else "WOODS"
 		panel.font_size = 96
-		panel.pixel_size = 0.0046
+		panel.pixel_size = 0.0039
 		panel.outline_size = 0
-		panel.position = Vector3(s * 0.95, 6.0, -14.54)
+		panel.position = Vector3(s * 0.76, 2.45, -10.23)
 		panel.modulate = Color("e6ebe0") if s < 0 else Color("e0ac4c")
 		_dyn.add_child(panel)
 
@@ -244,22 +259,46 @@ func _bend(woods: bool) -> void:
 		hazard_scene(&"spikes", Vector3(-4, 1, -31.9))
 	else:
 		_storefront(12, 34)
-		# A covered stop on the far pavement and two separate bus lanes.
-		floor_(-8, 8, -30, -24, 4.45, &"panel_blue")
-		for x: float in [-7, -2, 2, 7]:
-			pillar(Vector3(x, 0, -29), 4, 0.32, &"trim")
-		Fixtures.strip(self, Vector3(0, 3.86, -26), 5, true, &"lamp_dim")
-		anchor(Vector3(-2, 3.87, -25))
-		hazard_scene(&"electric", Vector3(-3.6, 0, -32.95))
-		slot(Vector3(4.5, 0, -27.1))
+		_bus_square()
+		return
 	_barricade(side*3.4, -8.3, &"paint_yellow")
-	_barricade(7.0 if woods else -4.9, -16.7, &"paint_white")
+	_barricade(7.0, -16.7, &"paint_white")
 	_barricade(side*3, -20.4, &"paint_white")
 	for p in [Vector3(-side*6,0,-6), Vector3(side*4,0,-14), Vector3(0,0,-19),
 			Vector3(-side*6,0,-21), Vector3(side*5,0,-25)]:
 		slot(p)
 	barrel(Vector3(-side*5, 0, -18.25))
-	alt("trestle" if woods else "stop")
+	alt("trestle")
+
+## A high waiting platform faces the bus across the square. Its stairs leave
+## the bend clear, and the back of the stop is open for a ground-level flank.
+func _bus_square() -> void:
+	floor_(2.4, 8.3, -29.8, -20.6, 3.6, &"panel_blue", 0.32)
+	stairs(Vector3(-5.4, 0, -27.8), Vector3(2.4, 3.6, -27.8), 2.6, &"steel_light")
+	for x: float in [2.7, 8.0]:
+		for z: float in [-29.5, -20.9]:
+			pillar(Vector3(x, 0, z), 3.28, 0.44, &"trim")
+	railing(Vector3(2.5, 3.6, -29.7), Vector3(8.2, 3.6, -29.7))
+	railing(Vector3(8.2, 3.6, -29.7), Vector3(8.2, 3.6, -20.7))
+	Fixtures.strip(self, Vector3(5.3, 3.24, -23.2), 4, true, &"lamp_dim")
+	anchor(Vector3(5.2, 3.64, -20.56))
+	hazard_scene(&"electric", Vector3(-3.6, 0, -32.95))
+	slot(Vector3(5.1, 3.6, -23), &"elevated")
+	for p: Vector3 in [Vector3(-4.3, 0, -9.5), Vector3(6, 0, -16.3), Vector3(-3.4, 0, -20),
+			Vector3(0, 0, -24), Vector3(5, 0, -27)]:
+		slot(p)
+	barrel(Vector3(-3.9, 0, -15.5))
+	alt("stop")
+	# The white lines continue the gateway paint through a quarter turn.
+	for radius: float in [7.6, 10.4]:
+		var last := Vector3(9.0 - radius, 0.022, -0.4)
+		vbar(last, Vector3(last.x, 0.022, -3), 0.12, &"paint_white", 0.01)
+		last.z = -3
+		for i in range(1, 9):
+			var angle := PI * i / 16.0
+			var point := Vector3(9 - radius * cos(angle), 0.022, -3 - radius * sin(angle))
+			vbar(last, point, 0.12, &"paint_white", 0.01)
+			last = point
 
 ## Way in between two building ends or two rock shoulders, as wide as the opening itself.
 func _gateway(run: float, woods: bool) -> void:
@@ -300,18 +339,41 @@ func _grounds(woods: bool) -> void:
 		hazard_scene(&"live_wire", Vector3(-10, 0, -40.5))
 	_house(woods)
 	_facade(woods)
-	_barricade(-8.1, -9, &"paint_white")
-	_barricade(7.1, -11.8, &"paint_yellow")
-	_barricade(11.9, -24, &"paint_white")
-	_barricade(-11.5, -27, &"paint_yellow")
-	_barricade(2, -33, &"paint_yellow")
-	for p in [Vector3(-11,0,-8),Vector3(10,0,-14),Vector3(13.9,0,-21),Vector3(-12.4,0,-23),
-			Vector3(0,0,-20),Vector3(-3.4,0,-34),Vector3(4,4,-21)]:
-		slot(p, &"elevated" if p.y > 0 else &"ground")
-	barrel(Vector3(-9, 0, -31))
-	barrel(Vector3(17.6 if not woods else 14.0, 0, -16))
+	if woods:
+		_barricade(-8.1, -9, &"paint_white")
+		_barricade(7.1, -11.8, &"paint_yellow")
+		_barricade(11.9, -24, &"paint_white")
+		_barricade(-11.5, -27, &"paint_yellow")
+		_barricade(2, -33, &"paint_yellow")
+		for p in [Vector3(-11,0,-8),Vector3(10,0,-14),Vector3(13.9,0,-21),Vector3(-12.4,0,-23),
+				Vector3(0,0,-20),Vector3(-3.4,0,-34),Vector3(4,4,-21)]:
+			slot(p, &"elevated" if p.y > 0 else &"ground")
+		barrel(Vector3(-9, 0, -31))
+		barrel(Vector3(14, 0, -16))
+	else:
+		_arcade()
 	alt("loft")
 	alt("side_window")
+
+## The raised arcade runs out from the balcony. The marked passage cuts
+## through the lobby and under the arcade to the eastern return street.
+func _arcade() -> void:
+	floor_(6, 12, -22.9, -12.2, 4, &"steel_light", 0.26)
+	stairs(Vector3(10.5, 0, -4.2), Vector3(10.5, 4, -12.2), 2.6, &"steel_light")
+	for z: float in [-12.55, -22.55]:
+		pillar(Vector3(11.65, 0, z), 3.74, 0.46, &"trim")
+		vbox(Vector3(9, 3.48, z), Vector3(6, 0.28, 0.45), &"trim")
+	railing(Vector3(11.9, 4, -12.3), Vector3(11.9, 4, -22.8))
+	railing(Vector3(6.2, 4, -22.8), Vector3(11.9, 4, -22.8))
+	anchor(Vector3(11.8, 4.0, -12.21))
+	Fixtures.strip(self, Vector3(9, 3.7, -19.2), 3.4, true, &"lamp_warm")
+	for p: Vector3 in [Vector3(-8, 0, -8), Vector3(14, 0, -14), Vector3(9, 0, -24),
+			Vector3(-9, 0, -22), Vector3(0, 0, -24), Vector3(-4, 0, -34)]:
+		slot(p)
+	slot(Vector3(9, 4, -17), &"elevated")
+	barrel(Vector3(-8, 0, -33))
+	barrel(Vector3(7.8, 0, -26))
+	alt("arcade")
 
 func _perimeter(w: float, depth: float, woods: bool, side: float, goal_x: float) -> void:
 	var mat := &"brick_dark"
@@ -535,8 +597,6 @@ func _storefront(w: float, depth: float) -> void:
 				ChunkDress.bay_window_cool(self, Vector3(face-s*(0.385 if y > 10 else -0.005), y, z), 4.4, 1.86, Vector3.LEFT*s, i)
 			vbox(Vector3(face-s*0.72, 3.8, z), Vector3(1.55, 0.28, 4.96), &"panel_green" if i%2 else &"paint_red")
 			vbox(Vector3(face-s*0.36, 0, z+2.55), Vector3(0.65, 6.35, 0.22), &"trim")
-		if w < 15:
-			ChunkDress.lane(self, s*1.4, -12, -2, 0.085, 0, &"paint_white")
 	_road_wear(w, depth)
 
 ## The ground floors behind the awnings are real rooms: a door and a breakable window per bay, connected inside, so each row
@@ -596,9 +656,9 @@ func _road_wear(w: float, depth: float) -> void:
 		vcyl(p, 0.36, 0.018, &"trim", 18)
 		ChunkDress.stain(self, p.x, p.z, 2.0, 2.0)
 	if w > 15:
-		for i in 4:                                    # bays for the parked vans
-			vbox(Vector3(16.3, 0.004, -7.4 - i * 5.6), Vector3(2.4, 0.008, 0.1), &"paint_white")
-		_centre_line([Vector3(1.6, 0, -1.6), Vector3(4.0, 0, -7.4), Vector3(10.6, 0, -13.6), Vector3(12.9, 0, -20.0), Vector3(13.6, 0, -30.0), Vector3(16.0, 0, -37.0)])
+		# One continuous route through the lobby. Paint clears its raised tile.
+		_centre_line([Vector3(0, 0, -1.6), Vector3(0, 0, -16), Vector3(2, 0, -19.2),
+				Vector3(12.5, 0, -19.2), Vector3(15, 0, -22), Vector3(15, 0, -32), Vector3(EXIT_TOWN, 0, -37)])
 	# Zebra at the junction. It points at the way out.
 	if w < 15:
 		for i in 6:
@@ -614,7 +674,7 @@ func _centre_line(points: Array) -> void:
 		var b: Vector3 = points[i + 1]
 		var n := maxi(1, roundi(a.distance_to(b) / 2.4))
 		for j in n:
-			vbar(a.lerp(b, (j + 0.2) / n) + Vector3.UP * 0.006, a.lerp(b, (j + 0.75) / n) + Vector3.UP * 0.006, 0.13, &"paint_white", 0.008)
+			vbar(a.lerp(b, (j + 0.2) / n) + Vector3.UP * 0.034, a.lerp(b, (j + 0.75) / n) + Vector3.UP * 0.034, 0.22, &"paint_yellow", 0.008)
 
 func _house(woods: bool) -> void:
 	var panel := &"wood" if woods else &"brick"
@@ -625,7 +685,10 @@ func _house(woods: bool) -> void:
 		wall_z(z, -6, 6, 4, 7.5, [-3.3, 3.3], panel, 0.5, true, 3.4, 2.8)
 	for s: float in [-1, 1]:
 		# On the stair side the ground window sits clear of the flight, so you can come in and out through it.
-		window_x(s*5.75,-27.75,-15.25,0,4,-21.5 if s > 0 else -17.1,4.2 if s > 0 else 2.7,0.65,3.55,panel)
+		if not woods and s > 0:
+			wall_x(5.75, -27.75, -15.25, 0, 4, [-19.2], panel, 0.5, true, 5.0, 3.55)
+		else:
+			window_x(s*5.75,-27.75,-15.25,0,4,-21.5 if s > 0 else -17.1,4.2 if s > 0 else 2.7,0.65,3.55,panel)
 		window_x(s*5.75,-27.75,-15.25,4,7.5,-21.5,5.3,0.55,3.2,panel)
 		vbox(Vector3(s*5.78,3.68,-21.5), Vector3(0.68,0.28,12.6), &"trim")
 	# Neutral ceiling, floor and a painted dado: inside, walls, ceiling and light were all one orange.
@@ -644,6 +707,8 @@ func _house(woods: bool) -> void:
 				Fixtures.wall(self,true,z,into,-1.5,1.5,4,7.5,dado,1.0,3.0,[],&"trim",false)
 		for s: float in [-1,1]:
 			for span: Vector2 in [Vector2(-27.75,-24.4),Vector2(-18.6,-15.25)]:
+				if not woods and s > 0 and story == 0.0 and span.x > -20:
+					continue
 				Fixtures.wall(self,false,s*5.5,-s,span.x,span.y,story,story+(3.7 if story == 0.0 else 3.5),dado,1.3 if story == 0.0 else 1.0,3.3,[],&"trim",false)
 	stairs(Vector3(-3.6,0,-26.3),Vector3(-3.6,4,-18.3),2.65,&"steel_light")
 	railing(Vector3(-1.68,4,-25.9),Vector3(-1.68,4,-18.65))

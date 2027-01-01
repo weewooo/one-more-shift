@@ -7,7 +7,6 @@ extends ChunkBase
 const Ground := preload("res://game/world/zmap/zmap_ground.gd")
 const HallKit := preload("res://game/world/chunks/hall_kit.gd")
 const Mine := preload("res://game/world/chunks/kit_mine.gd")
-const HallFill := preload("res://game/world/chunks/hall_fill.gd")
 const V := &"vertical"
 const WARM := Color(1.0, 0.82, 0.58)
 const COOL := Color(0.72, 0.84, 1.0)
@@ -48,19 +47,12 @@ func _shaft_walls(face: float, x_end: float, zf0: float, zf1: float, y0: float, 
 func _layout() -> void:
 	if variant == "top":
 		_top()
-		# The split can be read before the player reaches the crosswalk.
-		_turn(Vector3(-2.6, 0, -6.95), Vector3.FORWARD, &"paint_white")
-		_turn(Vector3(-4.38, -6, -23.44), Vector3.LEFT, &"paint_yellow")
-		_turn(Vector3(-0.82, -6, -23.44), Vector3.RIGHT, &"paint_white")
-		_turn(Vector3(-8, -6, -25.10), Vector3.FORWARD, &"paint_yellow")
-		_turn(Vector3(2.6, -6, -25.10), Vector3.FORWARD, &"paint_white")
+		_turn(Vector3(0, 0, -5.95), Vector3.FORWARD, &"paint_white")
+		for side: float in [-1, 1]:
+			_turn(Vector3(side * 2.45, -6, -23.44), Vector3.RIGHT * side, &"paint_white")
+			_turn(Vector3(side * 5, -6, -25.10), Vector3.FORWARD, &"paint_white")
 	else:
 		_up()
-		# The first flight is offset from the centred door, then doubles back.
-		_turn(Vector3(-1.28, 0, -1.45), Vector3.LEFT, &"paint_yellow")
-		_turn(Vector3(-2.17, 4, -11.85), Vector3.RIGHT, &"paint_yellow")
-		_turn(Vector3(2.03, 8, -1.40), Vector3.LEFT, &"paint_yellow")
-		_turn(Vector3(0, 12, -12.64), Vector3.FORWARD, &"paint_yellow")
 	for flight in stair_runs:
 		_flight_ends(flight.a, flight.b, flight.width)
 
@@ -77,12 +69,49 @@ func _turn(tip: Vector3, direction: Vector3, paint: StringName) -> void:
 ## middle flight. The paired sleeves are visible from below a landing.
 func _flight_ends(a: Vector3, b: Vector3, width: float) -> void:
 	var half_rise := (b.y - a.y) / (2 * maxi(2, int(absf(b.y - a.y) / 0.22)))
-	var warm := b.y > a.y or a.x < -5.0
+	var warm := b.y > a.y or a.x < 0.0
 	for end: Vector3 in [a + Vector3.UP * half_rise, b - Vector3.UP * half_rise]:
 		for side: float in [-1, 1]:
 			var post := end + Vector3(side * (width * 0.5 - 0.035), 0.73, 0)
 			vboxc(post, Vector3(0.09, 0.33, 0.09), &"trim")
 			vboxc(post, Vector3(0.10, 0.18, 0.10), &"lamp_dim" if warm else &"lamp_cool_dim")
+
+## Reflective caps on the actual handrails, with matching wall strips
+## through the switchbacks. Keep the tread, collision and grapple clearance.
+func _shaft_lighting() -> void:
+	for flight: Dictionary in stair_runs:
+		var a: Vector3 = flight.a
+		var b: Vector3 = flight.b
+		var rise := (b.y - a.y) / (2 * maxi(2, int(absf(b.y - a.y) / 0.22)))
+		for side: float in [-1, 1]:
+			var rail := Vector3(side * (float(flight.width) * 0.5 - 0.027), 0.977, 0)
+			vbar(a + rail + Vector3.UP * rise, b + rail - Vector3.UP * rise, 0.062, &"lamp_dim", 0.022)
+	# At the first turn the depth dial stays clear. The second runs back left.
+	for ends: Array in [[Vector3(0, 4.95, -13.46), Vector3(4.65, 4.95, -13.46)],
+			[Vector3(4.65, 8.95, -0.54), Vector3(-4.2, 8.95, -0.54)]]:
+		var a: Vector3 = ends[0]
+		var b: Vector3 = ends[1]
+		var face := Vector3.BACK if a.z < -7 else Vector3.FORWARD
+		vbar(a, b, 0.085, &"trim", 0.19)
+		vbar(a + face * 0.047, b + face * 0.047, 0.018, &"lamp_dim", 0.075)
+		var tip := b + face * 0.052
+		vboxc(b + b.direction_to(a) * 0.2, Vector3(0.75, 0.93, 0.08), &"trim")
+		for side: float in [-1, 1]:
+			vbar(tip, tip + b.direction_to(a) * 0.42 + Vector3.UP * side * 0.32, 0.029, &"lamp_dim", 0.09)
+	# The cart sits under a deep overhang. Its work light separates the
+	# balcony from the floor without turning the dead end into an exit.
+	DressD.strip_light(self, Vector3(-4, 3.6, -8.35), &"lamp_cool_dim")
+	light(Vector3(-4, 3.17, -8.35), 7.5, 1.65, COOL)
+	# Face the upper opening on both sides, including the view from the loft.
+	for side: float in [-1, 1]:
+		var z := -13.5 if side > 0 else -14.0
+		var frame := Vector3(0, 12 + DOOR_H + 0.12, z + side * 0.185)
+		if side < 0:
+			ChunkDress.door_surround(self, 0, z, side, 12, DOOR_W, DOOR_H, false)
+		for edge: float in [-1, 1]:
+			var post := frame + Vector3(edge * (DOOR_W * 0.5 + 0.19), -1.9, 0)
+			vboxc(post, Vector3(0.085, 1.84, 0.06), &"lamp_dim")
+			vboxc(frame + Vector3(edge * 1.09, 0, 0), Vector3(1.2, 0.087, 0.055), &"lamp_dim")
 
 func _up() -> void:
 	set_bounds(-7, 7, -0.5, 17.5, -28, 0)
@@ -95,53 +124,42 @@ func _up() -> void:
 	wall_z(-13.75, -7, 7, 12, 17, [0.0], &"rock_dark")
 	wall_x(-6.75, -14, 0, 0, 17, [], &"rock_dark")
 	wall_x(6.75, -14, 0, 0, 17, [], &"rock_dark")
-	stairs(Vector3(-4.5, 0, -2.0), Vector3(-4.5, 4, -11.0), 2.4, &"steel_light")
+	# Step straight into the shaft. The first turn opens to the right of the cage.
+	stairs(Vector3(0, 0, -2.0), Vector3(0, 4, -11.0), 2.4, &"steel_light")
 	floor_(-7, 7, -14, -11, 4, &"steel", 0.4)
-	stairs(Vector3(4.5, 4, -11.0), Vector3(4.5, 8, -2.0), 2.4, &"steel_light")
-	floor_(-7, 7, -2, 0, 8, &"steel", 0.4)
-	stairs(Vector3(0, 8, -2.0), Vector3(0, 12, -11.0), 2.4, &"steel_light")
+	stairs(Vector3(4.65, 4, -11.0), Vector3(4.65, 8, -2.7), 2.5, &"steel_light")
+	floor_(-7, 7, -2.7, 0, 8, &"steel", 0.4)
+	stairs(Vector3(-4.2, 8, -2.7), Vector3(-4.2, 12, -11.0), 2.6, &"steel_light")
 	floor_(-7, 7, -14, -11, 12, &"steel", 0.4)
-	# The first turn projects into the well. The next one wraps round the pump gallery.
-	floor_(-2.8, 2.8, -11, -8.7, 4, &"steel", 0.4)
-	DressD.guard(self, Vector3(-2.74, 4, -8.76), Vector3(2.74, 4, -8.76))
-	floor_(-6.5, -1.7, -7.75, -2, 8, &"steel", 0.4)
-	DressD.guard(self, Vector3(-6.4, 8, -7.68), Vector3(-1.77, 8, -7.68))
-	DressD.guard(self, Vector3(-1.77, 8, -7.68), Vector3(-1.77, 8, -2.05))
-	DressD.guard(self, Vector3(1.45, 8, -1.93), Vector3(3.05, 8, -1.93))
-	for s in [-1.0, 1.0]:
-		DressD.guard(self, Vector3(s * 2.74, 4, -8.76), Vector3(s * 2.74, 4, -11))
-		DressD.guard(self, Vector3(s * 1.45, 12, -11.08), Vector3(s * 5.55, 12, -11.08))
-		vbar(Vector3(s * 2.52, 2.25, -13.49), Vector3(s * 2.52, 3.64, -8.85), 0.22, &"steel")
-		var x: float = s * 3.2
-		ChunkDress.pipe_collars(self, Vector3(x, 4, -13.08), Vector3(x, 11.6, -13.08), 0.19, &"steel_light")
-		for y in [5, 8, 11]:
-			vbar(Vector3(x, y, -13.5), Vector3(x, y, -13.08), 0.15, &"trim")
-	for z in [-6.9, -3.2]:
-		vbar(Vector3(-6.5, 5.2, z), Vector3(-1.9, 7.61, z), 0.2, &"steel")
+	# Offset service balconies leave the switchbacks and the lift ropes clear.
+	floor_(-6.5, -1.6, -11, -7.8, 4, &"steel", 0.4)
+	DressD.guard(self, Vector3(-6.4, 4, -7.88), Vector3(-1.68, 4, -7.88))
+	DressD.guard(self, Vector3(-1.68, 4, -7.88), Vector3(-1.68, 4, -11))
+	DressD.guard(self, Vector3(1.42, 4, -11.08), Vector3(3.2, 4, -11.08))
+	floor_(-2.6, 1.0, -7.0, -2.7, 8, &"steel", 0.4)
+	DressD.guard(self, Vector3(-2.52, 8, -6.92), Vector3(0.92, 8, -6.92))
+	for x: float in [-2.52, 0.92]:
+		DressD.guard(self, Vector3(x, 8, -6.92), Vector3(x, 8, -2.78))
+		vbar(Vector3(x, 7.61, -6.85), Vector3(x, 5.85, -0.5), 0.19, &"steel")
+	DressD.guard(self, Vector3(1, 8, -2.62), Vector3(3.2, 8, -2.62))
+	DressD.guard(self, Vector3(-2.72, 12, -11.08), Vector3(5.55, 12, -11.08))
+	for x: float in [-5.55, -2.3]:
+		vbar(Vector3(x, 2.25, -13.49), Vector3(x, 3.64, -7.92), 0.22, &"steel")
+		ChunkDress.pipe_collars(self, Vector3(x, 4, -13.25), Vector3(x, 11.6, -13.25), 0.13, &"steel_light")
 	if not bare:
-		_prop_cover(Vector3(-4.9, 8, -4.55), &"pallet_boxes", Vector3(1.6, 1.38, 1.1))
-	slot(Vector3(-3.0, 8, -5.8), &"elevated")
+		_prop_cover(Vector3(-1.44, 8, -5.78), &"pallet_boxes", Vector3(1.6, 1.38, 1.1))
+	slot(Vector3(0.25, 8, -4.0), &"elevated")
 	for p in [Vector3(-6, 0, -12.5), Vector3(6, 0, -12.5), Vector3(-6, 0, -0.8), Vector3(6, 0, -0.8)]:
 		pillar(p, 11.8, 0.5, &"wood_old")
-	# cover: real cargo (pallets, IBC, drums); collision = the stacked envelope
-	if not bare:
-		cover_col(Vector3(-2.5, 0, -7.0), Vector3(2.4, 1.1, 1.2))
-		ChunkDress.cargo_block(self, Vector3(-2.5, 0, -7.0), 2, 1, 1, 1)
 	var mine := Mine.new(self)
-	mine.cage(Vector3(2.25, 0, -5.4), 15.3)
-	mine.wheel(Vector3(2.25, 15.3, -5.4), 0.95, 0.2, 6)
-	mine.wheel(Vector3(-2.3, 15.3, -9.4), 0.95, 0.2, 6)
-	vbar(Vector3(-2.3, 14.4, -9.4), Vector3(-2.3, 6.4, -9.9), 0.07, &"cable")
-	vbox(Vector3(-2.3, 5.2, -9.9), Vector3(0.7, 1.3, 0.5), &"rust")            # counterweight
+	mine.cage(Vector3(2.3, 0, -5.0), 15.3)
+	mine.wheel(Vector3(2.3, 15.3, -5.0), 0.95, 0.2, 6)
 	for x: float in [-6.5, 6.5]:
 		mine.timbering(x, -signf(x), -13.5, -0.5, 0.0, 17.0, 3.2)
-	HallKit.new(self).at(Vector3(-0.9, 0.1, -9.4), 0.5).ore_tub(&"rock_dark")
-	cover_col(Vector3(-0.9, 0, -9.4), Vector3(1.8, 1.5, 2.4))
-
+	HallKit.new(self).at(Vector3(-4.1, 0.1, -8.7)).ore_tub(&"rock_dark")
+	cover_col(Vector3(-4.1, 0, -8.7), Vector3(1.8, 1.5, 2.4))
 	if not bare:
-		_prop_col(Vector3(0, 4, -12.9), &"tool_cart", Vector3(1.27, 0.97, 0.75))
-		_covers.append(Vector3(0, 4, -11.6))
-		# The guard and the back wall leave cover only to either side of the tote.
+		_prop_cover(Vector3(-4.8, 4, -9.1), &"tool_cart", Vector3(1.27, 0.97, 0.75))
 		_prop_col(Vector3(3.5, 12, -12.5), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
 		_covers.append(Vector3(2.1, 12, -12.5))
 		_covers.append(Vector3(4.9, 12, -12.5))
@@ -154,18 +172,18 @@ func _up() -> void:
 	ChunkDress.door_surround(self, 0.0, -13.5, 1.0, 12.0, DOOR_W, DOOR_H)
 	_shaft_dress(7.0, 0.0, 17.0, -14.0, 0.0, [Vector3(-6.3, 3.0, -4), Vector3(6.3, 7.0, -9), Vector3(-6.3, 11.0, -4), Vector3(6.3, 15.0, -9), Vector3(0, 16.7, -7.5)])
 
-	ChunkDress.lane_x(self, -1.0, 0, 4.5, 0.07, 8.0, &"paint_white")
-	DressD.strip_light(self, Vector3(0, 3.6, -9.45), &"lamp_warm")
-	DressD.strip_light(self, Vector3(3.65, 11.6, -11.65), &"lamp_cool")
+	_shaft_lighting()
+	DressD.strip_light(self, Vector3(0, 7.6, -5.55), &"lamp_warm")
+	DressD.strip_light(self, Vector3(2.25, 11.6, -11.65), &"lamp_cool")
 	alt("vertical")
-	slot(Vector3(0, 0, -7), &"ground")
+	slot(Vector3(-3.9, 0, -5), &"ground")
 	slot(Vector3(5, 0, -10), &"ground")
-	slot(Vector3(0, 4, -10.0), &"elevated")
-	slot(Vector3(-4, 12, -12.5), &"elevated")
-	light(Vector3(-4.8, 3.35, -4), 11.0, 3.6, WARM)              # the first flight is the brightest thing at the way in
-	light(Vector3(-4.8, 11.1, -4.2), 11.0, 2.1, WARM)
-	light(Vector3(3.65, 11.15, -11.65), 13.0, 3.0, COOL)
-	light(Vector3(5.1, 7, -9), 11.0, 2.7, COOL)
+	slot(Vector3(-3.1, 4, -10), &"elevated")
+	slot(Vector3(2, 12, -12.5), &"elevated")
+	light(Vector3(0, 6.85, -6.4), 10.0, 3.4, WARM)
+	light(Vector3(-4.1, 12.35, -5.7), 11.0, 2.4, WARM)
+	light(Vector3(2.25, 11.15, -11.65), 13.0, 3.0, COOL)
+	light(Vector3(4.65, 9.5, -6.2), 11.0, 2.7, COOL)
 	reverb(Vector3(0, 8, -7), Vector3(14, 17, 14), &"hall")
 	_relay_room()
 
@@ -223,54 +241,52 @@ func _top() -> void:
 	wall_z(-41.75, -12, 12, -12, 9, [0.0], &"brick_dark")
 	wall_x(-11.75, -42, 0, -12, 9, [], &"brick_dark")
 	wall_x(11.75, -42, 0, -12, 9, [], &"brick_dark")
-	floor_(-5, 5, -8, 0, 0, &"concrete", 0.4)
-	# Offset descents force a turn on the crosswalk. The west stair leads to a second approach through the cargo aisle.
-	stairs(Vector3(-2.6, 0, -8), Vector3(-2.6, -6, -22), 3.0, &"steel")
-	floor_(-10, 6, -26, -22, -6, &"steel", 0.4)
-	stairs(Vector3(2.6, -6, -26), Vector3(2.6, -12, -38), 3.0, &"steel")
-	stairs(Vector3(-8, -6, -26), Vector3(-8, -12, -37), 2.4, &"steel_light")
-	DressD.guard(self, Vector3(-9.92, -6, -22.08), Vector3(-4.28, -6, -22.08))
-	DressD.guard(self, Vector3(-0.88, -6, -22.08), Vector3(5.92, -6, -22.08))
-	DressD.guard(self, Vector3(-6.54, -6, -25.92), Vector3(0.9, -6, -25.92))
-	DressD.guard(self, Vector3(4.3, -6, -25.92), Vector3(5.92, -6, -25.92))
-	for x in [-9.92, 5.92]:
-		DressD.guard(self, Vector3(x, -6, -22.08), Vector3(x, -6, -25.92))
-	for x in [-9.45, -1.7, 5.4]:
-		pillar(Vector3(x, -12, -24), 5.6, 0.46, &"paint_blue")
-		DressD.column(self, Vector3(x, -12, -24), 0.46, 5.6)
-		for dz in [-1.65, 1.65]:
-			vbar(Vector3(x, -8, -24), Vector3(x, -6.36, -24 + dz), 0.18, &"steel")
+	# A broad stair aimed at the door feeds two narrower descents on the
+	# outside edges. The empty centre below stays open for a grapple or drop.
+	floor_(-5, 5, -7, 0, 0, &"concrete", 0.4)
+	stairs(Vector3(0, 0, -7), Vector3(0, -6, -22), 3.8, &"steel_light")
+	floor_(-7.3, 7.3, -26, -22, -6, &"steel_light", 0.4)
+	for side: float in [-1, 1]:
+		var stair_x := side * 5
+		stairs(Vector3(stair_x, -6, -26), Vector3(stair_x, -12, -37), 3, &"steel_light")
+		DressD.guard(self, Vector3(side * 2.07, 0, -6.92), Vector3(side * 4.88, 0, -6.92))
+		DressD.guard(self, Vector3(side * 2.07, -6, -22.08), Vector3(side * 7.22, -6, -22.08))
+		DressD.guard(self, Vector3(side * 7.22, -6, -22.08), Vector3(side * 7.22, -6, -25.92))
+		ChunkDress.lane(self, stair_x, -38.6, -37.05, 0.09, -12, &"paint_white")
+		var base := Vector3(side * 6.85, -12, -24)
+		pillar(base, 5.6, 0.46, &"paint_blue")
+		DressD.column(self, base, 0.46, 5.6)
+		for dz: float in [-1.65, 1.65]:
+			vbar(base + Vector3.UP * 4, base + Vector3(-side * 2.4, 5.62, dz), 0.18, &"steel")
+		# Follow the inside stringers all the way down into the light.
+		var edge := side * 3.52
+		vbar(Vector3(edge, -6.08, -26), Vector3(edge, -12.02, -37), 0.085, &"lamp_dim" if side < 0 else &"lamp_cool_dim")
+	DressD.guard(self, Vector3(-3.3, -6, -25.92), Vector3(3.3, -6, -25.92))
 	for z in [-22.4, -25.6]:
-		ChunkDress.ceiling_beam(self, -10, 6, z, -6.4, 0.32, 0.3)
+		ChunkDress.ceiling_beam(self, -7.3, 7.3, z, -6.4, 0.32, 0.3)
 	for sx in [-4.6, 4.6]:
 		pillar(Vector3(sx, -12, -4.0), 11.6, 0.5, &"paint_blue")
 		DressD.column(self, Vector3(sx, -12, -4.0), 0.5, 11.6)
-	# The cargo stack on the west wall and the caged tank on the east mark the two descents.
-	var cs := Vector3(2.442, 2.591, 6.14)
-	cover_col(Vector3(-8, -12, -12), cs)
-	ChunkDress.kit(self, &"container_20ft_rust", Vector3(-8, -12, -12), cs, true)
-	_prop_cols[_cols.size()] = true
-	colbox(Vector3(-8, -9.409, -11), Vector3(2.4, 2.6, 3.6))
-	ChunkDress.cargo_block(self, Vector3(-8, -9.409, -11), 2, 3, 2, 2, 1.2, 1.2, 1.3)
+	# A single ore siding faces the engine across a clear central aisle.
 	var mine := Mine.new(self)
-	mine.winder(Vector3(6.6, -12, -15.3), [Vector3(0.6, 7.3, -33.0), Vector3(2.6, 7.3, -33.4)])
-	for x: float in [0.6, 2.6]:
-		mine.wheel(Vector3(x, 6.6, -33.4), 1.3, 0.24, 6)
-
-	light(Vector3(5.0, -6.6, -10.6), 12.0, 2.8, WARM)
-	for i in 3:
-		HallKit.new(self).at(Vector3(-3.0, -11.9, -9.0 - i * 3.0)).ore_tub(&"rock_dark")
-		cover_col(Vector3(-3.0, -12, -9.0 - i * 3.0), Vector3(1.8, 1.5, 2.4))
-	for x: float in [-3.62, -2.38]:
-		vbar(Vector3(x, -11.95, -4.0), Vector3(x, -11.95, -38.0), 0.08, &"rust", 0.1)
+	mine.winder(Vector3(6.6, -12, -13.6), [Vector3(7.7, 7.3, -30.0), Vector3(9.3, 7.3, -30.0)])
+	for x: float in [7.7, 9.3]:
+		mine.wheel(Vector3(x, 6.6, -30), 1.3, 0.24, 6)
+	for z: float in [-12, -15]:
+		HallKit.new(self).at(Vector3(-6, -11.9, z)).ore_tub(&"rock_dark")
+		cover_col(Vector3(-6, -12, z), Vector3(1.8, 1.5, 2.4))
+	for x: float in [-6.62, -5.38]:
+		vbar(Vector3(x, -11.95, -4.5), Vector3(x, -11.95, -21.0), 0.08, &"rust", 0.1)
 	_prop_cols[_cols.size()] = true
-	colbox(Vector3(8, -12, -30), Vector3(3.6, 7.0, 3.6), true)
-	ChunkDress.tank_caged(self, Vector3(8, -12, -30), 3.6, 7.0, &"steel_light")
+	colbox(Vector3(9, -12, -30), Vector3(3.6, 7.0, 3.6), true)
+	ChunkDress.tank_caged(self, Vector3(9, -12, -30), 3.6, 7.0, &"steel_light")
+	var cs := Vector3(2.442, 2.591, 6.14)
+	cover_col(Vector3(-9, -12, -31), cs)
+	ChunkDress.kit(self, &"container_20ft_rust", Vector3(-9, -12, -31), cs, true)
 	if not bare:
-		cover_col(Vector3(-8, -12, -17.5), Vector3(2.4, 1.3, 2.4))
-		ChunkDress.cargo_block(self, Vector3(-8, -12, -17.5), 2, 2, 1, 1, 1.2, 1.2, 1.3)
-		cover_col(Vector3(6, -12, -36), Vector3(2.6, 1.2, 1.6))
-		ChunkDress.cargo_block(self, Vector3(6, -12, -36), 2, 1, 1, 2, 1.3, 1.6, 1.2)
+		_prop_cover(Vector3(-3, -12, -20.5), &"pallet_boxes", Vector3(1.6, 1.38, 1.1))
+		_prop_cover(Vector3(2.3, -12, -28), &"ibc_tote", Vector3(1.2, 1.18, 1.165))
+		_prop_cover(Vector3(-2.2, -12, -35.6), &"tool_cart", Vector3(1.27, 0.97, 0.75))
 	for z in [-8.0, -18.0, -30.0]:
 		boxc(Vector3(0, 8.4, z), Vector3(23, 0.6, 0.7), &"steel", false, false)
 		anchor(Vector3(-6, 6.8, z))
@@ -290,8 +306,8 @@ func _top() -> void:
 	# Clerestory bays and ventilation panels sit between the structural frames.
 	for side in [-1.0, 1.0]:
 		var x: float = side * 4.88
-		DressD.guard(self, Vector3(x, 0, -0.55), Vector3(x, 0, -7.94))
-		ChunkDress.lane(self, -2.6 + side * 1.4, -7.9, -2.8, 0.07, 0, &"paint_white")
+		DressD.guard(self, Vector3(x, 0, -0.55), Vector3(x, 0, -6.92))
+		ChunkDress.lane(self, side * 1.72, -6.9, -2.8, 0.07, 0, &"paint_white")
 		for bay in [1, 2, 3, 5, 6, 7]:
 			var z: float = -0.5 - (bay + 0.5) * 41.0 / 9.0
 			ChunkDress.bay_window_cool(self, Vector3(side * 11.5, 4.85, z), 3.65, 2.4, Vector3.LEFT * side, bay)
@@ -299,20 +315,23 @@ func _top() -> void:
 			DressD.grille(self, Vector3(11.5 * side, -6, z), -side, 2.95, 1.85)
 		ChunkDress.wall_pipe(self, 11.5 * side, -side, -3.6, -41.5, -0.5, 0.26, &"steel_light", 0.28)
 
-	ChunkDress.lane_x(self, -24.0, -8.0, 2.6, 0.08, -6.0, &"paint_white")
-	for x in [-8.0, 2.6]:
+	ChunkDress.lane_x(self, -24, -5, 5, 0.09, -6, &"paint_white")
+	ChunkDress.lane_x(self, -38.6, -5, 5, 0.09, -12, &"paint_white")
+	light(Vector3(0, 1.25, -13), 13, 3.0, COOL)
+	light(Vector3(0, -2.65, -23.6), 11, 2.6, WARM)
+	for x: float in [-5, 5]:
 		DressD.strip_light(self, Vector3(x, -6.4, -25.16), &"lamp_warm")
-		light(Vector3(x, -6.85, -25.16), 10.0, 2.3, WARM)
+		light(Vector3(x, -5.25, -31), 10.0, 2.6, WARM if x < 0 else COOL)
 	for x in [-2.4, 2.4]:
 		ChunkDress.cage_light(self, Vector3(x, -8.6, -41.4), 0, &"lamp_cool")
 	light(Vector3(0, -8.65, -40.5), 12.0, 3.5, COOL)
 	alt("vertical")
 	alt("catwalk")
-	for p in [Vector3(-8, -12, -20.4), Vector3(7, -12, -24), Vector3(0, -12, -34), Vector3(-6, -12, -5)]:
+	for p in [Vector3(-8, -12, -20.4), Vector3(8.7, -12, -23), Vector3(0, -12, -34), Vector3(-8.1, -12, -7)]:
 		slot(p, &"ground")
 	slot(Vector3(0, -6, -24), &"elevated")
-	ChunkDress.lane(self, -3.8, -39, -5.5, 0.12, -12)
-	ChunkDress.lane(self, 0.15, -39, -5.5, 0.12, -12)
+	ChunkDress.lane(self, -1.3, -38.5, -5.5, 0.12, -12)
+	ChunkDress.lane(self, 1.3, -38.5, -5.5, 0.12, -12)
 	ChunkDress.stain(self, -7.2, -16.3, 3.2, 1.8, -12)
 	ChunkDress.stain(self, 5.7, -33.45, 3.8, 2.55, -12, true)
 	# Lamp room on the landing: here the shift hung up its helmets for the last time.
@@ -323,12 +342,11 @@ func _top() -> void:
 		room.put(&"sacks", Vector3(-4.0, 0, -2.0), 0.3)
 
 	if not bare:
-		Ground.coat(self, &"floor_worn", -2.2, 2.2, -7.5, -0.9)
+		Ground.coat(self, &"floor_worn", -2.2, 2.2, -6.9, -0.9)
 		Ground.coat(self, &"floor_worn", -5.4, 4.6, -39.6, -5.4, -11.997)
 	Ground.field(self, &"cinder", Vector3(-3.0, -12, -12.0), Vector2(1.9, 5.6), 0.0, 0.006, 3)
 	Ground.field(self, &"cinder", Vector3(4.6, -12, -20.6), Vector2(2.4, 1.4), 0.3, 0.007, 5)
 	Ground.crack(self, Vector3(-1.0, -12, -28.0), 0.9, 4.6)
-	HallFill.run(self, {"tags": "freight works", "islands": 3, "way": 1.5, "levels": [-12.0, -6.0], "shut": [Rect2(-3.6, -3.2, 7.2, 3.2)], "island_ids": [&"sandbags", &"reel", &"timber"]})
 	reverb(Vector3(0, -2, -21), Vector3(24, 21, 42), &"hall")
 
 ## Cover with its own prop look at natural proportions.

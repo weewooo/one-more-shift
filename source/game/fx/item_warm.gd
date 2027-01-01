@@ -41,6 +41,10 @@ static func fill(stage: Node3D, slice: Callable) -> void:
 	_mesh(stage, Conduction.sample(), null)
 	stage.add_child(EnemySkin.shield())
 	stage.add_child(ThrowCue.ring())
+	var marker := HookMarker.new()
+	stage.add_child(marker)
+	marker.position = Vector3(0, 1, 0.5)
+	marker.visible = true
 	var words := ThrowCue.label()
 	words.text = "KICK"
 	stage.add_child(words)

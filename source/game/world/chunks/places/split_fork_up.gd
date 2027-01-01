@@ -1,5 +1,5 @@
 extends "res://game/world/chunks/kit_place.gd"
-## Crane hall: the lorry waits beside the container that the crane has just set down. Goods in groups along both ways that part here.
+## Crane hall: the crane parks over the west siding and the lorry docks under the east gallery.
 const BARE := true
 const BLUE := &"paint_blue"
 const OCHRE := &"paint_ochre"
@@ -7,18 +7,16 @@ const IVORY := &"slab_pale"
 const WALL := &"paint_blue"
 
 func build() -> void:
-	marks.cab(Vector3(-6.4, 5.76, -12.35), 0.0)
+	marks.cab(Vector3(-8.1, 5.76, -12.35), 0.0)
 	_clock(Vector3(-9.0, 5.8, -39.3), 1.5)
-	# The lorry stands left of the low way (door to door, 3 m), the baling press behind the container, the strapped goods by the wall of the
-	# far door. Nothing stands on the line, nothing between the door and the stair.
-	truck(-7.1, -13.6, 7.0, BLUE, &"panel_sand")
-	put("press", 0.4, 0, -18.4, 2.4, 1.25, 1.3, 0, [BLUE, OCHRE])
-	put("straps", 0.4, 0, -21.0, 2.5, 1.15, 1.1, 0, [&"wood", OCHRE])
+	truck(9.8, -22.3, 7.0, BLUE, &"panel_sand")
+	put("press", -4.65, 0, -18.4, 2.4, 1.25, 1.3, 0, [BLUE, OCHRE])
+	put("straps", 2.8, 0, -23.8, 2.5, 1.15, 1.1, 0, [&"wood", OCHRE])
 	put("straps", -13.4, 0, -31.6, 2.4, 1.15, 1.1, 90, [&"wood", BLUE])
-	put("pallets", -13.3, 0, -34.8, 2.6, 1.2, 1.3, 90, [&"pallet_boxes", &"pallet_boxes_open"])
+	put("pallets", 5.65, 0, -32.8, 2.6, 1.2, 1.3, 90, [&"pallet_boxes", &"pallet_boxes_open"])
 	_walls()
 	_floor()
-	c.light(Vector3(1.2, 5.3, -8.6), 9.5, 3.4, Color("ffb368"))           # on the container
+	c.light(Vector3(10.2, 5.4, -9.6), 9.5, 2.8, Color("ffcf93"))
 	c.light(Vector3(5.0, 4.6, -6.6), 7.5, 2.6, Color("ffc277"))           # on the first steps
 	c.light(Vector3(-4.6, 4.9, -32.0), 9.0, 2.6, Color("ffbe75"))
 	c.light(Vector3(-9.0, 4.9, -21.0), 9.0, 2.0, Color("b6dcff"))

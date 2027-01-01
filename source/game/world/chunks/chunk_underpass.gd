@@ -28,8 +28,8 @@ func _layout() -> void:
 	_ribs()
 	_services()
 	_shop()
-	# Its door is shut: nothing narrows the walk, and it is live only once somebody tears the door off.
-	hazard_scene(&"electric_closed", Vector3(-2.275, 0, -8.0), PI * 0.5)
+	# Recess the cabinet in the west wall, retaining the lashable door.
+	hazard_scene(&"electric_closed", Vector3(-2.71, 0, -8.0), PI * 0.5)
 	anchor(Vector3(0, H - 0.5, -3.5))
 	anchor(Vector3(-0.3, H - 0.4, -8.5))
 	alt("dry walkway")
@@ -44,7 +44,11 @@ func _shell() -> void:
 	floor_(-3, 3, -L, 0, H + 0.5, &"concrete_dark")
 	for z: float in [-0.25, -L + 0.25]:
 		wall_z(z, -3, 3, 0, H, [0.0], &"glaze_navy")
-	wall_x(-2.75, -L, 0, 0, H, [], &"glaze_navy")
+	# The 45 cm body fits behind the tiles with a solid backing to seal the room.
+	wall_x(-2.75, -L, -8.85, 0, H, [], &"glaze_navy")
+	wall_x(-2.75, -7.15, 0, 0, H, [], &"glaze_navy")
+	box(Vector3(-2.75, 2.1, -8), Vector3(0.5, H - 2.1, 1.7), &"glaze_navy")
+	box(Vector3(-2.97, 0, -8), Vector3(0.06, 2.1, 1.7), &"trim")
 	wall_x(2.75, -L, SHOP[0], 0, H, [], &"glaze_navy")
 	wall_x(2.75, SHOP[1], 0, 0, H, [], &"glaze_navy")
 	# Below street level the east wall goes on down to the trench floor, with the counter cut into it.
@@ -127,7 +131,7 @@ func _services() -> void:
 		var z := -7.62 - i * 0.2
 		vpipe(Vector3(-2.42, 1.95, z), Vector3(-2.42, H - 0.2 - i * 0.07, z), 0.034, &"cable", 7)
 		vpipe(Vector3(-2.42, H - 0.2 - i * 0.07, z), Vector3(1.8, H - 0.2 - i * 0.07, z), 0.034, &"cable", 7)
-	vbox(Vector3(-2.38, 2.02, -8.0), Vector3(0.24, 0.13, 1.25), &"trim")
+	vbox(Vector3(-2.65, 1.96, -8.0), Vector3(0.56, 0.14, 1.7), &"trim")
 	for lamp: Array in [[Vector3(-0.83, 3.62, -4.46), 0.94, &"lamp_cool", Color("bcdcff"), 6.2, 2.0], [Vector3(1.0, 3.62, -7.5), 0.75, &"lamp_cool", Color("bcdcff"), 6.0, 1.5],
 			[Vector3(0.07, 3.62, -10.2), 1.1, &"lamp_white", Color("e6eefc"), 6.0, 2.2]]:
 		var p: Vector3 = lamp[0]

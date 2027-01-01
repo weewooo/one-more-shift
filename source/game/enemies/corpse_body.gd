@@ -23,7 +23,7 @@ const FIRST_LEG := 0.06         ## s, the legs never let go together
 ## The infected drop in the tick of the shot (owner, 2026-12-30: "kurz Standbild und dann fallen sie erst um").
 const STANDS := {&"light": Vector2(0.08, 0.45), &"runner": Vector2(0.04, 0.14), &"heavy": Vector2(0.0, 0.05), &"blast": Vector2(0.0, 0.0)}
 const RUNS := 2.9               ## m/s from which a zombie falls over his own speed
-const ZOMBIE_TIP := Vector2(1.5, 2.6)      ## rad/s he goes over with, weak and strong gun: the whole body over its feet, the trunk a little ahead
+const ZOMBIE_TIP := Vector2(0.85, 2.1)      ## rad/s he goes over with, weak and strong gun: the whole body over its feet, the trunk a little ahead
 const ZOMBIE_TRUNK := 2.6       ## his spine stays this much stiffer while he falls, or he would fold up backwards at the belt
 const HEAD_SPEED := 3.5         ## m/s the head may get from the shot that kills, more would pull the trunk over backwards by the neck
 const HEAD_REACH := 0.22        ## s an arm still flies up after a shot in the head
@@ -47,6 +47,7 @@ var lying := 0.0                ## s with support under the hips
 var _calm := 0.0
 var _tension := 1.0
 var _spine := 1.0
+var _yielding := false             ## walking infected, regular body hit
 var _first := "Left"            ## side whose leg gives way first
 var _blank := 0.0               ## s he still stands before anything gives
 var _stiff := 1.0               ## how long the other leg holds, 0 = both go at once
@@ -92,6 +93,12 @@ func begin(owner_body: EnemyPhysical, info: Dictionary) -> void:
 	var headshot := shot and body.age <= 0.05 and (bone in ["Head", "Neck"] or info.has("zone") and int(info["zone"]) == WeaponDef.Zone.HEAD)
 	if headshot and dir.slide(Vector3.UP).length() > 0.1:
 		_choose_fall(info, dir)
+	# The spine still has joint limits. Release muscle tension before landing
+	# so the knees can fold under the pelvis instead of pivoting on both heels.
+	_yielding = actor != null and actor.hunt != null and shot and not headshot and body.age <= 0.05 and int(info.get("pellet_hits", 1)) <= 3 and info.get("source") not in ["hazard", "impact", "explosion"]
+	if _yielding:
+		_spine = 1.35
+		_stiff *= 0.55
 	_blank = _stands(info)
 	_hold()
 	_reach_out(info, bone, dir)
@@ -233,6 +240,12 @@ func _reach_out(info: Dictionary, bone: String, dir: Vector3) -> void:
 		strength.trunk = (Vector3.UP - flat * 0.35).normalized()
 	elif region in [&"torso", &"hips", &"legs"]:
 		strength.trunk = (Vector3.UP * 0.75 - flat * (0.75 if region != &"torso" or bone == "Spine" else 0.5)).normalized()
+	if _yielding:
+		# One short reflex, then let gravity and contacts decide the pose.
+		strength.start(0.38, speed if speed.length() > RUNS else flat)
+		strength.trunk_for = 0.16
+		strength.lower = _first
+		strength.plan[_first] = Strength.Do.FLOOR
 	if int(info.get("pellet_hits", 1)) > 3 or info.get("source") == "explosion":
 		strength.trunk = Vector3.ZERO
 		strength.plan = {near: Strength.Do.THROWN, far: Strength.Do.THROWN}
@@ -273,7 +286,10 @@ func _tip(dir: Vector3, push: float, bone: String, point: Vector3) -> void:
 	var amount := clampf(push / 62.0 * 1.6, 0.6, 3.2) if push < 200.0 else 4.6      # only a full shotgun blast throws him over
 	var undead: bool = body.get_parent() is Rifleman and (body.get_parent() as Rifleman).hunt != null
 	if undead:
-		amount = clampf(amount * 1.8, ZOMBIE_TIP.x, maxf(ZOMBIE_TIP.y, amount))
+		if _yielding:
+			amount = clampf(amount * 1.3, ZOMBIE_TIP.x, ZOMBIE_TIP.y)
+		else:
+			amount = clampf(amount * 1.8, 1.5, maxf(2.6, amount))
 	if region == &"head":
 		amount = maxf(amount, 1.2)
 	elif region in [&"legs", &"hips"] or bone == "Spine":
@@ -284,7 +300,15 @@ func _tip(dir: Vector3, push: float, bone: String, point: Vector3) -> void:
 	if undead and speed.length() < RUNS:
 		var base := (body.by_name["LeftFoot"] as PhysicalBone3D).global_position.lerp((body.by_name["RightFoot"] as PhysicalBone3D).global_position, 0.5).y
 		for pb in body.bones:
-			pb.linear_velocity += flat * absf(amount) * maxf(0.0, pb.global_position.y - base) * 0.75 * body.lt.scale
+			# Leave the feet planted. Low hits send the legs away and the
+			# upper body forward. A chest hit lets the pelvis sink first.
+			if _yielding:
+				if _is_leg(pb):
+					continue
+				var height := maxf(0.0, pb.global_position.y - hips.global_position.y)
+				pb.linear_velocity += flat * amount * height * body.lt.scale
+			else:
+				pb.linear_velocity += flat * absf(amount) * maxf(0.0, pb.global_position.y - base) * 0.75 * body.lt.scale
 		amount *= 0.4
 	var turn := Vector3.UP.cross(flat) * amount * (0.35 if later else 1.0) * maxf(0.0, 1.0 - speed.length() / 1.6)
 	# A runner goes down over his own speed.
@@ -467,9 +491,9 @@ func _hold() -> void:
 		return
 	var k := _tension
 	var t := age - _blank
-	var trunk := lerpf(LIMP, TRUNK * _spine, k * (1.0 - smoothstep(0.1, TRUNK_TIME, t)))
+	var trunk := lerpf(LIMP, TRUNK * _spine, k * (1.0 - smoothstep(0.1, 0.32 if _yielding else TRUNK_TIME, t)))
 	var weak := lerpf(LIMP, LEGS, _stiff * (1.0 - smoothstep(0.0, FIRST_LEG + _blank * 0.45, t + _blank * 0.45)))
-	var strong := lerpf(LIMP, LEGS, _stiff * (1.0 - smoothstep(0.1, OTHER_LEG, t)))
+	var strong := lerpf(LIMP, LEGS, _stiff * (1.0 - smoothstep(0.06 if _yielding else 0.1, 0.19 if _yielding else OTHER_LEG, t)))
 	body.joints.hold(trunk * s2, (weak if _first == "Left" else strong) * s2, (strong if _first == "Left" else weak) * s2, minf(ARMS, trunk) * s2)
 
 func tick(delta: float) -> void:
@@ -509,13 +533,7 @@ func tick(delta: float) -> void:
 		body._pin_age += dt
 		line = lerpf(1.0, 5.0, smoothstep(0.06, 0.55, body._pin_age))
 		turn = line
-	for pb in body.bones:
-		if changed:
-			pb.linear_velocity *= r
-			pb.angular_velocity *= r
-		pb.gravity_scale = body.cfg.ragdoll_gravity * s * s
-		pb.linear_damp = line * s
-		pb.angular_damp = turn * s
+	body.sync_bones(body.cfg.ragdoll_gravity * s * s, line * s, turn * s, r if changed else 1.0)
 	strength.tick(body, delta)
 	if _guided > 0.0:
 		_follow(dt, s)
@@ -526,6 +544,8 @@ func tick(delta: float) -> void:
 
 ## s at which a knee is pushed in for the n-th time.
 func _gives(n: int) -> float:
+	if _yielding and n == 1:
+		return 0.14
 	if _fall.is_empty():
 		return GIVE_WAY[n] + _blank * (0.6 if n == 0 else 1.0)
 	var legs: Vector2 = _fall["legs"]

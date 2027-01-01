@@ -49,9 +49,13 @@ void fragment() {
 	vec4 s = pt_surface();
 	s.x -= pt_g.w * (1.0 - COLOR.a) * (0.45 + s.x * 0.5);
 	vec3 paint = COLOR.rgb;
-	float top = max(paint.r, max(paint.g, paint.b));
-	float loud = smoothstep(0.55, 0.95, (top - min(paint.r, min(paint.g, paint.b))) / max(top, 0.001)) * smoothstep(0.2, 0.6, top);
-	paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.55, 0.15))) * vec3(1.05, 1.0, 0.85), pt_g.z * loud);
+	// Room materials normally use vertex colours unchanged. Only a muted tint
+	// needs the saturation, luminance and highlight calculations.
+	if (pt_g.z != 0.0 && pt_g.y != 0.0) {
+		float top = max(paint.r, max(paint.g, paint.b));
+		float loud = smoothstep(0.55, 0.95, (top - min(paint.r, min(paint.g, paint.b))) / max(top, 0.001)) * smoothstep(0.2, 0.6, top);
+		paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.55, 0.15))) * vec3(1.05, 1.0, 0.85), pt_g.z * loud);
+	}
 	ALBEDO = pt_color(s, pt_a.rgb * mix(vec3(1.0), paint, pt_g.y), pt_b.rgb);
 	ROUGHNESS = pt_f.z;
 	METALLIC = pt_f.w;

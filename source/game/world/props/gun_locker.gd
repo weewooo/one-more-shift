@@ -76,16 +76,33 @@ func stock(ids: Array[StringName], key: String) -> void:
 		gun.handed.connect(_on_handed.bind(i))
 		gun.share(StringName("%s_%d" % [key, i]))
 		guns.append(gun)
-		var sign := Label3D.new()
-		sign.text = def.display_name.to_upper()
-		sign.font = UiStyle.head_font()
-		sign.font_size = 64
-		sign.pixel_size = 0.0014
-		sign.modulate = UiStyle.INK
-		sign.outline_size = 0
+		var sign := _label(def.display_name.to_upper())
 		sign.position = Vector3(0, SHELVES[i] - 0.045, D + 0.012)
 		add_child(sign)
 		_signs.append(sign)
+
+static func _label(title: String) -> Label3D:
+	var sign := Label3D.new()
+	sign.text = title
+	sign.font = UiStyle.head_font()
+	sign.font_size = 64
+	sign.pixel_size = 0.0014
+	sign.modulate = UiStyle.INK
+	sign.outline_size = 0
+	return sign
+
+## Use only render nodes on the warm-up stage. No drops, physics or network IDs.
+static func warm_nodes() -> Array[GeometryInstance3D]:
+	_build_meshes()
+	var nodes: Array[GeometryInstance3D] = []
+	for mesh: ArrayMesh in [_shell, _slat]:
+		var sample := MeshInstance3D.new()
+		sample.mesh = mesh
+		nodes.append(sample)
+	var sign := _label("ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789-")
+	sign.position = Vector3(0, 1, 0.5)
+	nodes.append(sign)
+	return nodes
 
 func _may_take(who: Node) -> bool:
 	return not _served.has(NetShare.seat_of(who))
@@ -153,14 +170,22 @@ static func find_wall(room: ChunkBase) -> Dictionary:
 	var best := {}
 	var best_score := INF
 	var z := -2.2
+	var query := PhysicsRayQueryParameters3D.new()
+	query.collision_mask = 1
+	# The two indoor links have continuous side walls at +/-2.5 m.
+	# No candidate beyond the centre can win once even a bare wall loses.
+	var max_x := 2.501 if room.chunk_id in [&"corridor_straight", &"service_tunnel"] else 9.001
 	while z > room.bounds.position.z + 2.0:
+		if z < -5.0 and absf(z + 5.0) - max_x >= best_score:
+			break
 		for side: float in [-1.0, 1.0]:
 			var x := INF
 			var flat := true
 			for dz: float in [-0.95, 0.0, 0.95]:
 				for y: float in [0.5, 1.9]:
-					var from := room.to_global(Vector3(0, y, z + dz))
-					var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, room.to_global(Vector3(side * 9.0, y, z + dz)), 1))
+					query.from = room.to_global(Vector3(0, y, z + dz))
+					query.to = room.to_global(Vector3(side * 9.0, y, z + dz))
+					var hit := space.intersect_ray(query)
 					if hit.is_empty():
 						flat = false
 						break
@@ -174,13 +199,14 @@ static func find_wall(room: ChunkBase) -> Dictionary:
 					break
 			if not flat or x < 2.0:
 				continue
+			var score := absf(z + 5.0) - x
+			if score >= best_score:
+				continue
 			var foot := Vector3(side * (x - 0.6), 0, z)
 			var y0 := room._floor_y(foot + Vector3.UP * 0.6)
 			if is_nan(y0) or absf(y0) > 0.12:
 				continue
-			var score := absf(z + 5.0) - x
-			if score < best_score:
-				best_score = score
-				best = {"xform": Transform3D(Basis(Vector3.UP, -side * PI * 0.5), Vector3(side * (x - OFF_WALL), y0, z))}
+			best_score = score
+			best = {"xform": Transform3D(Basis(Vector3.UP, -side * PI * 0.5), Vector3(side * (x - OFF_WALL), y0, z))}
 		z -= 0.35
 	return best

@@ -668,9 +668,11 @@ func _fit_grip(lod: int) -> void:
 		return
 	var axis := skeleton.global_basis * (skeleton.get_bone_global_pose(_left_hand).origin \
 			- skeleton.get_bone_global_pose(_right_hand).origin)
+	var facing := global_basis
+	var inverse := facing.inverse()
 	if axis.length_squared() < 0.001:
-		axis = -global_basis.z
-	axis = global_basis * _calm_grip(global_basis.inverse() * axis.normalized())
+		axis = -facing.z
+	axis = facing * _calm_grip(inverse * axis.normalized())
 	axis = look.clear_vest(axis, _aim_w)
 	var up := Vector3.RIGHT if absf(axis.normalized().y) > 0.98 else Vector3.UP
 	var frame := Basis.looking_at(axis, up)
@@ -679,8 +681,8 @@ func _fit_grip(lod: int) -> void:
 	var turn := 0.0
 	if had_grip and hit_react.active() and _aim_w < 0.55 and _burst_left <= 0:
 		turn = 3.8 * _pose_step
-	frame = look.fit_grip(frame, _stock_reach, _support_reach, _aim_w, _masked_rig, _gun_hull, global_basis * _grip_frame, turn)
-	_grip_frame = global_basis.inverse() * frame
+	frame = look.fit_grip(frame, _stock_reach, _support_reach, _aim_w, _masked_rig, _gun_hull, facing * _grip_frame, turn)
+	_grip_frame = inverse * frame
 	_grip_fitted = true
 
 func _update_gear() -> void:
@@ -3536,7 +3538,7 @@ func _write_pose(dt: float) -> void:
 		crawl_dist += local.slide(Vector3.UP).length() * step
 		_lie_on_slope(step)
 		_pose_crawl()
-		_pose_hit(step)
+		_pose_hit(step, lod)
 		if _one_hand_gun():
 			_aim_alone(step, _hv.length() < 0.3)
 		else:
@@ -3566,12 +3568,12 @@ func _write_pose(dt: float) -> void:
 		_lie_on_slope(step)
 		if injury.arms_lost() == 2 and lod < 2 and (anim as InfectedAnim)._full == InfectedAnim.Full.NONE:
 			LowCrawl.press(skeleton, 1.2)      # nothing left to push the chest up with
-		_pose_hit(step)
+		_pose_hit(step, lod)
 		return             # the crawl is keyed to the floor
 	_pose_stump(step, local, lod)
 	if lod < 2 and look.is_active():
 		look.apply()
-	_pose_hit(step)
+	_pose_hit(step, lod)
 	var stalking := hunt != null and lod < 2 and not react.staggered() and (_flinch_t <= 0.0 or _melee_t > 0.0)
 	if _one_hand_gun():
 		_aim_alone(step, true)
@@ -3597,9 +3599,9 @@ func _write_pose(dt: float) -> void:
 			limp = 0.0      # the limp is keyed
 		foot.apply(step, global_position.y, turning, moving, is_on_floor(), bracing, limp)
 
-func _pose_hit(dt: float) -> void:
+func _pose_hit(dt: float, lod: int) -> void:
 	hit_react.step(dt)
-	if hit_react.active() and anim_lod() < 2:
+	if hit_react.active() and lod < 2:
 		hit_react.apply(skeleton)
 		if hunt != null or injury.crawling():
 			hit_react.apply_head(skeleton)

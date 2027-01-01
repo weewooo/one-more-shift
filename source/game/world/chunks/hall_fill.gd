@@ -59,18 +59,55 @@ static func run(c: ChunkBase, opts := {}) -> void:
 		_plans[key] = ready
 		_lock.unlock()
 	var kit := Kit.new(c)
+	var accents: Array[Vector3] = []
 	for item: Array in ready:
 		if item[0] == 0:
 			kit.put(item[1], item[2], item[3], false)
 		elif item[0] == 1:
 			kit.put(item[1], item[2], item[3], true)
 		elif item[0] == 2:
+			if _near_route(c, item[2]) or _crowded(c, item[1], item[2], accents):
+				continue
+			accents.append(item[2])
 			kit.at(item[2], item[3])
 			if Kit.MOUNT.has(item[1]):
 				kit.mount(item[1])
 			kit.draw(item[1])
 		else:
 			c.slot(item[2], item[1])
+
+## Do not stack wall details in the same sightline. Keep loose floor dressing
+## outside the approach to each exit, including the middle of branching halls.
+static func _crowded(c: ChunkBase, id: StringName, at: Vector3, placed: Array[Vector3]) -> bool:
+	for other in placed:
+		if absf(other.y - at.y) < 3.2 and (other - at).slide(Vector3.UP).length_squared() < 36.0:
+			return true
+	if not Kit.FLOORS.has(id) or id in Kit.IN_GROUND:
+		return false
+	for entry: ConnectorDef in c._ent:
+		for door: ConnectorDef in c._ext:
+			var nearest := Geometry3D.get_closest_point_to_segment(at, entry.pos, door.pos)
+			if absf(nearest.y - at.y) < 1.5 and nearest.distance_squared_to(at) < 16.0:
+				return true
+	return false
+
+## Leave the backing wall of a wayfinding sign and the landing beside a stair quiet.
+## Apply this to decoration only, after planning, so both saved and fresh plans keep their cover and spawn posts.
+static func _near_route(c: ChunkBase, at: Vector3) -> bool:
+	for port: ConnectorDef in c._ent + c._ext:
+		var offset := at - port.pos
+		if absf(offset.y) > 3.2:
+			continue
+		var depth := offset.dot(port.facing)
+		var across := offset.dot(port.facing.cross(Vector3.UP))
+		if absf(depth) < 4.0 and absf(across) < 5.0:
+			return true
+	for flight: Dictionary in c.stair_runs:
+		var reach: float = flight.width * 0.5 + 1.4
+		for landing: Vector3 in [flight.a, flight.b]:
+			if at.distance_squared_to(landing) < reach * reach:
+				return true
+	return false
 
 func _make(c: ChunkBase, opts: Dictionary) -> Array:
 	room = c

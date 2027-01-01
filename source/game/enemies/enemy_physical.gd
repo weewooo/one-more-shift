@@ -64,6 +64,10 @@ var gone := {}                ## bones of torn-off limbs, left out when muscles 
 var _weak := {}               ## bone -> muscle share while the hit limb is numb
 var _balance_len := 1.0
 var _struggle := 0.0
+var _gravity := NAN
+var _linear_damp := NAN
+var _angular_damp := NAN
+var _probe: PhysicsRayQueryParameters3D
 
 func setup(sk: Skeleton3D, config: EnemyConfig, local_time: LocalTime, exclude: Array = []) -> void:
 	skeleton = sk
@@ -72,6 +76,9 @@ func setup(sk: Skeleton3D, config: EnemyConfig, local_time: LocalTime, exclude: 
 	sim = sk.get_node_or_null("Ragdoll") as PhysicalBoneSimulator3D      # comes with a pooled body (EnemyKit)
 	if sim == null:
 		sim = EnemyRig.build_ragdoll(sk, self)
+	# Live hitboxes follow BoneAttachment3D independently. Avoid copying each
+	# animated pose into collision-free physical bones until the first impact.
+	sim.active = false
 	var actor := get_parent() as Rifleman
 	if actor != null and actor.damageable != null:
 		actor.damageable.died.connect(_begin_finish)
@@ -101,13 +108,18 @@ func start(vel: Vector3, spin := 5.0) -> void:
 	_prev.clear()
 	_lt_prev = lt.scale
 	sim.influence = 1.0
+	# Godot refreshes the current skeleton pose when simulation starts.
+	sim.active = true
 	sim.physical_bones_start_simulation()
+	_gravity = cfg.ragdoll_gravity * lt.scale * lt.scale
+	_linear_damp = NAN
+	_angular_damp = NAN
 	joints.build(skeleton, by_name)
 	joints.hold(LIVING_FRICTION, LIVING_FRICTION, LIVING_FRICTION)
 	for pb in bones:
 		pb.collision_layer = EnemyRig.LAYER_RAG
 		pb.collision_mask = EnemyRig.MASK_RAG
-		pb.gravity_scale = cfg.ragdoll_gravity * lt.scale * lt.scale
+		pb.gravity_scale = _gravity
 		pb.linear_velocity = vel * lt.scale
 		pb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spin * lt.scale
 		pb.reset_physics_interpolation()
@@ -206,7 +218,7 @@ func stumble(vel: Vector3, dir: Vector3, force: float, bone: String, fall: bool)
 func _muscles(delta: float, s: float) -> void:
 	var dt := delta * s
 	var hips := by_name["Hips"] as PhysicalBone3D
-	var floor_hit := _ray(hips.global_position, Vector3.DOWN, 1.35)
+	var floor_hit := _ray(hips.global_position, Vector3.DOWN, 1.35) if soft else {}
 	var stand := 0.0
 	if soft:
 		balance = maxf(0.0, balance - dt)
@@ -436,6 +448,7 @@ func stop() -> void:
 	simulating = false
 	joints.free_all()
 	sim.physical_bones_stop_simulation()
+	sim.active = false
 	sim.influence = 1.0
 	for pb in bones:
 		pb.collision_layer = 0
@@ -592,12 +605,13 @@ func begin_reel(velocity: Vector3, factor: float, seconds: float) -> void:
 	if not simulating or seconds <= 0.0:
 		return
 	_reeling = true
+	_gravity = cfg.ragdoll_gravity
 	lt.push(&"lash_reel", minf(factor, lt.target_scale()), seconds)
 	_lt_prev = lt.scale
 	_prev.clear()
 	for pb in bones:
 		pb.linear_velocity = velocity
-		pb.gravity_scale = cfg.ragdoll_gravity
+		pb.gravity_scale = _gravity
 
 func end_reel() -> void:
 	if not _reeling:
@@ -610,6 +624,28 @@ func end_reel() -> void:
 	for pb in bones:
 		pb.linear_velocity *= _lt_prev
 		pb.angular_velocity *= ratio
+
+## All limbs share these coefficients. Only push changes to the physics server.
+func sync_bones(gravity: float, line: float, turn: float, ratio: float, reeling := false) -> void:
+	var change_g := gravity != _gravity
+	var change_line := line != _linear_damp
+	var change_turn := turn != _angular_damp
+	if ratio == 1.0 and not (change_g or change_line or change_turn):
+		return
+	for pb in bones:
+		if ratio != 1.0:
+			if not reeling:
+				pb.linear_velocity *= ratio
+			pb.angular_velocity *= ratio
+		if change_g:
+			pb.gravity_scale = gravity
+		if change_line:
+			pb.linear_damp = line
+		if change_turn:
+			pb.angular_damp = turn
+	_gravity = gravity
+	_linear_damp = line
+	_angular_damp = turn
 
 ## One physics step (real `delta`; this scales by the owner's LocalTime).
 func tick(delta: float, alive: bool, suspended: bool) -> void:
@@ -632,14 +668,9 @@ func tick(delta: float, alive: bool, suspended: bool) -> void:
 	if is_pinned():
 		_pin_age += delta * s
 		catch_damp = lerpf(1.0, 5.0, smoothstep(0.06, 0.55, _pin_age))
-	for pb in bones:
-		if rescale:
-			if not _reeling:
-				pb.linear_velocity *= r
-			pb.angular_velocity *= r
-		pb.gravity_scale = g * linear_scale * linear_scale
-		pb.linear_damp = maxf(catch_damp, 3.0 if settling else (SUSPEND_LIN_DAMP if suspended else 0.05)) * linear_scale
-		pb.angular_damp = maxf(catch_damp, 3.5 if settling else (1.0 if suspended else 0.3)) * s
+	var line := maxf(catch_damp, 3.0 if settling else (SUSPEND_LIN_DAMP if suspended else 0.05))
+	var turn := maxf(catch_damp, 3.5 if settling else (1.0 if suspended else 0.3))
+	sync_bones(g * linear_scale * linear_scale, line * linear_scale, turn * s, r if rescale else 1.0, _reeling)
 	age += delta * s
 	if alive:
 		_check_impacts(linear_scale)
@@ -750,8 +781,12 @@ func _check_impacts(s: float) -> void:
 
 func _ray(from: Vector3, dir: Vector3, length: float) -> Dictionary:
 	var space := skeleton.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * length, 1)
-	return space.intersect_ray(q)
+	if _probe == null:
+		_probe = PhysicsRayQueryParameters3D.new()
+		_probe.collision_mask = 1
+	_probe.from = from
+	_probe.to = from + dir * length
+	return space.intersect_ray(_probe)
 
 ## Where the body lies, for standing up: ground point under the hips, yaw that makes the getup clip start with the head where
 ## the ragdoll's head is, and which clip (on back / on stomach).

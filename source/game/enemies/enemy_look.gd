@@ -139,26 +139,32 @@ func clear_vest(axis: Vector3, aimed: float) -> Vector3:
 ## Fit a different length of pull and fore-end for each model, in skeleton space.
 ## The torso and aim layers dictate the direction. At low ready the stock drops.
 func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, masked: bool, hull := PackedVector3Array(), previous := Basis.IDENTITY, max_turn := 0.0) -> Basis:
-	var frame := skeleton.global_basis.orthonormalized().transposed() * frame_world
+	var world := skeleton.global_basis.orthonormalized()
+	var frame := world.transposed() * frame_world
 	var shoulder := skeleton.get_bone_global_pose(_trigger_arm.x).origin
 	var height := lerpf(-0.115, -0.021, aimed) - (0.023 if masked else 0.0)
 	var grip := shoulder + frame * Vector3(0.008, height, -stock)
 	if not hull.is_empty():
 		# The gun goes around the vest, never through it: slung forward at rest, straight ahead when shouldered.
-		var clear := clear_trunk(frame, grip, skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin, _chest_axes(), hull, 0.5 * (1.0 - aimed))
+		# Both clearance passes precede arm IK, so they see the same chest.
+		var chest := skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin
+		var across := shoulder - skeleton.get_bone_global_pose(_support_arm.x).origin
+		var up := chest - skeleton.get_bone_global_pose(int(_bones["Spine"])).origin
+		var axes := Basis(across, up, across.cross(up)).orthonormalized()
+		var clear := clear_trunk(frame, grip, chest, axes, hull, 0.5 * (1.0 - aimed))
 		frame = clear[0]
 		grip = clear[1]
-		frame_world = skeleton.global_basis.orthonormalized() * frame
+		frame_world = world * frame
 		if max_turn > 0.0:
 			var last := previous.get_rotation_quaternion()
 			var goal := frame_world.get_rotation_quaternion()
 			var angle := last.angle_to(goal)
 			if angle > max_turn:
 				frame_world = Basis(last.slerp(goal, max_turn / angle))
-				frame = skeleton.global_basis.orthonormalized().transposed() * frame_world
+				frame = world.transposed() * frame_world
 				grip = shoulder + frame * Vector3(0.008, height, -stock)
 				# With the turn spent, translate the grip to keep the stock outside the vest.
-				grip = clear_trunk(frame, grip, skeleton.get_bone_global_pose(int(_bones["Spine2"])).origin, _chest_axes(), hull, 0.0)[1]
+				grip = clear_trunk(frame, grip, chest, axes, hull, 0.0)[1]
 	_reach(_trigger_arm, grip - frame * _trigger_offset, frame * _trigger_wrist)
 	if dangling:
 		_hang_arm()
@@ -177,22 +183,22 @@ func fit_grip(frame_world: Basis, stock: float, support: float, aimed: float, ma
 	if aimed <= 0.0:
 		return frame_world
 	# Sight down the barrel. Keep the impact layer's head snap and independent look.
-	var head := int(_bones["Head"])
-	var rest := skeleton.get_bone_global_rest(head).basis.orthonormalized()
-	var current := skeleton.get_bone_global_pose(head).basis.orthonormalized()
-	var facing := current * rest.transposed() * _skel_axis(Vector3.FORWARD)
+	var current := skeleton.get_bone_global_pose(_head).basis.orthonormalized()
+	var facing := current * _head_rest_inverse * _skel_axis(Vector3.FORWARD)
 	var axis := facing.cross(-frame.z)
 	if axis.length_squared() > 1e-8:
 		var w := aimed * (1.0 - smoothstep(0.02, 0.22, offset(&"head").length()))
 		var angle := minf(0.36, facing.angle_to(-frame.z)) * w
-		rotate_bone(skeleton, int(_bones["Neck"]), axis.normalized(), angle * 0.4)
-		rotate_bone(skeleton, head, axis.normalized(), angle * 0.6)
+		var normal := axis.normalized()
+		rotate_bone(skeleton, _neck, normal, angle * 0.4)
+		rotate_bone(skeleton, _head, normal, angle * 0.6)
 	return frame_world
 
 # Animation changes poses, never the bind direction or bone indices.
 var _head := -1
 var _neck := -1
 var _head_top := -1
+var _head_rest_inverse := Basis.IDENTITY
 var _rest_dir := Vector3.ZERO
 
 func setup(sk: Skeleton3D, owner_body: Node3D) -> void:
@@ -202,6 +208,8 @@ func setup(sk: Skeleton3D, owner_body: Node3D) -> void:
 	_head = sk.find_bone(P + "Head")
 	_neck = sk.find_bone(P + "Neck")
 	_head_top = sk.find_bone(P + "HeadTop_End")
+	if _head >= 0:
+		_head_rest_inverse = sk.get_bone_global_rest(_head).basis.orthonormalized().transposed()
 	if _head >= 0 and _head_top >= 0:
 		_rest_dir = (sk.get_bone_global_rest(_head_top).origin - sk.get_bone_global_rest(_head).origin).normalized()
 	_trigger_arm = _arm_joints("Right")
@@ -502,9 +510,11 @@ func is_active() -> bool:
 
 ## Apply on top of the freshly advanced animation pose.
 func apply() -> void:
-	var up := _skel_axis(Vector3.UP)
-	var right := _skel_axis(Vector3.RIGHT)
-	var fwd := _skel_axis(Vector3.FORWARD)
+	var inv := skeleton.global_basis.inverse()
+	var axes := body.global_basis
+	var up := (inv * axes.y).normalized()
+	var right := (inv * axes.x).normalized()
+	var fwd := (inv * -axes.z).normalized()
 	if _guard_age < 1.08:
 		var guard := _guard_weight()
 		_rot("Spine", right, -0.13 * guard)

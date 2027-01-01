@@ -1,6 +1,5 @@
 extends "res://game/world/chunks/chunk_atrium.gd"
-## Public baths, drained. Shell, stairs and the bridge are those
-## of the atrium. The way out is down the stairs right behind the door and along the corridor.
+## Public baths, drained. A lane between the ticket and shoe counters leads straight into the lower corridor.
 
 const Place := preload("res://game/world/chunks/kit_place.gd")
 const POOL := Vector3(7.5, YB, -39.2)           ## ends in front of the stairs door, not across it
@@ -32,8 +31,6 @@ func _layout() -> void:
 	_glaze()
 	_way_down()
 	_rest_deck()
-	HallFill.run(self, {"tags": "office", "islands": 0, "way": 1.5, "levels": [0.0, YG, YB], "calm": [YG], "gap": Vector2(0.4, 2.0), "floor": 0.0,
-		"skip": [&"cartons", &"desk", &"shelf_office", &"sofa"]})
 
 ## The house has been closed for a while: only the pool, the desk and the way out are lit, the galleries above stay in blue shade.
 func light(pos: Vector3, range_: float, energy: float, color := Color(1.0, 0.88, 0.7)) -> void:
@@ -47,7 +44,7 @@ func _tiles(x0: float, x1: float, z0: float, z1: float, y: float, field: StringN
 	HallKit.inlay(self, x0, x1, z0, z1, y, 0.8, [field, border], true)
 
 func _floors() -> void:
-	_tiles(-9.6, 4.0, -6.8, -0.8, 0.0, &"slab_pale", &"tiles_teal")
+	_tiles(-8.0, 8.0, -10.0, -1.2, 0.0, &"slab_pale", &"tiles_teal")
 	_tiles(-8.0, 8.0, -26.8, -10.0, 0.0, &"slab_pale", &"tiles_teal")
 	_tiles(-14.4, 14.4, -47.2, -28.0, 0.0, &"slab_pale", &"tiles_teal")
 	_tiles(-14.4, -8.8, -28.8, -12.8, YG, &"slab_pale", &"tiles_teal")
@@ -88,17 +85,33 @@ func _glaze() -> void:
 	for row in 8:
 		for x: float in [-11.4, -6.4, 6.4, 11.4]:
 			var at := Vector3(x + (0.8 if row % 2 else -0.5), -0.53, -4.4 - row * 4.2)
-			if _solid_at(at + Vector3.UP * 0.2) and absf(at.x - 5.75) > 2.6:
+			if _solid_at(at + Vector3.UP * 0.2):
 				vboxc(at, Vector3(2.7, 0.05, 2.5), &"slab_pale")
 				vboxc(at + Vector3(0, -0.04, 1.32), Vector3(2.8, 0.1, 0.12), &"tiles_teal")
 
-## Board over the stairs to the pool, and one over the lobby that points to them.
+## A swimmer's lane runs to the descent and continues below. Both stripe ends sit on solid floor.
 func _way_down() -> void:
 	var fit := Place.new(self)
-	fit.way_board(Vector3(5.75, 2.55, -2.35), 0.0, 2.3, 0.9, [[2.0, &"paint_white"]])
-	fit.way_board(Vector3(0.9, 2.95, -4.4), 0.0, 2.6, 0.95, [[1.0, &"paint_white"], [2.0, &"paint_white"]])
-	for p: Vector3 in [Vector3(4.68, 3.45, -2.35), Vector3(6.82, 3.45, -2.35), Vector3(-0.1, 3.9, -4.4), Vector3(1.9, 3.9, -4.4)]:
-		drop(p, 2.0, 0.05, &"steel")
+	for run: Dictionary in stair_runs:
+		var lip: Vector3 = run.a
+		if lip.y != 0.0 or run.b.y != YB:
+			continue
+		var board := lip + Vector3(0, 2.55, 0.15)
+		fit.way_board(board, 0.0, 2.3, 0.9, [[2.0, &"lamp_cool_dim"]])
+		for side: float in [-1.0, 1.0]:
+			if lip.x == 0.0:
+				# Open skylight here: stand the sign on two tiled piers instead of hanging it in mid-air.
+				var post := lip + Vector3(side * 1.98, 0, 0.15)
+				box(post, Vector3(0.32, 3.46, 0.38), &"tiles_teal")
+				vbox(post + Vector3(0, 2.4, 0), Vector3(0.34, 0.12, 0.4), &"slab_pale")
+				vbox(board + Vector3(side * 1.48, 0.36, 0), Vector3(0.7, 0.18, 0.1), &"pipe_brass")
+				var landing: Vector3 = run.b
+				vbox(Vector3(side * 1.3, 0.008, (lip.z - 1.2) * 0.5), Vector3(0.14, 0.006, -lip.z - 1.2), &"panel_blue")
+				vbox(Vector3(side * 1.3, YB + 0.008, (landing.z - 34.8) * 0.5), Vector3(0.14, 0.006, 34.8 + landing.z), &"panel_blue")
+			else:
+				drop(board + Vector3(side * 1.07, 0.9, 0), 2.0, 0.05, &"steel")
+		vbox(lip + Vector3(0, 0.008, 0.085), Vector3(run.width - 0.12, 0.014, 0.17), &"paint_yellow")
+	light(Vector3(0, 2.1, -12.1), 6.5, 2.6, Color("c6f4ff"))
 
 # ---- furniture ------------------------------------------------------------------------------------------------------
 ## Tiled block that is cover and furniture at once: green body, ivory slab, brass rail on both long sides.
@@ -171,42 +184,36 @@ func _hall() -> void:
 		for z: float in [-10.0, -16.0, -22.5]:
 			vbox(Vector3(sx, 0.25, z), Vector3(0.68, 1.65, 0.68), &"tiles_teal")
 			vbox(Vector3(sx, 1.9, z), Vector3(0.74, 0.12, 0.74), &"slab_pale")
-	_block(Vector3(-4.6, 0, -14.8), Vector3(3.0, 1.15, 1.2))
 	# Way in: shoe bench with its keys, lockers.
 	var shoe := _block(Vector3(-4.6, 0, -6.4), Vector3(2.8, 1.15, 1.1))
 	for i in 6:
 		shoe.b(-1.15 + i * 0.46, 0.2, 0.53, 0.38, 0.34, 0.06, &"cable", 0.0, true)
 		shoe.b(-1.15 + i * 0.46, 0.84, 0.56, 0.12, 0.14, 0.05, &"paint_red", 0.0, true)
 	shoe.b(0, 0.62, 0.62, 2.6, 0.06, 0.34, &"wood", 0.0, true)
-	for k_: Array in [[-5.4, -22.8, 2.8, 0.0], [5.4, -22.8, 2.8, 0.0], [-4.4, -32.6, 2.6, 0.0], [4.4, -32.6, 2.6, 0.0]]:
-		var k := _block(Vector3(k_[0], 0, k_[1]), Vector3(k_[2], 1.15, 1.0), k_[3], &"tiles_teal" if int(k_[0]) % 2 else &"slab_pale", &"slab_pale" if int(k_[0]) % 2 else &"wood")
-		_towels(k, -k_[2] * 0.36, 1.15, 4 if int(k_[1]) % 2 else 3)
+	# Changing islands run lengthwise to leave both flanks open.
+	for s: float in [-1.0, 1.0]:
+		var counter := _block(Vector3(s * 5.8, 0, -16.0), Vector3(3.6, 1.15, 1.0), PI * 0.5)
+		_towels(counter, -1.0, 1.15, 3)
+	_block(Vector3(-4.4, 0, -32.6), Vector3(2.6, 1.15, 1.0))
+	_block(Vector3(4.4, 0, -25.6), Vector3(2.6, 1.15, 1.0))
 	_till()
 	var lock := HallKit.new(self)
 	lock.put(&"lockers", Vector3(-9.64, 0, -0.9), PI)
 	lock.put(&"lockers", Vector3(-7.3, 0, -0.9), PI)
 	lock.put(&"seat", Vector3(-8.4, 0, -3.4), 0.0)
-	_bowl(Vector3(-1.6, 4.36, -5.6), 7.0, 2.4, Color("ffe1b4"))
+	_bowl(Vector3(-5.6, 4.5, -5.6), 7.0, 2.4, Color("ffe1b4"))
 	# Under the gallery well: benches with hooks, back to back, and the trolley with the towels.
 	for z: float in [-39.6, -43.2]:
 		_hook_bench(Vector3(-7.6, 0, z), 0.0, 3.0)
 	_rack(Vector3(-4.6, 0, -41.4), PI * 0.5)
 
-## Cash desk with two turnstiles across the hall, three metres open beside it.
+## Tickets and shoe check share the side bays, leaving the full centre lane open.
 func _till() -> void:
-	var desk := _block(Vector3(3.0, 0, -5.9), Vector3(1.5, 1.15, 1.1), 0.0, &"tiles_teal", &"wood")
+	var desk := _block(Vector3(4.6, 0, -6.4), Vector3(2.8, 1.15, 1.1), 0.0, &"tiles_teal", &"wood")
 	desk.b(0.3, 1.15, -0.1, 0.4, 0.26, 0.34, &"paint_red")
 	desk.b(0.3, 1.41, -0.2, 0.36, 0.2, 0.06, &"cable")
 	desk.b(-0.4, 1.15, 0.2, 0.3, 0.03, 0.22, &"paint_white")
-	light(Vector3(3.0, 2.1, -5.2), 4.5, 1.8, Color("ffd9a4"))
-	for x: float in [1.75, -2.2]:
-		box(Vector3(x, 0, -5.9), Vector3(0.3, 1.02, 1.0), &"tiles_teal")
-		vbox(Vector3(x, 1.02, -5.9), Vector3(0.36, 0.06, 1.06), &"slab_pale")
-		var hub := Vector3(x - 0.2, 0.9, -5.9)
-		vpipe(hub + Vector3(0.1, 0, 0), hub - Vector3(0.06, 0, 0), 0.1, &"pipe_brass", 12)
-		for i in 3:
-			var a := i * TAU / 3.0 + 0.5
-			vbar(hub, hub + Vector3(-0.3, sin(a) * 0.4, cos(a) * 0.4), 0.05, &"steel_light")
+	light(Vector3(4.6, 2.1, -5.6), 4.5, 1.8, Color("ffd9a4"))
 
 ## Opal bowl on a short stem.
 func _bowl(p: Vector3, reach: float, energy: float, color: Color) -> void:

@@ -18,10 +18,6 @@ func fx_biome() -> StringName:
 func _layout() -> void:
 	_bridge()
 
-## Real-prop cover (design system: no bare cubes): collision = the prop envelope.
-func _crate_like(base: Vector3, size: Vector3, id: StringName) -> void:
-	prop_cover(base, id, size)
-
 # ---- skybridge ------------------------------------------------------------------------------------------------------
 func _bridge() -> void:
 	const H := 4.2
@@ -101,11 +97,9 @@ func _bridge() -> void:
 		vboxc(Vector3(side * 2.53, 0.99, -6 + side * 0.95), Vector3(0.07, 0.08, 6.6), &"trim")
 		for z: float in [] if bare else [-4.0, -6.0, -8.0]:
 			vboxc(Vector3(side * 2.49, 0.99, z), Vector3(0.022, 0.048, 1.14), &"lamp_cool_dim")
-	# Tool chest and long crate flank the utility pier.
-	_crate_like(Vector3(-1.3, 0, -4.2), Vector3(1.3, 1.1, 0.8), &"tool_chest")
-	_crate_like(Vector3(1.4, 0, -8.3), Vector3(1.8, 0.95, 0.8), &"crate_wood_long")
-	box(Vector3(-2.35, 0, -7.0), Vector3(0.3, 3.0, 2.2), &"concrete_dark")
-	hazard_scene(&"electric", Vector3(-2.0 + 0.225, 0, -7.0), PI * 0.5)
+	# Rest the closed cabinet directly against the solid bay. It remains
+	# lashable, but its door no longer projects into the running line.
+	hazard_scene(&"electric_closed", Vector3(-2.325, 0, -6.85), PI * 0.5)
 	for z in [-3.0, -6.0, -9.0]:
 		if not bare:
 			vbox(Vector3(0, 0.002, z), Vector3(1.6, 0.01, 0.12), &"paint_yellow")

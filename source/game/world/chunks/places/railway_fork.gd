@@ -1,15 +1,12 @@
 extends "res://game/world/chunks/kit_place.gd"
-## Loading yard where the road splits: left into the town, right into the woods, the freight shed straight ahead. One board over the middle gate
-## says so. A van waits at the shops, timber lies at the edge of the woods.
+## Two branches around a signal box. Its upper balcony is reached from the shed.
 const BARE := true
 
 func build() -> void:
-	way_board(Vector3(0, 4.95, -14.68), 0.0, 6.6, 2.1, [[-1.0, &"paint_white"], [1.0, &"paint_yellow"]])
+	way_board(Vector3(0, 1.65, -10.38), 0.0, 4.8, 1.6, [[-1.0, &"paint_white"], [1.0, &"paint_yellow"]])
 	_sawteeth()
 	van(-4.85, -4.7, 0, &"paint_red", 2)
 	put("logs", 4.5, 0, -5.2, 3.0, 1.15, 1.25, 90, [&"log", &"wood"])
-	put("goods", -2.9, 0, -13.9, 1.6, 1.25, 0.8, 0, [&"wood", &"paint_green"])
-	put("goods", 2.9, 0, -13.9, 1.6, 1.25, 0.8, 0, [&"wood", &"paint_green"])
 	put("goods", 3.4, 0, -17.8, 2.2, 1.25, 1.1, 0, [&"wood", &"paint_blue"])
 	put("goods", 6.9, 0, -21.6, 2.2, 1.25, 1.2, 90, [&"wood", &"paint_blue"])
 	put("crate", 5.8, 3.95, -19.4, 2.0, 1.1, 0.9, 90, [&"wood", &"wood", &"paint_white"])

@@ -1,5 +1,5 @@
 extends "res://game/world/chunks/kit_fit.gd"
-## Parcels office of the little station: counters, shelves with left luggage, oak panels.
+## Station concourse: one parcel desk around the bend and a waiting-room shortcut.
 const BARE := true
 const House := preload("res://game/world/chunks/kit_house.gd")
 const RED := &"paint_red"
@@ -7,15 +7,12 @@ const CREAM := &"slab_pale"
 const OAK := &"wood"
 
 func build() -> void:
-	_courses(Vector3(-2.5, 0, -5.25), PI * 0.5, 9.3, 1.24)
-	_courses(Vector3(5.9, 0, -10.0), 0.0, 11.0, 1.24)
-	# Counters: parcel scales at the way in, two for lost luggage, ticket desk in the waiting room.
+	_courses(Vector3(-2.5, 0, -3.48), PI * 0.5, 5.86, 1.24)
+	_courses(Vector3(6.25, 0, -10.0), 0.0, 10.1, 1.24)
+	# Concentrate the parcel service on the far side of the turn.
 	put("scales", -2.0, 0, -3.7, 0.92, 1.14, 2.1, 0, [OAK, RED, CREAM])
-	put("lost", 1.7, 0, -9.5, 2.6, 1.05, 0.92, 0, [OAK, &"pipe_brass", CREAM])
-	put("lost", 7.9, 0, -9.5, 2.4, 1.2, 0.94, 0, [OAK, &"pipe_brass", CREAM])
-	put("scales", 5.56, 0, -5.5, 1.9, 1.04, 0.95, 0, [&"wood_old", &"paint_green", CREAM])
-	hang("cubbies", 4.75, 1.3, -9.84, 2.5, 1.6, 0.3, [OAK, CREAM])
-	hang("cases", 7.9, 1.35, -9.8, 2.5, 1.7, 0.36, [&"wood_old", RED])
+	put("lost", 5.3, 0, -9.4, 2.4, 1.05, 0.92, 0, [OAK, &"pipe_brass", CREAM])
+	hang("cases", 5.3, 1.35, -9.8, 2.5, 1.7, 0.36, [&"wood_old", RED])
 	hang("cubbies", -2.36, 1.4, -3.7, 0.28, 1.5, 2.1, [OAK, CREAM])
 	hang("panel", 10.35, 0, -5.05, 2.2, 3.0, 0.09, [OAK, CREAM, &"wood_old"])
 	hang("panel", 4.45, 0, -5.05, 2.1, 0.94, 0.08, [OAK, CREAM, &"wood_old"])
@@ -23,7 +20,7 @@ func build() -> void:
 	hang("cases", 10.4, 1.4, -0.7, 1.8, 1.6, 0.34, [&"wood_old", &"paint_green"])
 	hang("pegs", 11.4, 1.5, -2.5, 0.14, 1.0, 3.0, [OAK, &"pipe_brass", RED])
 	var house := House.new(c)
-	house.luggage(Vector3(10.25, 0, -9.15), 0.4, 1)
+	house.luggage(Vector3(5.1, 0, -1.15), 0.4, 1)
 	for p: Vector3 in [Vector3(8.6, 3.75, -7.0), Vector3(6.8, 3.75, -2.5), Vector3(2.4, 3.75, -8.4), Vector3(-1.5, 3.75, -5.6)]:      # close under the ceiling
 		_opal(p)
 	c.light(Vector3(2.4, 2.9, -8.4), 5.2, 3.0, Color("ffce83"))

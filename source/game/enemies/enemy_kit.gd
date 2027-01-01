@@ -72,7 +72,7 @@ class Keeper extends Node:
 		EnemyModelPool.shutdown()
 
 static var _keeper: Keeper
-static var _names := {}           ## model path + node path -> stored property names
+static var _names := {}           ## rig component type or model + node path -> stored property names
 
 var path := ""
 var model: Node3D
@@ -195,7 +195,16 @@ func _remember() -> void:
 		_state.append(_snapshot(node))
 
 func _snapshot(node: Node) -> Array:
-	var key := "%s|%s" % [path, model.get_path_to(node)]
+	# EnemyRig builds the same unscripted parts for each limb. Reuse only
+	# their field names. Every limb still needs its own values and groups.
+	var key: String
+	if node is Hitbox and node.get_script() == Hitbox:
+		key = "Hitbox"
+	elif node.get_script() == null and (node is CollisionShape3D or node is BoneAttachment3D or
+			(node is PhysicalBone3D and node.joint_type == PhysicalBone3D.JOINT_TYPE_NONE)):
+		key = node.get_class()
+	else:
+		key = "%s|%s" % [path, model.get_path_to(node)]
 	if not _names.has(key):
 		var follows := node is BoneAttachment3D or node is PhysicalBone3D      # placed by the skeleton
 		var names: Array[StringName] = []
@@ -207,10 +216,12 @@ func _snapshot(node: Node) -> Array:
 				continue
 			names.append(p.name)
 		_names[key] = names
+	var fields: Array[StringName] = _names[key]
 	var values := []
-	for nm: StringName in _names[key]:
-		values.append(node.get(nm))
-	return [_names[key], values, node.get_groups()]
+	values.resize(fields.size())
+	for i in fields.size():
+		values[i] = node.get(fields[i])
+	return [fields, values, node.get_groups()]
 
 ## Take the body back from an enemy that is about to be freed. This is the one reset: it takes a body in any state,
 ## also in the middle of a ragdoll, with lost limbs or pinned to a wall, and leaves it like a new one.
